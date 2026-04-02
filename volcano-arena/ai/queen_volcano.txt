@@ -1,0 +1,25 @@
+extern void object::Produce()
+{
+  errmode(0);
+  while (true)
+  {
+    wait(1);
+    int count = 0;
+    int i = 0;
+    while (true)
+    {
+      object item = retobject(i);
+      if (item == null) break;
+      if (item.category == AlienAnt) count = count + 1;
+      i = i + 1;
+    }
+    if (count < 80)
+    {
+      produce(position, orientation, AlienAnt, "ant_attack.txt");
+    }
+    turn(rand() * 180 - 90);
+    motor(0.5, 0.5);
+    wait(1);
+    motor(0, 0);
+  }
+}

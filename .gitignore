@@ -1,0 +1,7 @@
+# created by virtualenv automatically
+*.pyc
+__pycache__/
+*.tgz
+bin/
+lib/
+pyvenv.cfg
