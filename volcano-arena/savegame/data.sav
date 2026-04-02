@@ -21,6 +21,8 @@ CreatePower angle=0;0 camera=4 energy=1 id=654 lifetime=4763.18555 option=0 pos=
 CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=154 lifetime=4763.18555 motor=0;0 option=0 pos=630;200;-600 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
 CreatePower angle=0;0 camera=4 energy=1 id=655 lifetime=4763.18555 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
 CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=155 lifetime=4763.18555 motor=0;0 option=0 pos=660;200;-600 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
+CreatePower angle=0;0 camera=4 energy=1 id=660 lifetime=4763.18555 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=300 lifetime=4763.18555 motor=0;0 option=0 pos=640;200;-615 range=30 run=1 script1="air_support.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=WingedShooter zoom=1;1;1
 CreateObject angle=0;0;0 camera=4 energy=1 id=190 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-21;200;-25 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-21;-25;100 zoom=1;1;1
 CreateObject angle=0;0;0 camera=4 energy=1 id=191 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-8;200;56 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-8;56;100 zoom=1;1;1
 CreateObject angle=0;0;0 camera=4 energy=1 id=192 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-9;200;-110 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-9;-110;100 zoom=1;1;1

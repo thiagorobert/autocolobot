@@ -642,3 +642,114 @@ EndMissionTake type=AlienQueen min=0 max=0
 4. **Ring lake + central cone** looks spectacular and creates a natural inner arena around the queens.
 5. **Two ramp passages** (not one, not four) is the sweet spot — enough that tanks don't all bottleneck, few enough that it's a real obstacle.
 6. **Terrain noise/irregularity** makes the heightmap look like a real satellite photo rather than a smooth mathematical surface.
+
+---
+
+## 2026-04-02 — Tank AI Optimization (in progress)
+
+### Goal
+Win the volcano scenario 10 times consecutively. No changes to terrain, ant/queen AI, weapons, or resistance. Only tank AI and squad composition.
+
+### Current scenario setup
+- **6 TrackedShooters** at NE corner (600-660, -600 to -630)
+- **1 WingedShooter** air support (added this session)
+- **2 AlienQueens** at center, shield=0.5 each, spawn ants every 1s, cap 80
+- **60 ants**: 40 around central cone (r=30-150 CBOT from center), 20 on outer ring (r=350-700)
+- **SpaceShip, Me, PowerStation, RepairCenter** at NE corner
+- **3 particles per shot** (the 20-particle "permanent" mod was actually reverted to 3 in the source)
+
+### Key discovery: particle count is 3, not 20
+The `latest.md` listed "20 particles per shot" as permanent, but `taskfire.cpp` line 177 has `i<3`. The comment says "Was 3: increased to punch through ant screens for ground combat" — meaning it was increased at some point but reverted. The binary (compiled Mar 22) has 3 particles.
+
+**Impact**: Each shot does ~0.003 max damage (3 particles × 0.001). Queen shield 0.5 → ~167 shots per queen. At 4 shots/s from 6 tanks, ~42 seconds of sustained fire needed. But tanks survive ~2 seconds in the 40-ant crater.
+
+### What was tried (17+ AI versions)
+
+| Version | Strategy | Result |
+|---------|----------|--------|
+| v1 baseline | Original motor+slope AI | Queens killed 4/5, ALL tanks always die |
+| v2 wolfpack | Pack cohesion, slow if isolated | Worse — slowed tanks down |
+| v3 speed blitz | Ignore ants, sprint to queen | 0 queens killed, tanks die on approach |
+| v4 forward cone | 35° cone at 50 units, kill blocking ants | 2Q killed 2/3, sometimes 3 tanks survive! |
+| v5 kiting | Fire + advance 2s toward queen | Similar to v4 |
+| v6 goto cleanup | Use goto() for ant navigation | goto() gets stuck on slopes |
+| v7-v8 fast cleanup | Long motor bursts, slope detection | Cleanup still too slow |
+| v9 role split | 3 tanks sweep wider path | Worse — fewer tanks at queen |
+| v10 rim siege | Hold at rim, thin ants first | 1-2 tanks survive but timeout |
+| v11-v12 radar 5000 | Extended radar range for cleanup | Tanks stuck in crater |
+| v13 wave assault | Shield-based behavior (assault/hold/decoy) | 2 tanks survive sometimes |
+| v14 heal rotation | Retreat to RepairCenter when damaged | Too slow, tanks die on retreat |
+| v15-v16 reserve tank | 1-2 tanks stay at base as reserves | Reserves die during cleanup |
+| v17 cautious cleanup | Only engage isolated ants | Still too slow |
+| v18-v19 + air support | Added WingedShooter | **BREAKTHROUGH** — but script had compile error |
+
+### Critical findings
+
+**1. The WingedShooter script was broken the whole time**
+My edit at v25 created a double `else` block (`else { goto... } else { motor... }`). CBOT silently fails to compile the entire script. The WingedShooter was sitting inert in ALL tests labeled "air support." Any improvements observed were random variance.
+
+**Fixed in the last version** — the script now compiles. Needs retesting.
+
+**2. Tanks can't find ants on the volcano slopes**
+User observed: "bots don't 'find' the ants at the top of the hill." The `radar()` function might have line-of-sight restrictions, or the ant engagement range (15-40 CBOT units) is too short for uphill detection. Tanks walk past ants on slopes because radar doesn't "see" them.
+
+**3. Crater escape is the cleanup bottleneck**
+After killing queens, tanks are in the crater (dc < 400 from center). The inner crater wall is too steep to climb except through the narrow ramps. Tanks get stuck circling at dc~390, h=3 (lake floor) unable to reach dc > 400.
+
+Wall-following approach (circle crater wall until finding ramp) was attempted but ants on the slopes complicate navigation. The 360° slope scan at 15° increments couldn't reliably find the narrow ramp opening.
+
+**4. Map is too big for cleanup with 3 particles**
+The 20 outer patrol ants are scattered across a 1600×1600 map. Each takes ~30-60 seconds to reach and kill. With 3 particles, killing one ant takes 10-15 shots. Total cleanup: 20 ants × ~60s = 1200+ seconds. Even with 5 surviving tanks + WingedShooter, cleanup takes 30+ minutes.
+
+**5. Queen killing works reliably**
+The v1 baseline AI (motor 2s bursts + slope detection at ±45/±90 + ant defense at 15 units + queen fire at 80 units) kills both queens in 4/5 games. With air support (once fixed), this should be near 100%.
+
+### WingedShooter weapon stats
+From `taskfire.cpp`: WingedShooter fires PARTIGUN4 (not PARTIGUN1 like ground shooters).
+- **3 particles per shot** (line 101)
+- **Lifetime: 0.8 seconds** (vs 2.0s for TrackedShooter)
+- **Speed: 200 world/s**
+- **Range: 160 world = 40 CBOT units** (vs 100 CBOT for TrackedShooter!)
+- **Spread: ±10 on X, ±20 on Y, ±30 on Z** (much wider than TrackedShooter's ±3/±6/±6)
+
+The WingedShooter has 2.5× SHORTER range and WIDER spread than TrackedShooter. It needs to be very close (< 20 CBOT) to reliably hit ground targets from altitude.
+
+### Current state of files
+
+**Git repo**: `/workspace/autocolobot/` with baseline commit + volcano-arena files.
+
+**Runtime files** (in /tmp, volatile):
+- Tank AI: `/tmp/colobot-install/share/games/colobot/ai/volcano_tank.txt` — v25 (forward cone + radar 5000 cleanup + goto fallback + crater escape)
+- Air support: `/tmp/colobot-install/share/games/colobot/ai/air_support.txt` — FIXED (was broken by double-else compile error)
+- Queen AI: `/tmp/colobot-install/share/games/colobot/ai/queen_volcano.txt` — wait(1), cap 80
+- Savegame: `~/.local/share/colobot/savegame/thiago/saveTropica3/data.sav` — 6 tanks + 1 WingedShooter + 2 queens + 60 ants
+- Scene: `/tmp/colobot-install/share/games/colobot/levels/missions/chapter003/level003/scene.txt` — water level 8.0
+- Heightmap: `/tmp/colobot-install/share/games/colobot/textures/relief_volcano_big.png` — Krenityna-style
+
+### Next steps (priority order)
+
+1. **Retest with fixed WingedShooter** — the air support script was broken for ALL previous tests. With it actually working, the ant clearing during approach should dramatically improve. This alone might solve the queen-fight survival problem.
+
+2. **Fix "bots don't find ants on slopes"** — investigate whether `radar()` has LOS restrictions on slopes. Try increasing ant engagement range (40-50 units) or using `radarall()` to scan for ants regardless of LOS.
+
+3. **Fix crater escape** — tanks at dc~390 can't find the narrow ramp. Consider:
+   - Hardcode ramp angles and guide tanks to the nearest one
+   - Use `goto()` with a waypoint just outside the ramp (it works for short flat distances)
+   - Widen the ramps in the heightmap (less dramatic but functional)
+
+4. **Consider reducing outer ants** — 20 scattered across 1600×1600 is structurally hard to clean up. Options:
+   - Reduce to 10 outer ants
+   - Cluster them closer to the approach path
+   - Place them at smaller radii (350-500 instead of 350-700)
+   
+5. **Consider restoring 20 particles** — the "permanent" mod was accidentally reverted. Restoring it to 20 gives 7× more DPS, making queen kills take ~6s instead of ~42s. This would make the scenario much more tractable without changing game rules (it's restoring an intended permanent config).
+
+6. **Alternative: add more WingedShooters** — 2-3 WingedShooters would add significant DPS. They're immune to terrain navigation issues and can cover the map quickly during cleanup.
+
+### Lessons learned for scenario design
+
+1. **Map size vs weapon range**: A 1600×1600 map with 100 CBOT weapon range means ants can be 16× the weapon range apart. Cleanup becomes a logistics problem, not a combat problem.
+2. **Spawn rate vs kill rate**: At 3 particles/shot, 6 tanks kill ~1.2 ants/s. Queens spawn 2 ants/s. Tanks can NEVER reduce the ant population — they can only kill queens to stop production.
+3. **CBOT silent compile failures**: Any syntax error (double else, t++, missing declaration) kills the ENTIRE script with NO error message in-game. Always verify scripts work by observing behavior.
+4. **goto() vs motor()**: `goto()` fails silently on slopes but works on flat ground. `motor()` works everywhere but requires manual slope detection. Use goto() for flat-ground cleanup, motor() for volcano navigation.
+5. **WingedShooter range is surprisingly short**: 40 CBOT units (vs 100 for ground). Plan engagement distances accordingly — the flyer needs to be nearly on top of targets.

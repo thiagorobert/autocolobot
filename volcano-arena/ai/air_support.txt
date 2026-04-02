@@ -1,0 +1,76 @@
+extern void object::AirSupport()
+{
+  errmode(0);
+
+  // Launch
+  aim(-30);
+  jet(1);
+  wait(2);
+
+  while (true)
+  {
+    // === MAINTAIN LOW ALTITUDE ===
+    float alt = position.z - topo(position);
+    if (alt < 6) { jet(0.8); wait(0.3); }
+    else if (alt > 12) { jet(-0.4); wait(0.2); }
+    else { jet(0.05); }
+
+    // === FIND ANTS — NEVER queens ===
+    object ant = radar(AlienAnt, 0, 360, 0, 40);
+
+    if (ant != null)
+    {
+      turn(direction(ant.position));
+      aim(-30);
+      fire(0.05);
+      motor(0.3, 0.3);
+      wait(0.2);
+      motor(0, 0);
+      continue;
+    }
+
+    // No ant in firing range — find one and fly to it
+    object queen = radar(AlienQueen, 0, 360, 0, 5000);
+    object far_ant = radar(AlienAnt, 0, 360, 0, 5000);
+
+    if (far_ant != null)
+    {
+      float ad = distance2d(position, far_ant.position);
+
+      if (queen == null)
+      {
+        // Queens dead: cleanup — fly directly to ant
+        goto(far_ant.position);
+      }
+      else
+      {
+        // Queens alive: escort tanks, fly toward nearby ants
+        object escort = radar(TrackedShooter, 0, 360, 0, 5000);
+        if (escort != null)
+        {
+          float ed = distance2d(position, escort.position);
+          if (ed > 100)
+          {
+            turn(direction(escort.position));
+          }
+          else
+          {
+            turn(direction(far_ant.position));
+          }
+        }
+        else
+        {
+          turn(direction(far_ant.position));
+        }
+        motor(1, 1);
+        if (ad > 200) wait(3);
+        else wait(1);
+        motor(0, 0);
+      }
+    }
+    else
+    {
+      wait(0.5);
+    }
+  }
+}
