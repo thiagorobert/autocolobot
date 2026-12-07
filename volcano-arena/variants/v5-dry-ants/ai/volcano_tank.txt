@@ -1,0 +1,201 @@
+extern void object::VolcanoTank()
+{
+  errmode(0);
+  int tick = 0;
+  point prev = position;
+  int stuck = 0;
+
+  while (true)
+  {
+    tick = tick + 1;
+
+    object queen = radar(AlienQueen, 0, 360, 0, 5000);
+    float qdist = 9999;
+    float qdir = 0;
+    if (queen != null)
+    {
+      qdist = distance2d(position, queen.position);
+      qdir = direction(queen.position);
+    }
+
+    // =============================================
+    // CLEANUP (V1 dead-air fix): queens dead -> HUNT
+    // radarall over the whole map, spread the squad over the
+    // 3 nearest ants (by id), slope-aware motor bursts using
+    // absolute bearings from atan2 (no orientation mixing).
+    // =============================================
+    if (queen == null)
+    {
+      object[] ants = radarall(AlienAnt, 0, 360, 0, 5000);
+      int na = sizeof(ants);
+      if (na == 0) { wait(0.5); continue; }
+
+      point np = ants[0].position;
+      if (distance2d(position, np) < 45)
+      {
+        turn(direction(np));
+        fire(0.2);
+        prev = position;
+        stuck = 0;
+        continue;
+      }
+
+      int k = id % 3;
+      if (k >= na) k = na - 1;
+      point tp = ants[k].position;
+
+      float b = atan2(tp.y - position.y, tp.x - position.x);
+      float hh = topo(position);
+      float bestoff = 0;
+      float bestclimb = 9999;
+      int j = 0;
+      while (j < 7)
+      {
+        float off = 0;
+        if (j == 1) off = 30;
+        if (j == 2) off = -30;
+        if (j == 3) off = 60;
+        if (j == 4) off = -60;
+        if (j == 5) off = 100;
+        if (j == 6) off = -100;
+        point pr;
+        pr.x = position.x + 40 * cos(b + off);
+        pr.y = position.y + 40 * sin(b + off);
+        float climb = topo(pr) - hh;
+        if (climb < 8)
+        {
+          bestoff = off;
+          bestclimb = climb;
+          break;
+        }
+        if (climb < bestclimb)
+        {
+          bestclimb = climb;
+          bestoff = off;
+        }
+        j = j + 1;
+      }
+      point gp;
+      gp.x = position.x + 40 * cos(b + bestoff);
+      gp.y = position.y + 40 * sin(b + bestoff);
+      turn(direction(gp));
+      motor(1, 1); wait(1.5); motor(0, 0);
+
+      if (distance2d(prev, position) < 2)
+      {
+        stuck = stuck + 1;
+        if (stuck > 2)
+        {
+          motor(-1, -1); wait(1.5);
+          turn(90 + rand() * 180);
+          motor(1, 1); wait(3); motor(0, 0);
+          stuck = 0;
+        }
+      }
+      else { stuck = 0; }
+      prev = position;
+      continue;
+    }
+
+    // =============================================
+    // QUEEN ASSAULT: within 80 units — fire!
+    // =============================================
+    object qclose = radar(AlienQueen, 0, 360, 0, 80);
+    if (qclose != null)
+    {
+      turn(direction(qclose.position));
+      fire(0.05);
+      continue;
+    }
+
+    // =============================================
+    // APPROACH: forward cone clearing + self defense
+    // =============================================
+    // Forward cone: kill ants blocking path to queen
+    object fwd_ant = radar(AlienAnt, qdir, 35, 0, 40);
+    if (fwd_ant != null)
+    {
+      turn(direction(fwd_ant.position));
+      fire(0.05);
+      turn(qdir);
+      motor(1, 1); wait(1.5); motor(0, 0);
+      prev = position;
+      continue;
+    }
+
+    // Self-defense: ant biting from any direction
+    object ant = radar(AlienAnt, 0, 360, 0, 15);
+    if (ant != null)
+    {
+      turn(direction(ant.position));
+      fire(0.05);
+      continue;
+    }
+
+    // Find target: queen first, then ants
+    object target = radar(AlienQueen, 0, 360, 0, 1000);
+    if (target == null) target = radar(AlienAnt, 0, 360, 0, 1000);
+    if (target == null) { wait(1); continue; }
+
+    float td = direction(target.position);
+    float go = td;
+    float my_h = topo(position);
+
+    point a0;
+    a0.x = position.x + 40 * cos(td);
+    a0.y = position.y + 40 * sin(td);
+    float s0 = topo(a0) - my_h;
+
+    if (s0 > 6)
+    {
+      point a1;
+      a1.x = position.x + 40 * cos(td + 45);
+      a1.y = position.y + 40 * sin(td + 45);
+      float s1 = topo(a1) - my_h;
+      point a2;
+      a2.x = position.x + 40 * cos(td - 45);
+      a2.y = position.y + 40 * sin(td - 45);
+      float s2 = topo(a2) - my_h;
+      if (s1 < s2 && s1 < s0) go = td + 45;
+      if (s2 < s1 && s2 < s0) go = td - 45;
+      if (s1 > 6 && s2 > 6)
+      {
+        point a3;
+        a3.x = position.x + 40 * cos(td + 90);
+        a3.y = position.y + 40 * sin(td + 90);
+        float s3 = topo(a3) - my_h;
+        point a4;
+        a4.x = position.x + 40 * cos(td - 90);
+        a4.y = position.y + 40 * sin(td - 90);
+        float s4 = topo(a4) - my_h;
+        if (s3 < s4) go = td + 90;
+        else go = td - 90;
+      }
+    }
+
+    // Downhill into crater: go straight
+    if (s0 < -2 && qdist < 300) go = td;
+
+    turn(go);
+    motor(1, 1);
+    wait(2);
+    motor(0, 0);
+
+    if (distance(prev, position) < 3)
+    {
+      stuck = stuck + 1;
+      if (stuck > 3)
+      {
+        motor(-1, -1); wait(1);
+        turn(td + 90);
+        motor(1, 1); wait(2); motor(0, 0);
+        stuck = 0;
+      }
+    }
+    else { stuck = 0; }
+    prev = position;
+
+    if (tick % 15 == 0 && queen != null)
+      message("qd=" + qdist + " hp=" + shieldLevel);
+  }
+}

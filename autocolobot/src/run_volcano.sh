@@ -4,7 +4,8 @@
 #   run_volcano.sh <variant> <N> [timeout_s]
 #
 # <variant> is "base" (volcano-arena/{ai,scene} as committed) or a directory name under
-# volcano-arena/variants/. A variant dir may hold ai/*.txt and/or scene/scene.txt; those files
+# volcano-arena/variants/. A variant dir may hold ai/*.txt, scene/scene.txt and/or
+# savegame/data.sav; those files
 # are copied over the base ones in the installed datadir (the committed base files are never
 # modified, so every variant stays recoverable).
 #
@@ -35,7 +36,10 @@ if [ "$VARIANT" != base ]; then
   [ -d "$VD/ai" ] && cp "$VD"/ai/*.txt "$DATADIR/ai/"
   [ -f "$VD/scene/scene.txt" ] && cp "$VD/scene/scene.txt" "$L3/scene.txt"
 fi
-cmp -s "$VA/savegame/data.sav" "$SAV/data.sav" || cp "$VA/savegame/data.sav" "$SAV/data.sav"
+SAVE=$VA/savegame/data.sav
+[ "$VARIANT" != base ] && [ -f "$VA/variants/$VARIANT/savegame/data.sav" ] && SAVE=$VA/variants/$VARIANT/savegame/data.sav
+# The user save dir is searched first (reference/engine.md), so the game loads this copy.
+cmp -s "$SAVE" "$SAV/data.sav" || cp "$SAVE" "$SAV/data.sav"
 
 for i in $(seq 1 "$N"); do
   # touch $LOGS_ROOT/volcano/STOP to end the batch after the current game (early stop).
