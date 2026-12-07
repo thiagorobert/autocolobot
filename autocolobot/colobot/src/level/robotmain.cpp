@@ -67,6 +67,7 @@
 #include "object/object_create_exception.h"
 #include "object/object_manager.h"
 #include "object/interface/shielded_object.h"
+#include "object/interface/powered_object.h"
 
 #include "object/auto/auto.h"
 
@@ -1898,7 +1899,7 @@ void CRobotMain::UpdateShortcuts()
 void CRobotMain::LogAutocolobotStatus()
 {
     int ts = 0, ws = 0, ants = 0, queens = 0, me = 0;
-    float tsh = 0.0f, qsh = 0.0f;
+    float tsh = 0.0f, qsh = 0.0f, ten = 0.0f;
     for (CObject* obj : m_objMan->GetAllObjects())
     {
         if (obj->Implements(ObjectInterfaceType::Destroyable) &&
@@ -1908,7 +1909,7 @@ void CRobotMain::LogAutocolobotStatus()
             sh = dynamic_cast<CShieldedObject*>(obj)->GetShield();
         switch (obj->GetType())
         {
-            case OBJECT_MOBILEtc: ts++; tsh += sh; break;
+            case OBJECT_MOBILEtc: ts++; tsh += sh; ten += GetObjectEnergyLevel(obj); break;
             case OBJECT_MOBILEfc: ws++; break;
             case OBJECT_ANT:      ants++; break;
             case OBJECT_MOTHER:   queens++; qsh += sh; break;
@@ -1916,8 +1917,8 @@ void CRobotMain::LogAutocolobotStatus()
             default: break;
         }
     }
-    GetLogger()->Info("ACSTATUS t=%.1f ts=%d ws=%d ants=%d queens=%d tsh=%.3f qsh=%.3f me=%d\n",
-                      m_gameTime, ts, ws, ants, queens, tsh, qsh, me);
+    GetLogger()->Info("ACSTATUS t=%.1f ts=%d ws=%d ants=%d queens=%d tsh=%.3f qsh=%.3f me=%d ten=%.3f\n",
+                      m_gameTime, ts, ws, ants, queens, tsh, qsh, me, ten);
 
     // Every 3rd status (~30 game-s): positions, for diagnosing stalls.
     // CBOT x/y = engine x/z (engine units / g_unit).
@@ -1932,10 +1933,11 @@ void CRobotMain::LogAutocolobotStatus()
         if (type != OBJECT_MOBILEtc && type != OBJECT_MOBILEfc &&
             type != OBJECT_ANT && type != OBJECT_MOTHER) continue;
         Math::Vector p = obj->GetPosition() / g_unit;
-        snprintf(buf, sizeof(buf), " %s%d:%.0f,%.0f,%.0f",
+        snprintf(buf, sizeof(buf), " %s%d:%.0f,%.0f,%.0f%s",
                  type == OBJECT_MOBILEtc ? "T" : type == OBJECT_MOBILEfc ? "W" :
                  type == OBJECT_MOTHER ? "Q" : "",
-                 obj->GetID(), p.x, p.z, p.y);
+                 obj->GetID(), p.x, p.z, p.y,
+                 type == OBJECT_ANT ? "" : (",e" + std::to_string(static_cast<int>(100 * GetObjectEnergyLevel(obj)))).c_str());
         if (type == OBJECT_ANT) insects += buf; else bots += buf;
     }
     GetLogger()->Info("ACPOS t=%.1f units:%s | ants:%s\n", m_gameTime, bots.c_str(), insects.c_str());
