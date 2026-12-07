@@ -13,7 +13,6 @@ Audio filename="music003.ogg"
 TerrainGenerate mosaic=40 brick=4 size=20 vision=800 depth=1 hard=0.5
 
 TerrainRelief image="relief_volcano_big.png" factor=1.0
-TerrainResource image="res_huge.png"
 TerrainWater image="water16.png" level=8.0 moveX=1.0 moveY=0.5 color=0.000;0.400;0.800;0.000
 
 #Include file="%chap%/terrain.txt"

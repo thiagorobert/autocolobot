@@ -15,7 +15,7 @@ extern void object::Produce()
     }
     if (count < 80)
     {
-      produce(position, orientation, AlienAnt, "ant_attack.txt");
+      produce(position, orientation, AlienAnt, "antict.txt");
     }
     turn(rand() * 180 - 90);
     motor(0.5, 0.5);
