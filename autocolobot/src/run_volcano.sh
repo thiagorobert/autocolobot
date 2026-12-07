@@ -38,6 +38,8 @@ fi
 cmp -s "$VA/savegame/data.sav" "$SAV/data.sav" || cp "$VA/savegame/data.sav" "$SAV/data.sav"
 
 for i in $(seq 1 "$N"); do
+  # touch $LOGS_ROOT/volcano/STOP to end the batch after the current game (early stop).
+  if [ -e "$LOGS_ROOT/volcano/STOP" ]; then echo "STOP file found, ending batch"; rm -f "$LOGS_ROOT/volcano/STOP"; break; fi
   load=$(cut -d' ' -f1 /proc/loadavg)
   while awk "BEGIN{exit !($load > 8)}"; do
     echo "load $load > 8, pausing 60 s"; sleep 60; load=$(cut -d' ' -f1 /proc/loadavg)
