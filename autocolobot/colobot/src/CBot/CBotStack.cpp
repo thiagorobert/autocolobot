@@ -61,7 +61,7 @@ CBotStack* CBotStack::AllocateStack()
     p = static_cast<CBotStack*>(malloc(size));
 
     // completely empty
-    memset(p, 0, size);
+    memset(static_cast<void*>(p), 0, size); // Autocolobot: was memset(p, 0, size); cast silences GCC 15 -Werror=class-memaccess (same behavior)
 
     p->m_block = BlockVisibilityType::BLOCK;
     m_timer = m_initimer;                // sets the timer at the beginning

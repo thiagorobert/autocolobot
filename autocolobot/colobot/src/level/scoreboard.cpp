@@ -30,6 +30,8 @@
 
 #include "ui/displaytext.h"
 
+#include <algorithm> // Autocolobot: added; GCC 15 no longer pulls it in transitively (std::transform/std::sort)
+
 #include <boost/lexical_cast.hpp>
 
 void CScoreboard::CScoreboardRule::Read(CLevelParserLine* line)
