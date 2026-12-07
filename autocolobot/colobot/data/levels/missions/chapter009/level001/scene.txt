@@ -1,0 +1,67 @@
+Title.E text="Volcano Arena"
+Resume.E text="Storm the volcano and kill both alien queens in the crater!"
+ScriptName.E text="VolcanoTank"
+
+Instructions name="%lvl%/help/help.%lng%.txt"
+Satellite name="%lvl%/help/report.%lng%.txt"
+SoluceFile name="%lvl%/help/soluce.%lng%.txt"
+HelpFile name="cbot.txt"
+EndingFile win=-1 lost=-1
+
+Audio filename="music003.ogg"
+AmbiantColor air=0.000;0.000;0.000 water=0.800;0.200;0.000
+
+CreateLight dir=0.5;-1.0;0.5 color=0.90;0.70;0.50 type=Terrain
+CreateLight dir=-0.5;-0.5;-0.5 color=0.40;0.20;0.10 type=Terrain
+CreateLight dir=0.0;-1.0;0.0 color=0.60;0.50;0.40 type=Object
+
+TerrainRelief image="relief_volcano.png" factor=1.0
+TerrainResource image="res00.png"
+TerrainWater image="water16.png" level=22.0 moveX=1.0 moveY=0.5 color=0.000;0.400;0.800;0.000
+TerrainCloud image="cloud04.png" level=100.0
+TerrainWind speed=2.0;0.0
+TerrainGenerate vision=400.00 depth=1 slope=3.0
+TerrainCreate
+
+MapColor floor=0.500;0.400;0.300 water=0.200;0.400;0.800
+MapZoom factor=2
+GroundSpot color=0.500;0.400;0.300 min=-10 max=60 smooth=10
+
+Camera eye=0.00;60.00;-120.00 lookat=0.00;30.00;0.00 delay=0
+MaxFlyingHeight max=100
+
+// Player base on the flat south area
+CreateObject pos=0.0;-80.0 dir=0.0 type=SpaceShip run=1
+CreateObject pos=5.0;-80.0 dir=1.5 type=Me
+CreateObject pos=-12.0;-72.0 dir=0.0 type=PowerStation
+CreateObject pos=12.0;-72.0 dir=0.0 type=RepairCenter
+
+// 10 Tracked Shooters on the flat ground
+CreateObject pos=-20.0;-65.0 dir=0.0 type=TrackedShooter script1="volcano_tank.txt" run=1
+CreateObject pos=-10.0;-65.0 dir=0.0 type=TrackedShooter script1="volcano_tank.txt" run=1
+CreateObject pos=0.0;-65.0 dir=0.0 type=TrackedShooter script1="volcano_tank.txt" run=1
+CreateObject pos=10.0;-65.0 dir=0.0 type=TrackedShooter script1="volcano_tank.txt" run=1
+CreateObject pos=20.0;-65.0 dir=0.0 type=TrackedShooter script1="volcano_tank.txt" run=1
+CreateObject pos=-15.0;-55.0 dir=0.0 type=TrackedShooter script1="volcano_tank.txt" run=1
+CreateObject pos=-5.0;-55.0 dir=0.0 type=TrackedShooter script1="volcano_tank.txt" run=1
+CreateObject pos=5.0;-55.0 dir=0.0 type=TrackedShooter script1="volcano_tank.txt" run=1
+CreateObject pos=15.0;-55.0 dir=0.0 type=TrackedShooter script1="volcano_tank.txt" run=1
+CreateObject pos=25.0;-55.0 dir=0.0 type=TrackedShooter script1="volcano_tank.txt" run=1
+
+// Queens inside the volcano crater (center of map)
+CreateObject pos=-3.0; 0.0 dir=0.0 type=AlienQueen cmdline=0;0;15 script1="lady01.txt" run=1
+CreateObject pos=3.0; 0.0 dir=3.0 type=AlienQueen cmdline=0;0;15 script1="lady02.txt" run=1
+
+// Ants on the volcano slopes
+CreateObject pos=-25.0; 30.0 dir=0.0 type=AlienAnt cmdline=0;20;30 script1="antict.txt" run=1
+CreateObject pos=25.0; 30.0 dir=0.0 type=AlienAnt cmdline=0;20;30 script1="antict.txt" run=1
+CreateObject pos=-35.0; 15.0 dir=0.0 type=AlienAnt cmdline=0;20;30 script1="antict.txt" run=1
+CreateObject pos=35.0; 15.0 dir=0.0 type=AlienAnt cmdline=0;20;30 script1="antict.txt" run=1
+CreateObject pos=-15.0; 40.0 dir=0.0 type=AlienAnt cmdline=0;20;30 script1="antict.txt" run=1
+CreateObject pos=15.0; 40.0 dir=0.0 type=AlienAnt cmdline=0;20;30 script1="antict.txt" run=1
+
+// Win: all ants and queens dead
+EndMissionTake pos=0.00;0.00 dist=25000.00 type=AlienAnt min=0 max=0
+EndMissionTake pos=0.00;0.00 dist=25000.00 type=AlienQueen min=0 max=0
+EndMissionTake pos=0.00;0.00 dist=25000.00 type=Me lost=1
+EndMissionDelay win=2.0 lost=2.0

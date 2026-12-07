@@ -1,0 +1,7 @@
+extern void object::autocolobot_controller() {
+//	while (true) {
+		object[] ants = radarall(AlienAnt);
+		message("autocolobot controller: " + sizeof(ants) + " ants.");
+    wait(60);
+//  }
+}
