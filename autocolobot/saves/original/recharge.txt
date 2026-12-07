@@ -1,0 +1,5 @@
+extern void object::myrecharge() {
+	point start_pos = position;
+	recharge();
+	moveclose(start_pos);
+}

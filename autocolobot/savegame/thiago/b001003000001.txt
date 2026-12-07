@@ -1,0 +1,357 @@
+public void object::list(string flyTo) {
+	string names[31];
+	
+	names[0] = "TitaniumOre";
+	names[1] = "UraniumOre";
+	names[2] = "Titanium";
+	names[3] = "PowerCell";
+	names[4] = "NuclearCell";
+	names[5] = "OrgaMatter";
+	names[6] = "BlackBox";
+	names[7] = "TNT";
+	names[8] = "KeyA";
+	names[9] = "KeyB";
+	names[10] = "KeyC";
+	names[11] = "KeyD";
+	names[12] = "BlueFlag";
+	names[13] = "RedFlag";
+	names[14] = "GreenFlag";
+	names[15] = "YellowFlag";
+	names[16] = "VioletFlag";
+	names[17] = "WayPoint";
+	names[18] = "Target2";
+	names[19] = "PowerSpot";
+	names[20] = "TitaniumSpot";
+	names[21] = "UraniumSpot";
+	names[22] = "Wreck";
+	names[23] = "Mine";
+	names[24] = "AlienQueen";
+	names[25] = "AlienEgg";
+	names[26] = "AlienAnt";
+	names[27] = "AlienSpider";
+	names[28] = "AlienWasp";
+	names[29] = "AlienWorm";
+	names[30] = "Me";
+	
+	int targets[31];
+	
+	targets[0] = TitaniumOre;
+	targets[1] = UraniumOre;
+	targets[2] = Titanium;
+	targets[3] = PowerCell;
+	targets[4] = NuclearCell;
+	targets[5] = OrgaMatter;
+	targets[6] = BlackBox;
+	targets[7] = TNT;
+	targets[8] = KeyA;
+	targets[9] = KeyB;
+	targets[10] = KeyC;
+	targets[11] = KeyD;
+	targets[12] = BlueFlag;
+	targets[13] = RedFlag;
+	targets[14] = GreenFlag;
+	targets[15] = YellowFlag;
+	targets[16] = VioletFlag;
+	targets[17] = WayPoint;
+	targets[18] = Target2;
+	targets[19] = PowerSpot;
+	targets[20] = TitaniumSpot;
+	targets[21] = UraniumSpot;
+	targets[22] = Wreck;
+	targets[23] = Mine;
+	targets[24] = AlienQueen;
+	targets[25] = AlienEgg;
+	targets[26] = AlienAnt;
+	targets[27] = AlienSpider;
+	targets[28] = AlienWasp;
+	targets[29] = AlienWorm;
+	targets[30] = Me;
+	
+	object[] all = radarall(targets);
+	message("total # targets: " + sizeof(all));
+	
+	for (int j = 0; j < sizeof(targets); ++j) {
+		all = radarall(targets[j]);
+		if (sizeof(all) > 0) {
+			message(names[j] + ": " + sizeof(all));
+			wait(1);
+		}
+		
+		if (names[j] == flyTo) {
+			for (int i = 0; i < sizeof(all); ++i) {
+				point target_pos = all[i].position;
+				
+				point p(target_pos.x, target_pos.y, target_pos.z - 2);
+				message("-> flying to " + p);
+				moveclose(p, 5);
+			}
+		}
+	}
+	return;
+}
+
+public void object::status() {
+	message("-> energy cell level: " + energyCell.energyLevel);
+	message("-> shield level: " + shieldLevel);
+}
+
+public int safemove(float length) {
+	errmode(0);
+	int err = move(length);
+	errmode(1);
+	return err;
+}
+
+public int safegrab() {
+	errmode(0);
+	int err = grab();
+	errmode(1);
+	return err;
+}
+
+public int safedrop() {
+	errmode(0);
+	int err = drop();
+	errmode(1);
+	return err;
+}
+
+public int moveto(int category) {
+	object item = radar(category);
+	if (item == null) {
+		return -1;
+	}
+	return moveclose(item.position);
+}
+
+public void object::recharge(bool slack = false) {
+	if (energyCell.energyLevel > 0.90) {
+		return;
+	}
+	
+	int err = moveto(PowerStation);
+	if (err != 0) {
+		message("-> can't find power station to recharge!");
+		return;
+	}
+	
+	wait(5);  // knob
+	
+	if (energyCell.energyLevel < 1 )
+	{
+		recharge();
+	}
+}
+
+public void object::heal() {
+	if (shieldLevel > 0.90) {
+		return;
+	}
+	
+	int err = moveto(RepairCenter);
+	if (err != 0) {
+		message("-> can't find repair center to heal!");
+		return;
+	}
+	
+	wait(5);  // knob
+	if (shieldLevel < 0.90) {
+		heal();
+	}
+}
+
+public int object::summon() {
+	int index = (floor(rand() / (1 / 30)));
+	return moveclose2(radar(Me).position, 10, index);
+}
+
+public int object::toship(int killer_id) {
+	// Ensure radius is big enough to avoid bots on the ship's doors.
+	return moveclose2(radar(SpaceShip).position, 25, killer_id);
+}
+
+public int movecloseflat(point target, int offset = 0, int altitude = 0, int goal = 0) {
+	point p = flatspace(target, 5, 10);
+	return moveclose(p, offset, altitude, goal);
+}
+
+public int moveclose2(point target, int radius, int index) {
+	  float x = index * 4;
+	  if (x > radius) {
+		    // protect.
+		  }
+	  float y = sqrt(pow(radius, 2) - pow(x, 2));  // this breaks if the expression is negative (sqrt of negative).
+	point p(target.x + x, target.y + y, target.z);
+	return goto(p);
+}
+
+public int moveclose(point target, int offset = 0, int altitude = 0, int goal = 0) {
+	errmode(0);
+	
+	int max = 10;
+	int i = 0;
+	for(i = 0; i < max; ++i) {
+		int off = i;
+		if (offset > 0) {
+			off = offset;
+		}
+		point p(target.x - off, target.y + i, target.z);
+		int err = goto(p, altitude, goal);
+		if (err == 0) {
+			break;
+		} else {
+			wait(1);
+		}
+	}
+	errmode(1);  // re-enable default error handling.
+	bool success = i < max;
+	if (!success) {
+		message("-> can't reach target after " + max + " attempts: " + target);
+		return -1;
+	}
+	return 0;
+}
+
+public void collect(int cat, point start_pos, object energyCell, bool recharge_slack = false) {
+	object[] all = radarall(cat);
+	
+	message("collecting " + sizeof(all));
+	
+	for (int i = 0; i < sizeof(all); ++i)
+	{
+		point target_pos = all[i].position;
+		
+		message("-> gathering...");
+		int err = moveclose(target_pos);
+		if (err != 0) {
+			message("-> can't move close to " + target_pos);
+			continue;
+		}
+		
+		err = safegrab();
+		if (err != 0) {
+			message("-> can't grab :(");
+			continue;
+		}
+		
+		if (energyCell.energyLevel < 0.85) {
+			recharge(recharge_slack);
+		}
+		
+		moveclose2(start_pos, 10, i);
+		err = safedrop();
+		if (err != 0) {
+			message("-> can't drop :(");
+			continue;
+		}
+	}
+}
+
+public object get_ant(int max_d = /* system default */ 1000, bool random = false) {
+	object[] all = radarall(AlienAnt, 0, 360, 0, max_d);
+	int initial = 0;
+	if (random) {
+		initial = floor(rand() / (1 / sizeof(all)));
+	}
+	for (int i = initial; i < sizeof(all); ++i) {
+		if (all[i] != null) {
+			return all[i];
+		}
+	}
+	return null;
+}
+
+public object[] shooters() {
+	int bots[4];
+	bots[0] = WheeledShooter;
+	bots[1] = TrackedShooter;
+	bots[2] = WingedShooter;
+	bots[3] = LeggedShooter;
+	return radarall(bots);
+}
+
+public int num_shooters() {
+	return sizeof(shooters());
+}
+
+public void object::kill(int killer_id) {
+	Settings s = new Settings();
+	heal();
+	recharge();
+	aim(0, 0);
+	
+	toship(killer_id);
+	point start_pos = position;
+	int max_range = s.max_range;
+	
+	while (true) {
+		object[] all = radarall(AlienAnt);
+		if (sizeof(all) == 0) {
+			moveclose(start_pos);
+			return;
+		}
+		
+		if (distance(position, start_pos) < s.point_of_no_return_d) {
+			if (energyCell.energyLevel < s.recharge_treshold or shieldLevel < s.heal_treshold) {
+				  message(killer_id + ": Energy at " + energyCell.energyLevel);
+				  message(killer_id + ": Shield at " + shieldLevel);
+				if (energyCell.energyLevel < s.critical_recharge_treshold) {
+					recharge();
+				}
+				heal();
+				recharge();
+				moveclose(start_pos);
+			}
+		}
+		
+		object ant = get_ant(max_range, s.random);
+		if (ant == null) {
+			max_range = max_range * s.max_range_multiplier;
+			continue;
+		}
+		point ant_pos = ant.position;
+		
+		float ant_d = distance(position, ant_pos);
+		if (ant_d > s.approach_d) {
+			message(killer_id + ": Moving closer to ant: " + ant_d + " > " + s.approach_d);
+			int err = moveclose(ant_pos, s.approach_d);
+			if (err != 0) {
+				continue;
+			}
+		}
+		
+		max_range = s.max_range;  // Bot was within combat range, so reset the max range area to find/kill more ants nearby.
+		for (int attempt = 0; attempt < s.max_attempts; ++attempt) {
+			
+			ant = get_ant(s.combat_d, s.random);  // Ants move, target (closest, random) within combat range.
+			if (ant == null) {
+				break;
+			}
+			
+			float spray_f = 0;
+			ant_pos = ant.position;
+			if (ant_pos.z < position.z) {
+				spray_f = s.spray_f * attempt * -1;
+			} else {
+				spray_f = s.spray_f * attempt ;
+			}
+			turn(direction(ant_pos));
+			aim(0, 0);
+			message(killer_id + ": ant " + ant_pos + " self " + position + " spray_f " + spray_f);
+			float aim_y = ant_pos.z - position.z + spray_f;
+			message("aim y: " + aim_y);
+			aim(aim_y, 0);
+			fire(s.fire_duration);
+			wait(s.fire_interval);
+			if (energyCell.energyLevel < s.critical_recharge_treshold or shieldLevel < s.critical_heal_treshold) {
+				break;
+			}
+		}
+	}
+}
+
+extern void object::library() {
+	message("library of utilities loaded!");
+	list("");
+	message("ML: " + new Settings());
+}

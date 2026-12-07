@@ -1,0 +1,106 @@
+extern void object::build_bots() {
+  errmode(0);
+
+  // Start the camera on the builder bot.
+  camerafocus(this);
+
+  //wait(10); // slack to allow some time to save the game and restore safely while the script runs.
+  Settings s = new Settings();
+  message("monitoring bog ML settings: " + new Settings());
+
+  object[] allTi = radarall(Titanium);
+  //object[] allCell = radarall(PowerCell);
+  object[] allCell = radarall(NuclearCell);
+  object factory = radar(BotFactory);
+  int n_bots = sizeof(allTi);
+  if (sizeof(allCell) < n_bots) {
+    n_bots = sizeof(allCell);
+  }
+
+  message("Building " + n_bots + " bots.");
+
+  int dtick = 0;
+  int last_switch = -4;  // allow immediate first switch
+
+  for (int i = 1; i <= n_bots; ++i) {
+    if (energyCell.energyLevel < 0.34) {
+      recharge();
+    }
+
+    object ti = radar(Titanium);
+    moveclose(ti.position);
+    safegrab();
+    moveclose(factory.position);
+    safedrop();
+    move(-10);
+    // ALL bots: convoy toward queen, fight ants ahead, shoot queen when close.
+    {
+      string newbot_script = "extern void object::kill_ants() { errmode(0); while (energyCell == null) wait(0.1); safemove(-10); groundkill_queen(" + i + "); }";
+      factory.factory(TrackedShooter, newbot_script);
+    }
+
+    // Wait for factory to start, then maybe switch camera.
+    wait(10);
+    dtick++;
+    if (dtick - last_switch >= 4) {
+      direct_camera(dtick);
+      last_switch = dtick;
+    }
+
+    //object cell = radar(PowerCell);
+    object cell = radar(NuclearCell);
+    moveclose(cell.position);
+    safegrab();
+    moveclose(factory.position);
+    safedrop();
+    move(-20);
+
+    // Wait for bot to be built — check camera every 5 game seconds but only switch every 4 ticks.
+    for (int w = 0; w < 5; w++) {
+      wait(5);
+      dtick++;
+      if (dtick - last_switch >= 4) {
+        direct_camera(dtick);
+        last_switch = dtick;
+      }
+    }
+    wait(s.bot_build_slack_s);
+  }
+
+  message("Done. " + n_bots + " bots built.");
+  message("Monitoring for all depleted...");
+
+  while (true) {
+    dtick++;
+    if (dtick - last_switch >= 2) {
+      direct_camera(dtick);
+      last_switch = dtick;
+    }
+
+    int n_empty = 0;
+
+    object[] shooters = shooters();
+    for (int i = 0; i < sizeof(shooters); ++i) {
+      if (shooters[i].energyCell == null) {
+        continue;
+      }
+      if (shooters[i].energyCell.energyLevel <= 0.055) {
+        ++n_empty;
+      }
+    }
+
+    if (sizeof(shooters) == 0) {
+      message("GAME LOST - All shooters destroyed!");
+      // 10042 == INFO_LOSTq in colobot/src/common/error.h
+      endmission(10042, 0);
+    }
+
+    if (n_empty > 0 && sizeof(shooters) == n_empty) {
+      message("GAME LOST - All shooters depleted!");
+      // 10042 == INFO_LOSTq in colobot/src/common/error.h
+      endmission(10042, 0);
+    }
+
+    wait(10);
+  }
+}

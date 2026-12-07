@@ -1,0 +1,128 @@
+Title text="Tropica 3"
+Version maj=0 min=1
+Created date=1581048238
+Mission base="missions" chap=3 gametime=4760.96973 rank=3
+Map zoom=2
+DoneResearch bits=7
+CreateObject aBusy=0 aProgressTime=0 aProgressTotal=1 aTime=4763.18555 aType=SpaceShip angle=0;0 camera=4 energy=1 id=129 lifetime=4763.18555 option=0 pos=0;32.25;0 range=30 run=3 trainer=0 type=SpaceShip zoom=1;1;1
+CreateObject angle=0;-1170.69116;0 bVirusActive=0 camera=4 energy=1 id=1 land=1 lifetime=4763.18555 motor=0;0 option=0 pos=0.0486185774;40.625;1.11800277 programStorageIndex=998 range=30 reactorRange=1 trainer=0 type=Me zoom=1;1;1
+CreateObject angle=0;-310.000641;0 bVirusActive=0 camera=4 energy=1 id=2 land=1 lifetime=4763.18555 motor=0;0 option=0 pos=-54.247242;31.75;-117.424614 programStorageIndex=2 range=30 reactorRange=1 run=5 script1="charge2.txt" script2="exchg1.txt" scriptReadOnly1=1 scriptReadOnly2=1 scriptReadOnly3=0 scriptReadOnly4=0 scriptReadOnly5=0 scriptRunnable1=1 scriptRunnable2=1 scriptRunnable3=1 scriptRunnable4=1 scriptRunnable5=1 trainer=0 type=WingedGrabber zoom=1;1;1
+CreateObject angle=0;-220.000641;0 camera=4 energy=1 id=3 lifetime=4763.18555 option=0 pos=-55.2177658;31.75;-116.268013 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreatePower angle=0;0 camera=4 energy=1 id=5 lifetime=4763.18555 option=0 pos=-0.800000012;0.75;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;-1021.39392;0 bVirusActive=0 camera=4 energy=1 id=4 lifetime=4763.18555 motor=0;0 option=0 pos=-73.9289398;31.75;-116.00724 programStorageIndex=3 range=30 run=3 script1="charge2.txt" script2="exchg1.txt" scriptReadOnly1=1 scriptReadOnly2=1 scriptReadOnly3=0 scriptRunnable1=1 scriptRunnable2=1 scriptRunnable3=1 select=1 trainer=0 type=WheeledGrabber zoom=1;1;1
+CreateObject angle=0;1250.68103;-0 camera=4 energy=1 id=6 lifetime=4763.18555 option=0 pos=-61.7355156;31.75;-111.611786 range=30 shield=0 type=Titanium zoom=1;1;1
+CreateObject angle=0;1247.67517;0 camera=4 energy=1 id=7 lifetime=4763.18555 option=0 pos=-58.6510353;31.75;-108.597168 range=30 shield=0 type=Titanium zoom=1;1;1
+CreateObject angle=0;1244.37158;-0 camera=4 energy=1 id=8 lifetime=4763.18555 option=0 pos=-55.5600204;31.75;-105.572823 range=30 shield=0 type=Titanium zoom=1;1;1
+CreateObject angle=0;1253.36328;0 camera=4 energy=1 id=9 lifetime=4763.18555 option=0 pos=-64.8097153;31.75;-114.635338 range=30 shield=0 type=Titanium zoom=1;1;1
+CreateObject angle=3.31004024;-268.363831;-34.9516449 bVirusActive=0 camera=4 cmdline=75;55;30 energy=1 id=10 lifetime=4763.18555 motor=0;0 option=0 pos=84.2556686;41.9910812;366.644806 programStorageIndex=989 range=30 run=1 script1="lady01.txt" scriptReadOnly1=1 scriptRunnable1=1 selectable=0 shield=0.01 trainer=0 type=AlienQueen zoom=1;1;1
+CreateObject angle=-0.62698406;-6781.72021;-14.3013 bVirusActive=0 camera=4 cmdline=75;55;30 energy=1 id=11 lifetime=4763.18555 motor=0.850000024;0.300000012 option=0 pos=63.6784363;36.1550941;33.6879539 programStorageIndex=988 range=30 run=1 script1="antict.txt" scriptReadOnly1=1 scriptRunnable1=1 selectable=0 shield=0 trainer=0 type=AlienAnt zoom=1;1;1
+CreateObject angle=19.3634663;-9970.99219;6.17666483 bVirusActive=0 camera=4 cmdline=-76;244;40 energy=1 id=12 lifetime=4763.18555 motor=0.850000024;0.300000012 option=0 pos=-64;33.8499985;109 programStorageIndex=987 range=30 run=1 script1="lady02.txt" scriptReadOnly1=1 scriptRunnable1=1 selectable=0 shield=0.01 trainer=0 type=AlienQueen zoom=1;1;1
+CreateObject angle=20.4682751;-1262.39539;-7.41680002 bVirusActive=0 camera=4 cmdline=85;155;30 energy=1 id=13 lifetime=4763.18555 motor=0.850000024;-0.300000012 option=0 pos=79.3097076;40.7205162;144.017151 programStorageIndex=986 range=30 run=1 script1="antict.txt" scriptReadOnly1=1 scriptRunnable1=1 selectable=0 shield=0 trainer=0 type=AlienAnt zoom=1;1;1
+CreateObject angle=14.0659428;2931.03247;4.86383057 bVirusActive=0 camera=4 cmdline=175;220;35 energy=1 id=14 lifetime=4763.18555 motor=0.850000024;-0.300000012 option=0 pos=168.449112;40.391983;252.30217 programStorageIndex=985 range=30 run=1 script1="antict.txt" scriptReadOnly1=1 scriptRunnable1=1 selectable=0 shield=0 trainer=0 type=AlienAnt zoom=1;1;1
+CreateObject angle=5.86114168;-2747.65381;-10.5585232 bVirusActive=0 camera=4 cmdline=105;-40;25 energy=1 id=15 lifetime=4763.18555 motor=-0.5;0 option=0 pos=90.9417572;31.1664352;-61.7591286 programStorageIndex=984 range=30 run=1 script1="antict.txt" scriptReadOnly1=1 scriptRunnable1=1 selectable=0 shield=0 trainer=0 type=AlienAnt zoom=1;1;1
+CreateObject angle=4.48278904;-1694.42615;0.250674784 bVirusActive=0 camera=4 cmdline=105;-40;25 energy=1 id=16 lifetime=4763.18555 motor=1;0 option=0 pos=123.433342;30.2566643;-60.5738945 programStorageIndex=983 range=30 run=1 script1="antict.txt" scriptReadOnly1=1 scriptRunnable1=1 selectable=0 shield=0 trainer=0 type=AlienAnt zoom=1;1;1
+CreateObject angle=0;18;0 camera=4 energy=1 id=17 lifetime=4763.18555 option=0 pos=12;30.3999996;29 range=30 type=Greenery6 zoom=1;1;1
+CreateObject angle=0;90;0 camera=4 energy=1 id=18 lifetime=4763.18555 option=0 pos=8;30.1999989;33 range=30 type=Greenery16 zoom=1;1;1
+CreateObject angle=0;162;0 camera=4 energy=1 id=19 lifetime=4763.18555 option=0 pos=-6;30.1500015;39 range=30 type=Greenery5 zoom=1;1;1
+CreateObject angle=0;72;0 camera=4 energy=1 id=20 lifetime=4763.18555 option=0 pos=-8;30.5;39 range=30 type=Greenery7 zoom=1;1;1
+CreateObject angle=0;36;0 camera=4 energy=1 id=21 lifetime=4763.18555 option=0 pos=-12;29.8999996;38 range=30 type=Greenery6 zoom=1;1;1
+CreateObject angle=0;54.0000038;0 camera=4 energy=1 id=22 lifetime=4763.18555 option=0 pos=-14;30.2000008;34 range=30 type=Greenery5 zoom=1;1;1
+CreateObject angle=0;270;0 camera=4 energy=1 id=23 lifetime=4763.18555 option=0 pos=-13;31.0499992;34 range=30 type=Greenery6 zoom=1;1;1
+CreateObject angle=0;36;0 camera=4 energy=1 id=24 lifetime=4763.18555 option=0 pos=-16;30.5;31 range=30 type=Greenery7 zoom=1;1;1
+CreateObject angle=0;36;0 camera=4 energy=1 id=25 lifetime=4763.18555 option=0 pos=-21;30.1999989;27 range=30 type=Greenery15 zoom=1;1;1
+CreateObject angle=0;36;0 camera=4 energy=1 id=26 lifetime=4763.18555 option=0 pos=-29;31.1499996;1 range=30 type=Greenery5 zoom=1;1;1
+CreateObject angle=0;216.000015;0 camera=4 energy=1 id=27 lifetime=4763.18555 option=0 pos=-40;30.125;0 range=30 type=Greenery7 zoom=1;1;1
+CreateObject angle=0;162;0 camera=4 energy=1 id=28 lifetime=4763.18555 option=0 pos=-39;30.3500004;-5 range=30 type=Greenery5 zoom=1;1;1
+CreateObject angle=0;54.0000038;0 camera=4 energy=1 id=29 lifetime=4763.18555 option=0 pos=0;30.625;50 range=30 type=Greenery16 zoom=1;1;1
+CreateObject angle=0;54.0000038;0 camera=4 energy=1 id=30 lifetime=4763.18555 option=0 pos=-3;30.3999996;50 range=30 type=Greenery5 zoom=1;1;1
+CreateObject angle=0;198.000015;0 camera=4 energy=1 id=31 lifetime=4763.18555 option=0 pos=1;30.0499992;47 range=30 type=Greenery6 zoom=1;1;1
+CreateObject angle=0;180;0 camera=4 energy=1 id=32 lifetime=4763.18555 option=0 pos=-38;30.8500004;-25 range=30 type=Greenery7 zoom=1;1;1
+CreateObject angle=0;144;0 camera=4 energy=1 id=33 lifetime=4763.18555 option=0 pos=-41;30.25;-23 range=30 type=Greenery5 zoom=1;1;1
+CreateObject angle=0;54.0000038;0 camera=4 energy=1 id=34 lifetime=4763.18555 option=0 pos=-45;30;-58 range=30 type=Greenery15 zoom=1;1;1
+CreateObject angle=0;180;0 camera=4 energy=1 id=35 lifetime=4763.18555 option=0 pos=-40;31.2999992;-88 range=30 type=Greenery16 zoom=1;1;1
+CreateObject angle=0;126;0 camera=4 energy=1 id=36 lifetime=4763.18555 option=0 pos=-35;30.2000008;-83 range=30 type=Greenery17 zoom=1;1;1
+CreateObject angle=0;36;0 camera=4 energy=1 id=37 lifetime=4763.18555 option=0 pos=-30;30.1499996;-84 range=30 type=Greenery19 zoom=1;1;1
+CreateObject angle=0;0 camera=4 energy=1 id=38 lifetime=4763.18555 option=0 pos=-12;30.1000004;-41 range=30 type=Greenery18 zoom=1;1;1
+CreateObject angle=0;162;0 camera=4 energy=1 id=39 lifetime=4763.18555 option=0 pos=-60;30.3999996;-11 range=30 type=Greenery19 zoom=1;1;1
+CreateObject angle=0;90;0 camera=4 energy=1 id=40 lifetime=4763.18555 option=0 pos=-64;30.0499992;-6 range=30 type=Greenery17 zoom=1;1;1
+CreateObject angle=0;90;0 camera=4 energy=1 id=41 lifetime=4763.18555 option=0 pos=-67;30.6499996;17 range=30 type=Greenery16 zoom=1;1;1
+CreateObject angle=0;90;0 camera=4 energy=1 id=42 lifetime=4763.18555 option=0 pos=-15;30.1499996;64 range=30 type=Greenery15 zoom=1;1;1
+CreateObject angle=0;18;0 camera=4 energy=1 id=43 lifetime=4763.18555 option=0 pos=-10;30.1499996;64 range=30 type=Greenery17 zoom=1;1;1
+CreateObject angle=0;162;0 camera=4 energy=1 id=44 lifetime=4763.18555 option=0 pos=4;31.5;70 range=30 type=Greenery16 zoom=1;1;1
+CreateObject angle=0;0 camera=4 energy=1 id=45 lifetime=4763.18555 option=0 pos=44;30.1000004;99 range=30 type=Greenery18 zoom=1;1;1
+CreateObject angle=0;54.0000038;0 camera=4 energy=1 id=46 lifetime=4763.18555 option=0 pos=49;30.3500004;102 range=30 type=Greenery17 zoom=1;1;1
+CreateObject angle=0;54.0000038;0 camera=4 energy=1 id=47 lifetime=4763.18555 option=0 pos=53;30.6000004;78 range=30 type=Greenery15 zoom=1;1;1
+CreateObject angle=0;0 camera=4 energy=1 id=48 lifetime=4763.18555 option=0 pos=47;30.6000004;71 range=30 type=Greenery16 zoom=1;1;1
+CreateObject angle=0;216.000015;0 camera=4 energy=1 id=49 lifetime=4763.18555 option=0 pos=151;30.0500011;146 range=30 type=Greenery17 zoom=1;1;1
+CreateObject angle=0;36;0 camera=4 energy=1 id=50 lifetime=4763.18555 option=0 pos=125;30.3999996;139 range=30 type=Greenery18 zoom=1;1;1
+CreateObject angle=0;90;0 camera=4 energy=1 id=51 lifetime=4763.18555 option=0 pos=131;30.0499992;148 range=30 type=Greenery15 zoom=1;1;1
+CreateObject angle=0;18;0 camera=4 energy=1 id=52 lifetime=4763.18555 option=0 pos=143;30.2000008;180 range=30 type=Greenery17 zoom=1;1;1
+CreateObject angle=0;252;0 camera=4 energy=1 id=53 lifetime=4763.18555 option=0 pos=116;30.3500004;189 range=30 type=Greenery19 zoom=1;1;1
+CreateObject angle=0;162;0 camera=4 energy=1 id=54 lifetime=4763.18555 option=0 pos=32;29.5;50 range=30 type=MegaStalk3 zoom=2;2;2
+CreateObject angle=0;36;0 camera=4 energy=1 id=55 lifetime=4763.18555 option=0 pos=43;29.5;15 range=30 type=MegaStalk1 zoom=2;2;2
+CreateObject angle=0;270;0 camera=4 energy=1 id=56 lifetime=4763.18555 option=0 pos=43;29.5;27 range=30 type=MegaStalk4 zoom=2;2;2
+CreateObject angle=0;233.999985;0 camera=4 energy=1 id=57 lifetime=4763.18555 option=0 pos=64;39.9000015;43 range=30 type=MegaStalk0 zoom=2;2;2
+CreateObject angle=0;18;0 camera=4 energy=1 id=58 lifetime=4763.18555 option=0 pos=73;36.1500015;54 range=30 type=MegaStalk4 zoom=2;2;2
+CreateObject angle=0;144;0 camera=4 energy=1 id=59 lifetime=4763.18555 option=0 pos=74;33.25;75 range=30 type=MegaStalk4 zoom=2;2;2
+CreateObject angle=0;36;0 camera=4 energy=1 id=60 lifetime=4763.18555 option=0 pos=87;33.0499992;64 range=30 type=MegaStalk2 zoom=2;2;2
+CreateObject aBusy=0 aProgressTime=0 aProgressTotal=1 aTime=4763.18555 aType=BlueFlag angle=0;180;0 camera=4 energy=1 id=61 lifetime=4763.18555 option=0 pos=-84;36.25;-36 range=30 type=BlueFlag zoom=1;1;1
+CreateObject angle=0;0 camera=4 energy=1 id=63 lifetime=4763.18555 option=0 pos=-84;36.25;-31 range=30 type=RuinConvert zoom=1;1;1
+CreateObject angle=0;1246.64453;0 camera=4 energy=1 id=65 lifetime=4763.18555 option=0 pos=-57.6653709;31.75;-112.409477 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;1604.6615;0 camera=4 energy=1 id=66 lifetime=4763.18555 option=0 pos=-54.5475197;31.75;-109.64962 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;1961.44128;-0 camera=4 energy=1 id=67 lifetime=4763.18555 option=0 pos=-51.4727974;31.75;-106.570297 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;162;0 camera=4 energy=1 id=68 lifetime=4763.18555 option=0 pos=-71;36.75;-45 range=30 type=Greenery10 zoom=1;1;1
+CreateObject angle=0;0 camera=4 energy=1 id=69 lifetime=4763.18555 option=0 pos=-82;35.7000008;-42 range=30 type=Greenery11 zoom=1;1;1
+CreateObject angle=0;162;0 camera=4 energy=1 id=70 lifetime=4763.18555 option=0 pos=-85;36.7999992;-41 range=30 type=Greenery14 zoom=1;1;1
+CreateObject angle=0;54.0000038;0 camera=4 energy=1 id=71 lifetime=4763.18555 option=0 pos=-96;37.1749992;-37 range=30 type=Greenery12 zoom=1;1;1
+CreateObject angle=0;162;0 camera=4 energy=1 id=72 lifetime=4763.18555 option=0 pos=-99;36.6500015;-27 range=30 type=Greenery13 zoom=1;1;1
+CreateObject angle=0;216.000015;0 camera=4 energy=1 id=73 lifetime=4763.18555 option=0 pos=-97;36;-20 range=30 type=Greenery11 zoom=1;1;1
+CreateObject angle=0;90;0 camera=4 energy=1 id=74 lifetime=4763.18555 option=0 pos=-80;35.875;-22 range=30 type=Greenery10 zoom=1;1;1
+CreateObject angle=0;342;0 camera=4 energy=1 id=75 lifetime=4763.18555 option=0 pos=-77;36.375;-24 range=30 type=Greenery12 zoom=1;1;1
+CreateObject angle=0;72;0 camera=4 energy=1 id=76 lifetime=4763.18555 option=0 pos=-71;35.75;-31 range=30 type=Greenery14 zoom=1;1;1
+CreateObject angle=0;54.0000038;0 camera=4 energy=1 id=77 lifetime=4763.18555 option=0 pos=-52;33.1500015;110 range=30 type=RuinBotFactory zoom=1;1;1
+CreateObject angle=-43.5096931;162;-8.3550806 camera=4 energy=1 id=78 lifetime=4763.18555 option=0 pos=-54;31.9749985;104 range=30 type=WreckBotw2 zoom=1;1;1
+CreateObject angle=-116.468155;-11.459156 camera=4 energy=1 id=79 lifetime=4763.18555 option=0 pos=-64;33.8499985;109 range=30 type=WreckBotr1 zoom=1;1;1
+CreateObject angle=8.59436703;198.000015;5.72957802 camera=4 energy=1 id=80 lifetime=4763.18555 option=0 pos=-54;34.375;125 range=30 type=RuinRadar zoom=1;1;1
+CreateObject angle=0;-934.591187;0 camera=4 energy=1 id=81 lifetime=4763.18555 option=0 pos=-72.2552643;31.75;-118.703461 range=30 shield=0 type=Titanium zoom=1;1;1
+CreateObject angle=0;896.018799;0 camera=4 energy=1 id=82 lifetime=4763.18555 option=0 pos=-67.8886032;31.75;-117.600548 range=30 shield=0 type=Titanium zoom=1;1;1
+CreateObject angle=-0;180.628952;-0 camera=4 energy=1 id=83 lifetime=4763.18555 option=0 pos=-74.018158;31.75;-123.654358 range=30 shield=0 type=Titanium zoom=1;1;1
+CreateObject angle=0;1250.38477;-0 camera=4 energy=1 id=87 lifetime=4763.18555 option=0 pos=-60.7343636;31.75;-115.567963 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;893.017029;0 camera=4 energy=1 id=88 lifetime=4763.18555 option=0 pos=-63.7980804;31.75;-118.64859 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;36;0 camera=4 energy=1 id=90 lifetime=4763.18555 option=0 pos=-49;32.7999992;110 range=30 type=Greenery0 zoom=1;1;1
+CreateObject angle=0;162;0 camera=4 energy=1 id=91 lifetime=4763.18555 option=0 pos=-47;33.5;114 range=30 type=Greenery1 zoom=1;1;1
+CreateObject angle=0;0 camera=4 energy=1 id=92 lifetime=4763.18555 option=0 pos=-50;34;122 range=30 type=Greenery2 zoom=1;1;1
+CreateObject angle=0;0 camera=4 energy=1 id=93 lifetime=4763.18555 option=0 pos=-60;34;126 range=30 type=Greenery3 zoom=1;1;1
+CreateObject angle=0;162;0 camera=4 energy=1 id=94 lifetime=4763.18555 option=0 pos=-68;34;130 range=30 type=Greenery1 zoom=1;1;1
+CreateObject angle=0;18;0 camera=4 energy=1 id=95 lifetime=4763.18555 option=0 pos=-68;34;133 range=30 type=Greenery4 zoom=1;1;1
+CreateObject angle=0;233.999985;0 camera=4 energy=1 id=96 lifetime=4763.18555 option=0 pos=-54;33.75;118 range=30 type=Greenery2 zoom=1;1;1
+CreateObject angle=0;54.0000038;0 camera=4 energy=1 id=97 lifetime=4763.18555 option=0 pos=-69;31.9000015;99 range=30 type=Greenery3 zoom=1;1;1
+CreateObject angle=0;108.000008;0 camera=4 energy=1 id=98 lifetime=4763.18555 option=0 pos=-73;31.9000015;101 range=30 type=Greenery4 zoom=1;1;1
+CreateObject angle=0;36;0 camera=4 energy=1 id=100 lifetime=4763.18555 option=0 pos=98;32.5999985;-54 range=30 type=MegaStalk3 zoom=2;2;2
+CreateObject angle=0;0 camera=4 energy=1 id=101 lifetime=4763.18555 option=0 pos=85;30.8500004;-54 range=30 type=MegaStalk0 zoom=2;2;2
+CreateObject angle=0;252;0 camera=4 energy=1 id=102 lifetime=4763.18555 option=0 pos=80;30.75;-33 range=30 type=MegaStalk1 zoom=2;2;2
+CreateObject angle=0;198.000015;0 camera=4 energy=1 id=103 lifetime=4763.18555 option=0 pos=94;31.5500011;-28 range=30 type=MegaStalk3 zoom=2;2;2
+CreateObject angle=0;126;0 camera=4 energy=1 id=104 lifetime=4763.18555 option=0 pos=89;32.0999985;-43 range=30 type=MegaStalk2 zoom=2;2;2
+CreateObject angle=0;0 camera=4 energy=1 id=105 lifetime=4763.18555 option=0 pos=53;31.1500015;-37 range=30 type=MegaStalk4 zoom=2;2;2
+CreateObject angle=0;144;0 camera=4 energy=1 id=106 lifetime=4763.18555 option=0 pos=191;30.5500011;172 range=30 type=Greenery15 zoom=1;1;1
+CreateObject angle=0;36;0 camera=4 energy=1 id=107 lifetime=4763.18555 option=0 pos=202;29.75;171 range=30 type=Greenery19 zoom=1;1;1
+CreateObject angle=0;324;0 camera=4 energy=1 id=108 lifetime=4763.18555 option=0 pos=205;29.9500008;173 range=30 type=Greenery17 zoom=1;1;1
+CreateObject angle=0;0 camera=4 energy=1 id=109 lifetime=4763.18555 option=0 pos=219;30.1499996;165 range=30 type=Greenery18 zoom=1;1;1
+CreateObject angle=0;90;0 camera=4 energy=1 id=110 lifetime=4763.18555 option=0 pos=219;30;159 range=30 type=Greenery16 zoom=1;1;1
+CreateObject angle=0;144;0 camera=4 energy=1 id=111 lifetime=4763.18555 option=0 pos=213;29.9500008;147 range=30 type=Greenery15 zoom=1;1;1
+CreateObject angle=0;198.000015;0 camera=4 energy=1 id=112 lifetime=4763.18555 option=0 pos=210;30.3500004;141 range=30 type=Greenery19 zoom=1;1;1
+CreateObject angle=0;54.0000038;0 camera=4 energy=1 id=113 lifetime=4763.18555 option=0 pos=211;30.7999992;138 range=30 type=Greenery17 zoom=1;1;1
+CreateObject angle=0;126;0 camera=4 energy=1 id=114 lifetime=4763.18555 option=0 pos=188;30.3999996;143 range=30 type=Greenery16 zoom=1;1;1
+CreateObject angle=0;180;0 camera=4 energy=1 id=116 lifetime=4763.18555 option=0 pos=-73;31.75;255 range=30 type=MegaStalk3 zoom=2;2;2
+CreateObject angle=0;108.000008;0 camera=4 energy=1 id=117 lifetime=4763.18555 option=0 pos=-68;31.75;231 range=30 type=MegaStalk1 zoom=2;2;2
+CreateObject angle=0;306.000031;0 camera=4 energy=1 id=118 lifetime=4763.18555 option=0 pos=-53;31.4500008;218 range=30 type=MegaStalk4 zoom=2;2;2
+CreateObject angle=0;0 camera=4 energy=1 id=119 lifetime=4763.18555 option=0 pos=-41;30.75;220 range=30 type=MegaStalk2 zoom=2;2;2
+CreateObject angle=0;144;0 camera=4 energy=1 id=120 lifetime=4763.18555 option=0 pos=-36;31.3999996;262 range=30 type=MegaStalk4 zoom=2;2;2
+CreateObject angle=0;0 camera=4 energy=1 id=121 lifetime=4763.18555 option=0 pos=-17;31.1499996;256 range=30 type=MegaStalk3 zoom=2;2;2
+CreateObject angle=0;324;0 camera=4 energy=1 id=122 lifetime=4763.18555 option=0 pos=-3;31.7999992;262 range=30 type=MegaStalk2 zoom=2;2;2
+CreateObject angle=0;90;0 camera=4 energy=1 id=123 lifetime=4763.18555 option=0 pos=26;30.3500004;269 range=30 type=MegaStalk1 zoom=2;2;2
+CreateObject angle=0;162;0 camera=4 energy=1 id=124 lifetime=4763.18555 option=0 pos=20;31.2000008;217 range=30 type=MegaStalk0 zoom=2;2;2
+CreateObject aBusy=0 aProgressTime=0 aProgressTotal=1 aTime=4326.46338 aType=PowerStation angle=0;-143.254929;0 camera=4 energy=1 id=125 lifetime=4336.56934 option=0 pos=-73.1904831;36.2584991;-41.9023476 range=30 trainer=0 type=PowerStation zoom=1;1;1
+CreatePower angle=0;0 camera=4 energy=0.000140964985 id=89 lifetime=4763.18555 option=0 pos=1.875;0.75;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;-1147.04126;0 camera=4 energy=1 id=126 lifetime=1789.79102 option=0 pos=-34.6884499;34.5017853;-138.646332 range=30 trainer=0 type=ResearchCenter zoom=1;1;1
+CreateObject angle=0;-1196.04871;0 camera=4 energy=1 id=127 lifetime=1712.0929 option=0 pos=-41.2807961;31.7541332;-106.619553 range=30 trainer=0 type=RepairCenter zoom=1;1;1
+CreateObject angle=0;-1034.29236;0 camera=4 energy=1 id=128 lifetime=1621.64929 option=0 pos=-82.6670914;31.7516346;-108.108162 range=30 trainer=0 type=BotFactory zoom=1;1;1

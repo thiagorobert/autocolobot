@@ -1,0 +1,94 @@
+extern void object::fly_to_targets() {
+	string names[30];
+	
+	names[0] = "TitaniumOre";
+	names[1] = "UraniumOre";
+	names[2] = "Titanium";
+	names[3] = "PowerCell";
+	names[4] = "NuclearCell";
+	names[5] = "OrgaMatter";
+	names[6] = "BlackBox";
+	names[7] = "TNT";
+	names[8] = "KeyA";
+	names[9] = "KeyB";
+	names[10] = "KeyC";
+	names[11] = "KeyD";
+	names[12] = "BlueFlag";
+	names[13] = "RedFlag";
+	names[14] = "GreenFlag";
+	names[15] = "YellowFlag";
+	names[16] = "VioletFlag";
+	names[17] = "WayPoint";
+	names[18] = "Target2";
+	names[19] = "PowerSpot";
+	names[20] = "TitaniumSpot";
+	names[21] = "UraniumSpot";
+	names[22] = "Wreck";
+	// names[23] = "Ruin";
+	names[23] = "Mine";
+	// names[24] = "Me";
+	names[24] = "AlienQueen";
+	names[25] = "AlienEgg";
+	names[26] = "AlienAnt";
+	names[27] = "AlienSpider";
+	names[28] = "AlienWasp";
+	names[29] = "AlienWorm";
+	
+	int targets[30];
+	
+	targets[0] = TitaniumOre;
+	targets[1] = UraniumOre;
+	targets[2] = Titanium;
+	targets[3] = PowerCell;
+	targets[4] = NuclearCell;
+	targets[5] = OrgaMatter;
+	targets[6] = BlackBox;
+	targets[7] = TNT;
+	targets[8] = KeyA;
+	targets[9] = KeyB;
+	targets[10] = KeyC;
+	targets[11] = KeyD;
+	targets[12] = BlueFlag;
+	targets[13] = RedFlag;
+	targets[14] = GreenFlag;
+	targets[15] = YellowFlag;
+	targets[16] = VioletFlag;
+	targets[17] = WayPoint;
+	targets[18] = Target2;
+	targets[19] = PowerSpot;
+	targets[20] = TitaniumSpot;
+	targets[21] = UraniumSpot;
+	targets[22] = Wreck;
+	// targets[23] = Ruin;
+	targets[23] = Mine;
+	// targets[24] = Me;
+	targets[24] = AlienQueen;
+	targets[25] = AlienEgg;
+	targets[26] = AlienAnt;
+	targets[27] = AlienSpider;
+	targets[28] = AlienWasp;
+	targets[29] = AlienWorm;
+	
+	object[] all = radarall(targets);
+	message("total # targets: " + sizeof(all));
+	
+	for (int j = 0; j < sizeof(targets); ++j) {
+		all = radarall(targets[j]);
+		message(names[j] + ": " + sizeof(all));
+		wait(1);
+		
+		if (j != 22) {
+			continue;
+		}
+		
+		for (int i = 0; i < sizeof(all); ++i)
+		{
+			point target_pos = all[i].position;
+			
+			point p(target_pos.x, target_pos.y, target_pos.z - 2);
+			message("-> flying to " + p);
+			moveclose(p, 5, 10);
+		}
+	}
+	return;
+}

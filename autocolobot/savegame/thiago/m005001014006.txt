@@ -1,0 +1,4 @@
+extern void object::collect_ti() {
+	collect(Titanium, position, energyCell);
+	return;
+}

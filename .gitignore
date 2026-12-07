@@ -1,7 +1,47 @@
-# created by virtualenv automatically
+# --- Python / stale virtualenv at repo root (2023 Python 3.10 venv) ---
 *.pyc
 __pycache__/
+/bin/
+/lib/
+/pyvenv.cfg
+
+# --- Archives (2023 snapshot autocolobot.tgz, 200 MB) ---
 *.tgz
-bin/
-lib/
-pyvenv.cfg
+*.tar.gz
+
+# --- Run output: logs, runlogs, videos, recordings ---
+/autocolobot/logs/
+logs/
+runlogs/
+videos/
+*.out
+*.log
+*.mp4
+*.mkv
+*.avi
+data.csv.tmp
+
+# --- Colobot build output (never commit) ---
+/autocolobot/colobot/build/
+/autocolobot/colobot/build*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+install_manifest.txt
+
+# --- Colobot data: stock upstream assets we do NOT track (large / generated) ---
+# Upstream: colobot-data, tag colobot-gold-0.1.12-alpha (see autocolobot/colobot/DATA-NOTE.md)
+/autocolobot/colobot/data/music/
+/autocolobot/colobot/data/textures-src/
+/autocolobot/colobot/data/models-new/
+/autocolobot/colobot/data/help-po/
+/autocolobot/colobot/data/levels-po/
+# broken upstream submodule metadata
+/autocolobot/colobot/.gitmodules
+
+# --- IDE / editor ---
+.idea/
+.vscode/
+*~
+*.swp
+

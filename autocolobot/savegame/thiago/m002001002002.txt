@@ -1,0 +1,4 @@
+extern void object::collect_ore() {
+	collect(TitaniumOre, position, energyCell);
+	return;
+}

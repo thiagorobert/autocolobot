@@ -1,0 +1,20 @@
+wpublic class Settings {
+	// Knobs below will be tuned via 'survival of the fittest'.
+	public int max_range = 100;
+	public int max_range_multiplier = 2;
+	public int approach_d = 50;
+	public int combat_d = 25;
+	public int max_attempts = 10;
+	public float recharge_treshold = 0.5;
+	public float critical_recharge_treshold = 0.2;
+	public float heal_treshold = 0.90;
+	public float critical_heal_treshold = 0.2;
+	public float fire_duration = 0.03;
+	public int fire_interval = 2;
+	public bool random = false;
+}
+
+extern void object::settings() {
+	message("ML library loaded! Settings: ");
+	message("" + new Settings());
+}

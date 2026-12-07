@@ -1,0 +1,61 @@
+void bail(point start_pos, string reason) {
+	message(reason);
+	aim(0, 0);
+	moveclose(start_pos);
+}
+
+extern void object::shootants() {
+	point start_pos = position;
+	
+	object[] all = radarall(AlienAnt);
+	int nants = sizeof(all);
+	
+	if (nants == 0) {
+		bail(start_pos, "no more ants!");
+		return;
+	}
+	
+	message(nants + " ants!");
+	
+	heal();
+	recharge();
+	
+	object ant = all[0];
+	message("moving to ant at " + ant.position);
+	int err = moveclose(ant.position, 50);
+	if (err != 0) {
+		bail(start_pos, "ant out of reach");
+		return;
+	}
+	
+	for (int attempt = 0; attempt < 2; ++attempt) {
+		if ((sizeof(radarall(AlienAnt))) != nants) {
+			message("I think I got one!");
+			break;
+		}
+		
+		message("attempt " + attempt);
+		aim(0, 0);
+		
+		
+		ant = radar(AlienAnt);
+		if (distance(position, ant.position) > 25) {
+			message("-> getting closer to " + ant.position);
+			err = moveclose(ant.position, 10);
+			if (err != 0) {
+				bail(start_pos, "ant out of reach");
+				return;
+			}
+		}
+		ant = radar(AlienAnt);
+		
+		message("turning...");
+		turn(direction(ant.position));
+		
+		message("aiming & firing!");
+		// aim(ant.position.y, ant.position.x);
+		fire(1);
+	}
+	bail(start_pos, "ant killed");
+	return;
+}

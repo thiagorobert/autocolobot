@@ -1,0 +1,781 @@
+public void object::list(string flyTo) {
+  string names[31];
+
+  names[0] = "TitaniumOre";
+  names[1] = "UraniumOre";
+  names[2] = "Titanium";
+  names[3] = "PowerCell";
+  names[4] = "NuclearCell";
+  names[5] = "OrgaMatter";
+  names[6] = "BlackBox";
+  names[7] = "TNT";
+  names[8] = "KeyA";
+  names[9] = "KeyB";
+  names[10] = "KeyC";
+  names[11] = "KeyD";
+  names[12] = "BlueFlag";
+  names[13] = "RedFlag";
+  names[14] = "GreenFlag";
+  names[15] = "YellowFlag";
+  names[16] = "VioletFlag";
+  names[17] = "WayPoint";
+  names[18] = "Target2";
+  names[19] = "PowerSpot";
+  names[20] = "TitaniumSpot";
+  names[21] = "UraniumSpot";
+  names[22] = "Wreck";
+  names[23] = "Mine";
+  names[24] = "AlienQueen";
+  names[25] = "AlienEgg";
+  names[26] = "AlienAnt";
+  names[27] = "AlienSpider";
+  names[28] = "AlienWasp";
+  names[29] = "AlienWorm";
+  names[30] = "Me";
+
+  int targets[31];
+
+  targets[0] = TitaniumOre;
+  targets[1] = UraniumOre;
+  targets[2] = Titanium;
+  targets[3] = PowerCell;
+  targets[4] = NuclearCell;
+  targets[5] = OrgaMatter;
+  targets[6] = BlackBox;
+  targets[7] = TNT;
+  targets[8] = KeyA;
+  targets[9] = KeyB;
+  targets[10] = KeyC;
+  targets[11] = KeyD;
+  targets[12] = BlueFlag;
+  targets[13] = RedFlag;
+  targets[14] = GreenFlag;
+  targets[15] = YellowFlag;
+  targets[16] = VioletFlag;
+  targets[17] = WayPoint;
+  targets[18] = Target2;
+  targets[19] = PowerSpot;
+  targets[20] = TitaniumSpot;
+  targets[21] = UraniumSpot;
+  targets[22] = Wreck;
+  targets[23] = Mine;
+  targets[24] = AlienQueen;
+  targets[25] = AlienEgg;
+  targets[26] = AlienAnt;
+  targets[27] = AlienSpider;
+  targets[28] = AlienWasp;
+  targets[29] = AlienWorm;
+  targets[30] = Me;
+
+  object[] all = radarall(targets);
+  message("total # targets: " + sizeof(all));
+
+  for (int j = 0; j < sizeof(targets); ++j) {
+    all = radarall(targets[j]);
+    if (sizeof(all) > 0) {
+      message(names[j] + ": " + sizeof(all));
+      wait(1);
+    }
+
+    if (names[j] == flyTo) {
+      for (int i = 0; i < sizeof(all); ++i) {
+        point target_pos = all[i].position;
+
+        point p(target_pos.x, target_pos.y, target_pos.z - 2);
+        message("-> flying to " + p);
+        moveclose(p, 5);
+      }
+    }
+  }
+  return;
+}
+
+
+public void object::status() {
+  message("-> energy cell level: " + energyCell.energyLevel);
+  message("-> shield level: " + shieldLevel);
+}
+
+
+public int safemove(float length) {
+  int err = move(length);
+  return err;
+}
+
+
+public int safegrab() {
+  int err = grab();
+  return err;
+}
+
+
+public int safedrop() {
+  int err = drop();
+  return err;
+}
+
+
+public int moveto(int category) {
+  object item = radar(category);
+  if (item == null) {
+    return -1;
+  }
+  return moveclose(item.position);
+}
+
+public void object::recharge(bool slack = false) {
+  if (energyCell.energyLevel > 0.90) {
+    return;
+  }
+
+  int err = moveto(PowerStation);
+  if (err != 0) {
+    message("-> can't find power station to recharge!");
+    return;
+  }
+
+  int tries = 0;
+  while (energyCell.energyLevel < 0.9 )
+  {
+    wait(0.1);
+    tries++;
+    if (tries > 20) {
+      break;
+    }
+  }
+}
+
+public void object::heal() {
+  if (shieldLevel > 0.90) {
+    return;
+  }
+
+  int err = moveto(RepairCenter);
+  if (err != 0) {
+    message("-> can't find repair center to heal!");
+    return;
+  }
+
+
+  int tries = 0;
+  while (shieldLevel < 0.9) {
+    wait(0.1);
+    tries++;
+    if (tries > 20) {
+      break;
+    }
+  }
+}
+
+public int object::summon() {
+  int index = (floor(rand() / (1 / 30)));
+  return moveclose2(radar(Me).position, 10, index);
+}
+
+
+public int object::toship(int killer_id) {
+  // Ensure radius is big enough to avoid bots on the ship's doors.
+  return moveclose2(radar(SpaceShip).position, 25, killer_id);
+}
+
+
+public int movecloseflat(point target, int offset = 0, int altitude = 0, int goal = 0) {
+  point p = flatspace(target, 5, 10);
+  return moveclose(p, offset, altitude, goal);
+}
+
+
+public int moveclose2(point target, int radius, int index) {
+  float x = index * 4;
+  if (x > radius) {
+    // protect.
+  }
+  float y = sqrt(pow(radius, 2) - pow(x, 2));  // this breaks if the expression is negative (sqrt of negative).
+  point p(target.x + x, target.y + y, target.z);
+  return goto(p);
+}
+
+
+public int moveclose(point target, int offset = 0, int altitude = 0, int goal = 0) {
+  int max = 10;
+  int i = 0;
+  for(i = 0; i < max; ++i) {
+    int off = i;
+    if (offset > 0) {
+      off = offset;
+    }
+    point p(target.x - off, target.y + i, target.z);
+    int err = goto(p, altitude, goal);
+    if (err == 0) {
+      break;
+    } else {
+      wait(1);
+    }
+  }
+  bool success = i < max;
+  if (!success) {
+    message("-> can't reach target after " + max + " attempts: " + target);
+    return -1;
+  }
+  return 0;
+}
+
+
+public void collect(int cat, point start_pos, object energyCell, bool recharge_slack = false) {
+  object[] all = radarall(cat);
+
+  message("collecting " + sizeof(all));
+
+  for (int i = 0; i < sizeof(all); ++i)
+  {
+    point target_pos = all[i].position;
+
+    message("-> gathering...");
+    int err = moveclose(target_pos);
+    if (err != 0) {
+      message("-> can't move close to " + target_pos);
+      continue;
+    }
+
+    err = safegrab();
+    if (err != 0) {
+      message("-> can't grab :(");
+      continue;
+    }
+
+    if (energyCell.energyLevel < 0.85) {
+      recharge(recharge_slack);
+    }
+
+    moveclose2(start_pos, 10, i);
+    err = safedrop();
+    if (err != 0) {
+      message("-> can't drop :(");
+      continue;
+    }
+  }
+}
+
+
+public object get_enemy(int max_d = /* system default */ 1000, bool random = false) {
+  object[] all = radarall(enemies(), 0, 360, 0, max_d);
+  if (all == null) {
+    return null;
+  }
+  int initial = 0;
+  if (random) {
+    initial = floor(rand() / (1 / sizeof(all)));
+  }
+  for (int i = initial; i < sizeof(all); ++i) {
+    if (all[i] != null) {
+      return all[i];
+    }
+  }
+  return null;
+}
+
+
+public int[] enemies() {
+  int targets[];
+  int i = 0;
+  targets[i++] = AlienAnt;
+  targets[i++] = AlienSpider;
+  targets[i++] = AlienWasp;
+  targets[i++] = AlienWorm;
+	targets[i++] = AlienQueen;
+  return targets;
+}
+
+
+public object[] shooters() {
+  int bots[];
+  int i = 0;
+  bots[i++] = WheeledShooter;
+  bots[i++] = TrackedShooter;
+  bots[i++] = WingedShooter;
+  bots[i++] = LeggedShooter;
+  bots[i++] = PhazerShooter;
+  return radarall(bots);
+}
+
+
+public int num_shooters() {
+  return sizeof(shooters());
+}
+
+
+public int object::movetowards(int killer_id, point target, int distance = 0, int combat_d = 0, int altitude = 0, int goal = 0) {
+  turn(direction(target));
+  motor(1, 1);
+  wait(0.3);
+  return 0;
+}
+
+
+public int object::movetowards_old(int killer_id, point target, int distance = 0, int combat_d = 0, int altitude = 0, int goal = 0) {
+  turn(direction(target));
+
+  try {
+    int err = move(distance);
+    if (err != 0) {
+      message("stuck! try to get unstuck  ");
+      move(-1 * 4);
+      turn(45);
+      move(4);
+    }
+  } catch (radar(enemies(), 0, 360, 0, combat_d) != null) {
+     message("catch fire on ants");
+     shoot_enemies(killer_id);
+  }
+  return 0;
+}
+
+public int object::flytowards(int killer_id, point target) {
+  turn(direction(target));
+
+  jet(1);
+  while(position.z - topo(position) < 10) {
+    wait(0.1);
+  }
+  jet(0);
+
+  motor(1, 1);
+  wait(0.3);
+
+  return 0;
+}
+
+
+public void object::shoot_enemies(int killer_id) {
+  Settings s = new Settings();
+  for (int attempt = 1; attempt <= s.max_attempts; ++attempt) {
+    object enemy = get_enemy(s.combat_d, s.random);
+    if (enemy == null) {
+      return;
+    }
+    point enemy_position = enemy.position;  // IMPORTANT! 'enemy' may become null (if it's killed), so save a copy of the position.
+
+    for (float aim_y = -1 * attempt; aim_y <= attempt; aim_y = aim_y + attempt) {
+      turn(direction(enemy_position));
+      message("aim y: " + aim_y);
+      aim(aim_y, 0);
+      fire(s.fire_duration);
+      wait(s.fire_interval);
+
+      // In critical danger! Go heal & recharge!
+      if (energyCell.energyLevel < s.critical_recharge_treshold or shieldLevel < s.critical_heal_treshold) {
+        return;
+      }
+    }
+  }
+}
+
+
+public void object::shoot_enemies_from_above(int killer_id) {
+  message("killer " + killer_id + ": shoot_enemies_from_above");
+  Settings s = new Settings();
+  motor(0, 0);
+  for (int attempt = 1; attempt <= s.max_attempts; ++attempt) {
+    message("killer " + killer_id + ": attempt " +  attempt);
+    object enemy = get_enemy(s.combat_d, s.random);
+    if (enemy == null) {
+      message("killer " + killer_id + ": no enemy");
+      return;
+    }
+    point enemy_position = enemy.position;  // IMPORTANT! 'enemy' may become null (if it's killed), so save a copy of the position.
+
+    // Compute aim_center dynamically.
+    message("killer " + killer_id + ": bot(" + position.x + "," + position.z + ") ant(" + enemy_position.x + "," + enemy_position.z + ") dh=" + distance2d(position, enemy_position));
+    float aim_upper_limit = (enemy_position.z > position.z) ? 20 : 0;
+    float dh = distance2d(position, enemy_position);
+    float aim_center = -10;
+    if (dh > 1) {
+      aim_center = atan((enemy_position.z - position.z) / dh);
+      if (aim_center < -70) aim_center = -70;
+      if (aim_center > aim_upper_limit) aim_center = aim_upper_limit;
+    }
+    for (float aim_y = aim_center - attempt; aim_y <= aim_center + attempt; aim_y = aim_y + attempt) {
+      message("killer " + killer_id + ": shootin'");
+      enemy = get_enemy(s.combat_d, s.random);  // IMPORTANT! TODO: look into this, I put it here to make them stop constantly shoot on already shot ants.
+      if (enemy == null) {
+        message("killer " + killer_id + ": no enemy");
+        return;
+      }
+      enemy_position = enemy.position;  // IMPORTANT! 'enemy' may become null (if it's killed), so save a copy of the position.
+      turn(direction(enemy_position));
+      message("aim y: " + aim_y);
+      aim(aim_y, 0);
+      fire(s.fire_duration);
+      // If enemy is dead, bail to start shooting the next one.
+      if (enemy == null) {
+        return;
+      }
+      wait(s.fire_interval);
+
+      // In critical danger! Go heal & recharge!
+      if (shieldLevel < s.critical_heal_treshold) {
+        return;
+      }
+    }
+  }
+}
+
+
+public void object::flykill(int killer_id) {
+  errmode(0);
+  Settings s = new Settings();
+  heal();
+
+  point start_pos = radar(SpaceShip).position;
+
+  while (true) {
+    if (shieldLevel < s.critical_heal_treshold) {
+      message(killer_id + ": Shield at " + shieldLevel);
+      heal();
+    }
+
+    object enemy = get_enemy(1000, s.random);
+    if (enemy == null) {
+      continue;
+    }
+    point enemy_position = enemy.position;  // IMPORTANT! 'enemy' may become null (if it's killed), so save a copy of the position.
+
+    point previous_position = position;
+    int tries = 0;
+    while (distance(position, enemy_position) > s.combat_d) {
+      tries++;
+      previous_position = position;
+      flytowards(killer_id, enemy_position);
+      if (tries >= 5 && distance(previous_position, position) < 0.1) {
+        message("stuck! try to get unstuck  ");
+        move(-4);
+        turn(45);
+        move(4);
+      }
+    }
+
+    // Must have horizontal distance >= 10 CBOT for gun to reach ant below.
+    while (distance2d(position, enemy_position) < 10) {
+      turn(direction(enemy_position));
+      motor(-1, -1);
+      wait(0.3);
+    }
+
+    shoot_enemies_from_above(killer_id);
+
+    // Rotate 60 degrees after each shoot attempt to try different approach angle next cycle.
+    // This avoids terrain obstruction by approaching from a fresh direction.
+    turn(60);
+  }
+}
+
+
+// Queen hunter for WingedShooters.
+// Strategy: jet up immediately (fixed 12s burst → max altitude), sprint to queen, shoot down.
+// Does NOT stop to fight ants during transit — ants can't hit a fast-climbing flyer.
+public void object::flykill_queen(int killer_id) {
+  errmode(0);
+  Settings s = new Settings();
+
+  while (true) {
+    if (shieldLevel < s.critical_heal_treshold) { heal(); }
+
+    object queen = radar(AlienQueen, 0, 360, 0, 1000);
+    if (queen == null) {
+      // Queen dead — mop up remaining ants from the air.
+      flykill(killer_id);
+      return;
+    }
+    point queen_pos = queen.position;
+
+    // Phase 1: climb — full burst to clear terrain for queen hunt reliability.
+    if (position.z - topo(position) < 10) {
+      message(killer_id + ": climbing");
+      jet(1);
+      wait(12);
+      jet(0);
+      message(killer_id + ": at z=" + position.z);
+    }
+
+    // Phase 2: sprint toward queen in 0.5s bursts, maintaining low altitude.
+    while (distance2d(position, queen_pos) > s.combat_d) {
+      queen = radar(AlienQueen, 0, 360, 0, 1000);
+      if (queen == null) { break; }
+      queen_pos = queen.position;
+
+      float agt = position.z - topo(position);  // altitude above ground terrain
+      if (agt < 5)        { jet(1); }
+      else if (agt < 15)  { jet(0.5); }
+      else                { jet(0); }
+
+      turn(direction(queen_pos));
+      motor(1, 1);
+      wait(0.5);
+    }
+    motor(0, 0);
+    jet(0);
+
+    // Phase 3: shoot down at queen from standoff altitude.
+    shoot_steep_down(killer_id);
+  }
+}
+
+
+// Downward fire sweep for WingedShooters attacking from altitude.
+// Elevation-aware aim centering ensures shots hit regardless of height difference.
+public void object::shoot_steep_down(int killer_id) {
+  Settings s = new Settings();
+  motor(0, 0);
+
+  for (int attempt = 1; attempt <= s.max_attempts; ++attempt) {
+    object e = radar(AlienQueen, 0, 360, 0, 1000);
+    if (e != null) { message(killer_id + ": queen shield=" + e.shieldLevel + " dist=" + distance2d(position, e.position)); }
+    if (e == null) { e = get_enemy(s.combat_d * 3); }
+    if (e == null) { return; }
+    // Out of laser range (~100 CBOT) — bail so flykill_queen() can re-approach.
+    if (distance2d(position, e.position) > 90) { return; }
+    point tp = e.position;
+
+    float aim_center = -30;
+    float dh = distance2d(position, tp);
+    if (dh > 1) {
+      aim_center = atan((tp.z - position.z) / dh);
+      if (aim_center < -70) aim_center = -70;
+      if (aim_center > 0)   aim_center = 0;
+    }
+
+    for (float aim_y = aim_center - attempt; aim_y <= aim_center + attempt; aim_y = aim_y + attempt) {
+      turn(direction(tp));
+      message(killer_id + ": aim=" + aim_y + " z=" + position.z);
+      aim(aim_y, 0);
+      fire(s.fire_duration);
+      wait(s.fire_interval);
+      if (energyCell.energyLevel < s.critical_recharge_treshold or shieldLevel < s.critical_heal_treshold) {
+        return;
+      }
+    }
+  }
+}
+
+
+// Ground-based queen killer for TrackedShooters.
+// SIMPLE: uses proven kill() logic but with queen priority.
+// Fight ants normally. When queen is in combat range, shoot queen instead.
+// When no ants nearby, advance toward queen.
+public void object::groundkill_queen(int killer_id) {
+  errmode(0);
+  Settings s = new Settings();
+  heal();
+
+  int tick = 0;
+
+  // Phase 1: defend base until all 6 bots are built.
+  // Use regular kill() logic — fight ants, approach them, heal.
+  // DON'T advance toward queen yet.
+  message(killer_id + ": defending base, waiting for squad");
+  while (num_shooters() < 5) {
+    if (shieldLevel < 0.4) { heal(); }
+    if (energyCell.energyLevel < 0.3) { recharge(); }
+
+    // Fight nearest ant — use different targets per bot.
+    object[] all_ants = radarall(AlienAnt, 0, 360, 0, 1000);
+    if (sizeof(all_ants) > 0) {
+      int idx = (killer_id - 1) % sizeof(all_ants);
+      object enemy = all_ants[idx];
+      if (enemy != null) {
+        // Approach
+        while (distance(position, enemy.position) > s.combat_d) {
+          turn(direction(enemy.position));
+          motor(1, 1);
+          wait(0.3);
+          motor(0, 0);
+          if (enemy == null) break;
+        }
+        // Shoot
+        if (enemy != null) {
+          turn(direction(enemy.position));
+          aim(0, 0);
+          fire(s.fire_duration);
+        }
+      }
+    } else {
+      wait(1);
+    }
+  }
+
+  message(killer_id + ": SQUAD READY — " + (num_shooters()+1) + " bots, ADVANCING!");
+  heal();
+
+  // Phase 2: advance toward queen as a group.
+  while (true) {
+    tick++;
+    if (radar(AlienAnt, 0, 360, 0, 1000) == null) {
+      kill(killer_id);
+      return;
+    }
+
+    if (shieldLevel < 0.4) { heal(); }
+    if (energyCell.energyLevel < 0.3) { recharge(); }
+
+    // Queen in range? Shoot it!
+    object queen = radar(AlienQueen, 0, 360, 0, s.combat_d);
+    if (queen != null) {
+      turn(direction(queen.position));
+      aim(0, 0);
+      fire(s.fire_duration);
+      message(killer_id + ": QUEEN HIT!");
+      continue;
+    }
+
+    // Fight nearest ant (spread targets).
+    object[] all_ants = radarall(AlienAnt, 0, 360, 0, s.combat_d);
+    if (sizeof(all_ants) > 0) {
+      int idx = (killer_id - 1) % sizeof(all_ants);
+      object enemy = all_ants[idx];
+      if (enemy != null) {
+        turn(direction(enemy.position));
+        aim(0, 0);
+        fire(s.fire_duration);
+        turn(direction(enemy.position));
+        motor(1, 1);
+        wait(0.3);
+        motor(0, 0);
+        continue;
+      }
+    }
+
+    // No ants — advance toward queen.
+    queen = radar(AlienQueen, 0, 360, 0, 1000);
+    if (queen != null) {
+      turn(direction(queen.position));
+      motor(1, 1);
+      wait(0.5);
+      motor(0, 0);
+    } else {
+      wait(0.5);
+    }
+  }
+}
+
+
+public void object::kill(int killer_id) {
+  errmode(0);
+  // TODO: Implement a 'platoon' mode.
+  Settings s = new Settings();
+  heal();
+
+  point start_pos = radar(SpaceShip).position;
+
+  while (true) {
+    // Recharge and heal — critical for ground combat endurance.
+    if (energyCell.energyLevel < 0.3) {
+      recharge();
+    }
+    if (shieldLevel < 0.4) {
+      heal();
+    }
+
+    // Each bot picks a different enemy based on killer_id — spreads bots out.
+    object[] all_enemies = radarall(enemies(), 0, 360, 0, 1000);
+    if (sizeof(all_enemies) == 0) {
+      continue;
+    }
+    int idx = (killer_id - 1) % sizeof(all_enemies);
+    object enemy = all_enemies[idx];
+    if (enemy == null) {
+      continue;
+    }
+    point enemy_position = enemy.position;  // IMPORTANT! 'enemy' may become null (if it's killed), so save a copy of the position.
+    point previous_position = position;
+    int tries = 0;
+    while (distance(position, enemy_position) > s.combat_d) {
+      tries++;
+      previous_position = position;
+      movetowards(killer_id, enemy_position, 1000, s.combat_d);
+      while (tries >= 5 && distance(previous_position, position) < 0.1) {
+        // TODO: this also triggers when waiting to find a target, need to adjust.
+        message("stuck! try to get unstuck  ");
+        move(-4);
+        turn(45);
+        move(4);
+      }
+    }
+
+    // Check if terrain blocks line of sight (hill between bot and enemy).
+    point mid;
+    mid.x = (position.x + enemy_position.x) / 2;
+    mid.y = (position.y + enemy_position.y) / 2;
+    float mid_z = topo(mid);
+    if (mid_z > position.z + 1 && mid_z > enemy_position.z + 1) {
+      // Hill in the way — move sideways to get around it.
+      turn(direction(enemy_position) + 90);
+      motor(1, 1);
+      wait(1);
+      motor(0, 0);
+    } else {
+      shoot_enemies(killer_id);
+    }
+  }
+}
+
+
+
+// Camera director: switches camera to follow the most interesting bot.
+// Called every ~5 game seconds (1.25 real seconds at 4x) during both building and combat.
+public void direct_camera(int tick) {
+  object[] all_s = shooters();
+  if (sizeof(all_s) == 0) return;
+
+  // Priority 1: find the shooter closest to any enemy (= in combat).
+  object[] all_e = radarall(enemies(), 0, 360, 0, 1000);
+  object engaged = null;
+  float engaged_d = 99999;
+  for (int j = 0; j < sizeof(all_s); j++) {
+    for (int k = 0; k < sizeof(all_e); k++) {
+      float d = distance(all_s[j].position, all_e[k].position);
+      if (d < engaged_d) {
+        engaged_d = d;
+        engaged = all_s[j];
+      }
+    }
+  }
+
+  if (engaged_d < 80 && engaged != null) {
+    camerafocus(engaged);
+    return;
+  }
+
+  // Priority 2: WingedShooter hunting queen.
+  object queen = radar(AlienQueen, 0, 360, 0, 1000);
+  object[] flyers = radarall(WingedShooter);
+  if (queen != null && sizeof(flyers) > 0) {
+    camerafocus(flyers[(tick / 3) % sizeof(flyers)]);
+    return;
+  }
+
+  // Fallback: round-robin through all shooters.
+  camerafocus(all_s[tick % sizeof(all_s)]);
+}
+
+
+extern void object::library() {
+  message("library of utilities loaded!");
+  list("");
+  message("ML: " + new Settings());
+}
+
+public void object::check_terrain_to_queen() {
+  object queen = radar(AlienQueen, 0, 360, 0, 1000);
+  if (queen == null) return;
+  point qp = queen.position;
+  message("bot z=" + position.z + " queen z=" + qp.z);
+  // Check terrain at 10 points between bot and queen
+  for (int i = 0; i <= 10; i++) {
+    point check;
+    check.x = position.x + (qp.x - position.x) * i / 10;
+    check.y = position.y + (qp.y - position.y) * i / 10;
+    float tz = topo(check);
+    message("terrain " + i + "/10: z=" + tz);
+    wait(0.5);
+  }
+}

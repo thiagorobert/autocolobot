@@ -1,0 +1,43 @@
+extern void object::mine_ti() {
+	point  start_pos = position;  // initial.
+	point last_drop_pos;
+	object converter = radar(Converter);
+	object[] allTiOre = radarall(TitaniumOre);
+	int signal = 1;
+	
+	message(sizeof(allTiOre) + " bits of ti ore to mine!");
+	
+	for (int i = 0; i < sizeof(allTiOre); ++i)
+	{
+		point target_pos = allTiOre[i].position;
+		message("-> gathering titanium ore at " + target_pos);
+		moveclose(target_pos);
+		int err = safegrab();
+		if (err != 0) {
+			message("-> can't grab :(");
+			continue;
+		}
+		
+		moveclose(converter.position);
+		safedrop();
+		move(-5);
+		wait(15);
+		move(5);
+		safegrab();
+		
+		int reminder = i % 4;
+		if (i > 0 && reminder == 0) {  // i > 0 to avoid problem with un-initilized 'last_drop_pos'.
+			start_pos = last_drop_pos;
+			signal = signal * -1;
+		}
+		
+		int multiplier = i * 3 * signal;
+		
+		last_drop_pos = organized_pos(start_pos, multiplier);
+		safedrop();
+		if (energyCell.energyLevel < 1) {
+			recharge();
+		}
+	}
+	return;
+}

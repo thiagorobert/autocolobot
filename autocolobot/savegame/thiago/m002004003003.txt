@@ -1,0 +1,27 @@
+extern void object::mine_ti() {
+	point  start = position;  // initial.
+	object converter = radar(Converter);
+	object[] allTiOre = radarall(TitaniumOre);
+	
+	message(sizeof(allTiOre) + " bits of ti ore to mine!");
+	
+	for (int i = 0; i < sizeof(allTiOre); ++i)
+	{
+		point target = allTiOre[i].position;
+		message("titanium ore at " + target);
+		moveclose(target);
+		int err = safegrab();
+		if (err == 0) {
+			 // look for station
+			moveclose(converter.position);
+			drop();     // take the new cell in front
+			move(-5);
+			wait(15);
+			move(5);
+			grab();
+			moveclose(start);
+			drop();
+		}
+	}
+	return;
+}

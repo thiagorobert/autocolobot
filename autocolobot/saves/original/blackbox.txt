@@ -1,0 +1,14 @@
+extern void object::GetBlackBox() {
+	point  start = position;  // initial.
+	object blackbox = radar(BlackBox);
+	point target = blackbox.position;
+	message("blackbox at " + target);
+	moveclose(target);
+	errmode(0);
+	int err = grab();
+	errmode(1);
+	if (err == 0) {
+		moveclose(start);
+		drop();
+	}
+}

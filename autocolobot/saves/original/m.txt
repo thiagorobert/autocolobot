@@ -1,0 +1,62 @@
+extern void object::monitor_combat() {
+  wait(60); // slack to allow some time to save the game and restore safely while the script runs.
+  message("monitoring bog ML settings: " + new Settings());
+
+  while (true) {
+
+    object[] ants = radarall(AlienAnt);
+    message(sizeof(ants) + " ants | " + num_shooters() + " shooters.");
+
+    int n_empty = 0;
+    int n_damaged = 0;
+
+    object[] builders = radarall(WheeledGrabber);
+    if (sizeof(builders) == 0) {
+      message("GAME LOST - Builder destroyed!");
+      // 10042 == INFO_LOSTq in errors.h
+      endmission(10042, 0);
+    }
+    if (builders[0].energyCell.energyLevel <= 0.055) {
+      message("GAME LOST - Builder depleated!");
+      // 10042 == INFO_LOSTq in colobot/src/common/error.h
+      endmission(10042, 0);
+    }
+
+    object[] shooters = shooters();
+    for (int i = 0; i < sizeof(shooters); ++i) {
+      if (shooters[i].energyCell == null) {
+        continue;
+      }
+      if (shooters[i].energyCell.energyLevel <= 0.055) {
+        ++n_empty;
+      }
+      if (shooters[i].shieldLevel < 0.15) {
+        ++n_damaged;
+      }
+    }
+    if (n_empty > 0) {
+      message(n_empty + " shooters already empty!");
+    }
+    if (n_damaged > 0) {
+      message(n_damaged + " shooters near death!");
+    }
+
+    if (sizeof(ants) == 0) {
+      message("GAME WON - All ants killed!");
+      shooters = shooters();
+      message(sizeof(shooters) + " shooters left:");
+
+      for (int i = 0; i < sizeof(shooters); ++i) {
+        message("Final Energy: " + shooters[i].energyCell.energyLevel);
+        message("Final Shield: " + shooters[i].shieldLevel);
+      }
+      while (true) {
+        message("****** attempting spaceship takeoff");
+        radar(SpaceShip).takeoff();
+        wait(60);
+      }
+    }
+
+    wait(60);
+  }
+}

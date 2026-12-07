@@ -1,0 +1,11 @@
+extern void object::summon() {
+	point  start = position;  // initial.
+	object radarout = radar(Me);
+	point target = radarout.position;
+	target.x = target.x - 5;
+	target.y = target.y - 5;
+	int err = moveclose(target);
+	if (err == 0) {
+		  message("we move.");
+	}
+}

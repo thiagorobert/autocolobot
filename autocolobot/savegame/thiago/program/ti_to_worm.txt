@@ -1,0 +1,15 @@
+extern void object::ti_to_worm() {
+	point start_pos = position;
+	object[] all = radarall(AlienWorm);
+	message("# worms: " + sizeof(all));
+
+	for (int i = 0; i < sizeof(all); ++i)
+	{
+		point target_pos = all[i].position;
+		message("-> flying to " + target_pos);
+		moveclose(target_pos);
+		safedrop();
+		moveclose(start_pos, 5, 20, 1);
+		break;
+	}
+}

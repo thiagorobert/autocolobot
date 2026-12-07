@@ -1,0 +1,24 @@
+public class Settings {
+	public int max_range = 102;
+	public int max_range_multiplier = 4;
+	public int approach_d = 41;
+	public int combat_d = 41;
+	public int max_attempts = 8;
+	public float recharge_treshold = 0.41;
+	public float critical_recharge_treshold = 0.13;
+	public float heal_treshold = 0.18;
+	public float critical_heal_treshold = 0.27 ;
+	public float fire_duration = 0.8;
+	public int fire_interval = 4;
+	public int point_of_no_return_d = 250;
+	public float spray_f = 0.1;
+	public bool random = false;
+	
+	public int tracked_shooter_freq = 11;
+	public int bot_build_slack_s = 20;
+}
+
+extern void object::settings() {
+	message("ML library loaded! Settings: ");
+	message("" + new Settings());
+}

@@ -1,0 +1,3 @@
+extern void object::collect_cells() {
+	collect(PowerCell, position, energyCell, true);
+}
