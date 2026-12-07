@@ -66,6 +66,7 @@
 #include "object/object.h"
 #include "object/object_create_exception.h"
 #include "object/object_manager.h"
+#include "object/interface/shielded_object.h"
 
 #include "object/auto/auto.h"
 
@@ -1893,6 +1894,53 @@ void CRobotMain::UpdateShortcuts()
     */
 }
 
+// Autocolobot: one "ACSTATUS" log line with live unit counts and summed shields.
+void CRobotMain::LogAutocolobotStatus()
+{
+    int ts = 0, ws = 0, ants = 0, queens = 0, me = 0;
+    float tsh = 0.0f, qsh = 0.0f;
+    for (CObject* obj : m_objMan->GetAllObjects())
+    {
+        if (obj->Implements(ObjectInterfaceType::Destroyable) &&
+            dynamic_cast<CDestroyableObject*>(obj)->IsDying()) continue;
+        float sh = 0.0f;
+        if (obj->Implements(ObjectInterfaceType::Shielded))
+            sh = dynamic_cast<CShieldedObject*>(obj)->GetShield();
+        switch (obj->GetType())
+        {
+            case OBJECT_MOBILEtc: ts++; tsh += sh; break;
+            case OBJECT_MOBILEfc: ws++; break;
+            case OBJECT_ANT:      ants++; break;
+            case OBJECT_MOTHER:   queens++; qsh += sh; break;
+            case OBJECT_HUMAN:    me++; break;
+            default: break;
+        }
+    }
+    GetLogger()->Info("ACSTATUS t=%.1f ts=%d ws=%d ants=%d queens=%d tsh=%.3f qsh=%.3f me=%d\n",
+                      m_gameTime, ts, ws, ants, queens, tsh, qsh, me);
+
+    // Every 3rd status (~30 game-s): positions, for diagnosing stalls.
+    // CBOT x/y = engine x/z (engine units / g_unit).
+    if (++m_acStatusCount % 3 != 1) return;
+    std::string bots, insects;
+    char buf[64];
+    for (CObject* obj : m_objMan->GetAllObjects())
+    {
+        if (obj->Implements(ObjectInterfaceType::Destroyable) &&
+            dynamic_cast<CDestroyableObject*>(obj)->IsDying()) continue;
+        ObjectType type = obj->GetType();
+        if (type != OBJECT_MOBILEtc && type != OBJECT_MOBILEfc &&
+            type != OBJECT_ANT && type != OBJECT_MOTHER) continue;
+        Math::Vector p = obj->GetPosition() / g_unit;
+        snprintf(buf, sizeof(buf), " %s%d:%.0f,%.0f,%.0f",
+                 type == OBJECT_MOBILEtc ? "T" : type == OBJECT_MOBILEfc ? "W" :
+                 type == OBJECT_MOTHER ? "Q" : "",
+                 obj->GetID(), p.x, p.z, p.y);
+        if (type == OBJECT_ANT) insects += buf; else bots += buf;
+    }
+    GetLogger()->Info("ACPOS t=%.1f units:%s | ants:%s\n", m_gameTime, bots.c_str(), insects.c_str());
+}
+
 CObject* CRobotMain::GetSelectObject()
 {
     if (m_selectObject != nullptr) return m_selectObject;
@@ -2524,6 +2572,14 @@ bool CRobotMain::EventFrame(const Event &event)
                         Autosave();
                     }
                 }
+            }
+
+            // Autocolobot: periodic status line for the excitement metrics (log only,
+            // no gameplay effect; original: no such line). Every 10 game-s.
+            if (m_cheatAutocolobot && m_gameTime >= m_acNextStatusTime)
+            {
+                m_acNextStatusTime = m_gameTime + 10.0f;
+                LogAutocolobotStatus();
             }
         }
     }

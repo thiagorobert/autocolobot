@@ -481,6 +481,7 @@ public:
 
     void        SetCodeBattleSpectatorMode(bool mode);
     void        ToggleAutocolobot();
+    void        LogAutocolobotStatus();  // Autocolobot: excitement-metrics status line
 
 protected:
     bool        EventFrame(const Event &event);
@@ -630,6 +631,8 @@ protected:
     bool            m_hilite = false;
     bool            m_cheatTrainerPilot = false;    // remote trainer?
     bool            m_cheatAutocolobot = false;    // Autocolobot mode.
+    float           m_acNextStatusTime = 0.0f;     // Autocolobot: next ACSTATUS log (game time)
+    int             m_acStatusCount = 0;           // Autocolobot: ACSTATUS lines written
     bool            m_cheatExpectator = false;    // Expectator mode.
     bool            m_friendAim = false;
     bool            m_resetCreate = false;
