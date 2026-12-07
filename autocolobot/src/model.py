@@ -119,7 +119,8 @@ class GameSet:
             self.all_shots.extend(s_list)
             if key in [g.id for g in self.wins]:
                 self.win_shots.extend(s_list)
-                assert len(s_list) >= 5, 'win with just a few shots in ' + key
+                # Autocolobot (2026-12-07): current l.txt no longer logs 'aim y:' shot lines,
+                # so a real win can have 0 shots. Was: assert len(s_list) >= 5.
             elif key in [g.id for g in self.losses]:
                 self.loss_shots.extend(s_list)
 

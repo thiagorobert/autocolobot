@@ -141,8 +141,13 @@ def colobotout(gid, lines):
     builder_destroyed = False
     runtime_secs = 0
     last_line = None
+    engine_win = engine_lose = False  # Autocolobot: engine's own end-of-mission verdict
     for i, l in enumerate(lines):
         last_line = l
+        if 'YOU WIN' in l:
+            engine_win = True
+        if 'YOU LOSE' in l:
+            engine_lose = True
         match = re.match(REGEX_INGAME, l)
         if match:
             gt = float(match.group(1))
@@ -247,6 +252,12 @@ def colobotout(gid, lines):
 
     # This is the only path to set 'win' to True now that I made the game exit when last ant is killed.
     if len(kills) >= 7:
+        win = True
+    # Autocolobot (2026-12-07): the engine's YOU WIN / YOU LOSE line, when present, overrides the
+    # kills>=7 heuristic (a 97-kill game that ended 'All shooters depleted' was scored as a win).
+    if engine_lose:
+        win = False
+    elif engine_win:
         win = True
 
     # If possible, capture the run time.
