@@ -282,6 +282,8 @@ set(BASE_SOURCES
     level/player_profile.cpp
     level/player_profile.h
     level/research_type.h
+    level/autocam.cpp
+    level/autocam.h
     level/robotmain.cpp
     level/robotmain.h
     level/scene_conditions.cpp

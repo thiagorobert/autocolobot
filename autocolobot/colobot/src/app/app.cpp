@@ -154,6 +154,7 @@ CApplication::CApplication(CSystemUtils* systemUtils)
     m_sceneTest = false;
     m_headless = false;
     m_resolutionOverride = false;
+    m_forceWindowed = false;
 
     m_language = LANGUAGE_ENV;
 }
@@ -237,7 +238,8 @@ ParseArgsStatus CApplication::ParseArguments(int argc, char *argv[])
         OPT_HEADLESS,
         OPT_DEVICE,
         OPT_OPENGL_VERSION,
-        OPT_OPENGL_PROFILE
+        OPT_OPENGL_PROFILE,
+        OPT_WINDOWED  // Autocolobot: --windowed (original: none)
     };
 
     option options[] =
@@ -256,6 +258,7 @@ ParseArgsStatus CApplication::ParseArguments(int argc, char *argv[])
         { "graphics", required_argument, nullptr, OPT_DEVICE },
         { "glversion", required_argument, nullptr, OPT_OPENGL_VERSION },
         { "glprofile", required_argument, nullptr, OPT_OPENGL_PROFILE },
+        { "windowed", no_argument, nullptr, OPT_WINDOWED },
         { nullptr, 0, nullptr, 0}
     };
 
@@ -298,6 +301,7 @@ ParseArgsStatus CApplication::ParseArguments(int argc, char *argv[])
                 GetLogger()->Message("  -mod path           load datadir mod from given path\n");
                 GetLogger()->Message("  -resolution WxH     set resolution\n");
                 GetLogger()->Message("  -headless           headless mode - disables graphics, sound and user interaction\n");
+                GetLogger()->Message("  -windowed           run in a window, never fullscreen (Autocolobot)\n");
                 GetLogger()->Message("  -graphics           changes graphics device (one of: default, auto, opengl, gl14, gl21, gl33\n");
                 GetLogger()->Message("  -glversion          sets OpenGL context version to use (either default or version in format #.#)\n");
                 GetLogger()->Message("  -glprofile          sets OpenGL context profile to use (one of: default, core, compatibility, opengles)\n");
@@ -396,6 +400,12 @@ ParseArgsStatus CApplication::ParseArguments(int argc, char *argv[])
             case OPT_HEADLESS:
             {
                 m_headless = true;
+                break;
+            }
+            case OPT_WINDOWED:
+            {
+                // Autocolobot: force a window (never change the display mode).
+                m_forceWindowed = true;
                 break;
             }
             case OPT_DEVICE:
@@ -584,6 +594,10 @@ bool CApplication::Create()
         {
             m_deviceConfig.fullScreen = (iValue == 1);
         }
+
+        // Autocolobot: --windowed wins over the forced fullscreen above (original: no such flag).
+        if (m_forceWindowed)
+            m_deviceConfig.fullScreen = false;
 
         if (! CreateVideoSurface())
             return false; // dialog is in function

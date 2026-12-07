@@ -401,6 +401,8 @@ protected:
 
     //! Headles mode
     bool            m_headless;
+    //! Autocolobot: --windowed given
+    bool            m_forceWindowed;
 
     //! Static buffer for putenv locale
     static char m_languageLocale[50];

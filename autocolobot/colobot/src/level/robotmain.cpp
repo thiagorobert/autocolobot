@@ -52,6 +52,8 @@
 
 #include "graphics/model/model_manager.h"
 
+#include "level/autocam.h"
+#include <cstdlib>
 #include "level/mainmovie.h"
 #include "level/player_profile.h"
 #include "level/scene_conditions.h"
@@ -170,6 +172,7 @@ CRobotMain::CRobotMain()
         m_particle);
 
     m_debugMenu   = MakeUnique<Ui::CDebugMenu>(this, m_engine, m_objMan.get(), m_sound);
+    m_autocam     = MakeUnique<CAutoCam>();  // Autocolobot
 
     m_time = 0.0f;
     m_gameTime = 0.0f;
@@ -572,6 +575,7 @@ void CRobotMain::ChangePhase(Phase phase)
         {
             LevelLoadingError("An error occurred while trying to load a level", e);
         }
+        m_autocam->Reset();  // Autocolobot
         ToggleAutocolobot();
     }
 
@@ -1252,6 +1256,14 @@ void CRobotMain::ExecuteCmd(const std::string& cmd)
             m_camera->SetType(Gfx::CAM_TYPE_PLANE);
             m_cheatExpectator = !m_cheatExpectator;
 	          SetCodeBattleSpectatorMode(m_cheatExpectator);
+            return;
+        }
+
+        if (cmd == "autocam")
+        {
+            // Autocolobot: toggle the aerial follow-the-battle camera.
+            m_autocam->SetEnabled(!m_autocam->GetEnabled());
+            if (!m_autocam->GetEnabled()) ExecuteCmd("controller");
             return;
         }
 
@@ -2583,6 +2595,9 @@ bool CRobotMain::EventFrame(const Event &event)
                 m_acNextStatusTime = m_gameTime + 10.0f;
                 LogAutocolobotStatus();
             }
+
+            // Autocolobot: aerial follow-the-battle camera (render/log only, see level/autocam.cpp).
+            m_autocam->Frame(event.rTime, m_gameTime);
         }
     }
 
@@ -6239,6 +6254,10 @@ void CRobotMain::ToggleAutocolobot()
           ExecuteCmd("controller");
           ExecuteCmd("addfreezer");
           ExecuteCmd("noclip");
+          // Autocolobot: COLOBOT_AUTOCAM=1 turns on the aerial follow-the-battle camera.
+          const char* autocam = getenv("COLOBOT_AUTOCAM");
+          if (autocam != nullptr && std::string(autocam) == "1")
+              m_autocam->SetEnabled(true);
      } else {
           GetLogger()->Info("Autocolobot disabled!\n");
           m_endTakeImmediat = false;

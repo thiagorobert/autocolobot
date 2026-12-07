@@ -176,6 +176,8 @@ const int SATCOM_MAX        = 6;
  *
  * \nosubgrouping
  */
+class CAutoCam;
+
 class CRobotMain : public CSingleton<CRobotMain>
 {
 public:
@@ -633,6 +635,7 @@ protected:
     bool            m_cheatAutocolobot = false;    // Autocolobot mode.
     float           m_acNextStatusTime = 0.0f;     // Autocolobot: next ACSTATUS log (game time)
     int             m_acStatusCount = 0;           // Autocolobot: ACSTATUS lines written
+    std::unique_ptr<CAutoCam> m_autocam;          // Autocolobot: aerial follow-the-battle camera
     bool            m_cheatExpectator = false;    // Expectator mode.
     bool            m_friendAim = false;
     bool            m_resetCreate = false;
