@@ -26,7 +26,8 @@
  *     (queens while alive, else the ants near the tanks) to the tanks near the look-at, so
  *     the view is always over the tanks towards the enemy; it follows slowly (tau 4 real s,
  *     <= 8 deg per real s). The eye sweeps base +-70 deg, sinusoidally, one back-and-forth
- *     per 100 REAL seconds (independent of game speed). Pitch is 45 deg down and rises (up to 80 deg,
+ *     per 100 REAL seconds (independent of game speed). Pitch is 28 deg down (env COLOBOT_AUTOCAM_PITCH;
+ *     v5: 45) and rises (up to 80 deg,
  *     5 deg steps) when terrain would block the line of sight at the current azimuth or
  *     2.5 real s ahead on the arc; it eases up (tau 0.35 real s) and back down (2 real s).
  *     (v3: fixed azimuth, 50 deg; v4: full orbit per 75 real s.)
@@ -45,8 +46,9 @@
  *       else what it flies toward (a point up to 45 m ahead towards the nearest enemy). Look-at =
  *       a third of the way from the flyer to the focus, in 3-D (the flyer cruises 20-55 m above the
  *       ground); radius 0.5 x the 3-D separation + 6 m (18..45 m), distance 1.15 x radius (28..60 m,
- *       as the arc); pitch = the flyer->focus descent + 15 deg (35..70), so the flyer is low in the
- *       frame with its target ahead; azimuth from the focus to the flyer (over its shoulder),
+ *       as the arc); pitch = the base pitch (28 deg, as the arc), or the flyer->focus descent - 28 deg
+ *       when that is higher, so the flyer is in the upper part of the frame with its target below
+ *       and ahead and the horizon in view (before 12-08 evening: descent + 15, 35..70 deg); azimuth from the focus to the flyer (over its shoulder),
  *       low-pass 3 real s, <= 12 deg per real s. The look-at follows the flyer every frame through
  *       a critically damped spring (1.5 game-s) with the flyer's velocity as feed-forward, so it
  *       does not lag a 12.5 m/s flyer.
@@ -145,7 +147,11 @@ const float INTRO_DEFAULT = 15.0f;
 // eases up with PITCH_UP_TAU and back down with PITCH_DOWN_TAU (real seconds).
 const float PITCH_LOOKAHEAD_REAL = 2.5f;
 const float PITCH_UP_TAU = 0.35f, PITCH_DOWN_TAU = 2.0f;
-const float PITCH = 45.0f * Math::PI / 180.0f;   // v5 (v3/v4: 50): flatter, looks towards the enemy
+// Base elevation of the camera above its look-at, for the arc AND the flyer phase: env
+// COLOBOT_AUTOCAM_PITCH in degrees, default 28 (2026-12-08, human: "a little too high", asked for
+// 25-30 deg; was 45 for the arc, v3/v4 50, and 35..70 for the flyer phase). Terrain clearance can still
+// raise it (PlaceCamera, 5-deg steps up to PITCH_MAX).
+const float PITCH_DEFAULT_DEG = 28.0f;
 const float PITCH_MAX = 80.0f * Math::PI / 180.0f;
 const float ARC_LIFT = 2.0f * M;      // arc look-at height above the terrain (v5)
 
@@ -162,8 +168,13 @@ const float FLY_AHEAD = 45.0f * M;
 //  a look-at nearer the flyer keeps it off the bottom edge at the closer distance)
 const float FLY_FOCUS_SHARE = 0.33f;
 const float FLY_R_PAD = 6.0f * M, FLY_R_MIN = 18.0f * M, FLY_R_MAX = 45.0f * M;
-const float FLY_PITCH = 35.0f * Math::PI / 180.0f;        // minimum
-const float FLY_PITCH_OVER = 15.0f * Math::PI / 180.0f;   // above the flyer->focus descent
+// 2026-12-08 (human: lower, 25-30 deg): the flyer-phase pitch is the base pitch (COLOBOT_AUTOCAM_PITCH,
+// 28), so the eye sits BELOW the flyer->focus line: the flyer shows in the upper part of the frame, its
+// target in the lower part, and the horizon at the top. When the flyer is steeply above its target
+// (descent > base + 28 deg) the pitch rises to descent - 28 deg, which keeps the flyer inside the
+// +-28.6-deg vertical field of view (about +22 deg; offline geometry check, logs/camfs/tools/pitchsim.py).
+// (Before: descent + 15 deg, 35..70 deg: 63-66 deg in the cruise, which looked down on the flyer.)
+const float FLY_PITCH_UNDER = 28.0f * Math::PI / 180.0f;  // max angle of the eye below the flyer->focus line
 const float FLY_PITCH_TOP = 70.0f * Math::PI / 180.0f;
 const float FLY_PITCH_TAU = 1.0f;        // real s
 const float FLY_SPRING_TAU = 1.5f;       // game s
@@ -260,6 +271,7 @@ CAutoCam::CAutoCam()
     m_trigCombat = std::max(0, static_cast<int>(EnvFloat("COLOBOT_AUTOCAM_FLYER_COMBAT", 2.0f)));
     m_trigTime = std::max(0.0f, EnvFloat("COLOBOT_AUTOCAM_FLYER_TIME", 240.0f));
     m_btLen = std::max(0.5f, EnvFloat("COLOBOT_AUTOCAM_BACKTRACK", 6.0f));
+    m_basePitch = Math::Clamp(EnvFloat("COLOBOT_AUTOCAM_PITCH", PITCH_DEFAULT_DEG), 10.0f, 80.0f) * Math::PI / 180.0f;
     Reset();
 }
 
@@ -277,7 +289,7 @@ void CAutoCam::Reset()
     m_switchCut = false;
     m_applied = false;
     m_cuts = 0;
-    m_pitch = PITCH;
+    m_pitch = m_basePitch;
     m_baseAz = m_rawBaseAz = atan2f(-1.0f, 1.0f);
     m_arcT = 0.0f;
     m_introState = 0;
@@ -322,9 +334,9 @@ void CAutoCam::SetEnabled(bool enabled, bool atStart)
     if (enabled)
     {
         ApplyDrawDistance();
-        GetLogger()->Info("ACCAM config intro=%.1f flyer=%d progress=%.0f combat=%d time=%.0f backtrack=%.1f\n",
+        GetLogger()->Info("ACCAM config intro=%.1f flyer=%d progress=%.0f combat=%d time=%.0f backtrack=%.1f pitch=%.0f\n",
                           m_introState != 0 ? m_introLen : 0.0f, m_flyerOn ? 1 : 0, m_trigProgress * 100.0f,
-                          m_trigCombat, m_trigTime, m_btLen);
+                          m_trigCombat, m_trigTime, m_btLen, m_basePitch * 180.0f / Math::PI);
     }
 }
 
@@ -685,7 +697,7 @@ void CAutoCam::UpdateCamera(float dt, float gameTime)
         else m_btAzDelta += WrapAngle(rawDelta - m_btAzDelta);
         Math::Vector bLook = m_fLook + (look - m_fLook) * u;
         float bDist = fDist + (dist - fDist) * u + m_btRise * bump;
-        float bPitch = m_fPitch + (PITCH - m_fPitch) * u + BT_PITCH_RISE * bump;
+        float bPitch = m_fPitch + (m_basePitch - m_fPitch) * u + BT_PITCH_RISE * bump;
         float bAz = m_fAz + m_btAzDelta * u;
         float bLift = m_fLift + (ARC_LIFT - m_fLift) * u;
         m_radiusShown = m_fRadius + (m_radius - m_fRadius) * u;
@@ -699,7 +711,7 @@ void CAutoCam::UpdateCamera(float dt, float gameTime)
     else
     {
         m_radiusShown = m_radius;
-        PlaceCamera(look, dist, PITCH, az, ArcAzimuth(m_arcT + PITCH_LOOKAHEAD_REAL), dtReal, cut, ARC_LIFT);
+        PlaceCamera(look, dist, m_basePitch, az, ArcAzimuth(m_arcT + PITCH_LOOKAHEAD_REAL), dtReal, cut, ARC_LIFT);
     }
 
     if (gameTime >= m_nextLog || cut)
@@ -863,7 +875,7 @@ void CAutoCam::IntroFrame(float realDt, float gameTime)
                               m_fAz, m_fLift});
         }
         else
-            m_keys.push_back({followLook, followDist, PITCH, ArcAzimuth(0.0f), ARC_LIFT});
+            m_keys.push_back({followLook, followDist, m_basePitch, ArcAzimuth(0.0f), ARC_LIFT});
         m_introT = 0.0f;
         m_introState = 2;
         ApplyDrawDistance(2000.0f * M);
@@ -1063,8 +1075,9 @@ void CAutoCam::FlyerSample(float gameTime)
     m_fOffset = (m_focus - fp) * FLY_FOCUS_SHARE;         // 3-D
     m_fRawRadius = Math::Clamp(0.5f * sqrtf(s * s + drop * drop) + FLY_R_PAD, FLY_R_MIN, FLY_R_MAX);
     if (s > FLY_AZ_MIN_SEP) m_fRawAz = atan2f(-sep.z, -sep.x);   // eye on the flyer's side of the focus
-    m_fRawPitch = Math::Clamp(atan2f(std::max(drop, 0.0f), std::max(s, 1.0f)) + FLY_PITCH_OVER,
-                              FLY_PITCH, FLY_PITCH_TOP);
+    float descent = atan2f(std::max(drop, 0.0f), std::max(s, 1.0f));
+    m_fRawPitch = Math::Clamp(std::max(m_basePitch, descent - FLY_PITCH_UNDER), m_basePitch,
+                              std::max(m_basePitch, FLY_PITCH_TOP));
     Math::Vector rawLook = fp + m_fOffset;
 
     if (!m_fInit)

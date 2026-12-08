@@ -29,6 +29,8 @@
 #   FLYER_PROGRESS=<%> / FLYER_COMBAT=<tanks> / FLYER_TIME=<game s> / BACKTRACK=<real s>
 #              the flyer -> backtrack trigger, whichever comes first (defaults 70 / 2 / 240; 0 = off)
 #              and the backtrack move length (default 6) (engine COLOBOT_AUTOCAM_FLYER_PROGRESS, ...)
+#   CAM_PITCH=<deg>  autocam elevation above its look-at, for the arc and the flyer phase (default 28; the flyer
+#              phase rises above it only when the flyer is steeply above its target) (engine COLOBOT_AUTOCAM_PITCH)
 #   WAIT=<s>   if another colobot is running when a game is due, wait up to <s> s for it to end
 #              (default 0 = refuse at once). Either way the batch exits with status 3 rather than
 #              start a game next to another colobot.
@@ -131,6 +133,7 @@ for i in $(seq 1 "$N"); do
   COLOBOT_AUTOCAM=${AUTOCAM:-0} COLOBOT_AUTOCAM_INTRO=${INTRO:-15} COLOBOT_AUTOCAM_FLYER=${FLYER:-1} \
   COLOBOT_AUTOCAM_FLYER_PROGRESS=${FLYER_PROGRESS:-70} COLOBOT_AUTOCAM_FLYER_COMBAT=${FLYER_COMBAT:-2} \
   COLOBOT_AUTOCAM_FLYER_TIME=${FLYER_TIME:-240} COLOBOT_AUTOCAM_BACKTRACK=${BACKTRACK:-6} \
+  COLOBOT_AUTOCAM_PITCH=${CAM_PITCH:-28} \
   timeout "$TMO" nice -n 10 "$COLOBOT_INSTALL/games/colobot" --datadir "$DATADIR" --loglevel info \
     --runscene missions303 "${mode[@]}" 2> "$log" &
   tpid=$!   # timeout's pid; nice execs into colobot, so our colobot's parent is $tpid

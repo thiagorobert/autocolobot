@@ -104,6 +104,7 @@ private:
     int m_trigCombat = 2;         // COLOBOT_AUTOCAM_FLYER_COMBAT (tanks in combat; 0 = off)
     float m_trigTime = 240.0f;    // COLOBOT_AUTOCAM_FLYER_TIME (game s; 0 = off)
     float m_btLen = 6.0f;         // COLOBOT_AUTOCAM_BACKTRACK (real s)
+    float m_basePitch = 0.4887f;  // COLOBOT_AUTOCAM_PITCH (env in degrees, default 28): arc + flyer-phase elevation
 
     int m_phase = PH_NONE;
     bool m_startPending = false;  // StartPhases() still to run
