@@ -7,7 +7,11 @@
 # volcano-arena/variants/. A variant dir may hold ai/*.txt, scene/scene.txt and/or
 # savegame/data.sav; those files
 # are copied over the base ones in the installed datadir (the committed base files are never
-# modified, so every variant stays recoverable).
+# modified, so every variant stays recoverable). A variant dir may also hold a `parent` file:
+# one variant name per line, applied (recursively, in order) before the variant's own files, so
+# a variant only stores what it changes. The last savegame/data.sav in that order wins. A variant
+# reached twice is applied once, at its first position (so "v6-oc" then "v6-4f-q1", both children
+# of v6-all-flyers, give v6-oc's flyer.txt with v6-4f-q1's save).
 #
 # Logs: $LOGS_ROOT/volcano/<variant>-<stamp>.log (+ .time with real seconds). Never commit them.
 # Guardrails (AGENT.md): headless, --resolution 1368x768, nice -n 10, one game at a time.
@@ -58,19 +62,33 @@ require_no_colobot() {
 }
 
 # --- install the volcano + variant overlay (before every game) ---
-VD=$VA/variants/$VARIANT
-[ "$VARIANT" = base ] || [ -d "$VD" ] || { echo "no variant dir $VD" >&2; exit 1; }
+# Overlay order: base, then each variant in `parent` files (depth first), then the variant itself.
+CHAIN=()
+resolve_chain() {   # appends $1's parents (recursively) and then $1 to CHAIN; each variant once
+  local v=$1 p c
+  for c in "${CHAIN[@]}"; do [ "$c" = "$v" ] && return; done
+  [ -d "$VA/variants/$v" ] || { echo "no variant dir $VA/variants/$v" >&2; exit 1; }
+  [ ${#CHAIN[@]} -lt 20 ] || { echo "variant parent chain too deep (cycle?) at $v" >&2; exit 1; }
+  if [ -f "$VA/variants/$v/parent" ]; then
+    while read -r p; do [ -n "$p" ] && resolve_chain "$p"; done < "$VA/variants/$v/parent"
+  fi
+  CHAIN+=("$v")
+}
+[ "$VARIANT" = base ] || resolve_chain "$VARIANT"
 SAVE=$VA/savegame/data.sav
-[ "$VARIANT" != base ] && [ -f "$VD/savegame/data.sav" ] && SAVE=$VD/savegame/data.sav
+for v in "${CHAIN[@]}"; do [ -f "$VA/variants/$v/savegame/data.sav" ] && SAVE=$VA/variants/$v/savegame/data.sav; done
+[ "$VARIANT" = base ] || echo "overlay: base ${CHAIN[*]} (save: ${SAVE#$VA/})"
 install_overlay() {
   [ -f "$L3/scene_original.txt" ] || cp "$L3/scene.txt" "$L3/scene_original.txt"
   cp "$VA/scene/scene.txt" "$L3/scene.txt"
   cp "$VA/textures/relief_volcano_big.png" "$DATADIR/textures/"
   cp "$VA"/ai/*.txt "$DATADIR/ai/"
-  if [ "$VARIANT" != base ]; then
+  local v VD
+  for v in "${CHAIN[@]}"; do
+    VD=$VA/variants/$v
     [ -d "$VD/ai" ] && cp "$VD"/ai/*.txt "$DATADIR/ai/"
     [ -f "$VD/scene/scene.txt" ] && cp "$VD/scene/scene.txt" "$L3/scene.txt"
-  fi
+  done
   # The user save dir is searched first (reference/engine.md), so the game loads this copy.
   cmp -s "$SAVE" "$SAV/data.sav" || cp "$SAVE" "$SAV/data.sav"
 }
