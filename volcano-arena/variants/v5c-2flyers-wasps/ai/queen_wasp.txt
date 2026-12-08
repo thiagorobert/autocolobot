@@ -1,0 +1,29 @@
+// Wasp queen (Volcano v5c, 2026-12-08): an AlienQueen that produces AlienWasps. Colobot has no
+// separate "flying queen": stock lady01.txt (Tropica's far queen) is an AlienQueen script that
+// produces AlienWasp with wasp01.txt, with no wait (as fast as the CBOT loop runs) and a cap of 20.
+// Stock wasp01.txt: a wasp grabs OrgaMatter (made by an AlienNest), flies over a LANDED bot or
+// building and drops it; the falling ball kills what it touches (FallingObject damage, infinite
+// force). This queen spawns one wasp every 8 s while fewer than cmdline(0) wasps (all queens
+// together) are alive, and logs "WASPS n=<alive>" (log only). Wasps run wasp_volcano.txt (wasp01.txt
+// + grab/drop log lines).
+extern void object::ProduceWasps()
+{
+  errmode(0);
+  float cap = cmdline(0);
+  if (cap <= 0) cap = 6;
+  while (true)
+  {
+    wait(8);
+    int count = 0;
+    int i = 0;
+    while (true)
+    {
+      object item = retobject(i);
+      if (item == null) break;
+      if (item.category == AlienWasp) count = count + 1;
+      i = i + 1;
+    }
+    if (count < cap) produce(position, orientation, AlienWasp, "wasp_volcano.txt");
+    message("WASPS " + id + " n=" + count);
+  }
+}
