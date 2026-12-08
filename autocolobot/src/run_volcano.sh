@@ -17,6 +17,18 @@
 #   UI=1       show the game in a window on $DISPLAY (--windowed, never fullscreen) instead of -headless
 #   INTRO=<s>  autocam intro flyover length in real seconds (default 15; 0 = off). The simulation
 #              is frozen while it flies (engine COLOBOT_AUTOCAM_INTRO). Only with AUTOCAM=1.
+#   WAIT=<s>   if another colobot is running when a game is due, wait up to <s> s for it to end
+#              (default 0 = refuse at once). Either way the batch exits with status 3 rather than
+#              start a game next to another colobot.
+#
+# Concurrency guard (one game per machine, so frame time and CPU are never shared):
+#   - the batch holds the machine-wide lock $LOCK for its whole life (a second run_volcano.sh
+#     refuses to start, so it can't re-install a different variant between our games);
+#   - before EVERY game it refuses (or waits, WAIT=) while any colobot process is running, even
+#     one started by another runner or another runtime (run_flyer.sh, auto.py, by hand);
+#   - the variant overlay is re-installed before every game;
+#   - during the game a watcher samples every 5 s for foreign colobot processes; if it sees one, the
+#     log gets a "CONCURRENT: pid ..." line and the batch prints a warning (exclude that game).
 set -u
 VARIANT=${1:?variant}; N=${2:?N}; TMO=${3:-1200}
 ROOT=${ROOT:-/workspace/autocolobot}
@@ -29,23 +41,42 @@ L3=$DATADIR/levels/missions/chapter003/level003
 SAV=$HOME/.local/share/colobot/savegame/thiago/saveTropica3
 mkdir -p "$LOGS_ROOT/volcano" "$SAV"
 
-if pgrep -x colobot >/dev/null; then echo "colobot already running; refusing" >&2; exit 1; fi
+LOCK=${COLOBOT_LOCK:-/tmp/autocolobot-colobot.lock}
+exec 9>>"$LOCK"
+if ! flock -n 9; then echo "another batch holds $LOCK; refusing" >&2; exit 3; fi
 
-# --- install the volcano + variant overlay ---
-[ -f "$L3/scene_original.txt" ] || cp "$L3/scene.txt" "$L3/scene_original.txt"
-cp "$VA/scene/scene.txt" "$L3/scene.txt"
-cp "$VA/textures/relief_volcano_big.png" "$DATADIR/textures/"
-cp "$VA"/ai/*.txt "$DATADIR/ai/"
-if [ "$VARIANT" != base ]; then
-  VD=$VA/variants/$VARIANT
-  [ -d "$VD" ] || { echo "no variant dir $VD" >&2; exit 1; }
-  [ -d "$VD/ai" ] && cp "$VD"/ai/*.txt "$DATADIR/ai/"
-  [ -f "$VD/scene/scene.txt" ] && cp "$VD/scene/scene.txt" "$L3/scene.txt"
-fi
+# Refuse (exit 3) unless no colobot process is running; with WAIT=<s>, wait up to <s> s first.
+require_no_colobot() {
+  local waited=0 pids
+  while pids=$(pgrep -x colobot | tr '\n' ' ') && [ -n "$pids" ]; do
+    if [ "$waited" -ge "${WAIT:-0}" ]; then
+      echo "[$(date +%T)] colobot already running (pid $pids); refusing to start a game" >&2; exit 3
+    fi
+    [ "$waited" = 0 ] && echo "[$(date +%T)] colobot running (pid $pids); waiting up to ${WAIT:-0}s"
+    sleep 10; waited=$((waited + 10))
+  done
+}
+
+# --- install the volcano + variant overlay (before every game) ---
+VD=$VA/variants/$VARIANT
+[ "$VARIANT" = base ] || [ -d "$VD" ] || { echo "no variant dir $VD" >&2; exit 1; }
 SAVE=$VA/savegame/data.sav
-[ "$VARIANT" != base ] && [ -f "$VA/variants/$VARIANT/savegame/data.sav" ] && SAVE=$VA/variants/$VARIANT/savegame/data.sav
-# The user save dir is searched first (reference/engine.md), so the game loads this copy.
-cmp -s "$SAVE" "$SAV/data.sav" || cp "$SAVE" "$SAV/data.sav"
+[ "$VARIANT" != base ] && [ -f "$VD/savegame/data.sav" ] && SAVE=$VD/savegame/data.sav
+install_overlay() {
+  [ -f "$L3/scene_original.txt" ] || cp "$L3/scene.txt" "$L3/scene_original.txt"
+  cp "$VA/scene/scene.txt" "$L3/scene.txt"
+  cp "$VA/textures/relief_volcano_big.png" "$DATADIR/textures/"
+  cp "$VA"/ai/*.txt "$DATADIR/ai/"
+  if [ "$VARIANT" != base ]; then
+    [ -d "$VD/ai" ] && cp "$VD"/ai/*.txt "$DATADIR/ai/"
+    [ -f "$VD/scene/scene.txt" ] && cp "$VD/scene/scene.txt" "$L3/scene.txt"
+  fi
+  # The user save dir is searched first (reference/engine.md), so the game loads this copy.
+  cmp -s "$SAVE" "$SAV/data.sav" || cp "$SAVE" "$SAV/data.sav"
+}
+
+require_no_colobot
+install_overlay
 
 for i in $(seq 1 "$N"); do
   # touch $LOGS_ROOT/volcano/STOP to end the batch after the current game (early stop).
@@ -54,6 +85,8 @@ for i in $(seq 1 "$N"); do
   while awk "BEGIN{exit !($load > 8)}"; do
     echo "load $load > 8, pausing 60 s"; sleep 60; load=$(cut -d' ' -f1 /proc/loadavg)
   done
+  require_no_colobot
+  install_overlay
   stamp=$(date +%Y%m%d%H%M%S)
   tag=""; [ "${AUTOCAM:-0}" = 1 ] && tag="$tag-cam"; [ "${UI:-0}" = 1 ] && tag="$tag-ui"
   log=$LOGS_ROOT/volcano/$VARIANT$tag-$stamp.log
@@ -61,10 +94,27 @@ for i in $(seq 1 "$N"); do
   start=$(date +%s.%N)
   if [ "${UI:-0}" = 1 ]; then mode=(--windowed); else mode=(-headless); fi
   COLOBOT_AUTOCAM=${AUTOCAM:-0} COLOBOT_AUTOCAM_INTRO=${INTRO:-15} timeout "$TMO" nice -n 10 "$COLOBOT_INSTALL/games/colobot" --datadir "$DATADIR" --loglevel info \
-    --runscene missions303 --resolution 1368x768 "${mode[@]}" 2> "$log"
-  rc=$?
+    --runscene missions303 --resolution 1368x768 "${mode[@]}" 2> "$log" &
+  tpid=$!   # timeout's pid; nice execs into colobot, so our colobot's parent is $tpid
+  foreign=$(mktemp)
+  ( while kill -0 "$tpid" 2>/dev/null; do
+      for p in $(pgrep -x colobot); do
+        [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$tpid" ] || echo "$p"
+      done >> "$foreign"
+      sleep 5
+    done ) &
+  wpid=$!
+  wait "$tpid"; rc=$?
+  kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+  pgrep -x colobot >> "$foreign"   # final sample: ours has exited, so any colobot now is foreign
   secs=$(echo "$(date +%s.%N) - $start" | bc)
   if [ $rc -eq 124 ]; then echo "TIMEDOUT: $secs seconds" >> "$log"; else echo "DONE: $secs seconds" >> "$log"; fi
+  if [ -s "$foreign" ]; then
+    others=$(sort -un "$foreign" | tr '\n' ' ')
+    echo "CONCURRENT: pid $others" >> "$log"
+    echo "[$(date +%T)] WARNING: another colobot (pid $others) ran during this game; exclude it" >&2
+  fi
+  rm -f "$foreign"
   echo "$secs" > "${log%.log}.time"
   python3 "$(dirname "$0")/excite.py" "$log" | head -2
 done
