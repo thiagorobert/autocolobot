@@ -1,0 +1,53 @@
+// V6 all-flyer BASELINE: the aiming of air_support.txt (the V5 WingedShooter) unchanged,
+// only generalised so a squad of flyers can win: queens are targets too, and the squad
+// flies to the queens first, then to the nearest ant (air_support.txt never shoots queens).
+// Aim/fire block = air_support.txt: radar 40, turn, aim(-30), fire(0.05), creep forward.
+extern void object::Flyer()
+{
+  errmode(0);
+
+  // Launch
+  aim(-30);
+  jet(1);
+  wait(2);
+
+  while (true)
+  {
+    // === MAINTAIN LOW ALTITUDE === (as air_support.txt)
+    float alt = position.z - topo(position);
+    if (alt < 6) { jet(0.8); wait(0.3); }
+    else if (alt > 12) { jet(-0.4); wait(0.2); }
+    else { jet(0.05); }
+
+    // === ENGAGE anything within 40 === (as air_support.txt, plus queens)
+    object t = radar(AlienAnt, 0, 360, 0, 40);
+    if (t == null) t = radar(AlienQueen, 0, 360, 0, 40);
+    if (t != null)
+    {
+      turn(direction(t.position));
+      aim(-30);
+      fire(0.05);
+      motor(0.3, 0.3);
+      wait(0.2);
+      motor(0, 0);
+      continue;
+    }
+
+    // === TRAVEL: queens first, then the nearest ant ===
+    object goal = radar(AlienQueen, 0, 360, 0, 5000);
+    if (goal == null) goal = radar(AlienAnt, 0, 360, 0, 5000);
+    if (goal != null)
+    {
+      float gd = distance2d(position, goal.position);
+      turn(direction(goal.position));
+      motor(1, 1);
+      if (gd > 200) wait(3);
+      else wait(1);
+      motor(0, 0);
+    }
+    else
+    {
+      wait(0.5);
+    }
+  }
+}
