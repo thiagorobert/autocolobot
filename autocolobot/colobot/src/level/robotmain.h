@@ -484,6 +484,7 @@ public:
     void        SetCodeBattleSpectatorMode(bool mode);
     void        ToggleAutocolobot();
     void        LogAutocolobotStatus();  // Autocolobot: excitement-metrics status line
+    void        LogAcGun();  // Autocolobot: ACGUN shot/hit counters (log only)
 
 protected:
     bool        EventFrame(const Event &event);

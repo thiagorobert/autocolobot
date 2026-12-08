@@ -102,8 +102,12 @@ The current layout is the following:
 */
 
 //! Entry point to the program
+// Autocolobot: extern "C" was unconditional; GCC 15 -pedantic-errors rejects it on ::main.
+// Keep it only where SDL renames main to SDL_main (Windows/macOS).
+#ifdef main
 extern "C"
 {
+#endif
 
 int main(int argc, char *argv[])
 {
@@ -201,4 +205,6 @@ int main(int argc, char *argv[])
     return code;
 }
 
+#ifdef main
 } // extern "C"
+#endif

@@ -1,0 +1,101 @@
+// V6 all-flyer WingedShooter AI with computed aim (flyer-aim topic, 2026-12-07).
+// Baseline (variants/v6-all-flyers/alt/flyer_baseline.txt = air_support.txt aiming) fired at a
+// fixed aim(-30) while creeping forward, from 6-12 above the ground, at anything within 40.
+// This version:
+//  - stops (hovers) before shooting, turns to face the target
+//  - computes the gun elevation from the real geometry: muzzle 1.6 above position.z, target
+//    centre ~0.5 below target.position.z (ant crash sphere), atan2(dz, dh), clamped to -70..+10
+//  - leads a moving target by its velocity x (bullet flight time + reaction time)
+//  - keeps the shot inside the -70 deg cone: backs off if the target is too steep below
+//  - short bursts for ants (one particle hit kills), long bursts for queens (500 hits)
+//  - re-acquires the nearest target before every burst
+float GUNH() { return 1.6; }      // muzzle height above own position.z (cannon part y=5.3+1 world / 4)
+float BULLET() { return 50.0; }   // PARTIGUN1 speed 200 world/s = 50 CBOT/s (2 s life = 100 CBOT)
+
+extern void object::Flyer()
+{
+  errmode(0);
+  jet(1);
+  wait(1.5);
+
+  while (true)
+  {
+    hold_altitude(10);
+
+    object t = radar(AlienAnt, 0, 360, 0, 45);
+    if (t == null) t = radar(AlienQueen, 0, 360, 0, 60);
+    if (t != null)
+    {
+      engage(t);
+      continue;
+    }
+
+    // travel: queens first, then the nearest ant
+    object goal = radar(AlienQueen, 0, 360, 0, 5000);
+    if (goal == null) goal = radar(AlienAnt, 0, 360, 0, 5000);
+    if (goal != null)
+    {
+      float gd = distance2d(position, goal.position);
+      turn(direction(goal.position));
+      motor(1, 1);
+      if (gd > 200) wait(3);
+      else wait(1);
+      motor(0, 0);
+    }
+    else
+    {
+      wait(0.5);
+    }
+  }
+}
+
+void object::hold_altitude(float want)
+{
+  float alt = position.z - topo(position);
+  if (alt < want - 3) { jet(0.8); }
+  else if (alt > want + 4) { jet(-0.4); }
+  else { jet(0.05); }
+}
+
+void object::engage(object t)
+{
+  motor(0, 0);
+  int isq = 0;
+  if (t.category == AlienQueen) isq = 1;
+  for (int k = 0; k < 6; k = k + 1)
+  {
+    if (t == null) return;
+    hold_altitude(10);
+    point p = t.position;
+    point v = t.velocity;
+    float dh = distance2d(position, p);
+    float dz = (p.z - 0.5) - (position.z + GUNH());
+    if (isq == 1) dz = (p.z + 1.0) - (position.z + GUNH());
+    if (dh > 60) return;
+
+    // too steep below us for the -70 deg gun: back off a little
+    if (dz < 0 and dh < -dz / tan(60))
+    {
+      turn(direction(p));
+      motor(-1, -1);
+      wait(0.5);
+      motor(0, 0);
+      continue;
+    }
+
+    // lead: where the target will be when the bullet arrives (+0.3 s reaction for turn/aim)
+    float tf = sqrt(dh*dh + dz*dz) / BULLET() + 0.3;
+    point q = p;
+    q.x = p.x + v.x * tf;
+    q.y = p.y + v.y * tf;
+    float qh = distance2d(position, q);
+    float av = atan2(dz, qh);
+    if (av < -70) av = -70;
+    if (av > 10) av = 10;
+    turn(direction(q));
+    aim(av, 0);
+    if (isq == 1) fire(1.0);
+    else fire(0.15);
+    if (isq == 0) return;   // an ant: re-acquire (it is usually dead now)
+  }
+}

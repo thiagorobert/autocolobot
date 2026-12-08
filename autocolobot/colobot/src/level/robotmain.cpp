@@ -582,6 +582,7 @@ void CRobotMain::ChangePhase(Phase phase)
 
     if (m_phase == PHASE_WIN)
     {
+        LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU WIN\n");
         m_sound->StopAll();
         if (m_endingWin.empty())
@@ -628,6 +629,7 @@ void CRobotMain::ChangePhase(Phase phase)
     if (m_phase == PHASE_LOST)
     {
         /** Autocolobot **/
+        LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU LOSE\n");
         GetLogger()->Info("Autocolobot quitting game!\n");
         m_eventQueue->AddEvent(Event(EVENT_QUIT));
@@ -1912,7 +1914,7 @@ void CRobotMain::UpdateShortcuts()
 void CRobotMain::LogAutocolobotStatus()
 {
     int ts = 0, ws = 0, ants = 0, queens = 0, me = 0;
-    float tsh = 0.0f, qsh = 0.0f, ten = 0.0f;
+    float tsh = 0.0f, qsh = 0.0f, ten = 0.0f, wsh = 0.0f, wen = 0.0f;
     for (CObject* obj : m_objMan->GetAllObjects())
     {
         if (obj->Implements(ObjectInterfaceType::Destroyable) &&
@@ -1923,15 +1925,16 @@ void CRobotMain::LogAutocolobotStatus()
         switch (obj->GetType())
         {
             case OBJECT_MOBILEtc: ts++; tsh += sh; ten += GetObjectEnergyLevel(obj); break;
-            case OBJECT_MOBILEfc: ws++; break;
+            case OBJECT_MOBILEfc: ws++; wsh += sh; wen += GetObjectEnergyLevel(obj); break;
             case OBJECT_ANT:      ants++; break;
             case OBJECT_MOTHER:   queens++; qsh += sh; break;
             case OBJECT_HUMAN:    me++; break;
             default: break;
         }
     }
-    GetLogger()->Info("ACSTATUS t=%.1f ts=%d ws=%d ants=%d queens=%d tsh=%.3f qsh=%.3f me=%d ten=%.3f\n",
-                      m_gameTime, ts, ws, ants, queens, tsh, qsh, me, ten);
+    GetLogger()->Info("ACSTATUS t=%.1f ts=%d ws=%d ants=%d queens=%d tsh=%.3f qsh=%.3f me=%d ten=%.3f wsh=%.3f wen=%.3f\n",
+                      m_gameTime, ts, ws, ants, queens, tsh, qsh, me, ten, wsh, wen);
+    LogAcGun();
 
     // Every 3rd status (~30 game-s): positions, for diagnosing stalls.
     // CBOT x/y = engine x/z (engine units / g_unit).
@@ -1954,6 +1957,24 @@ void CRobotMain::LogAutocolobotStatus()
         if (type == OBJECT_ANT) insects += buf; else bots += buf;
     }
     GetLogger()->Info("ACPOS t=%.1f units:%s | ants:%s\n", m_gameTime, bots.c_str(), insects.c_str());
+}
+
+// Autocolobot: cumulative PARTIGUN1 counters per shooter (log only; see Gfx::AcGunStats).
+// ACGUN t=<gt> <id>:fired,ant,antKill,queen,bot,other,ground,expired ...
+void CRobotMain::LogAcGun()
+{
+    auto& stats = Gfx::AcGunStatsMap();
+    if (stats.empty()) return;
+    std::string line;
+    char buf[128];
+    for (const auto& kv : stats)
+    {
+        const Gfx::AcGunStats& s = kv.second;
+        snprintf(buf, sizeof(buf), " %d:%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld", kv.first,
+                 s.fired, s.ant, s.antKill, s.queen, s.bot, s.other, s.ground, s.expired);
+        line += buf;
+    }
+    GetLogger()->Info("ACGUN t=%.1f%s\n", m_gameTime, line.c_str());
 }
 
 CObject* CRobotMain::GetSelectObject()

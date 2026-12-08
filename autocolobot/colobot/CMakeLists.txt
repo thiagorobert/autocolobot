@@ -272,7 +272,8 @@ set(Boost_USE_MULTITHREADED ON)
 set(Boost_USE_STATIC_RUNTIME OFF)
 
 set(Boost_ADDITIONALVERSION "1.51" "1.51.0")
-find_package(Boost COMPONENTS system filesystem regex REQUIRED)
+# Autocolobot: was "COMPONENTS system filesystem regex"; Boost >=1.69 boost_system is header-only and Boost 1.90 ships no boost_system lib/config.
+find_package(Boost COMPONENTS filesystem regex REQUIRED)
 
 find_package(GLEW REQUIRED)
 
