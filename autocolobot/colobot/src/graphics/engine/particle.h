@@ -31,6 +31,8 @@
 
 #include "sound/sound_type.h"
 
+#include <map>
+
 
 class CRobotMain;
 class CObject;
@@ -187,11 +189,22 @@ struct Particle
     float           testTime = 0.0f;   // time since last test
     CObject*        objLink = nullptr;    // father object (for example reactor)
     CObject*        objFather = nullptr;  // father object (for example reactor)
+    int             acFatherId = -1;  // Autocolobot: shooter id for ACGUN stats (log only; original: none)
     short           objRank = 0;    // rank of the object, or -1
     short           trackRank = 0;  // rank of the drag
     char            text = 0;
     Color           color = Color(1.0f, 1.0f, 1.0f, 1.0f);
 };
+
+//! Autocolobot: log-only PARTIGUN1 (TrackedShooter/WingedShooter gun) counters per shooter id.
+//! fired = particles created; ant/queen/bot/other = particles that hit that kind of object;
+//! antKill = hits that killed the ant; ground = particles that hit terrain; expired = flew out of range.
+//! Original: none. No gameplay effect.
+struct AcGunStats
+{
+    long fired = 0, ant = 0, antKill = 0, queen = 0, bot = 0, other = 0, ground = 0, expired = 0;
+};
+std::map<int, AcGunStats>& AcGunStatsMap();
 
 struct Track
 {

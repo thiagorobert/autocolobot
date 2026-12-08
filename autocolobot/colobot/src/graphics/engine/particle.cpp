@@ -39,6 +39,7 @@
 #include "object/object_manager.h"
 
 #include "object/interface/damageable_object.h"
+#include "object/interface/destroyable_object.h"
 
 #include "object/subclass/shielder.h"
 
@@ -703,10 +704,22 @@ void CParticle::SetObjectLink(int channel, CObject *object)
     m_particle[channel].objLink = object;
 }
 
+std::map<int, AcGunStats>& AcGunStatsMap()
+{
+    static std::map<int, AcGunStats> stats;
+    return stats;
+}
+
 void CParticle::SetObjectFather(int channel, CObject *object)
 {
     if (!CheckChannel(channel))  return;
     m_particle[channel].objFather = object;
+    // Autocolobot: count gun particles per shooter (log only).
+    if (object != nullptr && m_particle[channel].type == PARTIGUN1)
+    {
+        m_particle[channel].acFatherId = object->GetID();
+        AcGunStatsMap()[object->GetID()].fired++;
+    }
 }
 
 void CParticle::SetPosition(int channel, Math::Vector pos)
@@ -1102,6 +1115,7 @@ void CParticle::FrameParticle(float rTime)
         {
             if (progress >= 1.0f)
             {
+                if (m_particle[i].acFatherId >= 0) AcGunStatsMap()[m_particle[i].acFatherId].expired++;  // Autocolobot
                 DeleteRank(i);
                 continue;
             }
@@ -1121,6 +1135,7 @@ void CParticle::FrameParticle(float rTime)
                 }
                 if (m_terrain->GetHeightToFloor(m_particle[i].pos, true) < -2.0f)  // Normal terrain check: let lasers pass through terrain for ground combat
                 {
+                    if (m_particle[i].acFatherId >= 0) AcGunStatsMap()[m_particle[i].acFatherId].ground++;  // Autocolobot
                     m_exploGunCounter++;
 
                     if (m_exploGunCounter % 2 == 0)
@@ -1162,6 +1177,23 @@ void CParticle::FrameParticle(float rTime)
 
                 CObject* object = SearchObjectGun(m_particle[i].goal, m_particle[i].pos, m_particle[i].type, m_particle[i].objFather);
                 m_particle[i].goal = m_particle[i].pos;
+                int acPendingKillId = -1;  // Autocolobot
+                if (object != nullptr && m_particle[i].acFatherId >= 0)  // Autocolobot: hit counters (log only)
+                {
+                    AcGunStats& st = AcGunStatsMap()[m_particle[i].acFatherId];
+                    ObjectType ht = object->GetType();
+                    if (ht == OBJECT_ANT)
+                    {
+                        st.ant++;
+                        bool dyingBefore = object->Implements(ObjectInterfaceType::Destroyable) &&
+                                           dynamic_cast<CDestroyableObject*>(object)->IsDying();
+                        if (!dyingBefore) acPendingKillId = object->GetID();
+                    }
+                    else if (ht == OBJECT_MOTHER) st.queen++;
+                    else if (ht == OBJECT_MOBILEfc || ht == OBJECT_MOBILEtc || ht == OBJECT_MOBILEwc ||
+                             ht == OBJECT_MOBILEic || ht == OBJECT_HUMAN) st.bot++;
+                    else st.other++;
+                }
                 if (object != nullptr)
                 {
                     if (object->Implements(ObjectInterfaceType::Damageable))
@@ -1170,6 +1202,13 @@ void CParticle::FrameParticle(float rTime)
                         if (hitType == OBJECT_MOTHER)
                             GetLogger()->Info("QUEEN_DAMAGE: before shield check\n");
                         bool damaged = dynamic_cast<CDamageableObject*>(object)->DamageObject(DamageType::Fire, 0.001f, m_particle[i].objFather);
+                        if (acPendingKillId >= 0 && acPendingKillId == object->GetID())  // Autocolobot
+                        {
+                            if (object->Implements(ObjectInterfaceType::Destroyable) &&
+                                dynamic_cast<CDestroyableObject*>(object)->IsDying())
+                                AcGunStatsMap()[m_particle[i].acFatherId].antKill++;
+                        }
+                        acPendingKillId = -1;
                         if (hitType == OBJECT_MOTHER)
                             GetLogger()->Info("QUEEN_DAMAGE: result=%d\n", damaged ? 1 : 0);
                     }
