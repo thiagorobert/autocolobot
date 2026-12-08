@@ -181,6 +181,13 @@ else()
 endif()
 
 
+# Autocolobot: web build (Emscripten): forced options, C++17, port flags, PhysFS from source.
+# Original: none (native builds never include it).
+if(EMSCRIPTEN)
+    include("${colobot_SOURCE_DIR}/cmake/emscripten.cmake")
+endif()
+
+
 # Global compile flags
 # These are specific to GCC/MinGW/clang; for other compilers, change as necessary
 # The flags are used throughout src/ and test/ subdirs
@@ -259,6 +266,8 @@ endif()
 # Searching for packages
 ##
 
+# Autocolobot: the web build gets these from Emscripten ports (cmake/emscripten.cmake).
+if(NOT EMSCRIPTEN)
 find_package(OpenGL 1.4 REQUIRED)
 find_package(SDL2 REQUIRED)
 find_package(SDL2_image REQUIRED)
@@ -282,6 +291,7 @@ if (OPENAL_SOUND)
     include_directories(${OPENAL_INCLUDE_DIR})
     find_package(LibSndFile REQUIRED)
 endif()
+endif() # NOT EMSCRIPTEN
 
 
 if(NOT ASSERTS)
@@ -397,7 +407,10 @@ endif()
 # Subdirectory with sources
 add_subdirectory(src)
 
-add_subdirectory(po)
+# Autocolobot: no translations in the web build (English only).
+if(NOT EMSCRIPTEN)
+    add_subdirectory(po)
+endif()
 
 if(DESKTOP)
     add_subdirectory(desktop)
@@ -432,7 +445,10 @@ endif()
 ##
 
 # Data: check if the submodule handles its own installation
-if(EXISTS "${CMAKE_SOURCE_DIR}/data/CMakeLists.txt")
+# Autocolobot: the web build packs its data with autocolobot/web/build.sh instead.
+if(EMSCRIPTEN)
+    message(STATUS "Web build: data is packed by autocolobot/web/build.sh, not installed.")
+elseif(EXISTS "${CMAKE_SOURCE_DIR}/data/CMakeLists.txt")
     message(STATUS "Data directory will install itself.")
     add_subdirectory(data)
 else()

@@ -94,7 +94,13 @@ bool CGLFramebuffer::Create()
     }
     else
     {
+#ifdef __EMSCRIPTEN__
+        // Autocolobot web: WebGL 2 / GLES 3 have only glDrawBuffers. Original: glDrawBuffer(GL_NONE).
+        GLenum none = GL_NONE;
+        glDrawBuffers(1, &none);
+#else
         glDrawBuffer(GL_NONE);
+#endif
     }
 
     GLuint depthFormat = 0;
@@ -297,6 +303,7 @@ void CGLFramebuffer::CopyToScreen(int fromX, int fromY, int fromWidth, int fromH
     glBindFramebuffer(GL_FRAMEBUFFER, m_currentFBO);
 }
 
+#ifndef __EMSCRIPTEN__ // Autocolobot: EXT framebuffers are only for the gl14/gl21 devices (not in the web build)
 // CGLFramebufferEXT
 GLuint CGLFramebufferEXT::m_currentFBO = 0;
 
@@ -571,5 +578,7 @@ void CGLFramebufferEXT::CopyToScreen(int fromX, int fromY, int fromWidth, int fr
 
     glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, m_currentFBO);
 }
+
+#endif // __EMSCRIPTEN__
 
 } // end of Gfx

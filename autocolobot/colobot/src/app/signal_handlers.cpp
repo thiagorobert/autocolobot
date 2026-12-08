@@ -29,6 +29,7 @@
 #include "level/robotmain.h"
 
 #include <csignal>
+#include <exception> // Autocolobot: std::exception_ptr; libc++ (web build) needs it explicitly
 #include <sstream>
 #include <iostream>
 

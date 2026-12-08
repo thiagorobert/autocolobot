@@ -27,6 +27,7 @@
 #include "app/app.h"
 #include "app/signal_handlers.h"
 
+#include "common/filesystem.h" // Autocolobot: was <boost/filesystem.hpp> (web: std::filesystem)
 #include "common/logger.h"
 #include "common/make_unique.h"
 #include "common/profiler.h"
@@ -46,7 +47,6 @@
 
 #include <memory>
 #include <vector>
-#include <boost/filesystem.hpp>
 
 /**
 \mainpage
@@ -124,7 +124,7 @@ int main(int argc, char *argv[])
     #if DEV_BUILD
         logFileName = "log.txt";
     #else
-        boost::filesystem::create_directories(systemUtils->GetSaveDir());
+        colobotfs::create_directories(systemUtils->GetSaveDir());
         logFileName = systemUtils->GetSaveDir() + "/log.txt";
     #endif
     FILE* logFile = fopen(logFileName.c_str(), "w");

@@ -25,6 +25,7 @@
 #include "app/app.h"
 
 
+#include "common/filesystem.h" // Autocolobot: was <boost/filesystem.hpp> (web: std::filesystem)
 #include "common/logger.h"
 
 #include "common/resources/resourcemanager.h"
@@ -35,7 +36,6 @@
 #endif
 
 #include <boost/algorithm/string.hpp>
-#include <boost/filesystem.hpp>
 
 CPathManager::CPathManager(CSystemUtils* systemUtils)
     : m_dataPath(systemUtils->GetDataPath())
@@ -93,11 +93,11 @@ const std::string& CPathManager::GetSavePath()
 std::string CPathManager::VerifyPaths()
 {
     #if PLATFORM_WINDOWS
-    boost::filesystem::path dataPath(CSystemUtilsWindows::UTF8_Decode(m_dataPath));
+    colobotfs::path dataPath(CSystemUtilsWindows::UTF8_Decode(m_dataPath));
     #else
-    boost::filesystem::path dataPath(m_dataPath);
+    colobotfs::path dataPath(m_dataPath);
     #endif
-    if (! (boost::filesystem::exists(dataPath) && boost::filesystem::is_directory(dataPath)) )
+    if (! (colobotfs::exists(dataPath) && colobotfs::is_directory(dataPath)) )
     {
         GetLogger()->Error("Data directory '%s' doesn't exist or is not a directory\n", m_dataPath.c_str());
         return std::string("Could not read from data directory:\n") +
@@ -106,21 +106,21 @@ std::string CPathManager::VerifyPaths()
     }
 
     #if PLATFORM_WINDOWS
-    boost::filesystem::path langPath(CSystemUtilsWindows::UTF8_Decode(m_langPath));
+    colobotfs::path langPath(CSystemUtilsWindows::UTF8_Decode(m_langPath));
     #else
-    boost::filesystem::path langPath(m_langPath);
+    colobotfs::path langPath(m_langPath);
     #endif
-    if (! (boost::filesystem::exists(langPath) && boost::filesystem::is_directory(langPath)) )
+    if (! (colobotfs::exists(langPath) && colobotfs::is_directory(langPath)) )
     {
         GetLogger()->Warn("Language path '%s' is invalid, assuming translation files not installed\n", m_langPath.c_str());
     }
 
     #if PLATFORM_WINDOWS
-    boost::filesystem::create_directories(CSystemUtilsWindows::UTF8_Decode(m_savePath));
-    boost::filesystem::create_directories(CSystemUtilsWindows::UTF8_Decode(m_savePath+"/mods"));
+    colobotfs::create_directories(CSystemUtilsWindows::UTF8_Decode(m_savePath));
+    colobotfs::create_directories(CSystemUtilsWindows::UTF8_Decode(m_savePath+"/mods"));
     #else
-    boost::filesystem::create_directories(m_savePath);
-    boost::filesystem::create_directories(m_savePath+"/mods");
+    colobotfs::create_directories(m_savePath);
+    colobotfs::create_directories(m_savePath+"/mods");
     #endif
 
     return "";
@@ -176,11 +176,11 @@ std::vector<std::string> CPathManager::FindModsInDir(const std::string &dir)
     try
     {
         #if PLATFORM_WINDOWS
-        boost::filesystem::directory_iterator iterator(CSystemUtilsWindows::UTF8_Decode(dir));
+        colobotfs::directory_iterator iterator(CSystemUtilsWindows::UTF8_Decode(dir));
         #else
-        boost::filesystem::directory_iterator iterator(dir);
+        colobotfs::directory_iterator iterator(dir);
         #endif
-        for(; iterator != boost::filesystem::directory_iterator(); ++iterator)
+        for(; iterator != colobotfs::directory_iterator(); ++iterator)
         {
             #if PLATFORM_WINDOWS
             ret.push_back(CSystemUtilsWindows::UTF8_Encode(iterator->path().wstring()));

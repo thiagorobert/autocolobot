@@ -585,6 +585,17 @@ set(MAIN_SOURCES
     ${RES_FILES}
 )
 
+# Autocolobot: the web build (Emscripten, WebGL 2) only has the GL 3.3 device. The fixed-function
+# gl14/gl21 devices use GL calls WebGL lacks. Original: all three devices on every platform.
+if(EMSCRIPTEN)
+    list(REMOVE_ITEM BASE_SOURCES
+        graphics/opengl/gl14device.cpp
+        graphics/opengl/gl14device.h
+        graphics/opengl/gl21device.cpp
+        graphics/opengl/gl21device.h
+    )
+endif()
+
 # Libraries
 set(LIBS
     CBot
@@ -645,6 +656,18 @@ add_library(colobotbase STATIC ${BASE_SOURCES})
 
 add_executable(colobot ${MAIN_SOURCES})
 target_link_libraries(colobot colobotbase ${LIBS})
+
+# Autocolobot: two web executables from the same objects (see cmake/emscripten.cmake):
+#  - colobot.js/.wasm: the browser build. The data pack (colobot.data) is made separately by
+#    autocolobot/web/build.sh with file_packager, so the page loads it before the engine starts.
+#  - colobot-node.js/.wasm: headless under Node (-headless), reading the host file system
+#    (NODERAWFS) and exiting with the game's exit code. Used to check the simulation.
+if(EMSCRIPTEN)
+    target_link_options(colobot PRIVATE "SHELL:-sENVIRONMENT=web -sFORCE_FILESYSTEM=1")
+    add_executable(colobot-node ${MAIN_SOURCES})
+    target_link_libraries(colobot-node colobotbase ${LIBS})
+    target_link_options(colobot-node PRIVATE "SHELL:-sENVIRONMENT=node -sNODERAWFS=1 -sEXIT_RUNTIME=1")
+endif()
 
 install(TARGETS colobot RUNTIME DESTINATION ${COLOBOT_INSTALL_BIN_DIR})
 if(NOT CBOT_STATIC)
