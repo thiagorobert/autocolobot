@@ -1,0 +1,68 @@
+<!doctype html>
+<!--
+  autocolobot web build, phase (a) test page: loads the data pack and the engine, starts the
+  Volcano battle (--runscene missions303) on a WebGL 2 canvas, and mirrors the engine log below
+  the canvas. Not the final page (phase d). Based on Colobot: Gold Edition (GPLv3).
+
+  URL parameters (all optional):
+    autocam=0|1   aerial follow camera (default 1; engine env COLOBOT_AUTOCAM)
+    intro=<s>     autocam intro flyover, real seconds (default 15; 0 = off)
+    res=WxH       canvas / game resolution (default 1280x720)
+    loglevel=...  trace|debug|info|warn|error|none (default info)
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>autocolobot (web, phase a)</title>
+<style>
+  body { margin: 0; background: #111; color: #ccc; font: 13px/1.35 monospace; }
+  #canvas { display: block; margin: 0 auto; background: #000; }
+  #status { text-align: center; padding: 4px; color: #8c8; }
+  #log { height: 30vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333; }
+</style>
+</head>
+<body>
+<div id="status">Loading…</div>
+<canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+<div id="log"></div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const res = /^\d+x\d+$/.test(params.get('res') || '') ? params.get('res') : '1280x720';
+  const logEl = document.getElementById('log');
+  const statusEl = document.getElementById('status');
+  const logLines = [];
+  function addLog(text) {
+    // The engine logs a lot at info level; keep the page light.
+    logLines.push(text);
+    if (logLines.length > 400) logLines.shift();
+    logEl.textContent = logLines.join('\n');
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  function setStatus(text) { statusEl.textContent = text; }
+
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    // The engine's command line (CApplication::ParseArguments). /data is the preloaded pack
+    // (colobot-data.js); /save starts empty and is writable (in memory).
+    arguments: ['--runscene', 'missions303', '--datadir', '/data', '--savedir', '/save',
+                '--windowed', '--resolution', res, '-graphics', 'gl33',
+                '--loglevel', params.get('loglevel') || 'info'],
+    preRun: [function (m) {
+      m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : '1';
+      m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
+      m.FS.mkdirTree('/save');
+    }],
+    print: function (text) { console.log(text); addLog(text); },
+    printErr: function (text) { console.log(text); addLog(text); },
+    setStatus: function (text) { if (text) setStatus(text); },
+    monitorRunDependencies: function (left) { setStatus(left ? 'Loading… (' + left + ')' : 'Starting engine…'); },
+    onRuntimeInitialized: function () { setStatus('Running'); },
+    onExit: function (code) { setStatus('Game over (exit code ' + code + ')'); },
+    onAbort: function (what) { setStatus('Engine stopped: ' + what); },
+  };
+  window.addEventListener('error', function (e) { setStatus('Error: ' + e.message); });
+</script>
+<script src="colobot-data.js"></script>
+<script src="colobot.js" async></script>
+</body>
+</html>
