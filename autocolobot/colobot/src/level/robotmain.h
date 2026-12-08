@@ -606,6 +606,7 @@ protected:
     ActivePause*    m_userPause = nullptr;
     ActivePause*    m_focusPause = nullptr;
     ActivePause*    m_freePhotoPause = nullptr;
+    ActivePause*    m_autocamIntroPause = nullptr;   // Autocolobot: autocam intro freeze
     bool            m_cmdEdit = false;
     ActivePause*    m_cmdEditPause = nullptr;
     bool            m_cheatSelectInsect = false;

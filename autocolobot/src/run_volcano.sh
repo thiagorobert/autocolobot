@@ -15,6 +15,8 @@
 # Env switches:
 #   AUTOCAM=1  aerial follow-the-battle camera (engine COLOBOT_AUTOCAM=1; logs ACCAM/ACEVT lines)
 #   UI=1       show the game in a window on $DISPLAY (--windowed, never fullscreen) instead of -headless
+#   INTRO=<s>  autocam intro flyover length in real seconds (default 15; 0 = off). The simulation
+#              is frozen while it flies (engine COLOBOT_AUTOCAM_INTRO). Only with AUTOCAM=1.
 set -u
 VARIANT=${1:?variant}; N=${2:?N}; TMO=${3:-1200}
 ROOT=${ROOT:-/workspace/autocolobot}
@@ -58,7 +60,7 @@ for i in $(seq 1 "$N"); do
   echo "[$(date +%T)] $VARIANT game $i/$N -> $log"
   start=$(date +%s.%N)
   if [ "${UI:-0}" = 1 ]; then mode=(--windowed); else mode=(-headless); fi
-  COLOBOT_AUTOCAM=${AUTOCAM:-0} timeout "$TMO" nice -n 10 "$COLOBOT_INSTALL/games/colobot" --datadir "$DATADIR" --loglevel info \
+  COLOBOT_AUTOCAM=${AUTOCAM:-0} COLOBOT_AUTOCAM_INTRO=${INTRO:-15} timeout "$TMO" nice -n 10 "$COLOBOT_INSTALL/games/colobot" --datadir "$DATADIR" --loglevel info \
     --runscene missions303 --resolution 1368x768 "${mode[@]}" 2> "$log"
   rc=$?
   secs=$(echo "$(date +%s.%N) - $start" | bc)
