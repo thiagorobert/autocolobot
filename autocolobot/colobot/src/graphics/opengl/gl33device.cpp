@@ -58,7 +58,9 @@ void CGL33Device::DebugHook()
 {
     /* This function is only called here, so it can be used
      * as a breakpoint when debugging using gDEBugger */
+#ifndef __EMSCRIPTEN__ // Autocolobot: no glColor3i in WebGL 2
     glColor3i(0, 0, 0);
+#endif
 }
 
 void CGL33Device::DebugLights()
@@ -147,7 +149,9 @@ void CGL33Device::DebugLights()
                 v[0].coord = l.position;
                 v[1].coord = l.position + Math::Normalize(l.direction) * 100.0f;
                 glEnable(GL_LINE_STIPPLE);
+#ifndef __EMSCRIPTEN__ // Autocolobot: no glLineStipple in WebGL 2 (debug drawing only)
                 glLineStipple(3.0, 0xFF);
+#endif
                 DrawPrimitive(PRIMITIVE_LINES, v, 2);
                 glDisable(GL_LINE_STIPPLE);
             }
@@ -1714,10 +1718,14 @@ void CGL33Device::SetShadowColor(float value)
 
 void CGL33Device::SetFillMode(FillMode mode)
 {
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: WebGL 2 has no glPolygonMode; only filled polygons (wireframe is a debug view).
+#else
     if      (mode == FILL_POINT) glPolygonMode(GL_FRONT_AND_BACK, GL_POINT);
     else if (mode == FILL_LINES) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
     else if (mode == FILL_POLY)  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     else assert(false);
+#endif
 }
 
 void CGL33Device::CopyFramebufferToTexture(Texture& texture, int xOffset, int yOffset, int x, int y, int width, int height)
@@ -1858,9 +1866,16 @@ unsigned int CGL33Device::UploadVertexData(DynamicBuffer& buffer, const void* da
 
     unsigned int currentOffset = buffer.offset;
 
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: WebGL 2 cannot map buffers. Emscripten's glMapBufferRange emulation refuses
+    // GL_MAP_UNSYNCHRONIZED_BIT (and logs a console message on every call), so go straight to the
+    // glBufferSubData path below. Original: always try the mapping first.
+    void* ptr = nullptr;
+#else
     // map buffer for unsynchronized copying
     void* ptr = glMapBufferRange(GL_ARRAY_BUFFER, currentOffset, size,
         GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+#endif
 
     if (ptr != nullptr)
     {

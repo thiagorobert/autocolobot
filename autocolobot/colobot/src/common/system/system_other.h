@@ -33,6 +33,9 @@
 struct SystemTimeStamp
 {
     Uint32 sdlTicks;
+#ifdef __EMSCRIPTEN__
+    double ms = 0.0; // Autocolobot web: emscripten_get_now(), sub-millisecond (SDL_GetTicks is whole ms)
+#endif
 
     SystemTimeStamp()
     {

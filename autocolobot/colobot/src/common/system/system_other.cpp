@@ -19,6 +19,12 @@
 
 #include "common/system/system_other.h"
 
+#ifdef __EMSCRIPTEN__
+#include "common/logger.h"
+
+#include <emscripten.h>
+#endif
+
 
 void CSystemUtilsOther::Init()
 {
@@ -26,17 +32,31 @@ void CSystemUtilsOther::Init()
 
 SystemDialogResult CSystemUtilsOther::SystemDialog(SystemDialogType type, const std::string& title, const std::string& message)
 {
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: no console to answer from (reading stdin would open a browser prompt()).
+    // Log it and answer OK. Only used for fatal errors.
+    GetLogger()->Error("%s: %s\n", title.c_str(), message.c_str());
+    return SDR_OK;
+#else
     return ConsoleSystemDialog(type, title, message);
+#endif
 }
 
 void CSystemUtilsOther::GetCurrentTimeStamp(SystemTimeStamp* stamp)
 {
     stamp->sdlTicks = SDL_GetTicks();
+#ifdef __EMSCRIPTEN__
+    stamp->ms = emscripten_get_now();
+#endif
 }
 
 long long int CSystemUtilsOther::TimeStampExactDiff(SystemTimeStamp* before, SystemTimeStamp* after)
 {
+#ifdef __EMSCRIPTEN__
+    return static_cast<long long>((after->ms - before->ms) * 1000000.0); // Autocolobot web: ms -> ns
+#else
     return (after->sdlTicks - before->sdlTicks) * 1000000ll;
+#endif
 }
 
 void CSystemUtilsOther::Usleep(int usec)

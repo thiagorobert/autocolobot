@@ -27,6 +27,7 @@
 #include "app/app.h"
 #include "app/signal_handlers.h"
 
+#include "common/filesystem.h" // Autocolobot: was <boost/filesystem.hpp> (web: std::filesystem)
 #include "common/logger.h"
 #include "common/make_unique.h"
 #include "common/profiler.h"
@@ -46,7 +47,6 @@
 
 #include <memory>
 #include <vector>
-#include <boost/filesystem.hpp>
 
 /**
 \mainpage
@@ -109,12 +109,21 @@ extern "C"
 {
 #endif
 
+// Autocolobot web: CApplication::Run() never returns there. It hands the loop to the browser and
+// unwinds main()'s stack, so the objects the loop uses must outlive main()'s frame: static storage
+// on the web, plain locals natively (original). Nothing is freed on the web; reloading the page ends it.
+#ifdef __EMSCRIPTEN__
+#define MAIN_LOOP_STORAGE static
+#else
+#define MAIN_LOOP_STORAGE
+#endif
+
 int main(int argc, char *argv[])
 {
-    CLogger logger; // single instance of logger
+    MAIN_LOOP_STORAGE CLogger logger; // single instance of logger
     logger.AddOutput(stderr);
 
-    auto systemUtils = CSystemUtils::Create(); // platform-specific utils
+    MAIN_LOOP_STORAGE auto systemUtils = CSystemUtils::Create(); // platform-specific utils
     systemUtils->Init();
 
     CProfiler::SetSystemUtils(systemUtils.get());
@@ -124,7 +133,7 @@ int main(int argc, char *argv[])
     #if DEV_BUILD
         logFileName = "log.txt";
     #else
-        boost::filesystem::create_directories(systemUtils->GetSaveDir());
+        colobotfs::create_directories(systemUtils->GetSaveDir());
         logFileName = systemUtils->GetSaveDir() + "/log.txt";
     #endif
     FILE* logFile = fopen(logFileName.c_str(), "w");
@@ -165,16 +174,18 @@ int main(int argc, char *argv[])
 
     logger.Info("%s starting\n", COLOBOT_FULLNAME);
 
+#ifndef __EMSCRIPTEN__ // Autocolobot: no crash signal handlers on the web (a wasm trap is a JS exception)
     CSignalHandlers::Init(systemUtils.get());
+#endif
 
-    CResourceManager manager(argv[0]);
+    MAIN_LOOP_STORAGE CResourceManager manager(argv[0]);
 
     // Initialize static string arrays
     InitializeRestext();
     InitializeEventTypeTexts();
 
     int code = 0;
-    CApplication app(systemUtils.get()); // single instance of the application
+    MAIN_LOOP_STORAGE CApplication app(systemUtils.get()); // single instance of the application
 
     ParseArgsStatus status = app.ParseArguments(argc, argv);
     if (status == PARSE_ARGS_FAIL)

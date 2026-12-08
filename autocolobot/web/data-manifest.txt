@@ -1,0 +1,79 @@
+# Files the web data pack takes from autocolobot/colobot/data (paths relative to it; shell globs
+# allowed). build.sh adds the rest: shaders/gl33 (converted to GLSL ES 3.00), the volcano-arena
+# scene, heightmap and AI scripts, and the autocolobot save (data.sav).
+#
+# The list is what a full Volcano V5 game opens, traced with strace on the headless Node build
+# (2026-12-07: YOU WIN, 85 files found), plus what the renderer loads in a browser. Files the
+# engine asks for that exist in no data set (textures/shadow00..63.png, fonts/fonts.ini,
+# music/music003.ogg, colobot.ini) are missing natively too. Other unit types or arenas (phase d)
+# will need more models and textures: rerun build.sh with STAGE_ALL=1 under strace to find them.
+
+# Licenses (GPLv3 data, DejaVu fonts)
+LICENSE.txt
+
+# Fonts (the font loader opens all five)
+fonts/dvu_sans.ttf
+fonts/dvu_sans_bold.ttf
+fonts/dvu_sans_italic.ttf
+fonts/dvu_sans_mono.ttf
+fonts/dvu_sans_mono_bold.ttf
+fonts/LICENSE.txt
+
+# Level: Tropica chapter 3 (the volcano scene replaces level003/scene.txt)
+levels/missions/chapter003/planet.txt
+levels/missions/chapter003/terrain.txt
+levels/missions/chapter003/level003/scene.txt
+levels/missions/chapter003/level003/help/help.E.txt
+levels/missions/chapter003/level003/help/report.E.txt
+
+# Models: ants, queens (mother), the bots (lem*), the base, astronaut (human*), buildings
+models/ant[1-6].mod
+models/mother[1-7].mod
+models/lem1f.mod
+models/lem1t.mod
+models/lem2f.mod
+models/lem2t.mod
+models/lem3t.mod
+models/human1c.mod
+models/human2c1.mod
+models/human3.mod
+models/human4l.mod
+models/human4r.mod
+models/human[5-9].mod
+models/base[1-4].mod
+models/atomic.mod
+models/canon.mod
+models/egg.mod
+models/repair1.mod
+models/repair2.mod
+models/station.mod
+
+# Textures: terrain, sky, water, effects
+textures/green01.png
+textures/green02.png
+textures/dirty02.png
+textures/dirty04.png
+textures/water16.png
+textures/cloud04.png
+textures/planet04.png
+textures/lens1.png
+textures/effect0[0-3].png
+
+# Textures: objects and interface
+textures/objects/ant.png
+textures/objects/base1.png
+textures/objects/convert.png
+textures/objects/derrick.png
+textures/objects/drawer.png
+textures/objects/face01.png
+textures/objects/factory.png
+textures/objects/human.png
+textures/objects/lemt.png
+textures/objects/mother.png
+textures/objects/plant.png
+textures/objects/roller.png
+textures/objects/search.png
+textures/objects/subm.png
+textures/interface/button[1-3].png
+textures/interface/interface.png
+textures/interface/mouse.png

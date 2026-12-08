@@ -76,6 +76,7 @@ public:
     void CopyToScreen(int fromX, int fromY, int fromWidth, int fromHeight, int toX, int toY, int toWidth, int toHeight) override;
 };
 
+#ifndef __EMSCRIPTEN__ // Autocolobot: EXT framebuffers are only for the gl14/gl21 devices (not in the web build)
 /**
 * \class CGLFramebuffer
 * \brief Implementation of CFramebuffer interface in legacy OpenGL
@@ -125,5 +126,6 @@ public:
 
     void CopyToScreen(int fromX, int fromY, int fromWidth, int fromHeight, int toX, int toY, int toWidth, int toHeight) override;
 };
+#endif // __EMSCRIPTEN__
 
 } // end of Gfx

@@ -56,6 +56,11 @@
 #include <SDL.h>
 #include <SDL_image.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <emscripten/eventloop.h>
+#endif
+
 #include <stdlib.h>
 #include <libintl.h>
 #include <getopt.h>
@@ -523,6 +528,12 @@ bool CApplication::Create()
 
 
     Uint32 initFlags = SDL_INIT_VIDEO | SDL_INIT_TIMER;
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: headless under Node there is no canvas, and SDL's video init fails there.
+    // Headless needs no window anyway. Original: SDL_INIT_VIDEO always.
+    if (m_headless)
+        initFlags = SDL_INIT_TIMER | SDL_INIT_EVENTS;
+#endif
 
     if (SDL_Init(initFlags) < 0)
     {
@@ -807,6 +818,14 @@ bool CApplication::CreateVideoSurface()
         }
     }
 
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: always OpenGL ES 3.0, which Emscripten's SDL maps to a WebGL 2 context (what
+    // the GL 3.3 device needs). Overrides -glversion/-glprofile and the config. Original: none.
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#endif
+
     int msaa = 0;
     if (GetConfigFile().GetIntProperty("Experimental", "MSAA", msaa))
     {
@@ -1050,135 +1069,192 @@ int CApplication::Run()
 
     MoveMouse(Math::Point(0.5f, 0.5f)); // center mouse on start
 
-    while (true)
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: the browser owns the loop. It calls Frame() once per animation frame
+    // (requestAnimationFrame). Headless (under Node) there is no frame clock, so frames run back to
+    // back (setImmediate). Run() never returns on the web: unwinding hands control to the JS event
+    // loop (main() keeps its objects in static storage for this), and WebFrame() ends the program
+    // when Frame() says so. Original: the while loop below on every platform.
+    emscripten_set_main_loop_arg(WebFrame, this, 0, false);
+    if (m_headless)
+        emscripten_set_main_loop_timing(EM_TIMING_SETIMMEDIATE, 0);
+    emscripten_unwind_to_js_event_loop();
+#endif
+
+    while (Frame())
     {
+    }
+
+    return m_exitCode;
+}
+
+#ifdef __EMSCRIPTEN__
+void CApplication::WebFrame(void* app)
+{
+    CApplication* self = static_cast<CApplication*>(app);
+    if (self->Frame())
+        return;
+
+    emscripten_cancel_main_loop();
+    GetLogger()->Info("Exiting with code %d\n", self->m_exitCode);
+    // Node: the process exits with this code. Browser: Module.onExit(code) is called.
+    emscripten_force_exit(self->m_exitCode);
+}
+#endif
+
+// Autocolobot: the body of Run()'s former while(true) loop, so the browser can drive it one frame
+// at a time; "goto end" became "return false". Returns false when the game should exit.
+bool CApplication::Frame()
+{
+    if (m_active)
+    {
+        CProfiler::StartPerformanceCounter(PCNT_ALL);
+        CProfiler::StartPerformanceCounter(PCNT_EVENT_PROCESSING);
+    }
+
+    // To be sure no old event remains
+    m_private->currentEvent.type = SDL_LASTEVENT;
+
+    // Call SDL_PumpEvents() only once here
+    // (SDL_PeepEvents() doesn't call it)
+    if (m_active)
+        SDL_PumpEvents();
+
+    m_private->lastMouseMotionEvent.type = SDL_LASTEVENT;
+
+    bool haveEvent = true;
+    while (haveEvent)
+    {
+        haveEvent = false;
+
+        int count = 0;
+        // Use SDL_PeepEvents() if the app is active, so we can use idle time to
+        // render the scene. Else, use SDL_WaitEvent() to avoid eating CPU time.
         if (m_active)
+            count = SDL_PeepEvents(&m_private->currentEvent, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT);
+        else
+#ifdef __EMSCRIPTEN__
+            // Autocolobot web: never block (SDL_WaitEvent would spin forever without ASYNCIFY); the
+            // browser already paces frames and stops them in a hidden tab. Original: SDL_WaitEvent.
+            count = SDL_PollEvent(&m_private->currentEvent);
+#else
+            count = SDL_WaitEvent(&m_private->currentEvent);
+#endif
+
+        // If received an event
+        if (count > 0)
         {
-            CProfiler::StartPerformanceCounter(PCNT_ALL);
-            CProfiler::StartPerformanceCounter(PCNT_EVENT_PROCESSING);
-        }
+            haveEvent = true;
 
-        // To be sure no old event remains
-        m_private->currentEvent.type = SDL_LASTEVENT;
-
-        // Call SDL_PumpEvents() only once here
-        // (SDL_PeepEvents() doesn't call it)
-        if (m_active)
-            SDL_PumpEvents();
-
-        m_private->lastMouseMotionEvent.type = SDL_LASTEVENT;
-
-        bool haveEvent = true;
-        while (haveEvent)
-        {
-            haveEvent = false;
-
-            int count = 0;
-            // Use SDL_PeepEvents() if the app is active, so we can use idle time to
-            // render the scene. Else, use SDL_WaitEvent() to avoid eating CPU time.
-            if (m_active)
-                count = SDL_PeepEvents(&m_private->currentEvent, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT);
-            else
-                count = SDL_WaitEvent(&m_private->currentEvent);
-
-            // If received an event
-            if (count > 0)
+            // Skip mouse motion events, for now
+            if (m_private->currentEvent.type == SDL_MOUSEMOTION)
             {
-                haveEvent = true;
-
-                // Skip mouse motion events, for now
-                if (m_private->currentEvent.type == SDL_MOUSEMOTION)
-                {
-                    m_private->lastMouseMotionEvent = m_private->currentEvent;
-                    continue;
-                }
-
-                Event event = ProcessSystemEvent();
-
-                if (event.type == EVENT_SYS_QUIT)
-                    goto end; // exit the loop
-
-                Event virtualEvent = CreateVirtualEvent(event);
-
-                if (event.type != EVENT_NULL)
-                    m_eventQueue->AddEvent(std::move(event));
-
-                if (virtualEvent.type != EVENT_NULL)
-                    m_eventQueue->AddEvent(std::move(virtualEvent));
+                m_private->lastMouseMotionEvent = m_private->currentEvent;
+                continue;
             }
-        }
-
-        // Now, process the last received mouse motion
-        if (m_private->lastMouseMotionEvent.type != SDL_LASTEVENT)
-        {
-            m_private->currentEvent = m_private->lastMouseMotionEvent;
 
             Event event = ProcessSystemEvent();
 
             if (event.type == EVENT_SYS_QUIT)
-                goto end; // exit the loop
+                return false; // exit the loop
+
+            Event virtualEvent = CreateVirtualEvent(event);
 
             if (event.type != EVENT_NULL)
                 m_eventQueue->AddEvent(std::move(event));
-        }
 
-        // Enter game update & frame rendering only if active
-        if (m_active)
-        {
-            while (! m_eventQueue->IsEmpty())
-            {
-                Event event = m_eventQueue->GetEvent();
-
-                if (event.type == EVENT_SYS_QUIT || event.type == EVENT_QUIT)
-                    goto end; // exit both loops
-
-                LogEvent(event);
-
-                m_input->EventProcess(event);
-
-                bool passOn = true;
-                if (m_engine != nullptr)
-                    passOn = m_engine->ProcessEvent(event);
-
-                if (passOn && m_controller != nullptr)
-                    m_controller->ProcessEvent(event);
-            }
-
-            CProfiler::StopPerformanceCounter(PCNT_EVENT_PROCESSING);
-
-            CProfiler::StartPerformanceCounter(PCNT_UPDATE_ALL);
-
-            // Prepare and process step simulation event
-            Event event = CreateUpdateEvent();
-            if (event.type != EVENT_NULL && m_controller != nullptr)
-            {
-                LogEvent(event);
-
-                m_sound->FrameMove(m_relTime);
-
-                CProfiler::StartPerformanceCounter(PCNT_UPDATE_GAME);
-                m_controller->ProcessEvent(event);
-                CProfiler::StopPerformanceCounter(PCNT_UPDATE_GAME);
-
-                CProfiler::StartPerformanceCounter(PCNT_UPDATE_ENGINE);
-                m_engine->FrameUpdate();
-                CProfiler::StopPerformanceCounter(PCNT_UPDATE_ENGINE);
-            }
-
-            CProfiler::StopPerformanceCounter(PCNT_UPDATE_ALL);
-
-            /* Update mouse position explicitly right before rendering
-             * because mouse events are usually way behind */
-            UpdateMouse();
-
-            Render();
-
-            CProfiler::StopPerformanceCounter(PCNT_ALL);
+            if (virtualEvent.type != EVENT_NULL)
+                m_eventQueue->AddEvent(std::move(virtualEvent));
         }
     }
 
-end:
-    return m_exitCode;
+    // Now, process the last received mouse motion
+    if (m_private->lastMouseMotionEvent.type != SDL_LASTEVENT)
+    {
+        m_private->currentEvent = m_private->lastMouseMotionEvent;
+
+        Event event = ProcessSystemEvent();
+
+        if (event.type == EVENT_SYS_QUIT)
+            return false; // exit the loop
+
+        if (event.type != EVENT_NULL)
+            m_eventQueue->AddEvent(std::move(event));
+    }
+
+    // Enter game update & frame rendering only if active
+    if (m_active)
+    {
+        while (! m_eventQueue->IsEmpty())
+        {
+            Event event = m_eventQueue->GetEvent();
+
+            if (event.type == EVENT_SYS_QUIT || event.type == EVENT_QUIT)
+                return false; // exit the main loop
+
+            LogEvent(event);
+
+            m_input->EventProcess(event);
+
+            bool passOn = true;
+            if (m_engine != nullptr)
+                passOn = m_engine->ProcessEvent(event);
+
+            if (passOn && m_controller != nullptr)
+                m_controller->ProcessEvent(event);
+        }
+
+        CProfiler::StopPerformanceCounter(PCNT_EVENT_PROCESSING);
+
+        CProfiler::StartPerformanceCounter(PCNT_UPDATE_ALL);
+
+        // Prepare and process step simulation event
+        Event event = CreateUpdateEvent();
+        if (event.type != EVENT_NULL && m_controller != nullptr)
+        {
+            LogEvent(event);
+
+            m_sound->FrameMove(m_relTime);
+
+            CProfiler::StartPerformanceCounter(PCNT_UPDATE_GAME);
+            m_controller->ProcessEvent(event);
+            CProfiler::StopPerformanceCounter(PCNT_UPDATE_GAME);
+
+            CProfiler::StartPerformanceCounter(PCNT_UPDATE_ENGINE);
+            m_engine->FrameUpdate();
+            CProfiler::StopPerformanceCounter(PCNT_UPDATE_ENGINE);
+        }
+
+        CProfiler::StopPerformanceCounter(PCNT_UPDATE_ALL);
+
+        /* Update mouse position explicitly right before rendering
+         * because mouse events are usually way behind */
+        UpdateMouse();
+
+        Render();
+
+        CProfiler::StopPerformanceCounter(PCNT_ALL);
+
+#ifdef __EMSCRIPTEN__
+        // Autocolobot web, log only: frame rate and game seconds per frame, every 2.5 real s
+        // ("ACWEB fps=... step=..."), to compare with native ACSTATUS fps=/step=. Original: none.
+        static int webFrames = 0;
+        static float webGameTime = 0.0f;
+        static double webT0 = emscripten_get_now();
+        webFrames++;
+        webGameTime += m_relTime;
+        double webNow = emscripten_get_now();
+        if (webNow - webT0 >= 2500.0)
+        {
+            GetLogger()->Info("ACWEB fps=%.0f step=%.4f\n", webFrames * 1000.0 / (webNow - webT0), webGameTime / webFrames);
+            webFrames = 0;
+            webGameTime = 0.0f;
+            webT0 = webNow;
+        }
+#endif
+    }
+
+    return true;
 }
 
 int CApplication::GetExitCode() const
@@ -1537,6 +1613,23 @@ Event CApplication::CreateUpdateEvent()
     long long absDiff = m_systemUtils->TimeStampExactDiff(m_baseTimeStamp, m_curTimeStamp);
     long long newRealAbsTime = m_realAbsTimeBase + absDiff;
     long long newRealRelTime = m_systemUtils->TimeStampExactDiff(m_lastTimeStamp, m_curTimeStamp);
+
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: a hidden tab stops requestAnimationFrame, and on return one frame would
+    // advance the game by the whole gap. Cap a frame at 0.1 s real time; the rest of the gap counts
+    // as a pause (the time base moves forward, so absolute and relative times stay consistent).
+    // Original: no cap.
+    const long long maxRealRelTime = 100000000LL;
+    if (newRealRelTime > maxRealRelTime)
+    {
+        newRealRelTime = maxRealRelTime;
+        m_systemUtils->CopyTimeStamp(m_baseTimeStamp, m_curTimeStamp);
+        m_realAbsTimeBase = m_realAbsTime + maxRealRelTime;
+        m_absTimeBase = m_exactAbsTime + static_cast<long long>(m_simulationSpeed * maxRealRelTime);
+        absDiff = 0;
+        newRealAbsTime = m_realAbsTimeBase;
+    }
+#endif
 
     if (newRealAbsTime < m_realAbsTime || newRealRelTime < 0)
     {

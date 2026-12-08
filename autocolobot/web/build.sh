@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Build autocolobot for the web (Emscripten + WebGL 2). See README.md in this directory.
+#
+#   autocolobot/web/build.sh [engine|data|site|all]      (default: all)
+#
+# Steps:
+#   engine  emcmake cmake + make: colobot.js/.wasm (browser) and colobot-node.js/.wasm (headless
+#           under Node) in $BUILD_DIR/engine.
+#   data    stage the files a Volcano battle needs into $BUILD_DIR/stage/data (the subset in
+#           data-manifest.txt, the GL 3.3 shaders converted to GLSL ES 3.00, the volcano-arena
+#           files and the $VARIANT overlay), then pack them into colobot.data with file_packager.
+#   site    copy the page, engine and pack into $BUILD_DIR/site (serve it; README.md).
+#
+# Env:
+#   EMSDK      emsdk checkout (its emsdk_env.sh is sourced); default: emcc already on PATH
+#   BUILD_DIR  output root, outside git (default: <repo>-web-build next to the repo)
+#   VARIANT    volcano-arena variant overlaid on the base files (default v5-dry-ants; "base" = none)
+#   JOBS       parallel compile jobs (default 4); everything runs under nice -n 19
+#   BUILD_TYPE CMake build type (default Release)
+#   STAGE_ALL  1 = stage the whole data dir instead of the manifest subset (to find missing files)
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)              # repo root
+ENGINE_SRC=$ROOT/autocolobot/colobot
+DATA_SRC=$ENGINE_SRC/data
+VA=$ROOT/volcano-arena
+
+BUILD_DIR=${BUILD_DIR:-$ROOT-web-build}
+VARIANT=${VARIANT:-v5-dry-ants}
+JOBS=${JOBS:-4}
+BUILD_TYPE=${BUILD_TYPE:-Release}
+STEP=${1:-all}
+
+if [ -n "${EMSDK:-}" ]; then
+  # shellcheck disable=SC1091
+  source "$EMSDK/emsdk_env.sh" >/dev/null 2>&1
+fi
+command -v emcc >/dev/null || { echo "emcc not found: set EMSDK=<emsdk dir> or put emcc on PATH" >&2; exit 1; }
+EMROOT=$(dirname "$(command -v emcc)")
+NICE=(nice -n 19)
+
+build_engine() {
+  local b=$BUILD_DIR/engine
+  mkdir -p "$b"
+  echo "== engine: $b (emcc $(emcc --version | head -1 | grep -o '[0-9]*\.[0-9]*\.[0-9]*' | head -1), -j$JOBS)"
+  (cd "$b" && "${NICE[@]}" emcmake cmake "$ENGINE_SRC" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -Wno-dev > configure.log 2>&1) \
+    || { tail -30 "$b/configure.log"; exit 1; }
+  (cd "$b" && "${NICE[@]}" make -j"$JOBS" colobot colobot-node > build.log 2>&1) \
+    || { grep -E "error|undefined" "$b/build.log" | head -40; exit 1; }
+  ls -l "$b"/colobot.js "$b"/colobot.wasm "$b"/colobot-node.js "$b"/colobot-node.wasm
+}
+
+# Copy one manifest entry (a path relative to $DATA_SRC; shell globs allowed) into $1.
+copy_entry() {
+  local dst=$1 pat=$2 f found=0
+  for f in $DATA_SRC/$pat; do
+    [ -e "$f" ] || continue
+    found=1
+    mkdir -p "$dst/$(dirname "${f#$DATA_SRC/}")"
+    cp -r "$f" "$dst/${f#$DATA_SRC/}"
+  done
+  [ $found = 1 ] || { echo "manifest entry matches nothing: $pat" >&2; exit 1; }
+}
+
+# Overlay a variant dir and, first, its `parent` variants (as run_volcano.sh does).
+overlay_variant() {
+  local v=$1 data=$2 p
+  local vd=$VA/variants/$v
+  [ -d "$vd" ] || { echo "no variant dir $vd" >&2; exit 1; }
+  if [ -f "$vd/parent" ]; then
+    while read -r p; do [ -n "$p" ] && overlay_variant "$p" "$data"; done < "$vd/parent"
+  fi
+  [ -d "$vd/ai" ] && cp "$vd"/ai/*.txt "$data/ai/"
+  [ -f "$vd/scene/scene.txt" ] && cp "$vd/scene/scene.txt" "$data/levels/missions/chapter003/level003/scene.txt"
+  [ -f "$vd/savegame/data.sav" ] && cp "$vd/savegame/data.sav" "$data/savegame/thiago/saveTropica3/data.sav"
+  return 0
+}
+
+build_data() {
+  local stage=$BUILD_DIR/stage data
+  data=$stage/data
+  echo "== data: $data (variant $VARIANT)"
+  rm -rf "$stage"
+  mkdir -p "$data" "$stage/save"
+  if [ "${STAGE_ALL:-0}" = 1 ]; then
+    for d in ai fonts icons levels models sounds textures; do cp -r "$DATA_SRC/$d" "$data/"; done
+  else
+    local line
+    while read -r line; do
+      line=${line%%#*}; line=$(echo "$line" | xargs)
+      [ -n "$line" ] && copy_entry "$data" "$line"
+    done < "$HERE/data-manifest.txt"
+  fi
+  mkdir -p "$data/mods"
+  # Shaders: the engine reads shaders/gl33/*.glsl; ship them as GLSL ES 3.00.
+  python3 "$HERE/gl33_to_es3.py" "$ENGINE_SRC/src/graphics/opengl/shaders/gl33" "$data/shaders/gl33"
+  # Volcano arena: scene, heightmap, AI scripts, the autocolobot save. Of the save only data.sav
+  # is read (the bots' programs are the ai/*.txt scripts). On the web the save lives in the data
+  # dir; /save starts empty (a page may write a data.sav there: the save dir is searched first).
+  cp "$VA/scene/scene.txt" "$data/levels/missions/chapter003/level003/scene.txt"
+  mkdir -p "$data/textures" "$data/ai"
+  cp "$VA/textures/relief_volcano_big.png" "$data/textures/"
+  cp "$VA"/ai/*.txt "$data/ai/"
+  mkdir -p "$data/savegame/thiago/saveTropica3"
+  cp "$VA/savegame/data.sav" "$data/savegame/thiago/saveTropica3/data.sav"
+  [ "$VARIANT" = base ] || overlay_variant "$VARIANT" "$data"
+
+  echo "   staged: $(find "$data" -type f | wc -l) files, $(du -sh "$data" | cut -f1)"
+  local b=$BUILD_DIR/pack
+  mkdir -p "$b"
+  "${NICE[@]}" python3 "$EMROOT/tools/file_packager.py" "$b/colobot.data" \
+      --preload "$data@/data" --js-output="$b/colobot-data.js" --no-node > "$b/file_packager.log" 2>&1 \
+    || { cat "$b/file_packager.log"; exit 1; }
+  ls -l "$b/colobot.data" "$b/colobot-data.js"
+}
+
+build_site() {
+  local s=$BUILD_DIR/site
+  echo "== site: $s"
+  mkdir -p "$s"
+  cp "$HERE/index.html" "$s/"
+  cp "$BUILD_DIR/engine/colobot.js" "$BUILD_DIR/engine/colobot.wasm" "$s/"
+  cp "$BUILD_DIR/pack/colobot.data" "$BUILD_DIR/pack/colobot-data.js" "$s/"
+  echo "   sizes in bytes (on the wire: gzip -9 / brotli q11 via node's zlib):"
+  local f
+  for f in colobot.wasm colobot.js colobot.data colobot-data.js; do
+    local raw gz br
+    raw=$(stat -c %s "$s/$f")
+    gz=$(gzip -9 -c "$s/$f" | wc -c)
+    br=$("${EMSDK_NODE:-node}" -e 'const z=require("zlib");const b=require("fs").readFileSync(process.argv[1]);
+      console.log(z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:11,[z.constants.BROTLI_PARAM_SIZE_HINT]:b.length}}).length)' "$s/$f")
+    printf "   %-16s raw %10d  gzip %10d  brotli %10d\n" "$f" "$raw" "$gz" "$br"
+  done
+  echo "   serve: (cd $s && python3 -m http.server 8000)  ->  http://localhost:8000/"
+}
+
+case $STEP in
+  engine) build_engine ;;
+  data) build_data ;;
+  site) build_site ;;
+  all) build_engine; build_data; build_site ;;
+  *) echo "usage: $0 [engine|data|site|all]" >&2; exit 2 ;;
+esac

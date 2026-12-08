@@ -23,8 +23,10 @@
 #include "common/logger.h"
 #include "common/make_unique.h"
 
+#ifndef __EMSCRIPTEN__ // Autocolobot: the web build has only the GL 3.3 device (WebGL 2)
 #include "graphics/opengl/gl14device.h"
 #include "graphics/opengl/gl21device.h"
+#endif
 #include "graphics/opengl/gl33device.h"
 
 #include <SDL.h>
@@ -71,6 +73,13 @@ FramebufferSupport DetectFramebufferSupport()
 
 std::unique_ptr<CDevice> CreateDevice(const DeviceConfig &config, const std::string& name)
 {
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: WebGL 2 has no fixed-function pipeline, so the GL 3.3 device is the only
+    // one built. Every name that means "pick for me" gets it; gl14/gl21 are unknown here.
+    if (name == "default" || name == "opengl" || name == "auto" || name == "gl33")
+        return MakeUnique<CGL33Device>(config);
+    return nullptr;
+#else
     if      (name == "default") return MakeUnique<CGL14Device>(config);
     else if (name == "opengl")  return MakeUnique<CGL14Device>(config);
     else if (name == "gl14")    return MakeUnique<CGL14Device>(config);
@@ -86,6 +95,7 @@ std::unique_ptr<CDevice> CreateDevice(const DeviceConfig &config, const std::str
     }
 
     return nullptr;
+#endif
 }
 
 int GetOpenGLVersion()
@@ -97,11 +107,20 @@ int GetOpenGLVersion()
 
 int GetOpenGLVersion(int &major, int &minor)
 {
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: WebGL 2 reports "OpenGL ES 3.0 (WebGL 2.0 ...)", which the "%d.%d" parse
+    // below can't read (it left major/minor unset), and the GL 3.3 device refuses versions < 3.2.
+    // WebGL 2 has what that device uses (VAOs, VBOs, GLSL ES 3.00 shaders), so report 3.3.
+    major = 3;
+    minor = 3;
+    return 33;
+#else
     const char* version = reinterpret_cast<const char*>(glGetString(GL_VERSION));
 
     sscanf(version, "%d.%d", &major, &minor);
 
     return 10 * major + minor;
+#endif
 }
 
 bool AreExtensionsSupported(std::string list)
@@ -641,6 +660,17 @@ PreparedTextureData PrepareTextureData(ImageData* imageData, TexImgFormat format
     }
     else
         assert(false);
+
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: WebGL 2 has no BGR/BGRA source formats, and the RGBA8 textures the GL 3.3
+    // device creates only accept RGBA data, so every other layout goes through the RGBA
+    // conversion below. Original: RGB/BGR/BGRA data uploaded as is.
+    if (texData.sourceFormat != GL_RGBA)
+    {
+        texData.sourceFormat = GL_RGBA;
+        convert = true;
+    }
+#endif
 
     texData.actualSurface = imageData->surface;
     texData.convertedSurface = nullptr;
