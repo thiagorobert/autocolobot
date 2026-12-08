@@ -14,6 +14,10 @@ Per game it prints:
   bots_in      mean share of live bots in view (ACCAM bots_in)
   dist         camera distance range (CBOT m), median
   vmax         max look-at speed (m per game-s, between 2-s ACCAM samples), v95 = 95th pct
+  vrel95       95th pct of look-at speed / camera distance (1/game-s): pan speed as the viewer
+               sees it (a pan of one camera distance per game-s = 1.0); closer framing -> higher
+  orbit        mean azimuth change (deg per game-s) from the ACCAM az= field (since v4 orbit);
+               at speed 4 (~3.6x real on this host) 360/75 real s = 4.8 deg/real s ~ 1.2-1.3 deg/game-s
   cuts         hard cuts (target stayed > 250 m away for 3 game-s)
 --windows also prints one line per 10 game-s window.
 """
@@ -23,6 +27,7 @@ import sys
 
 ACCAM = re.compile(r"ACCAM t=([\d.]+) look=(-?\d+),(-?\d+),(-?\d+) eye=(-?\d+),(-?\d+),(-?\d+) dist=(\d+) r=(\d+) "
                    r".*?combat_in=(\d+)/(\d+) bots_in=(\d+)/(\d+) cut=(\d) cuts=(\d+)")
+AZ = re.compile(r" az=(-?\d+) ")
 ACEVT = re.compile(r"ACEVT t=([\d.]+) kill=(\w+) id=(\d+) x=(-?\d+) y=(-?\d+) inview=(\d)")
 ACPOS = re.compile(r"ACPOS t=([\d.]+) units:(.*)\| ants:(.*)")
 VFOV, ASPECT, COMBAT_R = 1.0, 1368 / 768, 50.0
@@ -66,6 +71,8 @@ def score(path, windows=False):
                                  eye=(float(g[4]), float(g[6]), float(g[5])), dist=int(g[7]),
                                  cin=int(g[9]), ctot=int(g[10]), bin=int(g[11]), btot=int(g[12]),
                                  cut=int(g[13])))
+                az = AZ.search(line)
+                cams[-1]["az"] = float(az.group(1)) if az else None
                 continue
             m = ACEVT.search(line)
             if m:
@@ -85,11 +92,18 @@ def score(path, windows=False):
     res["bots_in"] = sum(bshares) / len(bshares) if bshares else float("nan")
     dists = sorted(c["dist"] for c in cams)
     res["dist"] = (dists[0], dists[len(dists) // 2], dists[-1])
-    speeds = []
+    speeds, rel, dazs = [], [], []
     for a, b in zip(cams, cams[1:]):
         dt = b["t"] - a["t"]
         if dt > 0 and not b["cut"]:
-            speeds.append(math.hypot(b["look"][0] - a["look"][0], b["look"][2] - a["look"][2]) / dt)
+            v = math.hypot(b["look"][0] - a["look"][0], b["look"][2] - a["look"][2]) / dt
+            speeds.append(v)
+            rel.append(v / max(1, (a["dist"] + b["dist"]) / 2))
+        if dt > 0 and a.get("az") is not None and b.get("az") is not None:
+            dazs.append((((b["az"] - a["az"]) + 180) % 360 - 180) / dt)
+    rel.sort()
+    res["vrel95"] = rel[int(0.95 * (len(rel) - 1))] if rel else 0
+    res["orbit"] = sum(dazs) / len(dazs) if dazs else float("nan")
     speeds.sort()
     res["vmax"] = speeds[-1] if speeds else 0
     res["v95"] = speeds[int(0.95 * (len(speeds) - 1))] if speeds else 0
@@ -138,7 +152,7 @@ def pct(p):
 def main(argv):
     windows = "--windows" in argv
     paths = [a for a in argv if not a.startswith("--")]
-    print("file\tdur\tkills_in\tcombat_in\twin10_80\tpos_combat\tbots_in\tdist(min/med/max)\tvmax\tv95\tcuts")
+    print("file\tdur\tkills_in\tcombat_in\twin10_80\tpos_combat\tbots_in\tdist(min/med/max)\tvmax\tv95\tvrel95\torbit\tcuts")
     for p in paths:
         r = score(p, windows)
         if r is None:
@@ -146,7 +160,7 @@ def main(argv):
             continue
         print(f"{r['file']}\t{r['dur']:.1f}\t{pct(r['kills_in'])}\t{pct(r['combat_in'])}\t{pct(r['win10_80'])}\t"
               f"{pct(r['pos_combat'])}\t{100*r['bots_in']:.0f}%\t{r['dist'][0]}/{r['dist'][1]}/{r['dist'][2]}\t"
-              f"{r['vmax']:.1f}\t{r['v95']:.1f}\t{r['cuts']}")
+              f"{r['vmax']:.1f}\t{r['v95']:.1f}\t{r['vrel95']:.2f}\t{r['orbit']:.2f}\t{r['cuts']}")
 
 
 if __name__ == "__main__":

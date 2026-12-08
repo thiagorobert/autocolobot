@@ -24,7 +24,13 @@ public:
 
     //! Forget all tracking state (new level).
     void Reset();
-    void SetEnabled(bool enabled);
+    //! withIntro: fly the intro first (only when switched on at level start, env COLOBOT_AUTOCAM=1).
+    void SetEnabled(bool enabled, bool withIntro = false);
+    //! True while the intro flyover still has to run or is running; CRobotMain freezes the
+    //! simulation (PAUSE_ENGINE | PAUSE_OBJECT_UPDATES) meanwhile.
+    bool IntroActive() const { return m_enabled && m_introState != 0; }
+    //! Intro step, called every frame while IntroActive() (realDt in real seconds).
+    void IntroFrame(float realDt, float gameTime);
     bool GetEnabled() const { return m_enabled; }
 
     //! Called every simulation frame (rTime = game seconds since the last frame).
@@ -57,7 +63,20 @@ private:
     void ChooseTarget();
     void UpdateCamera(float dt, float gameTime);
     bool InView(const Math::Vector& p) const;
-    void ApplyDrawDistance();
+    void ApplyDrawDistance(float minDeep = 600.0f * 4.0f);
+    float ArcAzimuth(float tReal) const;
+    void PlaceCamera(Math::Vector look, float dist, float minPitch, float az, float azAhead,
+                     float dtReal, bool snap);
+
+    struct Key
+    {
+        Math::Vector look;
+        float dist, pitch, az;
+    };
+    float m_introLen = 15.0f;     // real seconds (env COLOBOT_AUTOCAM_INTRO)
+    int m_introState = 0;         // 0 none/done, 1 armed, 2 flying
+    float m_introT = 0.0f;
+    std::vector<Key> m_keys;
 
     bool m_enabled = false;
     bool m_haveTarget = false;
@@ -75,7 +94,12 @@ private:
     Math::Vector m_lookVel;
     float m_radius = 0.0f;        // smoothed framing radius (world units)
     float m_farTime = 0.0f;       // how long the raw target has been far away
-    Math::Vector m_azimuth;       // horizontal unit vector from look-at towards the eye
+    float m_switchTime = 0.0f;    // how long a far cluster has out-scored the current one
+    bool m_switchCut = false;     // ChooseTarget confirmed a switch to a far cluster
+    float m_rawBaseAz = 0.0f;     // "behind the tanks" azimuth (rad, atan2(z, x)) from the last sample
+    float m_baseAz = 0.0f;        // smoothed base azimuth
+    float m_arcT = 0.0f;          // real seconds into the arc
+    float m_azApplied = 0.0f;     // azimuth of the eye around the look-at as last applied
     float m_pitch = 0.0f;         // current pitch below horizontal (rad)
 
     // last applied camera (for the in-view statistics)
@@ -86,4 +110,8 @@ private:
 
     // stats since the last ACCAM line
     int m_combatSeen = 0, m_combatTotal = 0;
+    // frame rate since the last ACCAM line (log only: the simulation step is speed x frame time)
+    int m_frames = 0;
+    float m_framesReal = 0.0f;
+    float m_framesT0 = 0.0f;
 };

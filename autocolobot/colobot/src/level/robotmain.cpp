@@ -443,6 +443,7 @@ void CRobotMain::ChangePhase(Phase phase)
         m_freePhotoPause = nullptr;
         m_userPause = nullptr;
         m_focusPause = nullptr;
+        m_autocamIntroPause = nullptr;  // Autocolobot
         FlushDisplayInfo();
         m_engine->SetRankView(0);
         m_terrain->FlushRelief();
@@ -2564,6 +2565,22 @@ bool CRobotMain::EventFrame(const Event &event)
         {
             m_displayText->DisplayError(INFO_BEGINSATCOM, Math::Vector(0.0f, 0.0f, 0.0f));
             m_beginSatCom = true;  // message appears
+        }
+
+        // Autocolobot: autocam intro flyover. The whole simulation is frozen (like photo mode:
+        // no object updates, no game time) while the camera flies; released when it lands.
+        bool acIntro = m_autocam->IntroActive();
+        if (acIntro)
+        {
+            if (m_autocamIntroPause == nullptr)
+                m_autocamIntroPause = m_pause->ActivatePause(PAUSE_ENGINE | PAUSE_OBJECT_UPDATES | PAUSE_HIDE_SHORTCUTS);
+            m_autocam->IntroFrame(m_app->GetRealRelTime() / 1e9f, m_gameTime);
+            acIntro = m_autocam->IntroActive();
+        }
+        if (!acIntro && m_autocamIntroPause != nullptr)
+        {
+            m_pause->DeactivatePause(m_autocamIntroPause);
+            m_autocamIntroPause = nullptr;
         }
 
         if (!m_pause->IsPauseType(PAUSE_ENGINE) && !m_movieLock)
@@ -6257,7 +6274,7 @@ void CRobotMain::ToggleAutocolobot()
           // Autocolobot: COLOBOT_AUTOCAM=1 turns on the aerial follow-the-battle camera.
           const char* autocam = getenv("COLOBOT_AUTOCAM");
           if (autocam != nullptr && std::string(autocam) == "1")
-              m_autocam->SetEnabled(true);
+              m_autocam->SetEnabled(true, true);   // with the intro flyover (COLOBOT_AUTOCAM_INTRO)
      } else {
           GetLogger()->Info("Autocolobot disabled!\n");
           m_endTakeImmediat = false;
