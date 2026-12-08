@@ -45,17 +45,17 @@ std::string CBotVarInt::GetValString()
 void CBotVarInt::Neg()
 {
     CBotVarNumber::Neg();
-    m_defnum.empty();
+    // Autocolobot: was "m_defnum.empty();" (a no-op; upstream meant clear()). Removed for GCC 15 -Werror=unused-result; behavior unchanged.
 }
 void CBotVarInt::Inc()
 {
     CBotVarNumber::Inc();
-    m_defnum.empty();
+    // Autocolobot: was "m_defnum.empty();" (a no-op; upstream meant clear()). Removed for GCC 15 -Werror=unused-result; behavior unchanged.
 }
 void CBotVarInt::Dec()
 {
     CBotVarNumber::Dec();
-    m_defnum.empty();
+    // Autocolobot: was "m_defnum.empty();" (a no-op; upstream meant clear()). Removed for GCC 15 -Werror=unused-result; behavior unchanged.
 }
 
 void CBotVarInt::XOr(CBotVar* left, CBotVar* right)
