@@ -51,8 +51,9 @@ node $BUILD_DIR/engine/colobot-node.js --runscene missions303 -headless \
   --datadir $BUILD_DIR/stage/data --savedir save --loglevel info 2> game.log
 ```
 
-It exits with the game's exit code. The engine reads `./saves/colobot.ini` relative to the working
-directory (on the web, `/saves/colobot.ini`); without one it uses the defaults.
+It exits with the game's exit code. Settings come from `colobot.ini` in the save dir (`--savedir`;
+on the web `/save/colobot.ini`, which a page can write before the engine starts); without one the
+engine uses its defaults. The log file goes to `./saves/log.txt` under the working directory.
 
 ## What differs from the native build
 

@@ -661,6 +661,17 @@ PreparedTextureData PrepareTextureData(ImageData* imageData, TexImgFormat format
     else
         assert(false);
 
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: WebGL 2 has no BGR/BGRA source formats, and the RGBA8 textures the GL 3.3
+    // device creates only accept RGBA data, so every other layout goes through the RGBA
+    // conversion below. Original: RGB/BGR/BGRA data uploaded as is.
+    if (texData.sourceFormat != GL_RGBA)
+    {
+        texData.sourceFormat = GL_RGBA;
+        convert = true;
+    }
+#endif
+
     texData.actualSurface = imageData->surface;
     texData.convertedSurface = nullptr;
 

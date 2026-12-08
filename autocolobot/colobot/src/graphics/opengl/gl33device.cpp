@@ -1866,9 +1866,16 @@ unsigned int CGL33Device::UploadVertexData(DynamicBuffer& buffer, const void* da
 
     unsigned int currentOffset = buffer.offset;
 
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: WebGL 2 cannot map buffers. Emscripten's glMapBufferRange emulation refuses
+    // GL_MAP_UNSYNCHRONIZED_BIT (and logs a console message on every call), so go straight to the
+    // glBufferSubData path below. Original: always try the mapping first.
+    void* ptr = nullptr;
+#else
     // map buffer for unsynchronized copying
     void* ptr = glMapBufferRange(GL_ARRAY_BUFFER, currentOffset, size,
         GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+#endif
 
     if (ptr != nullptr)
     {

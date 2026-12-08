@@ -31,12 +31,18 @@
   const logEl = document.getElementById('log');
   const statusEl = document.getElementById('status');
   const logLines = [];
+  let logTimer = null;
   function addLog(text) {
-    // The engine logs a lot at info level; keep the page light.
+    // The engine logs a lot at info level: keep the last 400 lines, redraw at most 4 times a second.
     logLines.push(text);
     if (logLines.length > 400) logLines.shift();
-    logEl.textContent = logLines.join('\n');
-    logEl.scrollTop = logEl.scrollHeight;
+    if (logTimer === null) {
+      logTimer = setTimeout(function () {
+        logTimer = null;
+        logEl.textContent = logLines.join('\n');
+        logEl.scrollTop = logEl.scrollHeight;
+      }, 250);
+    }
   }
   function setStatus(text) { statusEl.textContent = text; }
 
