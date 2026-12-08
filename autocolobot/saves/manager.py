@@ -83,11 +83,9 @@ def load_save(name):
 
 
 def run_game(headless=True, timeout=300):
+    import display  # src/ (sys.path above): UI is fullscreen at the native mode, never a mode change
     cmd = [BIN, '--datadir', DATADIR, '--loglevel', 'info', '--runscene', 'missions303']
-    if headless:
-        cmd.append('-headless')
-    else:
-        cmd.extend(['--resolution', '1368x768'])
+    cmd += display.colobot_mode_args(ui=not headless)
     print(f"Running: {' '.join(cmd)}")
     subprocess.run(cmd, timeout=timeout)
 

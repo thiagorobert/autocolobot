@@ -14,11 +14,14 @@
 # of v6-all-flyers, give v6-oc's flyer.txt with v6-4f-q1's save).
 #
 # Logs: $LOGS_ROOT/volcano/<variant>-<stamp>.log (+ .time with real seconds). Never commit them.
-# Guardrails (AGENT.md): headless, --resolution 1368x768, nice -n 10, one game at a time.
+# Guardrails (AGENT.md): headless at --resolution 1368x768 (UI=1: fullscreen at the native mode), nice -n 10,
+# one game at a time.
 #
 # Env switches:
 #   AUTOCAM=1  aerial follow-the-battle camera (engine COLOBOT_AUTOCAM=1; logs ACCAM/ACEVT lines)
-#   UI=1       show the game in a window on $DISPLAY (--windowed, never fullscreen) instead of -headless
+#   UI=1       show the game FULLSCREEN on $DISPLAY at the display's current (native) mode, read from
+#              xrandr (2560x1440 on :0), instead of -headless; the mode never changes (human rule
+#              2026-12-08). After the game the mode is checked and restored with xrandr --auto if not.
 #   INTRO=<s>  autocam intro flyover length in real seconds (default 15; 0 = off). The simulation
 #              is frozen while it flies (engine COLOBOT_AUTOCAM_INTRO). Only with AUTOCAM=1.
 #   FLYER=0|1  autocam "flyer first" phase after the intro (default 1): follow the escort flyer, then
@@ -101,6 +104,13 @@ install_overlay() {
 require_no_colobot
 install_overlay
 
+# UI=1: fullscreen at the display's current mode (the starred xrandr mode, e.g. 2560x1440 on :0).
+if [ "${UI:-0}" = 1 ]; then
+  UIRES=$(xrandr --current 2>/dev/null | awk '$2 ~ /\*/ {print $1; exit}')
+  [[ "$UIRES" =~ ^[0-9]+x[0-9]+$ ]] || { echo "UI=1: can't read the current mode of DISPLAY=${DISPLAY:-unset} from xrandr; refusing (a wrong --resolution would change the display mode)" >&2; exit 1; }
+  echo "UI=1: fullscreen at the display's current mode $UIRES (DISPLAY=$DISPLAY)"
+fi
+
 for i in $(seq 1 "$N"); do
   # touch $LOGS_ROOT/volcano/STOP to end the batch after the current game (early stop).
   if [ -e "$LOGS_ROOT/volcano/STOP" ]; then echo "STOP file found, ending batch"; rm -f "$LOGS_ROOT/volcano/STOP"; break; fi
@@ -115,12 +125,14 @@ for i in $(seq 1 "$N"); do
   log=$LOGS_ROOT/volcano/$VARIANT$tag-$stamp.log
   echo "[$(date +%T)] $VARIANT game $i/$N -> $log"
   start=$(date +%s.%N)
-  if [ "${UI:-0}" = 1 ]; then mode=(--windowed); else mode=(-headless); fi
+  # UI games are always fullscreen at the display's current (native) mode, so the mode never
+  # changes (human rule, 2026-12-08). No --windowed: the patched app.cpp then forces fullscreen.
+  if [ "${UI:-0}" = 1 ]; then mode=(--resolution "$UIRES"); else mode=(--resolution 1368x768 -headless); fi
   COLOBOT_AUTOCAM=${AUTOCAM:-0} COLOBOT_AUTOCAM_INTRO=${INTRO:-15} COLOBOT_AUTOCAM_FLYER=${FLYER:-1} \
   COLOBOT_AUTOCAM_FLYER_PROGRESS=${FLYER_PROGRESS:-70} COLOBOT_AUTOCAM_FLYER_COMBAT=${FLYER_COMBAT:-2} \
   COLOBOT_AUTOCAM_FLYER_TIME=${FLYER_TIME:-240} COLOBOT_AUTOCAM_BACKTRACK=${BACKTRACK:-6} \
   timeout "$TMO" nice -n 10 "$COLOBOT_INSTALL/games/colobot" --datadir "$DATADIR" --loglevel info \
-    --runscene missions303 --resolution 1368x768 "${mode[@]}" 2> "$log" &
+    --runscene missions303 "${mode[@]}" 2> "$log" &
   tpid=$!   # timeout's pid; nice execs into colobot, so our colobot's parent is $tpid
   foreign=$(mktemp)
   ( while kill -0 "$tpid" 2>/dev/null; do
@@ -141,6 +153,15 @@ for i in $(seq 1 "$N"); do
     echo "[$(date +%T)] WARNING: another colobot (pid $others) ran during this game; exclude it" >&2
   fi
   rm -f "$foreign"
+  if [ "${UI:-0}" = 1 ]; then   # the display mode must be unchanged; restore it if the game switched it
+    now=$(xrandr --current 2>/dev/null | awk '$2 ~ /\*/ {print $1; exit}')
+    if [ "$now" != "$UIRES" ]; then
+      out=$(xrandr --current | awk '/ connected primary/ {print $1; exit}')
+      echo "[$(date +%T)] WARNING: display mode is ${now:-unknown}, not $UIRES; restoring: xrandr --output ${out:-HDMI-0} --auto" >&2
+      echo "DISPLAYMODE: changed to ${now:-unknown} (was $UIRES); restored with xrandr --output ${out:-HDMI-0} --auto" >> "$log"
+      xrandr --output "${out:-HDMI-0}" --auto
+    fi
+  fi
   echo "$secs" > "${log%.log}.time"
   python3 "$(dirname "$0")/excite.py" "$log" | head -2
 done
