@@ -637,6 +637,9 @@ protected:
     bool            m_cheatAutocolobot = false;    // Autocolobot mode.
     float           m_acNextStatusTime = 0.0f;     // Autocolobot: next ACSTATUS log (game time)
     int             m_acStatusCount = 0;           // Autocolobot: ACSTATUS lines written
+    int             m_acFrames = 0;                // Autocolobot: frames since the last ACSTATUS (log only)
+    float           m_acFramesReal = 0.0f;         // Autocolobot: real seconds over those frames
+    float           m_acFramesGame0 = 0.0f;        // Autocolobot: game time at the last ACSTATUS
     std::unique_ptr<CAutoCam> m_autocam;          // Autocolobot: aerial follow-the-battle camera
     bool            m_cheatExpectator = false;    // Expectator mode.
     bool            m_friendAim = false;
