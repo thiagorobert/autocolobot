@@ -23,7 +23,7 @@
 #
 # Concurrency guard (one game per machine, so frame time and CPU are never shared):
 #   - the batch holds the machine-wide lock $LOCK for its whole life (a second run_volcano.sh
-#     refuses to start, so it can't re-install a different variant between our games);
+#     waits WAIT s, then refuses, so it can't re-install a different variant between our games);
 #   - before EVERY game it refuses (or waits, WAIT=) while any colobot process is running, even
 #     one started by another runner or another runtime (run_flyer.sh, auto.py, by hand);
 #   - the variant overlay is re-installed before every game;
@@ -43,7 +43,7 @@ mkdir -p "$LOGS_ROOT/volcano" "$SAV"
 
 LOCK=${COLOBOT_LOCK:-/tmp/autocolobot-colobot.lock}
 exec 9>>"$LOCK"
-if ! flock -n 9; then echo "another batch holds $LOCK; refusing" >&2; exit 3; fi
+if ! flock -w "${WAIT:-0}" 9; then echo "another batch holds $LOCK; refusing" >&2; exit 3; fi
 
 # Refuse (exit 3) unless no colobot process is running; with WAIT=<s>, wait up to <s> s first.
 require_no_colobot() {
@@ -102,10 +102,10 @@ for i in $(seq 1 "$N"); do
         [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$tpid" ] || echo "$p"
       done >> "$foreign"
       sleep 5
-    done ) &
+    done ) 9>&- &   # the watcher (and its sleep) must not hold the lock after we exit
   wpid=$!
   wait "$tpid"; rc=$?
-  kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+  pkill -P "$wpid" 2>/dev/null; kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
   pgrep -x colobot >> "$foreign"   # final sample: ours has exited, so any colobot now is foreign
   secs=$(echo "$(date +%s.%N) - $start" | bc)
   if [ $rc -eq 124 ]; then echo "TIMEDOUT: $secs seconds" >> "$log"; else echo "DONE: $secs seconds" >> "$log"; fi
