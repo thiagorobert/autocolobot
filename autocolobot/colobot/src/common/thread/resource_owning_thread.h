@@ -66,6 +66,17 @@ public:
 
     void Start()
     {
+#ifdef __EMSCRIPTEN__
+        // Autocolobot web: the build has no threads (no pthreads, so no SharedArrayBuffer and no
+        // COOP/COEP headers), so SDL_CreateThread fails and the wait below would hang. Run the
+        // function to completion right here instead. The users on the web are one-shot jobs: the
+        // sound cache loader (app.cpp) and the screenshot writer (engine.cpp). The OpenAL music
+        // worker (CWorkerThread, an endless loop) is not built (OPENAL_SOUND=OFF).
+        // Original: always a new thread.
+        m_thread = nullptr;
+        m_threadFunction(std::move(m_resource));
+        return;
+#endif
         CSDLMutexWrapper mutex;
         CSDLCondWrapper cond;
         bool condition = false;

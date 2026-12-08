@@ -279,6 +279,14 @@ public:
     void        StopForceFeedbackEffect();
 
 protected:
+    //! Autocolobot: one pass of the main loop (events, update, render); false when the game should
+    //! exit. Run() calls it in a loop natively; on the web the browser calls it once per frame.
+    bool        Frame();
+#ifdef __EMSCRIPTEN__
+    //! Autocolobot web: the emscripten_set_main_loop_arg() callback; ends the program after the last frame
+    static void WebFrame(void* app);
+#endif
+
     //! Creates the window's SDL_Surface
     bool CreateVideoSurface();
 
