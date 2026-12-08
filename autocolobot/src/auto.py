@@ -63,8 +63,33 @@ def record_game(gid, game_fn):
     print('*** Video saved: %s' % video_path)
 
 
+GAME_LOCK = os.environ.get('COLOBOT_LOCK', '/tmp/autocolobot-colobot.lock')
+_game_lock_fd = None
+
+
+def require_no_colobot():
+    """Refuse to start a game while any colobot process runs on this machine.
+
+    Concurrent games share CPU and change frame time, which contaminates results. Shares the
+    machine-wide lock with run_volcano.sh (held until this process exits), then checks pgrep before
+    every game.
+    """
+    global _game_lock_fd
+    import fcntl
+    if _game_lock_fd is None:
+        _game_lock_fd = open(GAME_LOCK, 'a')
+        try:
+            fcntl.flock(_game_lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            sys.exit('another batch holds %s; refusing to start a game' % GAME_LOCK)
+    pids = subprocess.run(['pgrep', '-x', 'colobot'], capture_output=True, text=True).stdout.split()
+    if pids:
+        sys.exit('colobot already running (pid %s); refusing to start a game' % ' '.join(pids))
+
+
 def game(ui, out, timeout_secs=3600):
     """Execute a game."""
+    require_no_colobot()
     # Remove the generate settings file before every game. I seem to be getting
     # better results running on docker with the UI with this.
     if os.path.exists(SETTINGS_FILE):

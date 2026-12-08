@@ -1932,8 +1932,14 @@ void CRobotMain::LogAutocolobotStatus()
             default: break;
         }
     }
-    GetLogger()->Info("ACSTATUS t=%.1f ts=%d ws=%d ants=%d queens=%d tsh=%.3f qsh=%.3f me=%d ten=%.3f wsh=%.3f wen=%.3f\n",
-                      m_gameTime, ts, ws, ants, queens, tsh, qsh, me, ten, wsh, wen);
+    // Autocolobot: fps / step = mean frame rate and game-s per frame since the last status (log only).
+    // CBOT runs a fixed number of instructions per frame (CBOT_IPF), so fps sets how fast scripts think.
+    // The first status has no previous sample (level loading), so it logs 0 / 0.
+    float fps = m_acStatusCount > 0 && m_acFramesReal > 0.0f ? m_acFrames / m_acFramesReal : 0.0f;
+    float step = m_acStatusCount > 0 && m_acFrames > 0 ? (m_gameTime - m_acFramesGame0) / m_acFrames : 0.0f;
+    m_acFrames = 0; m_acFramesReal = 0.0f; m_acFramesGame0 = m_gameTime;
+    GetLogger()->Info("ACSTATUS t=%.1f ts=%d ws=%d ants=%d queens=%d tsh=%.3f qsh=%.3f me=%d ten=%.3f wsh=%.3f wen=%.3f fps=%.0f step=%.4f\n",
+                      m_gameTime, ts, ws, ants, queens, tsh, qsh, me, ten, wsh, wen, fps, step);
     LogAcGun();
 
     // Every 3rd status (~30 game-s): positions, for diagnosing stalls.
@@ -2628,6 +2634,8 @@ bool CRobotMain::EventFrame(const Event &event)
 
             // Autocolobot: periodic status line for the excitement metrics (log only,
             // no gameplay effect; original: no such line). Every 10 game-s.
+            m_acFrames++;
+            m_acFramesReal += m_app->GetRealRelTime() / 1e9f;
             if (m_cheatAutocolobot && m_gameTime >= m_acNextStatusTime)
             {
                 m_acNextStatusTime = m_gameTime + 10.0f;

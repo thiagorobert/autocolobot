@@ -20,6 +20,9 @@ Per game it prints:
             bots_frac = (ts+ws)/(ts0+ws0) and enemy_frac = (ants + 10*queens)/(ants0 + 10*queens0).
             A sign flip counts only once A crosses +-0.05 (hysteresis).
   margin    final bots alive (ts+ws) / ants alive at the end
+  fps       median frame rate over the ACSTATUS "fps=" fields (binary 70fdddb+; blank before).
+            CBOT runs 100 instructions per frame, so fps sets how fast scripts think.
+  conc      "!" if run_volcano.sh logged "CONCURRENT:" (another colobot ran alongside: exclude)
 
 Usage: python3 excite.py [--tsv] <log> [<log> ...]
 """
@@ -34,6 +37,7 @@ EVENTS = {
     'qkill': 'msg: Alien Queen killed',
     'lost': 'msg: Bot destroyed',
 }
+RE_FPS = re.compile(r' fps=(\d+)')
 HYST = 0.05
 QUEEN_W = 10
 
@@ -45,6 +49,8 @@ def score(path):
     real = None
     script_err = 0
     pending = []         # events seen before the first status line
+    fps = []
+    conc = False
     with open(path, errors='replace') as f:
         for line in f:
             m = RE_STATUS.search(line)
@@ -52,6 +58,9 @@ def score(path):
                 st = (float(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)),
                       int(m.group(5)), float(m.group(6)), float(m.group(7)))
                 status.append(st)
+                mf = RE_FPS.search(line)
+                if mf and int(mf.group(1)) > 0:
+                    fps.append(int(mf.group(1)))
                 for k in pending:
                     events.append((k, st[0]))
                 pending = []
@@ -73,6 +82,8 @@ def score(path):
                 real = float(line.split()[1])
             if 'autocolobot: script error' in line:
                 script_err += 1
+            if line.startswith('CONCURRENT:'):
+                conc = True
     if outcome is None:
         outcome = 'TIMEOUT'
     timef = os.path.splitext(path)[0] + '.time'
@@ -127,6 +138,8 @@ def score(path):
         'ants_end': last[3],
         'queens_end': last[4],
         'script_err': script_err,
+        'fps': sorted(fps)[len(fps) // 2] if fps else None,
+        'conc': conc,
     }
 
 
@@ -141,7 +154,7 @@ def main(argv):
         print(__doc__)
         return 2
     cols = ['file', 'outcome', 'dur', 'real', 'kills', 'qk', 'lost', 'qdead', 'deadair', 'post_q',
-            'lead', 'margin', 'a_min', 'a_max', 'serr']
+            'lead', 'margin', 'a_min', 'a_max', 'serr', 'fps', 'conc']
     rows = []
     for p in files:
         r = score(p)
@@ -151,7 +164,8 @@ def main(argv):
         rows.append([r['file'], r['outcome'], fmt(r['dur']), fmt(r['real'], '.0f'), str(r['kills']),
                      str(r['qk']), str(r['lost']), fmt(r['qdead']), fmt(r['deadair']),
                      fmt(r['post_q']), str(r['lead']), '%d/%d' % (r['bots_end'], r['ants_end']),
-                     fmt(r['a_min'], '+.2f'), fmt(r['a_max'], '+.2f'), str(r['script_err'])])
+                     fmt(r['a_min'], '+.2f'), fmt(r['a_max'], '+.2f'), str(r['script_err']),
+                     fmt(r['fps'], 'd'), '!' if r['conc'] else ''])
     if tsv:
         print('\t'.join(cols))
         for r in rows:

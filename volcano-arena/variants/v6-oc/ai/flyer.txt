@@ -1,0 +1,169 @@
+// V6 all-flyer WingedShooter AI with computed aim (flyer-aim topic, 2026-12-07).
+// v6-oc (2026-12-08): ant bursts cut from fire(0.15) (9 particles; the first hit kills, the rest
+// hit the ground) to fire(0.05) rounds (3 particles) with a re-check after each, see engage().
+// Baseline (variants/v6-all-flyers/alt/flyer_baseline.txt = air_support.txt aiming) fired at a
+// fixed aim(-30) while creeping forward, from 6-12 above the ground, at anything within 40.
+// This version:
+//  - stops (hovers) before shooting, turns to face the target
+//  - computes the gun elevation from the real geometry: muzzle 1.6 above position.z, target
+//    ant upper body 0.5 above target.position.z, atan2(dz, dh), clamped to -70..+10
+//  - leads a moving target by its velocity x (bullet flight time + reaction time)
+//  - keeps the shot inside the -70 deg cone: backs off if the target is too steep below
+//  - short bursts for ants (one particle hit kills), long bursts for queens (500 hits)
+//  - re-acquires the nearest target before every burst
+//  - holds fire while a squadmate is in the line of fire (sidesteps instead); flyers approach
+//    the queens on a ring, each from its own bearing (id), so the squad does not stack up
+float GUNH() { return 1.6; }      // muzzle height above own position.z (cannon part y=5.3+1 world / 4)
+float BULLET() { return 50.0; }   // PARTIGUN1 speed 200 world/s = 50 CBOT/s (2 s life = 100 CBOT)
+
+extern void object::Flyer()
+{
+  errmode(0);
+  jet(1);
+  wait(1.5);
+  // log-only telemetry: ant bursts fired / ant bursts after which the ant was dead / queen bursts
+  int nab = 0;
+  int nak = 0;
+  int nqb = 0;
+  float tlog = abstime() + 30;
+
+  while (true)
+  {
+    hold_altitude(10);
+    if (abstime() > tlog)
+    {
+      message("FLY " + id + " ab=" + nab + " ak=" + nak + " qb=" + nqb);
+      tlog = abstime() + 30;
+    }
+
+    object t = radar(AlienAnt, 0, 360, 0, 45);
+    if (t == null) t = radar(AlienQueen, 0, 360, 0, 60);
+    if (t != null)
+    {
+      int r = engage(t);
+      nqb = nqb + r / 1000;
+      if (r % 1000 >= 1) nab = nab + 1;
+      if (r % 1000 == 2) nak = nak + 1;
+      continue;
+    }
+
+    // travel: queens first (to my own slot on a 35-radius ring), then the nearest ant
+    object goal = radar(AlienQueen, 0, 360, 0, 5000);
+    point gp;
+    if (goal != null)
+    {
+      gp = goal.position;
+      float slot = (id % 7) * 51.4;
+      gp.x = gp.x + 35 * cos(slot);
+      gp.y = gp.y + 35 * sin(slot);
+    }
+    else
+    {
+      goal = radar(AlienAnt, 0, 360, 0, 5000);
+      if (goal != null) gp = goal.position;
+    }
+    if (goal != null)
+    {
+      float gd = distance2d(position, gp);
+      turn(direction(gp));
+      motor(1, 1);
+      if (gd > 200) wait(3);
+      else wait(1);
+      motor(0, 0);
+    }
+    else
+    {
+      wait(0.5);
+    }
+  }
+}
+
+void object::hold_altitude(float want)
+{
+  float alt = position.z - topo(position);
+  if (alt < want - 3) { jet(0.8); }
+  else if (alt > want + 4) { jet(-0.4); }
+  else { jet(0.05); }
+}
+
+// returns 1000*queen bursts + (1 = ant burst fired, 2 = ant burst fired and the ant is dead)
+int object::engage(object t)
+{
+  int qb = 0;
+  int ab = 0;
+  motor(0, 0);
+  int isq = 0;
+  int tid = t.id;
+  if (t.category == AlienQueen) isq = 1;
+  for (int k = 0; k < 6; k = k + 1)
+  {
+    if (t == null) return 1000 * qb + ab;
+    hold_altitude(10);
+    point p = t.position;
+    point v = t.velocity;
+    float dh = distance2d(position, p);
+    // aim at the upper body: the particle step (2.5) is terrain-tested BEFORE the hit test,
+    // so a line aimed at the ant centre (at ground level) dies in the ground first
+    float dz = (p.z + 0.5) - (position.z + GUNH());
+    if (isq == 1) dz = (p.z + 1.0) - (position.z + GUNH());
+    if (dh > 60) return 1000 * qb + ab;
+
+    // too steep below us for the -70 deg gun: back off a little
+    if (dz < 0 and dh < -dz / tan(60))
+    {
+      turn(direction(p));
+      motor(-1, -1);
+      wait(0.5);
+      motor(0, 0);
+      continue;
+    }
+
+    // lead: where the target will be when the bullet arrives (+0.3 s reaction for turn/aim)
+    float tf = sqrt(dh*dh + dz*dz) / BULLET() + 0.3;
+    point q = p;
+    q.x = p.x + v.x * tf;
+    q.y = p.y + v.y * tf;
+    float qh = distance2d(position, q);
+    float av = atan2(dz, qh);
+    if (av < -70) av = -70;
+    if (av > 10) av = 10;
+    turn(direction(q));
+    float d3 = sqrt(qh*qh + dz*dz);
+    if (friend_in_line(d3))
+    {
+      // squadmate in the way: slide sideways and try again
+      motor(1, -1);
+      wait(0.3);
+      motor(1, 1);
+      wait(0.4);
+      motor(0, 0);
+      continue;
+    }
+    aim(av, 0);
+    if (isq == 1) { fire(1.0); qb = qb + 1; }
+    else
+    {
+      // overkill cut (v6-oc): one 3-particle round (fire(0.05)) instead of 9 (fire(0.15)), wait
+      // for the particles to arrive (flight time), then re-check; keep shooting (fresh aim and
+      // lead each round) while the ant lives, up to the loop limit
+      fire(0.05);
+      wait(sqrt(qh*qh + dz*dz) / BULLET() + 0.05);
+      // dead = no longer the nearest live ant on that bearing (radar skips dying ants)
+      object n = radar(AlienAnt, direction(q), 6, 0, 60);
+      if (n == null) return 2;
+      if (n.id != tid) return 2;
+      ab = 1;
+    }
+  }
+  return 1000 * qb + ab;
+}
+
+// true if another bot of ours is within the narrow cone ahead, closer than the target
+bool object::friend_in_line(float dist)
+{
+  int cats[];
+  cats[0] = WingedShooter;
+  cats[1] = TrackedShooter;
+  object f = radar(cats, 0, 16, 0, dist + 3);
+  return f != null;
+}

@@ -1,0 +1,169 @@
+// V5 WingedShooter (escort, ants only) with the flyer-aim back-port (2026-12-08, from
+// variants/v6-all-flyers/ai/flyer.txt v3). The old version fired a fixed aim(-30) while creeping
+// forward from 6-12 above the ground: in V5, 100% of its particles hit the ground (87/87).
+// This version, per ant:
+//  - stops (hovers) and turns to face the ant
+//  - gun elevation from the geometry: muzzle 1.6 above position.z, ant upper body 0.5 above
+//    the ant's position.z (each 2.5-CBOT particle step is terrain-tested before the hit test),
+//    atan2(dz, dh) minus the body pitch, clamped to -70..+10
+//  - leads the ant by its velocity x (bullet flight time + 0.3 s)
+//  - backs off when the ant is too steep below for the -70 deg gun
+//  - holds fire while a squadmate is in a +-8 deg cone closer than the ant (sidesteps instead)
+//  - 0.15 s burst, then re-acquires the nearest ant (radar 45, was 40)
+// Role unchanged: never targets queens, escorts the tanks while the queens live (ring slots
+// around the queens are a flyer.txt squad feature and do not apply to this lone escort).
+// Log-only telemetry every 30 s: "AIR <id> ab=<ant bursts> ak=<bursts after which the ant was dead>".
+float GUNH() { return 1.6; }      // muzzle height above own position.z (cannon part y=5.3+1 world / 4)
+float BULLET() { return 50.0; }   // PARTIGUN1 speed 200 world/s = 50 CBOT/s (2 s life = 100 CBOT)
+
+extern void object::AirSupport()
+{
+  errmode(0);
+
+  // Launch
+  jet(1);
+  wait(2);
+  int nab = 0;
+  int nak = 0;
+  float tlog = abstime() + 30;
+
+  while (true)
+  {
+    hold_altitude(10);
+    if (abstime() > tlog)
+    {
+      message("AIR " + id + " ab=" + nab + " ak=" + nak);
+      tlog = abstime() + 30;
+    }
+
+    // === FIND ANTS — NEVER queens ===
+    object ant = radar(AlienAnt, 0, 360, 0, 45);
+
+    if (ant != null)
+    {
+      int r = engage(ant);
+      if (r >= 1) nab = nab + 1;
+      if (r == 2) nak = nak + 1;
+      continue;
+    }
+
+    // No ant in firing range — find one and fly to it
+    object queen = radar(AlienQueen, 0, 360, 0, 5000);
+    object far_ant = radar(AlienAnt, 0, 360, 0, 5000);
+
+    if (far_ant != null)
+    {
+      float ad = distance2d(position, far_ant.position);
+
+      if (queen == null)
+      {
+        // Queens dead: cleanup — fly directly to ant
+        goto(far_ant.position);
+      }
+      else
+      {
+        // Queens alive: escort tanks, fly toward nearby ants
+        object escort = radar(TrackedShooter, 0, 360, 0, 5000);
+        if (escort != null)
+        {
+          float ed = distance2d(position, escort.position);
+          if (ed > 100)
+          {
+            turn(direction(escort.position));
+          }
+          else
+          {
+            turn(direction(far_ant.position));
+          }
+        }
+        else
+        {
+          turn(direction(far_ant.position));
+        }
+        motor(1, 1);
+        if (ad > 200) wait(3);
+        else wait(1);
+        motor(0, 0);
+      }
+    }
+    else
+    {
+      wait(0.5);
+    }
+  }
+}
+
+void object::hold_altitude(float want)
+{
+  float alt = position.z - topo(position);
+  if (alt < want - 3) { jet(0.8); }
+  else if (alt > want + 4) { jet(-0.4); }
+  else { jet(0.05); }
+}
+
+// 0 = no shot (gone / blocked / backed off), 1 = burst fired, 2 = burst fired and the ant is dead
+int object::engage(object t)
+{
+  motor(0, 0);
+  int tid = t.id;
+  for (int k = 0; k < 4; k = k + 1)
+  {
+    if (t == null) return 0;
+    hold_altitude(10);
+    point p = t.position;
+    point v = t.velocity;
+    float dh = distance2d(position, p);
+    float dz = (p.z + 0.5) - (position.z + GUNH());
+    if (dh > 60) return 0;
+
+    // too steep below us for the -70 deg gun: back off a little
+    if (dz < 0 and dh < -dz / tan(60))
+    {
+      turn(direction(p));
+      motor(-1, -1);
+      wait(0.5);
+      motor(0, 0);
+      continue;
+    }
+
+    // lead: where the ant will be when the bullet arrives (+0.3 s reaction for turn/aim)
+    float tf = sqrt(dh*dh + dz*dz) / BULLET() + 0.3;
+    point q = p;
+    q.x = p.x + v.x * tf;
+    q.y = p.y + v.y * tf;
+    float qh = distance2d(position, q);
+    turn(direction(q));
+    float av = atan2(dz, qh) - pitch;
+    if (av < -70) av = -70;
+    if (av > 10) av = 10;
+    if (friend_in_line(sqrt(qh*qh + dz*dz)))
+    {
+      // squadmate in the way: slide sideways and try again
+      motor(1, -1);
+      wait(0.3);
+      motor(1, 1);
+      wait(0.4);
+      motor(0, 0);
+      continue;
+    }
+    aim(av, 0);
+    fire(0.15);
+    wait(0.2);   // let the last particles arrive before checking (log only)
+    // dead = no longer the nearest live ant on that bearing (radar skips dying ants)
+    object n = radar(AlienAnt, direction(q), 6, 0, 60);
+    if (n == null) return 2;
+    if (n.id != tid) return 2;
+    return 1;
+  }
+  return 0;
+}
+
+// true if another bot of ours is within the narrow cone ahead, closer than the target
+bool object::friend_in_line(float dist)
+{
+  int cats[];
+  cats[0] = WingedShooter;
+  cats[1] = TrackedShooter;
+  object f = radar(cats, 0, 16, 0, dist + 3);
+  return f != null;
+}
