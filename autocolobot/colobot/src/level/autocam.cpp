@@ -34,10 +34,36 @@
  *     battle, CRobotMain freezes the whole simulation (PAUSE_ENGINE | PAUSE_OBJECT_UPDATES,
  *     as photo mode does: no program, physics, spawn or game time advances) while the camera
  *     flies a Catmull-Rom path: high establishing shot over the whole arena -> down over the
- *     queens -> over the densest ant group -> settles behind the tanks exactly where the follow
- *     camera starts. Then the freeze is released and the battle starts from the saved state.
- *  6. Logs (log only): ACCAM every 2 game-s (camera + in-view counts), ACEVT on every death
- *     (position + whether it happened inside the camera view).
+ *     queens -> over the densest ant group -> settles exactly where the follow camera starts (behind
+ *     the escort flyer, which sits beside the tanks, or behind the tanks without the flyer phase).
+ *     Then the freeze is released and the battle starts from the saved state.
+ *  5c. Flyer first (2026-12-08, env COLOBOT_AUTOCAM_FLYER, default on): after the intro the camera
+ *     FOLLOWS THE ESCORT FLYER, which reaches the ants ahead of the tanks, then BACKTRACKS to the
+ *     arc behind the tanks. Phases: intro -> flyer -> backtrack -> arc (ACPHASE lines).
+ *     - Flyer: the WingedShooter nearest an enemy (switch only if another is 25 m nearer for 3 game-s).
+ *       Focus = what it shoots at (ants/queens within 60 m of it, Gaussian 25 m, nearest dominate),
+ *       else what it flies toward (a point up to 45 m ahead towards the nearest enemy). Look-at =
+ *       a third of the way from the flyer to the focus, in 3-D (the flyer cruises 20-55 m above the
+ *       ground); radius 0.5 x the 3-D separation + 6 m (18..45 m), distance 1.15 x radius (28..60 m,
+ *       as the arc); pitch = the flyer->focus descent + 15 deg (35..70), so the flyer is low in the
+ *       frame with its target ahead; azimuth from the focus to the flyer (over its shoulder),
+ *       low-pass 3 real s, <= 12 deg per real s. The look-at follows the flyer every frame through
+ *       a critically damped spring (1.5 game-s) with the flyer's velocity as feed-forward, so it
+ *       does not lag a 12.5 m/s flyer.
+ *     - Trigger (whichever first; each knob 0 = off): the tank centroid has closed
+ *       COLOBOT_AUTOCAM_FLYER_PROGRESS % (default 70) of its start distance to the queens; or
+ *       COLOBOT_AUTOCAM_FLYER_COMBAT tanks (default 2) have an enemy within 50 m; or
+ *       COLOBOT_AUTOCAM_FLYER_TIME game-s (default 240) have passed; at once if the followed flyer
+ *       dies or the queens die.
+ *     - Backtrack: the arc rig (which runs hidden all along) is snapped onto the tank column's own
+ *       fight (the densest cluster centred within 40 m of a tank), and the
+ *       shown camera blends from the live flyer framing to the live arc framing over
+ *       COLOBOT_AUTOCAM_BACKTRACK real s (default 6, smoothstep): mid-way it rises (distance +
+ *       0.65 x the flyer-tanks separation, pitch +15 deg) so both are in view, then settles behind
+ *       the tank column at the start of the arc sweep. No cut.
+ *  6. Logs (log only): ACCAM every 2 game-s (camera + in-view counts, phase, flyer, largest
+ *     per-frame camera move "jump"), ACEVT on every death (position, whether it happened inside the
+ *     camera view, phase), ACPHASE on every phase change (time, reason, tank progress).
  */
 
 #include "level/autocam.h"
@@ -62,6 +88,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 
 namespace
@@ -120,6 +147,40 @@ const float PITCH_LOOKAHEAD_REAL = 2.5f;
 const float PITCH_UP_TAU = 0.35f, PITCH_DOWN_TAU = 2.0f;
 const float PITCH = 45.0f * Math::PI / 180.0f;   // v5 (v3/v4: 50): flatter, looks towards the enemy
 const float PITCH_MAX = 80.0f * Math::PI / 180.0f;
+const float ARC_LIFT = 2.0f * M;      // arc look-at height above the terrain (v5)
+
+// Flyer first (2026-12-08), see 5c above.
+const float FLY_CONTACT_R = 60.0f * M;   // air_support.txt engages at radar 45 and gives up beyond 60
+const float FLY_FOCUS_SIGMA = 25.0f * M;
+const float FLY_AHEAD = 45.0f * M;
+// The escort flyer cruises at a fixed absolute height (~61 m in the volcano: 40-55 m above the
+// lowland ants, ~20 m above the plateau), so the framing is 3-D: look-at = flyer + share x
+// (focus - flyer) with the focus on the ground; the pitch is the flyer->focus descent + 15 deg
+// (35..70 deg), so the eye sits above that line: the flyer shows in the lower part of the frame
+// and its target ahead of it, instead of the flyer hiding the target.
+// (first try 0.4 / pad 10 m: flyer in view 94%, distance median 50 m, wider than the arc's ~45 m;
+//  a look-at nearer the flyer keeps it off the bottom edge at the closer distance)
+const float FLY_FOCUS_SHARE = 0.33f;
+const float FLY_R_PAD = 6.0f * M, FLY_R_MIN = 18.0f * M, FLY_R_MAX = 45.0f * M;
+const float FLY_PITCH = 35.0f * Math::PI / 180.0f;        // minimum
+const float FLY_PITCH_OVER = 15.0f * Math::PI / 180.0f;   // above the flyer->focus descent
+const float FLY_PITCH_TOP = 70.0f * Math::PI / 180.0f;
+const float FLY_PITCH_TAU = 1.0f;        // real s
+const float FLY_SPRING_TAU = 1.5f;       // game s
+const float FLY_VEL_TAU = 0.5f;          // game s (low-pass of the flyer velocity feed-forward)
+const float FLY_AZ_TAU = 3.0f;           // real s
+const float FLY_AZ_RATE = 12.0f * Math::PI / 180.0f;   // rad per real s
+const float FLY_AZ_MIN_SEP = 10.0f * M;  // focus closer than this: keep the azimuth
+const float FLY_SWITCH_GAIN = 25.0f * M; // another flyer must be this much nearer an enemy ...
+const float FLY_SWITCH_DWELL = 3.0f;     // ... for this many game s in a row
+const float BT_RISE_FACTOR = 0.65f;      // backtrack: extra distance at mid-move = factor x separation - mean distance
+const float BT_RISE_MIN = 10.0f * M, BT_RISE_MAX = 120.0f * M;
+const float BT_PITCH_RISE = 15.0f * Math::PI / 180.0f;
+// During the backtrack the arc rig frames the densest cluster centred within BT_NEAR_TANK of a tank
+// (the tank column's own fight, usually at its front), not the column's centroid: landing on the
+// centroid left the 1.3x hysteresis holding the camera behind the fight (N=4: kills in view after
+// the backtrack 64% vs 78% for the v5 flow, combat in view 51% vs 66%).
+const float BT_NEAR_TANK = 40.0f * M;
 
 // -1 = not tracked
 int KindOf(ObjectType t)
@@ -170,12 +231,35 @@ float RealDt(float dt)   // game seconds -> real seconds
     float speed = (app != nullptr) ? app->GetSimulationSpeed() : 1.0f;
     return (speed > 0.0f) ? dt / speed : 0.0f;
 }
+
+float EnvFloat(const char* name, float def)
+{
+    const char* v = getenv(name);
+    return (v != nullptr && *v != 0) ? static_cast<float>(atof(v)) : def;
+}
+
+float Smoothstep(float u)
+{
+    u = Math::Clamp(u, 0.0f, 1.0f);
+    return u * u * (3.0f - 2.0f * u);
+}
+}
+
+const char* CAutoCam::PhaseName(int p)
+{
+    static const char* names[] = { "none", "intro", "flyer", "backtrack", "arc" };
+    return (p >= 0 && p <= PH_ARC) ? names[p] : "?";
 }
 
 CAutoCam::CAutoCam()
 {
     const char* intro = getenv("COLOBOT_AUTOCAM_INTRO");
     m_introLen = (intro != nullptr) ? std::max(0.0f, static_cast<float>(atof(intro))) : INTRO_DEFAULT;
+    m_flyerOn = EnvFloat("COLOBOT_AUTOCAM_FLYER", 1.0f) != 0.0f;
+    m_trigProgress = std::max(0.0f, EnvFloat("COLOBOT_AUTOCAM_FLYER_PROGRESS", 70.0f)) / 100.0f;
+    m_trigCombat = std::max(0, static_cast<int>(EnvFloat("COLOBOT_AUTOCAM_FLYER_COMBAT", 2.0f)));
+    m_trigTime = std::max(0.0f, EnvFloat("COLOBOT_AUTOCAM_FLYER_TIME", 240.0f));
+    m_btLen = std::max(0.5f, EnvFloat("COLOBOT_AUTOCAM_BACKTRACK", 6.0f));
     Reset();
 }
 
@@ -199,17 +283,49 @@ void CAutoCam::Reset()
     m_introState = 0;
     m_introT = 0.0f;
     m_combatSeen = m_combatTotal = 0;
+    m_phase = PH_NONE;
+    m_startPending = false;
+    m_phaseT0 = m_phaseReal0 = m_realClock = 0.0f;
+    m_flyerId = m_flyerCand = -1;
+    m_flyerCandTime = 0.0f;
+    m_nFlyers = 0;
+    m_flyerContact = false;
+    m_flyerPosValid = false;
+    m_flyerVel = Math::Vector(0.0f, 0.0f, 0.0f);
+    m_fInit = m_fSnap = false;
+    m_flySeen = m_flyTotal = m_focSeen = m_focTotal = 0;
+    m_startDist = 0.0f;
+    m_startQueens = 0;
+    m_btT = 0.0f;
+    m_btAzInit = m_snapBase = false;
+    m_arcInit = false;
+    m_prevValid = false;
+    m_jumpMax = m_eyeVMax = 0.0f;
 }
 
-void CAutoCam::SetEnabled(bool enabled, bool withIntro)
+void CAutoCam::SetEnabled(bool enabled, bool atStart)
 {
     if (enabled == m_enabled) return;
     m_enabled = enabled;
-    m_introState = (enabled && withIntro && m_introLen > 0.0f) ? 1 : 0;
+    m_introState = (enabled && atStart && m_introLen > 0.0f) ? 1 : 0;
     GetLogger()->Info("Autocolobot autocam %s\n", enabled ? "on" : "off");
     m_haveTarget = false;   // re-frame from scratch (cut) when switched on
     m_applied = false;
-    if (enabled) ApplyDrawDistance();
+    m_arcInit = false;
+    m_prevValid = false;
+    m_fInit = false;
+    m_flyerPosValid = false;
+    m_phase = PH_NONE;
+    m_startPending = enabled;
+    m_startFlyer = enabled && atStart && m_flyerOn;
+    m_startAtLevel = atStart;
+    if (enabled)
+    {
+        ApplyDrawDistance();
+        GetLogger()->Info("ACCAM config intro=%.1f flyer=%d progress=%.0f combat=%d time=%.0f backtrack=%.1f\n",
+                          m_introState != 0 ? m_introLen : 0.0f, m_flyerOn ? 1 : 0, m_trigProgress * 100.0f,
+                          m_trigCombat, m_trigTime, m_btLen);
+    }
 }
 
 void CAutoCam::ApplyDrawDistance(float minDeep)
@@ -285,9 +401,9 @@ void CAutoCam::Sample(float gameTime)
         {
             float w = old.kind == 3 ? 10.0f : old.kind == 2 ? 4.0f : 6.0f;   // v4: ant 3 -> 4
             m_events.push_back({old.pos, gameTime, w});
-            GetLogger()->Info("ACEVT t=%.1f kill=%s id=%d x=%.0f y=%.0f inview=%d\n",
+            GetLogger()->Info("ACEVT t=%.1f kill=%s id=%d x=%.0f y=%.0f inview=%d phase=%s\n",
                               gameTime, KindName(old.kind), it.first,
-                              old.pos.x / M, old.pos.z / M, InView(old.pos) ? 1 : 0);
+                              old.pos.x / M, old.pos.z / M, InView(old.pos) ? 1 : 0, PhaseName(m_phase));
         }
         else if (cur->second.shield < old.shield - 0.0001f)
         {
@@ -339,6 +455,11 @@ void CAutoCam::Sample(float gameTime)
         m_points.push_back({e.pos, w, false, 4});
     }
 
+    // Flyer first: start the phases once the intro is over; check the flyer -> backtrack trigger
+    // (EnterBacktrack snaps the hidden arc rig onto the tank column, used just below).
+    if (m_startPending && m_introState == 0) StartPhases(gameTime);
+    if (m_phase == PH_FLYER) CheckBacktrack(gameTime);
+
     // "Behind the tanks" direction: from the enemy towards the tanks near the action.
     if (!bots.empty())
     {
@@ -369,6 +490,11 @@ void CAutoCam::Sample(float gameTime)
             if (!m_haveTarget) m_baseAz = m_rawBaseAz;
         }
     }
+    if (m_snapBase)   // backtrack start: the arc begins exactly behind the tank column
+    {
+        m_baseAz = m_rawBaseAz;
+        m_snapBase = false;
+    }
 
     // In-view statistics for combat units (every sample = 0.5 game-s, reported in ACCAM)
     for (const Point& p : m_points)
@@ -379,6 +505,23 @@ void CAutoCam::Sample(float gameTime)
     }
 
     ChooseTarget();
+
+    if (m_phase == PH_BACKTRACK)
+    {
+        // The arc rig lands on the tank column's own fight (ChooseTarget only looks at clusters near
+        // a tank during the backtrack), whatever else out-scores it (e.g. the flyer's fight); from
+        // the arc phase on the normal choice (with hysteresis) resumes from there.
+        m_switchCut = false;
+        m_switchTime = 0.0f;
+        if (m_btSnapArc)   // first sample of the backtrack: the hidden rig jumps there (not shown yet)
+        {
+            m_look = m_rawTarget;
+            m_lookVel = Math::Vector(0.0f, 0.0f, 0.0f);
+            m_radius = m_rawRadius;
+            m_btSnapArc = false;
+        }
+    }
+    if (m_phase == PH_FLYER || m_phase == PH_BACKTRACK) FlyerSample(gameTime);
 }
 
 void CAutoCam::ChooseTarget()
@@ -386,9 +529,22 @@ void CAutoCam::ChooseTarget()
     const Point* best = nullptr;       // densest point overall
     const Point* bestNear = nullptr;   // densest point near the current look-at
     float bestScore = 0.0f, bestNearScore = 0.0f;
+    // backtrack: only clusters centred near a tank (the column's own fight), no switch dwell
+    bool tankOnly = (m_phase == PH_BACKTRACK);
+    std::vector<Math::Vector> tanks;
+    if (tankOnly)
+        for (const auto& it : m_tracks) if (it.second.kind == 0) tanks.push_back(it.second.pos);
+    if (tanks.empty()) tankOnly = false;
     for (const Point& c : m_points)
     {
         if (c.w <= 0.0f) continue;
+        if (tankOnly)
+        {
+            bool nearTank = false;
+            for (const Math::Vector& t : tanks)
+                if (Math::DistanceProjected(c.pos, t) < BT_NEAR_TANK) { nearTank = true; break; }
+            if (!nearTank) continue;
+        }
         float s = 0.0f;
         for (const Point& p : m_points)
         {
@@ -405,7 +561,7 @@ void CAutoCam::ChooseTarget()
 
     // Switch dwell: stay on the current engagement until another one has won for a while.
     m_switchCut = false;
-    if (m_haveTarget && bestNear != nullptr && best != bestNear &&
+    if (!tankOnly && m_haveTarget && bestNear != nullptr && best != bestNear &&
         Math::DistanceProjected(best->pos, m_look) >= SWITCH_FAR)
     {
         m_switchTime += SAMPLE_DT;
@@ -452,20 +608,27 @@ void CAutoCam::ChooseTarget()
 
 void CAutoCam::UpdateCamera(float dt, float gameTime)
 {
+    float dtReal = RealDt(dt);
+    // The arc rig (v5) runs all the time; it is shown in the arc phase only (hidden while the flyer
+    // phase or the backtrack is on screen, so its snaps are not cuts then).
+    bool arcShown = (m_phase == PH_ARC || m_phase == PH_NONE);
+
     // Cut only if the action stays far away for a while.
-    bool cut = false;
+    bool cut = false, snapped = false;
     if (Math::DistanceProjected(m_rawTarget, m_look) > CUT_DIST) m_farTime += dt;
     else m_farTime = 0.0f;
     float distNow = Math::Clamp(D_FACTOR * m_radius, D_MIN, D_MAX);
     bool switchCut = m_switchCut && Math::DistanceProjected(m_rawTarget, m_look) > SWITCH_CUT_FACTOR * distNow;
     m_switchCut = false;
-    if (m_farTime > CUT_TIME || switchCut || !m_applied)
+    if (m_farTime > CUT_TIME || switchCut || !m_arcInit)
     {
-        cut = m_applied;   // the very first placement is not counted as a cut
+        cut = arcShown && m_applied && m_arcInit;   // the very first placement is not counted as a cut
+        snapped = true;
         m_look = m_rawTarget;
         m_lookVel = Math::Vector(0.0f, 0.0f, 0.0f);
         m_radius = m_rawRadius;
         m_farTime = 0.0f;
+        m_arcInit = true;
         if (cut) m_cuts++;
     }
 
@@ -487,9 +650,8 @@ void CAutoCam::UpdateCamera(float dt, float gameTime)
     float dist = Math::Clamp(D_FACTOR * m_radius, D_MIN, D_MAX);
 
     // Arc behind the tanks (real time: rTime is game time = speed x real time).
-    float dtReal = RealDt(dt);
     m_arcT += dtReal;
-    if (cut) m_baseAz = m_rawBaseAz;
+    if (cut || (snapped && !arcShown)) m_baseAz = m_rawBaseAz;
     else
     {
         float d = WrapAngle(m_rawBaseAz - m_baseAz) * (1.0f - expf(-dtReal / BASE_TAU));
@@ -499,7 +661,46 @@ void CAutoCam::UpdateCamera(float dt, float gameTime)
     float az = ArcAzimuth(m_arcT);
 
     Math::Vector look = m_look - Math::Vector(cosf(m_baseAz), 0.0f, sinf(m_baseAz)) * (LEAD * dist);
-    PlaceCamera(look, dist, PITCH, az, ArcAzimuth(m_arcT + PITCH_LOOKAHEAD_REAL), dtReal, cut);
+    if (m_phase == PH_FLYER)
+    {
+        bool fcut = UpdateFlyerRig(dt, dtReal);
+        float fDist = Math::Clamp(D_FACTOR * m_fRadius, D_MIN, D_MAX);
+        if (fcut) { cut = true; m_cuts++; }
+        m_radiusShown = m_fRadius;
+        PlaceCamera(m_fLook, fDist, m_fPitch, m_fAz, m_fAz, dtReal, fcut, m_fLift);
+    }
+    else if (m_phase == PH_BACKTRACK)
+    {
+        // Crane move from the (live) flyer framing to the (live) arc framing: smoothstep blend,
+        // rising mid-way so the flyer and the tank column are both in view at the top.
+        UpdateFlyerRig(dt, dtReal);
+        m_btT += dtReal;
+        float ul = Math::Clamp(m_btT / m_btLen, 0.0f, 1.0f);
+        float u = Smoothstep(ul);
+        float bump = sinf(Math::PI * ul);
+        float fDist = Math::Clamp(D_FACTOR * m_fRadius, D_MIN, D_MAX);
+        // azimuth difference unwrapped continuously (no flip when it passes +-180 deg)
+        float rawDelta = WrapAngle(az - m_fAz);
+        if (!m_btAzInit) { m_btAzDelta = rawDelta; m_btAzInit = true; }
+        else m_btAzDelta += WrapAngle(rawDelta - m_btAzDelta);
+        Math::Vector bLook = m_fLook + (look - m_fLook) * u;
+        float bDist = fDist + (dist - fDist) * u + m_btRise * bump;
+        float bPitch = m_fPitch + (PITCH - m_fPitch) * u + BT_PITCH_RISE * bump;
+        float bAz = m_fAz + m_btAzDelta * u;
+        float bLift = m_fLift + (ARC_LIFT - m_fLift) * u;
+        m_radiusShown = m_fRadius + (m_radius - m_fRadius) * u;
+        PlaceCamera(bLook, bDist, bPitch, bAz, bAz, dtReal, false, bLift);
+        if (ul >= 1.0f)
+        {
+            SetPhase(PH_ARC, gameTime, "done");
+            m_nextLog = gameTime;   // log the first arc frame
+        }
+    }
+    else
+    {
+        m_radiusShown = m_radius;
+        PlaceCamera(look, dist, PITCH, az, ArcAzimuth(m_arcT + PITCH_LOOKAHEAD_REAL), dtReal, cut, ARC_LIFT);
+    }
 
     if (gameTime >= m_nextLog || cut)
     {
@@ -511,19 +712,30 @@ void CAutoCam::UpdateCamera(float dt, float gameTime)
             bots++;
             if (InView(p.pos)) botsIn++;
         }
+        char fly[256] = "";
+        if (m_phase == PH_FLYER || m_phase == PH_BACKTRACK)
+        {
+            snprintf(fly, sizeof(fly), " fly=%d fpos=%.0f,%.0f,%.0f foc=%.0f,%.0f fmode=%s fly_in=%d/%d foc_in=%d/%d",
+                     m_flyerId, m_flyerPos.x / M, m_flyerPos.z / M, m_flyerPos.y / M, m_focus.x / M, m_focus.z / M,
+                     m_flyerContact ? "contact" : "approach", m_flySeen, m_flyTotal, m_focSeen, m_focTotal);
+        }
         GetLogger()->Info("ACCAM t=%.1f look=%.0f,%.0f,%.0f eye=%.0f,%.0f,%.0f dist=%.0f r=%.0f "
-                          "raw=%.0f,%.0f rawr=%.0f pitch=%.0f az=%.0f base=%.0f combat_in=%d/%d bots_in=%d/%d cut=%d cuts=%d fps=%.0f step=%.3f\n",
+                          "raw=%.0f,%.0f rawr=%.0f pitch=%.0f az=%.0f base=%.0f combat_in=%d/%d bots_in=%d/%d cut=%d cuts=%d fps=%.0f step=%.3f"
+                          " phase=%s jump=%.1f vmax=%.0f%s\n",
                           gameTime, m_lookApplied.x / M, m_lookApplied.z / M, m_lookApplied.y / M,
                           m_eye.x / M, m_eye.z / M, m_eye.y / M,
-                          dist / M, m_radius / M, m_rawTarget.x / M, m_rawTarget.z / M, m_rawRadius / M,
+                          m_distApplied / M, m_radiusShown / M, m_rawTarget.x / M, m_rawTarget.z / M, m_rawRadius / M,
                           m_pitch * 180.0f / Math::PI, m_azApplied * 180.0f / Math::PI, m_baseAz * 180.0f / Math::PI, m_combatSeen, m_combatTotal, botsIn, bots,
                           cut ? 1 : 0, m_cuts,
                           m_framesReal > 0.0f ? m_frames / m_framesReal : 0.0f,
-                          m_frames > 0 ? (gameTime - m_framesT0) / m_frames : 0.0f);
+                          m_frames > 0 ? (gameTime - m_framesT0) / m_frames : 0.0f,
+                          PhaseName(m_phase), m_jumpMax / M, m_eyeVMax / M, fly);
         m_frames = 0;
         m_framesReal = 0.0f;
         m_framesT0 = gameTime;
         m_combatSeen = m_combatTotal = 0;
+        m_flySeen = m_flyTotal = m_focSeen = m_focTotal = 0;
+        m_jumpMax = m_eyeVMax = 0.0f;
     }
 }
 
@@ -533,11 +745,11 @@ float CAutoCam::ArcAzimuth(float tReal) const
 }
 
 void CAutoCam::PlaceCamera(Math::Vector look, float dist, float minPitch, float az, float azAhead,
-                           float dtReal, bool snap)
+                           float dtReal, bool snap, float lift)
 {
     Gfx::CTerrain* terrain = Gfx::CEngine::GetInstancePointer()->GetTerrain();
     Gfx::CCamera* camera = CRobotMain::GetInstancePointer()->GetCamera();
-    look.y = terrain->GetFloorLevel(look, true) + 2.0f * M;
+    look.y = terrain->GetFloorLevel(look, true) + lift;
 
     // Lowest pitch (>= minPitch, 5 deg steps) at which terrain does not block the line of sight.
     auto needPitch = [&](float a) {
@@ -576,9 +788,21 @@ void CAutoCam::PlaceCamera(Math::Vector look, float dist, float minPitch, float 
         camera->SetType(Gfx::CAM_TYPE_SCRIPT);
     }
     camera->SetScriptCamera(eye, look);
+    // Cut detector (log only): the largest per-frame move of the eye or the look-at, and the eye
+    // speed. A smooth move at speed 4 stays under ~1 m per frame; a cut moves tens of metres.
+    if (m_prevValid)
+    {
+        float de = Math::Distance(eye, m_prevEye), dl = Math::Distance(look, m_prevLook);
+        m_jumpMax = std::max(m_jumpMax, std::max(de, dl));
+        if (dtReal > 0.0f) m_eyeVMax = std::max(m_eyeVMax, de / dtReal);
+    }
+    m_prevEye = eye;
+    m_prevLook = look;
+    m_prevValid = true;
     m_eye = eye;
     m_lookApplied = look;
     m_azApplied = az;
+    m_distApplied = dist;
     m_applied = true;
 }
 
@@ -588,6 +812,7 @@ void CAutoCam::IntroFrame(float realDt, float gameTime)
     {
         // Plan the flight from the frozen start state.
         Sample(gameTime);
+        SetPhase(PH_INTRO, gameTime, "start");
         Math::Vector tank(0.0f, 0.0f, 0.0f), queen(0.0f, 0.0f, 0.0f), ants(0.0f, 0.0f, 0.0f);
         int nt = 0, nq = 0, na = 0;
         for (const auto& it : m_tracks)
@@ -611,9 +836,9 @@ void CAutoCam::IntroFrame(float realDt, float gameTime)
         Math::Vector followLook = m_rawTarget - Math::Vector(cosf(base), 0.0f, sinf(base)) * (LEAD * followDist);
         m_keys.clear();
         // 0: high establishing shot over the whole arena (both sides), from the tanks' quarter
-        m_keys.push_back({mid, Math::Clamp(1.1f * span, 300.0f * M, 1500.0f * M), 65.0f * deg, base + 60.0f * deg});
+        m_keys.push_back({mid, Math::Clamp(1.1f * span, 300.0f * M, 1500.0f * M), 65.0f * deg, base + 60.0f * deg, ARC_LIFT});
         // 1: swoop down over the queens and their nest
-        m_keys.push_back({enemy, 160.0f * M, 38.0f * deg, base + 25.0f * deg});
+        m_keys.push_back({enemy, 160.0f * M, 38.0f * deg, base + 25.0f * deg, ARC_LIFT});
         // 2: over the densest group of ants (most ants within 60 m), else the field towards the tanks
         Math::Vector antGroup = enemy + (tank - enemy) * 0.6f;
         float antDist = 260.0f * M;
@@ -626,9 +851,19 @@ void CAutoCam::IntroFrame(float realDt, float gameTime)
                 if (b.second.kind == 2 && Math::DistanceProjected(a.second.pos, b.second.pos) < 60.0f * M) cnt++;
             if (cnt > bestN) { bestN = cnt; antGroup = Flat(a.second.pos); antDist = 110.0f * M; }
         }
-        m_keys.push_back({antGroup, antDist, 45.0f * deg, base + 5.0f * deg});
-        // 3: settle behind the tanks, exactly where the follow camera starts
-        m_keys.push_back({followLook, followDist, PITCH, ArcAzimuth(0.0f)});
+        m_keys.push_back({antGroup, antDist, 45.0f * deg, base + 5.0f * deg, ARC_LIFT});
+        // 3: settle exactly where the follow camera starts: behind the escort flyer (flyer phase,
+        //    the flyer sits beside the tanks at the start) or behind the tanks (arc)
+        if (m_startFlyer && PickFlyer(gameTime))
+        {
+            m_fInit = false;
+            m_fRawAz = base;
+            FlyerSample(gameTime);   // initialises the flyer rig at its raw framing
+            m_keys.push_back({m_fLook, Math::Clamp(D_FACTOR * m_fRadius, D_MIN, D_MAX), m_fPitch,
+                              m_fAz, m_fLift});
+        }
+        else
+            m_keys.push_back({followLook, followDist, PITCH, ArcAzimuth(0.0f), ARC_LIFT});
         m_introT = 0.0f;
         m_introState = 2;
         ApplyDrawDistance(2000.0f * M);
@@ -639,6 +874,7 @@ void CAutoCam::IntroFrame(float realDt, float gameTime)
     if (m_introState != 2) return;
 
     m_introT += std::min(realDt, 0.1f);   // the first frame after loading can be long
+    m_realClock += std::min(realDt, 0.1f);
     float u = Math::Clamp(m_introT / m_introLen, 0.0f, 1.0f);
     u = u * u * (3.0f - 2.0f * u);        // ease in and out
     float f = u * (m_keys.size() - 1);
@@ -652,7 +888,8 @@ void CAutoCam::IntroFrame(float realDt, float gameTime)
     float dist = std::max(CatmullRom(k0.dist, k1.dist, k2.dist, k3.dist, t), D_MIN);
     float pitch = CatmullRom(k0.pitch, k1.pitch, k2.pitch, k3.pitch, t);
     float az = CatmullRom(k0.az, k1.az, k2.az, k3.az, t);
-    PlaceCamera(look, dist, pitch, az, az, std::min(realDt, 0.1f), m_introT <= realDt);
+    float lift = CatmullRom(k0.lift, k1.lift, k2.lift, k3.lift, t);
+    PlaceCamera(look, dist, pitch, az, az, std::min(realDt, 0.1f), m_introT <= realDt, lift);
 
     if (m_introT >= m_introLen)
     {
@@ -661,6 +898,7 @@ void CAutoCam::IntroFrame(float realDt, float gameTime)
         m_lookVel = Math::Vector(0.0f, 0.0f, 0.0f);
         m_arcT = 0.0f;
         m_nextLog = 0.0f;
+        m_arcInit = true;
         // Back to the follow camera's draw distance (rendering a 2 km view every frame is slower,
         // and frame time sets the simulation step: rTime = speed x real frame time).
         Gfx::CEngine* engine = Gfx::CEngine::GetInstancePointer();
@@ -669,13 +907,16 @@ void CAutoCam::IntroFrame(float realDt, float gameTime)
             engine->SetDeepView(600.0f * M, 0);
             engine->SetFocus(engine->GetFocus());
         }
-        GetLogger()->Info("ACINTRO end t=%.1f\n", gameTime);
+        GetLogger()->Info("ACINTRO end t=%.1f jump=%.1f vmax=%.0f\n", gameTime, m_jumpMax / M, m_eyeVMax / M);
+        m_jumpMax = m_eyeVMax = 0.0f;
+        StartPhases(gameTime);
     }
 }
 
 void CAutoCam::Frame(float rTime, float gameTime)
 {
     if (!m_enabled) return;
+    m_realClock += RealDt(rTime);
     if (m_frames == 0 && m_framesReal == 0.0f) m_framesT0 = gameTime;
     m_frames++;
     m_framesReal += RealDt(rTime);
@@ -686,4 +927,332 @@ void CAutoCam::Frame(float rTime, float gameTime)
     }
     if (!m_haveTarget) return;
     UpdateCamera(std::min(rTime, 0.5f), gameTime);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Flyer first (2026-12-08)
+
+void CAutoCam::SetPhase(int phase, float gameTime, const char* reason)
+{
+    int nComb = 0;
+    float prog = TankProgress(&nComb);
+    GetLogger()->Info("ACPHASE t=%.1f real=%.1f phase=%s from=%s reason=%s dur=%.1f dur_real=%.1f "
+                      "closed=%.0f comb=%d flyer=%d flyers=%d\n",
+                      gameTime, m_realClock, PhaseName(phase), PhaseName(m_phase), reason,
+                      gameTime - m_phaseT0, m_realClock - m_phaseReal0, prog * 100.0f, nComb,
+                      m_flyerId, m_nFlyers);
+    m_phase = phase;
+    m_phaseT0 = gameTime;
+    m_phaseReal0 = m_realClock;
+}
+
+void CAutoCam::StartPhases(float gameTime)
+{
+    m_startPending = false;
+    const char* reason = "toggle";
+    if (m_startAtLevel) reason = m_flyerOn ? "no_flyer" : "flyer_off";
+    if (m_startFlyer && PickFlyer(gameTime))
+    {
+        // start distance of the tank column to the enemy (the progress trigger)
+        m_startQueens = 0;
+        for (const auto& it : m_tracks) if (it.second.kind == 3) m_startQueens++;
+        m_startDist = std::max(0.0f, TankEnemyDist(nullptr));
+        if (!m_fInit) m_fRawAz = m_baseAz;
+        FlyerSample(gameTime);
+        SetPhase(PH_FLYER, gameTime, "start");
+        GetLogger()->Info("ACPHASE start_dist=%.0f queens=%d\n", m_startDist / M, m_startQueens);
+        return;
+    }
+    SetPhase(PH_ARC, gameTime, reason);
+}
+
+bool CAutoCam::PickFlyer(float gameTime)
+{
+    // the flyer nearest an enemy (ant or queen); the current one is kept unless another is
+    // FLY_SWITCH_GAIN nearer for FLY_SWITCH_DWELL game-s in a row
+    int best = -1;
+    float bestD = 1e30f, curD = 1e30f;
+    m_nFlyers = 0;
+    for (const auto& f : m_tracks)
+    {
+        if (f.second.kind != 1) continue;
+        m_nFlyers++;
+        float d = 1e30f;
+        for (const auto& e : m_tracks)
+            if (e.second.kind >= 2) d = std::min(d, Math::DistanceProjected(f.second.pos, e.second.pos));
+        if (best < 0 || d < bestD) { best = f.first; bestD = d; }
+        if (f.first == m_flyerId) curD = d;
+    }
+    if (best < 0) return false;
+    if (m_flyerId < 0 || m_tracks.find(m_flyerId) == m_tracks.end())
+    {
+        m_flyerId = best;
+        m_flyerCand = -1;
+        m_flyerCandTime = 0.0f;
+        m_flyerPosValid = false;
+        return true;
+    }
+    if (best != m_flyerId && bestD < curD - FLY_SWITCH_GAIN)
+    {
+        if (best == m_flyerCand) m_flyerCandTime += SAMPLE_DT;
+        else { m_flyerCand = best; m_flyerCandTime = SAMPLE_DT; }
+        if (m_flyerCandTime >= FLY_SWITCH_DWELL)
+        {
+            GetLogger()->Info("ACPHASE t=%.1f flyer_switch from=%d to=%d\n", gameTime, m_flyerId, best);
+            m_flyerId = best;
+            m_flyerCand = -1;
+            m_flyerCandTime = 0.0f;
+            m_flyerPosValid = false;
+            m_flyerVel = Math::Vector(0.0f, 0.0f, 0.0f);
+            m_fSnap = true;   // UpdateFlyerRig decides between a pan and a cut
+        }
+    }
+    else
+    {
+        m_flyerCand = -1;
+        m_flyerCandTime = 0.0f;
+    }
+    return true;
+}
+
+void CAutoCam::FlyerSample(float gameTime)
+{
+    if (m_phase == PH_FLYER) PickFlyer(gameTime);
+    auto it = m_tracks.find(m_flyerId);
+    if (it == m_tracks.end()) return;   // dead (backtrack under way): keep the last framing
+    Math::Vector fp = it->second.pos;
+    if (!m_flyerPosValid)
+    {
+        m_flyerPos = fp;
+        m_flyerPosValid = true;
+    }
+
+    // focus: what the flyer shoots at (enemies within FLY_CONTACT_R, nearest dominate),
+    // else what it flies toward (a point ahead towards the nearest enemy)
+    Math::Vector sum(0.0f, 0.0f, 0.0f), nearP = fp;
+    float ws = 0.0f, dNear = 1e30f;
+    for (const auto& e : m_tracks)
+    {
+        if (e.second.kind < 2) continue;
+        float d = Math::DistanceProjected(fp, e.second.pos);
+        if (d < dNear) { dNear = d; nearP = e.second.pos; }
+        if (d < FLY_CONTACT_R)
+        {
+            float k = d / FLY_FOCUS_SIGMA;
+            float w = expf(-k * k) * (e.second.kind == 3 ? 2.0f : 1.0f);
+            sum += Flat(e.second.pos) * w;
+            ws += w;
+        }
+    }
+    Math::Vector focus = Flat(fp);
+    m_flyerContact = ws > 1e-4f;
+    if (m_flyerContact) focus = sum / ws;
+    else if (dNear < 1e29f)
+    {
+        Math::Vector dir = Flat(nearP - fp);
+        float l = dir.Length();
+        if (l > 1e-3f) focus = Flat(fp) + dir * (std::min(FLY_AHEAD, 0.7f * l) / l);
+    }
+    Gfx::CTerrain* terrain = Gfx::CEngine::GetInstancePointer()->GetTerrain();
+    m_focus = focus;
+    m_focus.y = terrain->GetFloorLevel(focus, true) + 1.0f * M;
+
+    Math::Vector sep = Flat(focus - fp);
+    float s = sep.Length();
+    float drop = fp.y - m_focus.y;                       // how far the flyer is above its focus
+    m_fOffset = (m_focus - fp) * FLY_FOCUS_SHARE;         // 3-D
+    m_fRawRadius = Math::Clamp(0.5f * sqrtf(s * s + drop * drop) + FLY_R_PAD, FLY_R_MIN, FLY_R_MAX);
+    if (s > FLY_AZ_MIN_SEP) m_fRawAz = atan2f(-sep.z, -sep.x);   // eye on the flyer's side of the focus
+    m_fRawPitch = Math::Clamp(atan2f(std::max(drop, 0.0f), std::max(s, 1.0f)) + FLY_PITCH_OVER,
+                              FLY_PITCH, FLY_PITCH_TOP);
+    Math::Vector rawLook = fp + m_fOffset;
+
+    if (!m_fInit)
+    {
+        m_fLook = rawLook;
+        m_fLookVel = Math::Vector(0.0f, 0.0f, 0.0f);
+        m_fRadius = m_fRawRadius;
+        m_fAz = m_fRawAz;
+        m_fPitch = m_fRawPitch;
+        m_fLift = std::max(ARC_LIFT, m_fLook.y - terrain->GetFloorLevel(m_fLook, true));
+        m_fInit = true;
+    }
+
+    if (m_phase == PH_FLYER)   // in-view statistics of the flyer phase (every sample)
+    {
+        m_flyTotal++;
+        if (InView(fp)) m_flySeen++;
+        if (m_flyerContact)
+        {
+            m_focTotal++;
+            if (InView(m_focus)) m_focSeen++;
+        }
+    }
+}
+
+bool CAutoCam::UpdateFlyerRig(float dt, float dtReal)
+{
+    // live flyer position every frame (the samples are 0.5 game-s apart: a 12.5 m/s flyer moves 6 m)
+    CObjectManager* objMan = CObjectManager::GetInstancePointer();
+    CObject* obj = (objMan != nullptr && m_flyerId >= 0) ? objMan->GetObjectById(m_flyerId) : nullptr;
+    bool alive = obj != nullptr &&
+                 !(obj->Implements(ObjectInterfaceType::Destroyable) &&
+                   dynamic_cast<CDestroyableObject*>(obj)->IsDying());
+    if (alive)
+    {
+        Math::Vector p = obj->GetPosition();
+        if (!m_flyerPosValid) { m_flyerPos = p; m_flyerPosValid = true; }
+        if (dt > 0.0f)
+        {
+            Math::Vector v = (p - m_flyerPos) / dt;
+            m_flyerVel += (v - m_flyerVel) * (1.0f - expf(-dt / FLY_VEL_TAU));
+        }
+        m_flyerPos = p;
+    }
+    else m_flyerVel = m_flyerVel * expf(-dt / FLY_VEL_TAU);
+
+    Math::Vector raw = m_flyerPos + m_fOffset;
+    Math::Vector vff = m_flyerVel;
+    bool cut = false;
+    if (m_fSnap)
+    {
+        // switched to another flyer: pan if it is close, cut if it is far
+        float fDist = Math::Clamp(D_FACTOR * m_fRadius, D_MIN, D_MAX);
+        if (Math::DistanceProjected(raw, m_fLook) > SWITCH_CUT_FACTOR * fDist)
+        {
+            m_fLook = raw;
+            m_fLookVel = vff;
+            m_fRadius = m_fRawRadius;
+            m_fAz = m_fRawAz;
+            m_fPitch = m_fRawPitch;
+            cut = (m_phase == PH_FLYER);
+        }
+        m_fSnap = false;
+    }
+
+    // critically damped spring with the flyer velocity as feed-forward (tracks a constant-velocity
+    // flyer without lag; the offset towards the focus changes only at the samples)
+    float w = 2.0f / FLY_SPRING_TAU;
+    float left = dt;
+    while (left > 0.0f)
+    {
+        float h = std::min(left, 0.05f);
+        Math::Vector acc = (raw - m_fLook) * (w * w) + (vff - m_fLookVel) * (2.0f * w);
+        m_fLookVel += acc * h;
+        m_fLook += m_fLookVel * h;
+        left -= h;
+    }
+    float tauR = (m_fRawRadius > m_fRadius) ? 2.0f : 4.0f;
+    m_fRadius += (m_fRawRadius - m_fRadius) * (1.0f - expf(-dt / tauR));
+    m_fPitch += (m_fRawPitch - m_fPitch) * (1.0f - expf(-dtReal / FLY_PITCH_TAU));
+    // PlaceCamera puts the look-at at floor + lift: hand it the rig's 3-D height that way
+    Gfx::CTerrain* terrain = Gfx::CEngine::GetInstancePointer()->GetTerrain();
+    m_fLift = std::max(ARC_LIFT, m_fLook.y - terrain->GetFloorLevel(m_fLook, true));
+    float d = WrapAngle(m_fRawAz - m_fAz) * (1.0f - expf(-dtReal / FLY_AZ_TAU));
+    float lim = FLY_AZ_RATE * dtReal;
+    m_fAz = WrapAngle(m_fAz + Math::Clamp(d, -lim, lim));
+    return cut;
+}
+
+bool CAutoCam::TankFrame(Math::Vector& center, float& radius) const
+{
+    // the tank column: ground bots (all bots if there are none, e.g. an all-flyer squad)
+    bool anyTank = false;
+    for (const auto& it : m_tracks) if (it.second.kind == 0) anyTank = true;
+    Math::Vector sum(0.0f, 0.0f, 0.0f);
+    int n = 0;
+    for (const auto& it : m_tracks)
+        if (it.second.kind == 0 || (!anyTank && it.second.kind == 1)) { sum += Flat(it.second.pos); n++; }
+    if (n == 0) return false;
+    center = sum / static_cast<float>(n);
+    float var = 0.0f;
+    for (const auto& it : m_tracks)
+        if (it.second.kind == 0 || (!anyTank && it.second.kind == 1))
+        {
+            float d = Math::DistanceProjected(center, it.second.pos);
+            var += d * d;
+        }
+    radius = Math::Clamp(R_RMS * sqrtf(var / n) + R_PAD, R_MIN, R_MAX);
+    return true;
+}
+
+float CAutoCam::TankProgress(int* nCombat) const
+{
+    float d = TankEnemyDist(nCombat);
+    if (d < 0.0f || m_startDist <= 0.0f) return 0.0f;
+    return 1.0f - d / m_startDist;
+}
+
+float CAutoCam::TankEnemyDist(int* nCombat) const
+{
+    // tank column centroid -> queens' centroid (all enemies once the queens are dead); -1 if none.
+    // nCombat = tanks with an enemy within COMBAT_R (50 m).
+    bool anyTank = false, anyQueen = false;
+    for (const auto& it : m_tracks)
+    {
+        if (it.second.kind == 0) anyTank = true;
+        if (it.second.kind == 3) anyQueen = true;
+    }
+    Math::Vector ts(0.0f, 0.0f, 0.0f), es(0.0f, 0.0f, 0.0f);
+    int nt = 0, ne = 0, nc = 0;
+    for (const auto& it : m_tracks)
+    {
+        const Track& t = it.second;
+        if (t.kind == 3 || (!anyQueen && t.kind == 2)) { es += t.pos; ne++; }
+        if (!(t.kind == 0 || (!anyTank && t.kind == 1))) continue;
+        ts += t.pos;
+        nt++;
+        for (const auto& e : m_tracks)
+            if (e.second.kind >= 2 && Math::DistanceProjected(t.pos, e.second.pos) < COMBAT_R) { nc++; break; }
+    }
+    if (nCombat != nullptr) *nCombat = nc;
+    if (nt == 0 || ne == 0) return -1.0f;
+    return Math::DistanceProjected(ts / static_cast<float>(nt), es / static_cast<float>(ne));
+}
+
+void CAutoCam::CheckBacktrack(float gameTime)
+{
+    const char* reason = nullptr;
+    if (m_tracks.find(m_flyerId) == m_tracks.end()) reason = "flyer_dead";
+    else
+    {
+        int nComb = 0, nq = 0;
+        float prog = TankProgress(&nComb);
+        for (const auto& it : m_tracks) if (it.second.kind == 3) nq++;
+        if (m_startQueens > 0 && nq == 0) reason = "queens_dead";
+        else if (m_trigProgress > 0.0f && m_startDist > 0.0f && prog >= m_trigProgress) reason = "progress";
+        else if (m_trigCombat > 0 && nComb >= m_trigCombat) reason = "combat";
+        else if (m_trigTime > 0.0f && gameTime - m_phaseT0 >= m_trigTime) reason = "time";
+    }
+    if (reason != nullptr) EnterBacktrack(gameTime, reason);
+}
+
+void CAutoCam::EnterBacktrack(float gameTime, const char* reason)
+{
+    SetPhase(PH_BACKTRACK, gameTime, reason);
+    // Put the hidden arc rig behind the tank column (its look-at, radius and base azimuth snap now,
+    // while it is not on screen); the shown camera then blends over to it.
+    Math::Vector c;
+    float r;
+    if (TankFrame(c, r))
+    {
+        m_look = m_rawTarget = c;
+        m_lookVel = Math::Vector(0.0f, 0.0f, 0.0f);
+        m_radius = m_rawRadius = r;
+    }
+    m_farTime = 0.0f;
+    m_switchTime = 0.0f;
+    m_switchCut = false;
+    m_arcInit = true;
+    m_arcT = 0.0f;
+    m_snapBase = true;
+    m_btT = 0.0f;
+    m_btAzInit = false;
+    m_btSnapArc = true;
+    float fDist = Math::Clamp(D_FACTOR * m_fRadius, D_MIN, D_MAX);
+    float aDist = Math::Clamp(D_FACTOR * m_radius, D_MIN, D_MAX);
+    float sep = Math::DistanceProjected(m_fLook, m_look);
+    m_btRise = Math::Clamp(BT_RISE_FACTOR * sep - 0.5f * (fDist + aDist), BT_RISE_MIN, BT_RISE_MAX);
+    GetLogger()->Info("ACPHASE t=%.1f backtrack sep=%.0f rise=%.0f len=%.1f\n",
+                      gameTime, sep / M, m_btRise / M, m_btLen);
 }

@@ -21,6 +21,11 @@
 #   UI=1       show the game in a window on $DISPLAY (--windowed, never fullscreen) instead of -headless
 #   INTRO=<s>  autocam intro flyover length in real seconds (default 15; 0 = off). The simulation
 #              is frozen while it flies (engine COLOBOT_AUTOCAM_INTRO). Only with AUTOCAM=1.
+#   FLYER=0|1  autocam "flyer first" phase after the intro (default 1): follow the escort flyer, then
+#              backtrack to the arc behind the tanks (engine COLOBOT_AUTOCAM_FLYER). Only with AUTOCAM=1.
+#   FLYER_PROGRESS=<%> / FLYER_COMBAT=<tanks> / FLYER_TIME=<game s> / BACKTRACK=<real s>
+#              the flyer -> backtrack trigger, whichever comes first (defaults 70 / 2 / 240; 0 = off)
+#              and the backtrack move length (default 6) (engine COLOBOT_AUTOCAM_FLYER_PROGRESS, ...)
 #   WAIT=<s>   if another colobot is running when a game is due, wait up to <s> s for it to end
 #              (default 0 = refuse at once). Either way the batch exits with status 3 rather than
 #              start a game next to another colobot.
@@ -111,7 +116,10 @@ for i in $(seq 1 "$N"); do
   echo "[$(date +%T)] $VARIANT game $i/$N -> $log"
   start=$(date +%s.%N)
   if [ "${UI:-0}" = 1 ]; then mode=(--windowed); else mode=(-headless); fi
-  COLOBOT_AUTOCAM=${AUTOCAM:-0} COLOBOT_AUTOCAM_INTRO=${INTRO:-15} timeout "$TMO" nice -n 10 "$COLOBOT_INSTALL/games/colobot" --datadir "$DATADIR" --loglevel info \
+  COLOBOT_AUTOCAM=${AUTOCAM:-0} COLOBOT_AUTOCAM_INTRO=${INTRO:-15} COLOBOT_AUTOCAM_FLYER=${FLYER:-1} \
+  COLOBOT_AUTOCAM_FLYER_PROGRESS=${FLYER_PROGRESS:-70} COLOBOT_AUTOCAM_FLYER_COMBAT=${FLYER_COMBAT:-2} \
+  COLOBOT_AUTOCAM_FLYER_TIME=${FLYER_TIME:-240} COLOBOT_AUTOCAM_BACKTRACK=${BACKTRACK:-6} \
+  timeout "$TMO" nice -n 10 "$COLOBOT_INSTALL/games/colobot" --datadir "$DATADIR" --loglevel info \
     --runscene missions303 --resolution 1368x768 "${mode[@]}" 2> "$log" &
   tpid=$!   # timeout's pid; nice execs into colobot, so our colobot's parent is $tpid
   foreign=$(mktemp)

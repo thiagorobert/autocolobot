@@ -6303,7 +6303,7 @@ void CRobotMain::ToggleAutocolobot()
           // Autocolobot: COLOBOT_AUTOCAM=1 turns on the aerial follow-the-battle camera.
           const char* autocam = getenv("COLOBOT_AUTOCAM");
           if (autocam != nullptr && std::string(autocam) == "1")
-              m_autocam->SetEnabled(true, true);   // with the intro flyover (COLOBOT_AUTOCAM_INTRO)
+              m_autocam->SetEnabled(true, true);   // at level start: intro flyover (COLOBOT_AUTOCAM_INTRO), then the flyer phase (COLOBOT_AUTOCAM_FLYER*)
      } else {
           GetLogger()->Info("Autocolobot disabled!\n");
           m_endTakeImmediat = false;
