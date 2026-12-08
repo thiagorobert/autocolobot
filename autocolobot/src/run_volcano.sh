@@ -123,7 +123,7 @@ for i in $(seq 1 "$N"); do
     done ) 9>&- &   # the watcher (and its sleep) must not hold the lock after we exit
   wpid=$!
   wait "$tpid"; rc=$?
-  pkill -P "$wpid" 2>/dev/null; kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+  pkill -PIPE -P "$wpid" 2>/dev/null; kill -PIPE "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null   # SIGPIPE: bash prints no "Terminated"
   pgrep -x colobot >> "$foreign"   # final sample: ours has exited, so any colobot now is foreign
   secs=$(echo "$(date +%s.%N) - $start" | bc)
   if [ $rc -eq 124 ]; then echo "TIMEDOUT: $secs seconds" >> "$log"; else echo "DONE: $secs seconds" >> "$log"; fi
