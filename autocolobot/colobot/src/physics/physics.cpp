@@ -316,6 +316,24 @@ void CPhysics::SetMotorSpeedX(float speed)
     m_motorSpeed.x = speed;
 }
 
+// Autocolobot: forward/backward speed factor (original: none). Set by the CBOT function
+// speedfactor(f); MotorUpdate() multiplies the forward/backward motor command by it, so motor(),
+// move() and goto() all run at that fraction of the object's stock speed. Turning, climbing
+// (jet) and every stock speed limit are unchanged. Clamped to 0.05..1: it can only slow down.
+
+void CPhysics::SetSpeedFactor(float factor)
+{
+    if ( std::isnan(factor) )  factor = 1.0f;
+    if ( factor < 0.05f )  factor = 0.05f;
+    if ( factor > 1.0f  )  factor = 1.0f;
+    m_speedFactor = factor;
+}
+
+float CPhysics::GetSpeedFactor()
+{
+    return m_speedFactor;
+}
+
 // Specifies the motor speed for up/down.
 // +1 = up
 // -1 = down
@@ -886,6 +904,9 @@ void CPhysics::MotorUpdate(float aTime, float rTime)
     }
 
 //? MotorParticle(aTime);
+
+    // Autocolobot: the script's speed factor (speedfactor(); original: none). 1 = stock speed.
+    motorSpeed.x *= m_speedFactor;
 
     // Forward/backward.
     if ( motorSpeed.x > 0.0f )
