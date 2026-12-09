@@ -7,16 +7,18 @@
   URL parameters (all optional):
     autocam=0|1      aerial follow camera (default 1; engine env COLOBOT_AUTOCAM)
     intro=<s>        autocam intro flyover, real seconds (default 15; 0 = off)
+    quality=auto|low|high  settings preset (default auto: low on a software renderer such as
+                     SwiftShader or llvmpipe, i.e. no GPU, where the high preset runs at ~3 fps)
     res=WxH          fixed game resolution in device pixels (default: the canvas size x devicePixelRatio)
-    maxpx=<n>        cap on width x height in fill mode (default 3686400 = 2560x1440)
-    shadows=0|1      dynamic shadows (default 1)
+    maxpx=<n>        cap on width x height in fill mode (default 3686400 = 2560x1440; low: 640x360)
+    shadows=0|1      dynamic shadows (default 1; low: 0)
     shadowres=<n>    shadow map size (default 1024)
-    msaa=<n>         multisample anti-aliasing samples, 1 = off (default 2)
-    particles=<f>    particle density, 0..2 (default 1)
+    msaa=<n>         multisample anti-aliasing samples, 1 = off (default 2; low: 1)
+    particles=<f>    particle density, 0..2 (default 1; low: 0.5)
     log=0|1          show the engine log panel (default 1)
     loglevel=...     trace|debug|info|warn|error|none (default info)
 
-  For test drivers: window.acweb holds {state, result, gameSeconds, exitCode, size}.
+  For test drivers: window.acweb holds {state, result, gameSeconds, exitCode, size, quality, renderer}.
 -->
 <html lang="en">
 <head>
@@ -61,9 +63,28 @@
   const acweb = window.acweb = { state: 'loading', result: null, gameSeconds: null, exitCode: null, size: null };
   if (params.get('log') === '0') logEl.classList.add('hidden');
 
+  // Quality preset. Without a GPU the browser rasterizes on the CPU (SwiftShader, llvmpipe): the
+  // high preset ran at ~3 fps there, so pick the low one (fewer pixels, no shadows, no MSAA).
+  function webglRenderer() {
+    try {
+      const c = document.createElement('canvas').getContext('webgl2');
+      if (!c) return '';
+      const d = c.getExtension('WEBGL_debug_renderer_info');
+      const r = String(d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER));
+      const lose = c.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+      return r;
+    } catch (e) { return ''; }
+  }
+  acweb.renderer = webglRenderer();
+  const software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(acweb.renderer);
+  const quality = ['low', 'high'].includes(params.get('quality')) ? params.get('quality') : (software ? 'low' : 'high');
+  acweb.quality = quality;
+  const low = quality === 'low';
+
   // Resolution: fixed (?res=WxH) or the canvas's CSS size x devicePixelRatio, capped at maxpx pixels.
   const fixedRes = /^\d+x\d+$/.test(params.get('res') || '') ? params.get('res').split('x').map(Number) : null;
-  const maxPixels = num('maxpx', 2560 * 1440, 320 * 240, 7680 * 4320);
+  const maxPixels = num('maxpx', low ? 640 * 360 : 2560 * 1440, 320 * 240, 7680 * 4320);
   function wantedSize() {
     if (fixedRes) return fixedRes;
     const r = canvas.getBoundingClientRect();
@@ -83,11 +104,11 @@
   // listed keeps the engine default. VSync is not used on the web (the browser paces frames).
   const settings = [
     '[Setup]',
-    'ShadowMapping=' + (params.get('shadows') === '0' ? 0 : 1),
+    'ShadowMapping=' + (params.has('shadows') ? (params.get('shadows') === '0' ? 0 : 1) : (low ? 0 : 1)),
     'ShadowMappingQuality=1',
     'ShadowMappingResolution=' + num('shadowres', 1024, 256, 4096),
-    'MSAA=' + num('msaa', 2, 1, 8),
-    'ParticleDensity=' + num('particles', 1, 0, 2),
+    'MSAA=' + num('msaa', low ? 1 : 2, 1, 8),
+    'ParticleDensity=' + num('particles', low ? 0.5 : 1, 0, 2),
     '[Experimental]',
     'TerrainShadows=0',
     '',
@@ -141,7 +162,11 @@
     printErr: function (text) { console.log(text); addLog(text); },
     setStatus: function (text) { if (text) setStatus(text); },
     monitorRunDependencies: function (left) { setStatus(left ? 'Loading… (' + left + ')' : 'Starting engine…'); },
-    onRuntimeInitialized: function () { acweb.state = 'running'; setStatus('Running'); onResize(); },
+    onRuntimeInitialized: function () {
+      acweb.state = 'running';
+      setStatus('Running' + (low ? ' (low quality: ' + (software ? 'no GPU' : 'quality=low') + ')' : ''));
+      onResize();
+    },
     // Called by the engine when the battle ends (CRobotMain, PHASE_WIN / PHASE_LOST).
     onGameResult: function (result, gameSeconds) {
       acweb.result = result;
