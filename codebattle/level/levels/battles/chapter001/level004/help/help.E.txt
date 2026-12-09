@@ -1,0 +1,7 @@
+\b;Code Battle (scripted, both sides)
+Two programs fight on the stock code-battle map. Blue (team 1) starts in the south, Red (team 2) in the north, a river between them.
+
+\b;Rules of this level
+o Each team starts with a WheeledGrabber, a Titanium and an indestructible neutral Derrick on its own TitaniumSpot ("quick" saves add a Converter, a BotFactory, a PowerStation, 2 Titanium and a PowerCell).
+o Each base plateau is a 60 x 60 m underground power source (PowerPlant, PowerStation).
+o A neutral referee logs the battle. A team loses when all its objects are gone, or when it has had no working unit for 20 s. After 25 game minutes the score decides.

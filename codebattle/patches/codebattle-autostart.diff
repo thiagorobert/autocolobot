@@ -1,0 +1,28 @@
+--- a/autocolobot/colobot/src/level/robotmain.cpp	2026-12-08 18:37:44.982989896 -0800
++++ b/autocolobot/colobot/src/level/robotmain.cpp	2026-12-08 18:37:44.999987456 -0800
+@@ -2803,8 +2803,12 @@
+             {
+                 // NOTE: It's important to do this AFTER the first update event finished processing
+                 //       because otherwise all robot parts are misplaced
+-                m_userPause = m_pause->ActivatePause(PAUSE_ENGINE);
++                // Autocolobot: in autocolobot mode nobody can press the Start button (headless, HUD hidden),
++                // so the battle starts at once. Original: always pause until EVENT_CODE_BATTLE_START.
++                if (!m_cheatAutocolobot)
++                    m_userPause = m_pause->ActivatePause(PAUSE_ENGINE);
+                 m_codeBattleInit = true; // Will start on resume
++                if (m_cheatAutocolobot) GetLogger()->Info("Autocolobot: code battle started without the Start button\n");
+             }
+ 
+             if (!m_codeBattleStarted && m_userPause == nullptr)
+@@ -6588,7 +6592,10 @@
+           m_exitAfterMission = true;
+           ExecuteCmd("speed 4");
+           ExecuteCmd("invui");
+-          ExecuteCmd("all");
++          // Autocolobot: code battles keep the stock research rules (teams research for themselves).
++          // Original (autocolobot mode): "all" = every research done for team 0, which teams inherit.
++          if (m_missionType != MISSION_CODE_BATTLE)
++              ExecuteCmd("all");
+           ExecuteCmd("nolimit");
+           ExecuteCmd("selectinsect");
+           // these n

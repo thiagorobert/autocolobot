@@ -1,0 +1,13 @@
+Title text="Code battle stock A1 team1 A team2 B"
+Version maj=0 min=1
+Mission base="battles" chap=1 rank=4 gametime=0
+Map zoom=2
+DoneResearch bits=0
+CreatePower type=PowerCell id=1000 pos=0;0;0 angle=0;0;0 energy=1
+CreateObject type=WheeledGrabber id=1001 pos=0;10.5;-40 angle=0;270;0 team=1 energy=1 script1="cb_a_base.txt" scriptReadOnly1=1 scriptRunnable1=1 run=1
+CreateObject type=Titanium id=1002 pos=0;10.5;-38.5 angle=0;0;0 
+CreateObject type=Derrick id=1003 pos=0;10.5;-57.5 angle=0;270;0 magnifyDamage=0 selectable=0
+CreatePower type=PowerCell id=2000 pos=0;0;0 angle=0;0;0 energy=1
+CreateObject type=WheeledGrabber id=2001 pos=0;10.5;40 angle=0;90;0 team=2 energy=1 script1="cb_b_base.txt" scriptReadOnly1=1 scriptRunnable1=1 run=1
+CreateObject type=Titanium id=2002 pos=0;10.5;38.5 angle=0;0;0 
+CreateObject type=Derrick id=2003 pos=0;10.5;57.5 angle=0;90;0 magnifyDamage=0 selectable=0

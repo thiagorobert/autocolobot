@@ -1,0 +1,317 @@
+// cb_b_guard.txt - Team B "HAWK": base guard (built as TrackedShooter, or WheeledShooter if Tracked is
+// not researched; works for any ground shooter).
+//
+// Never leaves the base: it engages only enemies within HkLeash() m of its birthplace (our BotFactory)
+// and otherwise parks at a post at the front edge of the base (left or right by id), facing the river.
+// It is the answer to a rush: strategy A sends its first shooters straight at our grabber.
+// Recharges at our PowerStation below 30 % energy, repairs at our RepairCenter below 40 % shield.
+// Shooting, anti-air and friendly-fire rules: as Team A's unit (see cb_a_shooter.txt) - same physics.
+// Log: "CBUNIT ..." once; "CBB guard ..." every 30 s.
+
+float HkGunH() { return 1.6; }
+float HkBullet() { return 50.0; }
+float HkLeash() { return 70; }
+
+extern void object::CB_B_Guard()
+{
+  errmode(0);
+  ipf(1000);
+  point home = position;                         // born in our BotFactory
+  hkLeaveFactory();
+  float bx = home.x;
+  float by = home.y;
+  float bl = sqrt(bx * bx + by * by);
+  if (bl < 1) { bx = 0; by = -1; bl = 1; }
+  bx = bx / bl;
+  by = by / bl;
+  float side = 12;
+  if (id % 2 == 1) side = -12;
+  point post = home;
+  post.x = home.x - bx * 14 - by * side;
+  post.y = home.y - by * 14 + bx * side;
+  point front = home;
+  front.x = home.x - bx * 200;
+  front.y = home.y - by * 200;
+  message("CBUNIT side=B role=guard team=" + team + " id=" + id + " cat=" + category);
+
+  int nfire = 0;
+  int nblock = 0;
+  float tlog = abstime() + 30;
+  point last = position;
+  float tcheck = abstime() + 4;
+  bool drove = false;
+  while (true)
+  {
+    if (abstime() > tlog)
+    {
+      float e = 0;
+      if (energyCell != null) e = energyCell.energyLevel;
+      message("CBB guard " + id + " team=" + team + " fire=" + nfire + " blocked=" + nblock
+              + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100));
+      tlog = abstime() + 30;
+    }
+    if (abstime() > tcheck)
+    {
+      if (drove and distance2d(position, last) < 1.5)
+      {
+        motor(-1, -1); wait(1);
+        turn(60 + rand() * 60);
+        motor(0, 0);
+      }
+      last = position;
+      drove = false;
+      tcheck = abstime() + 4;
+    }
+    if (energyCell == null) { motor(0, 0); wait(1); continue; }
+    if (energyCell.energyLevel < 0.3) { if (hkRecharge() == 1) continue; }
+    if (shieldLevel < 0.4) { if (hkRepair() == 1) continue; }
+
+    object t = hkThreat(home);
+    if (t == null)
+    {
+      if (distance2d(position, post) > 4) { hkDrive(post); drove = true; }
+      else
+      {
+        motor(0, 0);
+        float fd = direction(front);
+        if (abs(fd) > 20) turn(fd);
+        wait(1);
+      }
+      continue;
+    }
+    point tp = t.position;
+    int tc = t.category;
+    float d = distance2d(position, tp);
+    if (hkIsFlyer(tc))
+    {
+      float dz = (tp.z + 0.5) - (position.z + HkGunH());
+      float need = atan2(dz, d) - pitch;
+      if (need > 8)
+      {
+        if (distance2d(position, home) < HkLeash()) { hkBackOff(tp); drove = true; continue; }
+        motor(0, 0); wait(0.5); continue;
+      }
+      if (d > 90) { hkDrive(tp); drove = true; continue; }
+    }
+    else
+    {
+      float range = 34;
+      if (hkIsBuilding(tc)) range = 40;
+      if (d > range) { hkDrive(tp); drove = true; continue; }
+    }
+    motor(0, 0);
+    int r = hkShoot(t, 0.5);
+    if (r == 1) nfire = nfire + 1;
+    else if (r == 0) { nblock = nblock + 1; hkSidestep(); drove = true; }
+    else { hkBackOff(tp); drove = true; }
+  }
+}
+
+// the best enemy within HkLeash() of home (armed ones first, then grabbers)
+object object::hkThreat(point home)
+{
+  object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+  object best = null;
+  float bs = -1;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    point p = o.position;
+    if (distance2d(p, home) > HkLeash()) continue;
+    float w = 1;
+    if (hkIsArmed(o.category)) w = 5;
+    else if (hkIsGrabber(o.category)) w = 3;
+    float s = w / (distance2d(position, p) + 25);
+    if (s > bs) { bs = s; best = o; }
+  }
+  return best;
+}
+
+int object::hkRepair()
+{
+  object rc = radar(RepairCenter, 0, 360, 0, 1000, 1, FilterFriendly);
+  if (rc == null) return 0;
+  goto(rc.position);
+  float tq = abstime() + 20;
+  while (abstime() < tq)
+  {
+    if (shieldLevel > 0.9) return 1;
+    if (radar(RepairCenter, 0, 360, 0, 1000, 1, FilterFriendly) == null) return 1;
+    wait(0.5);
+  }
+  return 1;
+}
+
+// ---------------------------------------------------------------- categories
+bool hkIsFlyer(int c)
+{
+  return c == WingedShooter or c == WingedOrgaShooter or c == WingedGrabber or c == WingedSniffer;
+}
+
+bool hkIsArmed(int c)
+{
+  if (c == WheeledShooter or c == TrackedShooter or c == WingedShooter or c == LeggedShooter) return true;
+  if (c == WheeledOrgaShooter or c == TrackedOrgaShooter or c == WingedOrgaShooter or c == LeggedOrgaShooter) return true;
+  return c == PhazerShooter;
+}
+
+bool hkIsGrabber(int c)
+{
+  return c == WheeledGrabber or c == TrackedGrabber or c == WingedGrabber or c == LeggedGrabber;
+}
+
+bool hkIsBuilding(int c)
+{
+  if (c == BotFactory or c == PowerStation or c == Converter or c == RepairCenter or c == DefenseTower) return true;
+  if (c == ResearchCenter or c == RadarStation or c == ExchangePost or c == PowerPlant or c == AutoLab) return true;
+  return c == NuclearPlant or c == PowerCaptor or c == Derrick or c == Destroyer;
+}
+
+float hkWeight(int c, float d)
+{
+  if (hkIsArmed(c)) { if (d < 45) return 5.0; return 1.5; }
+  if (hkIsGrabber(c)) return 3.0;
+  if (c == BotFactory) return 2.5;
+  if (c == PowerStation or c == PowerPlant) return 1.5;
+  if (c == Converter) return 1.2;
+  if (hkIsBuilding(c)) return 0.8;
+  return 0.5;                                    // other enemy bots (sniffers, ...)
+}
+
+float hkAimUp(int c)
+{
+  if (hkIsBuilding(c)) return 2.5;
+  if (hkIsFlyer(c)) return 0.5;
+  return 0.8;
+}
+
+// ---------------------------------------------------------------- targeting
+object object::hkTarget()
+{
+  object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+  object best = null;
+  float bs = -1;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    float d = distance2d(position, o.position);
+    float s = hkWeight(o.category, d) / (d + 25);
+    if (s > bs) { bs = s; best = o; }
+  }
+  return best;
+}
+
+// 1 = fired, 0 = a friend is in the line of fire, 2 = target outside the gun's elevation range
+int object::hkShoot(object t, float dur)
+{
+  if (t == null) return 0;
+  point p = t.position;
+  turn(direction(p));                            // coarse: face it
+  if (t == null) return 0;
+  p = t.position;                                // fresh position/velocity after the turn
+  point v = t.velocity;
+  float up = hkAimUp(t.category);
+  float dh = distance2d(position, p);
+  float dz = (p.z + up) - (position.z + HkGunH());
+  float tf = sqrt(dh * dh + dz * dz) / HkBullet() + 0.15;
+  point q = p;
+  q.x = p.x + v.x * tf;
+  q.y = p.y + v.y * tf;
+  q.z = p.z + v.z * tf;
+  float qh = distance2d(position, q);
+  float dzq = (q.z + up) - (position.z + HkGunH());
+  float av = atan2(dzq, qh) - pitch;             // the gun is body-relative
+  if (av > 10) return 2;
+  if (av < -70) av = -70;
+  float qd = direction(q);
+  if (abs(qd) > 2) turn(qd);                     // fine: face the lead point
+  if (hkFriendInLine(q, av, qh)) return 0;
+  aim(av, 0);
+  fire(dur);
+  return 1;
+}
+
+// a friendly bot or building near the line of fire (bots: up to just past the target; buildings: 30 m
+// past it, because misses fly on for up to 100 m)
+bool object::hkFriendInLine(point q, float av, float dist)
+{
+  object[] f = radarall(Any, 0, 360, 0, dist + 30, 1, FilterFriendly);
+  float b = atan2(q.y - position.y, q.x - position.x);
+  float z0 = position.z + HkGunH();
+  float sl = tan(av + pitch);
+  for (int i = 0; i < sizeof(f); i = i + 1)
+  {
+    object o = f[i];
+    if (o == null) continue;
+    point m = o.position;
+    float dx = m.x - position.x;
+    float dy = m.y - position.y;
+    float along = dx * cos(b) + dy * sin(b);
+    float lat = abs(-dx * sin(b) + dy * cos(b));
+    float w = 2.75 + 0.015 * along;              // hit radius + particle spread
+    float lim = dist + 6;
+    float h = 1;
+    if (hkIsBuilding(o.category)) { w = w + 4; lim = dist + 30; h = 4; }
+    if (along <= 0 or along > lim) continue;
+    float vz = abs(m.z + h - (z0 + along * sl));
+    if (lat < w and vz < w + h) return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- movement
+void object::hkDrive(point tp)
+{
+  float dir = direction(tp);
+  if (abs(dir) > 60) { motor(0, 0); turn(dir); dir = direction(tp); }
+  float l = 1;
+  float r = 1;
+  if (dir > 0) l = 1 - dir / 45; else r = 1 + dir / 45;   // steer while driving (stock formula)
+  if (l < -1) l = -1;
+  if (r < -1) r = -1;
+  motor(l, r);
+  wait(0.6);
+}
+
+void object::hkBackOff(point tp)
+{
+  turn(direction(tp));                           // keep it in front, reverse away from it
+  motor(-1, -1);
+  wait(1.0);
+  motor(0, 0);
+}
+
+void object::hkSidestep()
+{
+  motor(1, -1); wait(0.3);
+  motor(1, 1); wait(0.5);
+  motor(0, 0);
+}
+
+int object::hkRecharge()
+{
+  object st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+  if (st == null) return 0;
+  goto(st.position);
+  float tq = abstime() + 15;
+  while (abstime() < tq)
+  {
+    if (energyCell == null) return 1;
+    if (energyCell.energyLevel > 0.9) return 1;
+    if (radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly) == null) return 1;
+    wait(0.5);
+  }
+  return 1;
+}
+
+// new bot: wait for the grabber's power cell, wait until nothing stands behind, back out of the factory
+void object::hkLeaveFactory()
+{
+  while (energyCell == null) wait(0.5);         // nothing to do without power
+  float tq = abstime() + 12;
+  while (radar(Any, 180, 45, 0, 5) != null and abstime() < tq) wait(0.25);
+  move(-7.5);
+  turn(180);
+}
