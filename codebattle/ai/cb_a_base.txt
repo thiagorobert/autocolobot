@@ -386,6 +386,9 @@ int object::bzServeCell(point fp, point home)
   if (fac == null) return 0;
   if (fac.busy()) return 0;
   int eg = goto(fac.position);
+  // 12-09: the unit may have been destroyed during the drive (it then burns, invisible to radar): keep the
+  // cell for the next unit instead of dropping it into the burning bot, which takes it down with it
+  if (bzWaiting(fp) == null) { message("CBA team=" + team + " unit gone, cell kept"); move(-6); return 0; }
   int ed = drop();
   bzDeliver("cell", eg, ed, fac);
   move(-6);

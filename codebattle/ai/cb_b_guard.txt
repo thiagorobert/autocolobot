@@ -2,7 +2,12 @@
 // not researched; works for any ground shooter).
 //
 // Never leaves the base: it engages only enemies within HkLeash() m of its birthplace (our BotFactory)
-// and otherwise parks at a post at the front edge of the base (left or right by id), facing the river.
+// and otherwise parks at a post, facing the river.
+// Post (12-09): on our own bank, at the edge of the plateau, where the shared line-of-fire check
+// (lofClearLine, cb_lof.txt) sees the most points of the river crossing in front of the base (hkPickPost).
+// Before, the post was 14 m in front of the factory, ~11 m back from the edge: the edge cut every line down
+// into the river, so the guard only saw raiders once they were on the plateau. At its post it shoots at
+// anything within HkPostRange() m with a clear line instead of driving at it.
 // It is the answer to a rush: strategy A sends its first shooters straight at our grabber.
 // Recharges at our PowerStation below 30 % energy, repairs at our RepairCenter below 40 % shield.
 // Shooting, anti-air and friendly-fire rules: as Team A's unit (see cb_a_shooter.txt) - same physics.
@@ -13,6 +18,7 @@
 float HkGunH() { return 1.6; }
 float HkBullet() { return 50.0; }
 float HkLeash() { return 70; }
+float HkPostRange() { return 45; }   // m: from its post the guard fires at targets this far if the line is clear
 
 extern void object::CB_B_Guard()
 {
@@ -26,11 +32,7 @@ extern void object::CB_B_Guard()
   if (bl < 1) { bx = 0; by = -1; bl = 1; }
   bx = bx / bl;
   by = by / bl;
-  float side = 12;
-  if (id % 2 == 1) side = -12;
-  point post = home;
-  post.x = home.x - bx * 14 - by * side;
-  post.y = home.y - by * 14 + bx * side;
+  point post = hkPickPost(home, bx, by);
   point front = home;
   front.x = home.x - bx * 200;
   front.y = home.y - by * 200;
@@ -94,6 +96,7 @@ extern void object::CB_B_Guard()
     point tp = t.position;
     int tc = t.category;
     float d = distance2d(position, tp);
+    bool atPost = distance2d(position, post) < 5;
     if (hkIsFlyer(tc))
     {
       float dz = (tp.z + 0.5) - (position.z + HkGunH());
@@ -109,6 +112,10 @@ extern void object::CB_B_Guard()
     {
       float range = 34;
       if (hkIsBuilding(tc)) range = 40;
+      if (atPost and d > range and d < HkPostRange())
+      {   // at the post with a clear line: shoot from here instead of driving down the bank (12-09)
+        if (lofClearLine(position, position.z + LofGunH(), tp, tp.z + hkAimUp(tc))) range = HkPostRange();
+      }
       if (d > range) { hkDrive(tp); drove = true; continue; }
     }
     motor(0, 0);
@@ -145,6 +152,93 @@ extern void object::CB_B_Guard()
 }
 
 float hk1(float x) { return round(x * 10) / 10; }
+
+// The post (12-09). World axes: the stock map's bases mirror each other across the river (|y| < 25 m), so
+// "toward the river" is -sign(home.y) along y and the bank runs along x (and the other way round if a base
+// ever sits on the x axis). Candidates: every 4 m along the bank (x -32..+24), at the last point of the
+// plateau before the bank drops (topo < 2.2 m) and 2 m and 5 m behind it; inside the leash, not within 7 m
+// of one of our buildings, not within 12 m of another of our ground shooters (the second guard takes
+// another spot). Score: how many of 18 river points (x -24..+16, 0/8/16 m from the river axis on our side)
+// it sees with a clear line within HkPostRange() + 10 m, then the shorter drive from home.
+point object::hkPickPost(point home, float bx, float by)
+{
+  float ux = 1; float uy = 0;                    // along the bank
+  float vx = 0; float vy = 1;                    // away from the river axis, toward our side
+  if (abs(bx) > abs(by)) { ux = 0; uy = 1; vx = 1; vy = 0; }
+  float sg = 1;
+  if (home.x * vx + home.y * vy < 0) sg = -1;
+  vx = vx * sg; vy = vy * sg;
+  float hv = home.x * vx + home.y * vy;          // our factory's distance from the river axis
+
+  int cats[];
+  cats[0] = BotFactory; cats[1] = Converter; cats[2] = PowerStation; cats[3] = PowerPlant;
+  cats[4] = ResearchCenter; cats[5] = RepairCenter;
+  int sh[];
+  sh[0] = WheeledShooter; sh[1] = TrackedShooter; sh[2] = LeggedShooter;
+
+  point best = home;
+  best.x = home.x - vx * 14;                     // fallback: the old post, 14 m in front of the factory
+  best.y = home.y - vy * 14;
+  float bs = -1;
+  int bclear = 0;
+  point c = home;
+  point q = home;
+  for (float u = -32; u <= 24; u = u + 4)
+  {
+    // walk from our side toward the river until the plateau ends
+    float ev = -1;
+    for (float v = hv; v >= 10; v = v - 1)
+    {
+      c.x = u * ux + v * vx;
+      c.y = u * uy + v * vy;
+      if (topo(c) < 2.2) break;
+      ev = v;
+    }
+    if (ev < 0) continue;
+    for (int k = 0; k < 3; k = k + 1)
+    {
+      float cv = ev;
+      if (k == 1) cv = ev + 2;
+      if (k == 2) cv = ev + 5;
+      c.x = u * ux + cv * vx;
+      c.y = u * uy + cv * vy;
+      if (distance2d(c, home) > HkLeash() - 10) continue;
+      if (hkNearAny(cats, 7, c, true)) continue;
+      if (hkNearAny(sh, 12, c, false)) continue;
+      float cz = topo(c) + LofGunH();
+      int clear = 0;
+      for (float tu = -24; tu <= 16; tu = tu + 8)
+      {
+        for (float tv = 0; tv <= 16; tv = tv + 8)
+        {
+          q.x = tu * ux + tv * vx;
+          q.y = tu * uy + tv * vy;
+          if (distance2d(c, q) > HkPostRange() + 10) continue;
+          if (lofClearLine(c, cz, q, topo(q) + 0.8)) clear = clear + 1;
+        }
+      }
+      float s = clear * 100 - distance2d(c, home);
+      if (s > bs) { bs = s; best = c; bclear = clear; }
+    }
+  }
+  message("CBB guard " + id + " team=" + team + " post=" + round(best.x) + "," + round(best.y)
+          + " clear=" + bclear + "/18 d=" + round(distance2d(best, home)));
+  return best;
+}
+
+// one of our objects of the categories in cats within r m (2-D) of p (bld: buildings; else: other units, not us)
+bool object::hkNearAny(int[] cats, float r, point p, bool bld)
+{
+  object[] l = radarall(cats, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (!bld and o.id == id) continue;
+    if (distance2d(o.position, p) < r) return true;
+  }
+  return false;
+}
 
 // the best enemy within HkLeash() of home (armed ones first, then grabbers)
 object object::hkThreat(point home, int skip)

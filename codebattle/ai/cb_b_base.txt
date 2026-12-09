@@ -1,9 +1,12 @@
 // cb_b_base.txt - Team B "HAWK": base controller (runs in the team's WheeledGrabber).
 //
 // Strategy B = economy first, then a mixed army that wins in the air.
-//   build : Converter -> PowerStation (free recharges for everyone) -> BotFactory -> PowerPlant
-//           -> [ResearchCenter + ResearchShooter / ResearchWinged if needed] -> guard -> flyers
-//           -> RepairCenter after 3 units; keeps 2 guards alive, every other unit is a flyer
+//   build : Converter -> BotFactory -> PowerPlant -> [ResearchCenter + ResearchShooter / ResearchWinged if
+//           needed] -> guard -> PowerStation (free recharges) -> flyers -> RepairCenter after 3 units;
+//           keeps 2 guards alive, every other unit is a flyer.
+//           (12-09: the guard now comes BEFORE the PowerStation, Blitz's order. Before, the PowerStation came
+//           second, Hawk's first guard was finished ~55 s after Blitz's first shooter and was shot inside
+//           its factory while it waited for its cell: Blitz won 16 of 20.)
 //   guard : a ground shooter (TrackedShooter if researched, else WheeledShooter) that never leaves the
 //           base: it kills raiders (strategy A sends its first units straight at our grabber)
 //   flyer : WingedShooter. Ground shooters' guns stop at +10 deg elevation, so a flyer hovering 14 m
@@ -55,11 +58,18 @@ extern void object::CB_B_Base()
     hkSelfCare(home);
     hkFlee(home, bx, by);
     if (hkMine(Converter) == null)    { hkBuild(Converter,    hkSlot(home, bx, by,   0,  2), home); continue; }
-    if (hkMine(PowerStation) == null) { hkBuild(PowerStation, hkSlot(home, bx, by,  17, 12), home); continue; }
     if (hkMine(BotFactory) == null)   { hkBuild(BotFactory,   hkSlot(home, bx, by, -17, 12), home); continue; }
     if (hkMine(PowerPlant) == null)   { hkBuild(PowerPlant,   hkSlot(home, bx, by,  17, 35), home); continue; }
     if (!researched(ResearchShooter)) { hkResearch(ResearchShooter, home, bx, by); continue; }
     if (!researched(ResearchWinged))  { hkResearch(ResearchWinged, home, bx, by); continue; }
+    // the PowerStation after the first unit (or earlier if the grabber runs low), as Blitz does
+    bool lowE = false;
+    if (energyCell != null) { if (energyCell.energyLevel < 0.45) lowE = true; }
+    if ((made >= 1 or lowE) and hkMine(PowerStation) == null)
+    {
+      hkBuild(PowerStation, hkSlot(home, bx, by, 17, 12), home);
+      continue;
+    }
     if (made >= 3 and hkMine(RepairCenter) == null) { hkBuild(RepairCenter, hkSlot(home, bx, by, 0, 42), home); continue; }
 
     int cat = WingedShooter;
@@ -424,6 +434,9 @@ int object::hkServeCell(point fp, point home)
   if (fac == null) return 0;
   if (fac.busy()) return 0;
   int eg = goto(fac.position);
+  // 12-09: the unit may have been destroyed during the drive (it then burns, invisible to radar): keep the
+  // cell for the next unit instead of dropping it into the burning bot, which takes it down with it
+  if (hkWaiting(fp) == null) { message("CBB team=" + team + " unit gone, cell kept"); move(-6); return 0; }
   int ed = drop();
   hkDeliver("cell", eg, ed, fac);
   move(-6);
