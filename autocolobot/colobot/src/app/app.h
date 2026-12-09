@@ -383,6 +383,8 @@ protected:
     int             m_substepsMax = 12;
     float           m_substepTarget = 0.0056f;
     float           m_substepBudgetMs = 9.0f;
+    //! Auto never steps coarser than this (game-s), even over the budget (COLOBOT_SUBSTEP_MAXSTEP; 0 = off)
+    float           m_substepMaxStep = 0.067f;
     //! Moving average of the wall time of one substep, ms
     float           m_substepCostMs = 0.0f;
     //! The same for its two parts: the controller's EVENT_FRAME and CEngine::FrameUpdate (logged)

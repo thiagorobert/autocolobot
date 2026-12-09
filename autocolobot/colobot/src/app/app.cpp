@@ -175,8 +175,11 @@ CApplication::CApplication(CSystemUtils* systemUtils)
         m_substepTarget = std::max(0.001f, static_cast<float>(atof(v)));
     if (const char* v = getenv("COLOBOT_SUBSTEP_BUDGET_MS"))
         m_substepBudgetMs = std::max(0.0f, static_cast<float>(atof(v)));
-    // COLOBOT_SEED: seed rand() (Math::Rand, CBOT rand()), for repeatable or varied headless batches;
-    // with COLOBOT_FIXED_FRAME a game is otherwise the same every run. Original: never seeded.
+    if (const char* v = getenv("COLOBOT_SUBSTEP_MAXSTEP"))
+        m_substepMaxStep = std::max(0.0f, static_cast<float>(atof(v)));
+    // COLOBOT_SEED: seed rand() (Math::Rand, CBOT rand()), for varied headless batches: with
+    // COLOBOT_FIXED_FRAME an unseeded as-is game is the same every run (seeded ones still diverge after
+    // a few game-minutes, cause unknown). Original: never seeded.
     if (const char* v = getenv("COLOBOT_SEED"))
         srand(static_cast<unsigned>(strtoul(v, nullptr, 10)));
     if (const char* v = getenv("COLOBOT_FIXED_FRAME"))   // seconds, or "1/<fps>"
@@ -1396,7 +1399,15 @@ int CApplication::SubstepCount(float rTime) const
     int cap = m_substepsMax;
     if (m_substepBudgetMs > 0.0f && m_substepCostMs > 0.0f)
         cap = std::min(cap, static_cast<int>(m_substepBudgetMs / m_substepCostMs));
-    return std::max(1, std::min(n, cap));
+    // Floor: never a coarser step than m_substepMaxStep (phase b's 60-fps step), whatever the budget.
+    // The budget alone can spiral down: with CBOT IPF scaled to game time, a substep's cost grows with
+    // its length, so fewer substeps cost more each and the cap drops further (SwiftShader at peak
+    // combat fell to 1 substep, 0.33 game-s, for ~15 real s). A slow frame then costs frame rate (the
+    // web's 0.1-s frame cap bounds it: at most 6 substeps at speed 4), not accuracy.
+    int least = 1;
+    if (m_substepMaxStep > 0.0f)
+        least = std::min(m_substepsMax, static_cast<int>(std::ceil(rTime / m_substepMaxStep - 0.25f)));
+    return std::max(std::max(1, least), std::min(n, cap));
 }
 
 int CApplication::GetExitCode() const

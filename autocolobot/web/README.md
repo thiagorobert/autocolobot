@@ -82,11 +82,11 @@ It exits with the game's exit code. Engine environment switches (all off nativel
 
 | Variable | What | Page |
 |---|---|---|
-| `COLOBOT_SUBSTEPS=N\|auto` | split each frame's simulation update into N substeps (`CApplication::UpdateSimulation`): each is a whole stock update (EVENT_FRAME + `CEngine::FrameUpdate`) with 1/N of the time; render once. `auto`: ~`COLOBOT_SUBSTEP_TARGET` (0.0056, a native headless step) game-s each, at most `COLOBOT_SUBSTEPS_MAX` (12), within `COLOBOT_SUBSTEP_BUDGET_MS` (9) of wall time per frame (about 6 at 60 fps on a desktop CPU) | `substeps=` (default auto) |
+| `COLOBOT_SUBSTEPS=N\|auto` | split each frame's simulation update into N substeps (`CApplication::UpdateSimulation`): each is a whole stock update (EVENT_FRAME + `CEngine::FrameUpdate`) with 1/N of the time; render once. `auto`: ~`COLOBOT_SUBSTEP_TARGET` (0.0056, a native headless step) game-s each, at most `COLOBOT_SUBSTEPS_MAX` (12), within `COLOBOT_SUBSTEP_BUDGET_MS` (9) of wall time per frame (about 10 at 60 fps on a desktop CPU: ~0.9 ms each), but never a step coarser than `COLOBOT_SUBSTEP_MAXSTEP` (0.067, phase b's 60-fps step; 0 = off), even over the budget | `substeps=` (default auto) |
 | `COLOBOT_IPF_SCALE=1` | CBOT instructions per (sub)step × max(1, step / `COLOBOT_IPF_REF`), REF 0.005 game-s (v5-duo native headless: ~760 fps × speed 4) | `ipf=` (default 1) |
-| `COLOBOT_SPEED=<f>` | game speed of autocolobot mode (default 4) | `speed=` |
+| `COLOBOT_SPEED=<f>` | game speed of autocolobot mode (default 4) | `speed=` (default 4; 2 on the low preset, i.e. no GPU) |
 | `COLOBOT_FIXED_FRAME=1/60` | every frame advances 1/60 s of real time instead of the clock's: Node then steps exactly like a 60-fps browser, at full speed | — |
-| `COLOBOT_SEED=<n>` | seed `rand()`. Unseeded, a fixed-frame game is the same every run | — |
+| `COLOBOT_SEED=<n>` | seed `rand()`. Unseeded, fixed-frame as-is games repeated exactly. Seeded runs are not fully repeatable either: the same seed, build and switches matched for ~4 game-min, then diverged in the queen fight (cause not found), so batch games are independent samples | — |
 
 Why: at 60 fps × speed 4 a frame is 0.067 game-s, against ~0.005 natively headless. Bullets then
 jump 13 units per step past hit radii of 5, and CBOT runs a fixed 100 instructions per frame,
@@ -130,7 +130,8 @@ engine uses its defaults. The log file goes to `./saves/log.txt` under the worki
 | Threads | none: `CResourceOwningThread::Start()` runs the function inline | `resource_owning_thread.h` |
 | Crash handlers | no signal handlers | `main.cpp` |
 | Timing | `emscripten_get_now()` (sub-ms) instead of `SDL_GetTicks()`; one frame advances at most 0.1 s of real time (a hidden tab pauses the game instead of jumping) | `system_other.cpp`, `app.cpp` |
-| Simulation steps | the page turns on substeps (auto, ~3 at 60 fps) and CBOT instructions scaled to game time (env switches above; native defaults unchanged) | `app.cpp`, `script.cpp`, `index.html` |
+| Simulation steps | the page turns on substeps (auto: ~10 at 60 fps on a desktop, 0.0067 game-s each against native's 0.0052) and CBOT instructions scaled to game time (env switches above; native defaults unchanged) | `app.cpp`, `script.cpp`, `index.html` |
+| Debug menu | its per-frame terrain pick under the mouse (`CDebugMenu::HandleFrameUpdate`, ~40% of a simulation step) runs only while the menu is open; native keeps the stock order so its frame rate stays the baseline's | `debug_menu.cpp` |
 | System dialogs | logged, answered OK (no stdin prompt) | `system_other.cpp` |
 | Logs | console (stderr); `ACWEB fps= step=` every 2.5 real s | `app.cpp` |
 | Outcome | `Module.onGameResult(result, gameSeconds)` at YOU WIN / YOU LOSE | `robotmain.cpp` |

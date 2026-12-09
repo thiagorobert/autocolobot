@@ -10,10 +10,11 @@
     autocam=0|1      aerial follow camera (default 1; engine env COLOBOT_AUTOCAM)
     intro=<s>        autocam intro flyover, real seconds (default 15; 0 = off)
     substeps=auto|N  simulation substeps per frame (default auto: toward a native step of ~0.0056 game-s,
-                     at most 12, within a 9-ms CPU budget, ~6 on a desktop at 60 fps; 1 = one update per
+                     at most 12, within a 9-ms CPU budget, ~10 on a desktop at 60 fps; 1 = one update per
                      frame as in phase b; engine COLOBOT_SUBSTEPS)
     ipf=0|1          CBOT instructions per frame scaled to game time (default 1; COLOBOT_IPF_SCALE)
-    speed=<f>        game speed (default 4; e.g. 2 on a slow machine; COLOBOT_SPEED)
+    speed=<f>        game speed (default 4, but 2 on the low preset: there auto affords only ~4 substeps
+                     per 15-fps frame, and speed 2 halves the step; COLOBOT_SPEED)
     quality=auto|low|high  settings preset (default auto: low on a software renderer such as
                      SwiftShader or llvmpipe, i.e. no GPU, where the high preset runs at ~3 fps)
     res=WxH          fixed game resolution in device pixels (default: the canvas size x devicePixelRatio)
@@ -25,7 +26,8 @@
     log=0|1          show the engine log panel (default 1)
     loglevel=...     trace|debug|info|warn|error|none (default info)
 
-  For test drivers: window.acweb holds {state, result, gameSeconds, exitCode, size, quality, renderer, variant}.
+  For test drivers: window.acweb holds {state, result, gameSeconds, exitCode, size, quality, renderer, variant,
+  speed}.
 -->
 <html lang="en">
 <head>
@@ -166,7 +168,11 @@
       // frames would otherwise be 13x coarser simulation steps than a native run's).
       m.ENV.COLOBOT_SUBSTEPS = /^(auto|[1-9]\d?)$/.test(params.get('substeps') || '') ? params.get('substeps') : 'auto';
       m.ENV.COLOBOT_IPF_SCALE = params.get('ipf') === '0' ? '0' : '1';
-      if (params.has('speed')) m.ENV.COLOBOT_SPEED = String(num('speed', 4, 0.25, 16));
+      // Game speed: autocolobot mode's 4; 2 on the low preset (no GPU, ~15 fps), where the CPU left after
+      // the software renderer affords ~4 substeps per frame: 0.067 game-s each at speed 4, 0.033 at 2
+      // (Node, 15-fps frames: 10 W / 10 L at speed 4, 15 / 5 at speed 2). The battle takes twice as long.
+      acweb.speed = params.has('speed') ? num('speed', 4, 0.25, 16) : (low ? 2 : 4);
+      if (acweb.speed !== 4) m.ENV.COLOBOT_SPEED = String(acweb.speed);
       m.FS.mkdirTree('/save/savegame/Player');   // the player profile (.gam files) lives here
       m.FS.writeFile('/save/colobot.ini', settings);
       // Another variant: its files go into /save, which the engine searches before /data.
@@ -184,7 +190,8 @@
     monitorRunDependencies: function (left) { setStatus(left ? 'Loading… (' + left + ')' : 'Starting engine…'); },
     onRuntimeInitialized: function () {
       acweb.state = 'running';
-      setStatus('Running' + (acweb.variant ? ' ' + acweb.variant : '') + (low ? ' (low quality: ' + (software ? 'no GPU' : 'quality=low') + ')' : ''));
+      setStatus('Running' + (acweb.variant ? ' ' + acweb.variant : '') + (low ? ' (low quality: ' + (software ? 'no GPU' : 'quality=low') + ')' : '')
+                + (acweb.speed !== 4 ? ', speed ' + acweb.speed : ''));
       onResize();
     },
     // Called by the engine when the battle ends (CRobotMain, PHASE_WIN / PHASE_LOST).
