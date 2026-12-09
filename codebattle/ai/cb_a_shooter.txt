@@ -13,7 +13,9 @@
 // Anti-air: a flyer more than ~8 deg above the gun cannot be hit (+10 deg limit): back away until it is
 // low enough in the sky (needs about 5.7 x its height of horizontal distance), then shoot.
 // Never blocks: every action is a bounded motor/wait/fire; the target is re-acquired every step.
-// Log: "CBUNIT ..." once; "CBA unit ..." every 30 s.
+// Line of fire (12-09): no burst while the terrain cuts the line to the target; reposition instead
+// (shared block ai/shared/cb_lof.txt, appended at install).
+// Log: "CBUNIT ..." once; "CBA unit ... lof= rep= skip=" every 30 s; "CBLOF ..." for the first blocked bursts.
 
 float BzGunH() { return 1.6; }
 float BzBullet() { return 50.0; }
@@ -30,6 +32,13 @@ extern void object::CB_A_Shooter()
   point last = position;
   float tcheck = abstime() + 4;
   bool drove = false;
+  int nlof = 0;                                  // bursts the terrain blocked
+  int nrep = 0;                                  // repositions that reached a clear line
+  int nskip = 0;                                 // targets skipped after repeated blocks
+  int lofId = -1;                                // target of the current run of blocked bursts
+  int lofRun = 0;
+  int skipId = -1;
+  float skipUntil = 0;
 
   while (true)
   {
@@ -38,7 +47,8 @@ extern void object::CB_A_Shooter()
       float e = 0;
       if (energyCell != null) e = energyCell.energyLevel;
       message("CBA unit " + id + " team=" + team + " fire=" + nfire + " blocked=" + nblock
-              + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100));
+              + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100)
+              + " lof=" + nlof + " rep=" + nrep + " skip=" + nskip);
       tlog = abstime() + 30;
     }
     // stuck while driving (rock, building, bank): back up and turn
@@ -57,7 +67,9 @@ extern void object::CB_A_Shooter()
     if (energyCell == null) { motor(0, 0); wait(1); continue; }
     if (energyCell.energyLevel < 0.12) { if (bzRecharge() == 1) continue; }
 
-    object t = bzTarget();
+    int skip = -1;
+    if (abstime() < skipUntil) skip = skipId;
+    object t = bzTarget(skip);
     if (t == null) { motor(0, 0); wait(0.5); continue; }
     point tp = t.position;
     int tc = t.category;
@@ -77,12 +89,39 @@ extern void object::CB_A_Shooter()
       if (d > range) { bzDrive(tp); drove = true; continue; }
     }
     motor(0, 0);
+    int tid = t.id;
     int r = bzShoot(t, 0.5);
-    if (r == 1) nfire = nfire + 1;
+    if (r == 4 or r == 5)
+    {   // the terrain cuts the line of fire (4: held fire, 5: LofMode 0, fired anyway)
+      nlof = nlof + 1;
+      if (nlof <= 6 and t != null)
+      {
+        point mp = position;
+        point np = t.position;
+        message("CBLOF id=" + id + " team=" + team + " me=" + round(mp.x) + "," + round(mp.y) + "," + rf1(mp.z)
+                + " t=" + t.category + ":" + round(np.x) + "," + round(np.y) + "," + rf1(np.z)
+                + " d=" + round(distance2d(mp, np)) + " at=" + round(lofBlockAt(mp, mp.z + LofGunH(), np, np.z + bzAimUp(tc)))
+                + " mode=" + LofMode());
+      }
+    }
+    if (r == 1 or r == 5) { nfire = nfire + 1; lofRun = 0; }
     else if (r == 0) { nblock = nblock + 1; bzSidestep(); drove = true; }
+    else if (r == 4)
+    {
+      if (tid == lofId) lofRun = lofRun + 1; else { lofId = tid; lofRun = 1; }
+      if (lofRun >= 3)
+      {   // fallback: three blocked tries on this target -> leave it alone for a while
+        skipId = tid; skipUntil = abstime() + LofSkip(); lofRun = 0; nskip = nskip + 1;
+        message("CBLOF id=" + id + " skip target=" + tid + " for=" + LofSkip());
+      }
+      else if (lofReposition(t, bzAimUp(tc), position, 100000) == 1) nrep = nrep + 1;
+      drove = true;
+    }
     else { bzBackOff(tp); drove = true; }
   }
 }
+
+float rf1(float x) { return round(x * 10) / 10; }
 
 // ---------------------------------------------------------------- categories
 bool bzIsFlyer(int c)
@@ -128,7 +167,7 @@ float bzAimUp(int c)
 }
 
 // ---------------------------------------------------------------- targeting
-object object::bzTarget()
+object object::bzTarget(int skip)
 {
   object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
   object best = null;
@@ -137,6 +176,7 @@ object object::bzTarget()
   {
     object o = e[i];
     if (o == null) continue;
+    if (o.id == skip) continue;                  // line of fire failed repeatedly (cb_lof.txt)
     float d = distance2d(position, o.position);
     float s = bzWeight(o.category, d) / (d + 25);
     if (s > bs) { bs = s; best = o; }
@@ -144,7 +184,8 @@ object object::bzTarget()
   return best;
 }
 
-// 1 = fired, 0 = a friend is in the line of fire, 2 = target outside the gun's elevation range
+// 1 = fired, 0 = a friend is in the line of fire, 2 = target outside the gun's elevation range,
+// 4 = the terrain cuts the line of fire (held fire), 5 = it does but LofMode() 0 fired anyway
 int object::bzShoot(object t, float dur)
 {
   if (t == null) return 0;
@@ -169,8 +210,11 @@ int object::bzShoot(object t, float dur)
   float qd = direction(q);
   if (abs(qd) > 2) turn(qd);                     // fine: face the lead point
   if (bzFriendInLine(q, av, qh)) return 0;
+  bool lof = lofClearLine(position, position.z + BzGunH(), q, q.z + up);
+  if (!lof and LofMode() == 1) return 4;
   aim(av, 0);
   fire(dur);
+  if (!lof) return 5;
   return 1;
 }
 

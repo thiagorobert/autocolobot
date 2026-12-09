@@ -6,7 +6,9 @@
 // It is the answer to a rush: strategy A sends its first shooters straight at our grabber.
 // Recharges at our PowerStation below 30 % energy, repairs at our RepairCenter below 40 % shield.
 // Shooting, anti-air and friendly-fire rules: as Team A's unit (see cb_a_shooter.txt) - same physics.
-// Log: "CBUNIT ..." once; "CBB guard ..." every 30 s.
+// Line of fire (12-09): no burst while the terrain cuts the line to the target; reposition instead, within
+// the leash (shared block ai/shared/cb_lof.txt, appended at install).
+// Log: "CBUNIT ..." once; "CBB guard ... lof= rep= skip=" every 30 s; "CBLOF ..." for the first blocked bursts.
 
 float HkGunH() { return 1.6; }
 float HkBullet() { return 50.0; }
@@ -40,6 +42,13 @@ extern void object::CB_B_Guard()
   point last = position;
   float tcheck = abstime() + 4;
   bool drove = false;
+  int nlof = 0;                                  // bursts the terrain blocked
+  int nrep = 0;                                  // repositions that reached a clear line
+  int nskip = 0;                                 // targets skipped after repeated blocks
+  int lofId = -1;                                // target of the current run of blocked bursts
+  int lofRun = 0;
+  int skipId = -1;
+  float skipUntil = 0;
   while (true)
   {
     if (abstime() > tlog)
@@ -47,7 +56,8 @@ extern void object::CB_B_Guard()
       float e = 0;
       if (energyCell != null) e = energyCell.energyLevel;
       message("CBB guard " + id + " team=" + team + " fire=" + nfire + " blocked=" + nblock
-              + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100));
+              + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100)
+              + " lof=" + nlof + " rep=" + nrep + " skip=" + nskip);
       tlog = abstime() + 30;
     }
     if (abstime() > tcheck)
@@ -66,7 +76,9 @@ extern void object::CB_B_Guard()
     if (energyCell.energyLevel < 0.3) { if (hkRecharge() == 1) continue; }
     if (shieldLevel < 0.4) { if (hkRepair() == 1) continue; }
 
-    object t = hkThreat(home);
+    int skip = -1;
+    if (abstime() < skipUntil) skip = skipId;
+    object t = hkThreat(home, skip);
     if (t == null)
     {
       if (distance2d(position, post) > 4) { hkDrive(post); drove = true; }
@@ -100,15 +112,42 @@ extern void object::CB_B_Guard()
       if (d > range) { hkDrive(tp); drove = true; continue; }
     }
     motor(0, 0);
+    int tid = t.id;
     int r = hkShoot(t, 0.5);
-    if (r == 1) nfire = nfire + 1;
+    if (r == 4 or r == 5)
+    {   // the terrain cuts the line of fire (4: held fire, 5: LofMode 0, fired anyway)
+      nlof = nlof + 1;
+      if (nlof <= 6 and t != null)
+      {
+        point mp = position;
+        point np = t.position;
+        message("CBLOF id=" + id + " team=" + team + " me=" + round(mp.x) + "," + round(mp.y) + "," + hk1(mp.z)
+                + " t=" + t.category + ":" + round(np.x) + "," + round(np.y) + "," + hk1(np.z)
+                + " d=" + round(distance2d(mp, np)) + " at=" + round(lofBlockAt(mp, mp.z + LofGunH(), np, np.z + hkAimUp(tc)))
+                + " mode=" + LofMode());
+      }
+    }
+    if (r == 1 or r == 5) { nfire = nfire + 1; lofRun = 0; }
     else if (r == 0) { nblock = nblock + 1; hkSidestep(); drove = true; }
+    else if (r == 4)
+    {
+      if (tid == lofId) lofRun = lofRun + 1; else { lofId = tid; lofRun = 1; }
+      if (lofRun >= 3)
+      {   // fallback: three blocked tries on this target -> leave it alone for a while
+        skipId = tid; skipUntil = abstime() + LofSkip(); lofRun = 0; nskip = nskip + 1;
+        message("CBLOF id=" + id + " skip target=" + tid + " for=" + LofSkip());
+      }
+      else if (lofReposition(t, hkAimUp(tc), home, HkLeash()) == 1) nrep = nrep + 1;
+      drove = true;
+    }
     else { hkBackOff(tp); drove = true; }
   }
 }
 
+float hk1(float x) { return round(x * 10) / 10; }
+
 // the best enemy within HkLeash() of home (armed ones first, then grabbers)
-object object::hkThreat(point home)
+object object::hkThreat(point home, int skip)
 {
   object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
   object best = null;
@@ -117,6 +156,7 @@ object object::hkThreat(point home)
   {
     object o = e[i];
     if (o == null) continue;
+    if (o.id == skip) continue;                  // line of fire failed repeatedly (cb_lof.txt)
     point p = o.position;
     if (distance2d(p, home) > HkLeash()) continue;
     float w = 1;
@@ -203,7 +243,8 @@ object object::hkTarget()
   return best;
 }
 
-// 1 = fired, 0 = a friend is in the line of fire, 2 = target outside the gun's elevation range
+// 1 = fired, 0 = a friend is in the line of fire, 2 = target outside the gun's elevation range,
+// 4 = the terrain cuts the line of fire (held fire), 5 = it does but LofMode() 0 fired anyway
 int object::hkShoot(object t, float dur)
 {
   if (t == null) return 0;
@@ -228,8 +269,11 @@ int object::hkShoot(object t, float dur)
   float qd = direction(q);
   if (abs(qd) > 2) turn(qd);                     // fine: face the lead point
   if (hkFriendInLine(q, av, qh)) return 0;
+  bool lof = lofClearLine(position, position.z + HkGunH(), q, q.z + up);
+  if (!lof and LofMode() == 1) return 4;
   aim(av, 0);
   fire(dur);
+  if (!lof) return 5;
   return 1;
 }
 

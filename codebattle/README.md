@@ -141,6 +141,15 @@ can play either side.
 | grabber | always working | runs to the back of the base while an armed enemy is within 30 m |
 
 What both do:
+- **Line of fire (12-09, shared `ai/shared/cb_lof.txt`, appended to `cb_a_shooter.txt` and `cb_b_guard.txt`
+  by `tools/install_cb.sh`).** The human saw Blitz units in the river fire into the bank. A PARTIGUN1
+  particle flies straight and dies 0.5 m under the terrain (tested every 2.5 m, before the hit test), so from
+  below a bank the line to a target standing back from the edge always ends in the bank. Before each burst
+  the ground shooters sample `topo()` every 2 m along the muzzle→aim-point line. If the terrain cuts it they
+  hold fire and drive (≤ 12 s) to the nearest dry spot 14–30 m from the target with a clear line and the gun
+  in range (B's guard: inside its leash); after 3 blocked tries on one target it is skipped for 20 s.
+  `LOF=0 tools/run_cb.sh ...` = log only (fires as before; the "before" measurement). Logs: `CBLOF ...` for
+  the first 6 blocked bursts per unit, `lof= rep= skip=` in the 30-s unit lines.
 - **Rebuild anything destroyed**, in priority order.
 - Every wait has a time limit. Every object is re-found after a blocking call (a destroyed object reads
   as `null`). Every loop yields.
@@ -278,7 +287,8 @@ base (N=2 per assignment).
 ## Files
 
 - `ai/cb_referee.txt`, `ai/cb_a_base.txt`, `ai/cb_a_shooter.txt`, `ai/cb_b_base.txt`, `ai/cb_b_guard.txt`,
-  `ai/cb_b_flyer.txt`: the programs.
+  `ai/cb_b_flyer.txt`: the programs. `ai/shared/cb_lof.txt`: the line-of-fire block both ground shooters
+  get at install (not a program by itself).
 - `level/levels/battles/chapter001/level004/{scene.txt,help/help.E.txt}`: the level.
 - `saves/*/data.sav` + `tools/make_saves.py`: the saves.
 - `tools/install_cb.sh`, `tools/run_cb.sh`, `tools/cbresult.py`: install, run, score.
