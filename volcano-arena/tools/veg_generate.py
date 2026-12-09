@@ -2,8 +2,8 @@
 """Seeded vegetation for the Volcano Arena: writes a block of CreateObject lines to append to a data.sav.
 
 Drafted by research worker veg-01 (2026-12-08, ~/orchestrator/topics/autocolobot-vegetation/result-01.md). Output
-volcano-arena/vegetation/<name>.sav, appended to the installed data.sav by run_volcano.sh (VEG, or the variant's
-`veg` file).
+volcano-arena/vegetation/<name>.sav, appended to the installed data.sav by run_volcano.sh when VEG is set (VEG=1 =
+the variant's `veg` file, VEG=<name>); off by default since 2026-12-09 (vegetation parked).
 
 Why a save block: the volcano is always loaded from data.sav, and while a save is read the scene's own
 CreateObject lines are skipped (robotmain.cpp:3573 `&& m_sceneReadPath.empty()`). IOReadObject then sets
