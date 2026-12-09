@@ -1,0 +1,327 @@
+# Colobot code battles: both sides scripted (research + draft code, 2026-12-08)
+
+**Status (2026-12-08, run 20261209-015304):** it runs. Every game below ended with a logged `CBRESULT`, 0 runtime
+script errors, and research flags equal on both teams. See §6 for what each open question turned out to be, and §7 for
+results. File:line references are to `/workspace/autocolobot/autocolobot/colobot/src`. All six CBOT programs also compile
+offline with the game's own CBOT library (`tools/cbotcheck`, below).
+
+## 1. How the mode works (stock)
+
+- **Levels.** `levels/battles/`: `chapter001` "Code battle" (vs aliens / vs computer / vs other player),
+  `chapter002` "Shooting battle" (1 WingedShooter each). All of them `#Include %cat%/level_common.txt`:
+  - the map is `relief.png` + `res.png`, 161x161 px at 5 m/px (±400 m);
+  - team colours (`VehicleColor team=1` blue, `team=2` red), `TeamName`;
+  - every building and research is enabled (EnableBuild / EnableResearch), and none is done.
+- **Start objects** (chapter001 level002/003 `scene.txt`), per team:
+  - one WheeledGrabber (with its own power cell), with 1 Titanium right in front of it;
+  - a **neutral** (no `team=`), indestructible (`magnifyDamage=0`) Derrick on the team's TitaniumSpot.
+  - Nothing else is pre-built. The team builds Converter / BotFactory / PowerPlant / PowerStation /
+    ResearchCenter itself and researches what it needs.
+- **The map** (measured from `relief.png` / `res.png`):
+  - Blue's base plateau is x∈[-30,30], y∈[-90,-30] and Red's is y∈[30,90]; both are flat at height 10.5,
+    2.5 m above the water.
+  - Each plateau is exactly the team's underground power source (green in `res.png`): PowerPlant and
+    PowerStation work only there (`autopowerplant.cpp:505`, `autopowerstation.cpp:300`).
+  - The TitaniumSpots are at (0,-60) and (0,55); the grabbers start at (0,∓40), 80 m apart.
+  - A river (|y| < 25, ground height 0–8) splits the map. The terrain mirrors itself only near the
+    bases: the mean height difference is 1.8 m there and 11 m elsewhere, so swap sides.
+- **The engine side.**
+  - `Level type=CODE_BATTLE` → `MISSION_CODE_BATTLE` (`parserparam.cpp:1051`).
+  - After the first frame the engine **pauses** (`m_userPause = PAUSE_ENGINE`, `robotmain.cpp:2797–2802`)
+    until the player presses the Start button (`EVENT_CODE_BATTLE_START`, `robotmain.cpp:789`).
+  - After Start the player can't interact (`CanPlayerInteract`, `robotmain.cpp:5933`), and selecting a
+    unit only moves the camera (spectator mode, `robotmain.cpp:2074`).
+  - The stock levels set `magnifyDamage=10`: a PARTIGUN1 particle does 0.001 × 10 = 0.01 shield
+    (`particle.cpp` ~1200, `old_object.cpp:393`), so a bot or a building dies after 100 hits.
+- **Where programs come from.**
+  - "vs computer": team 2's grabber has `script1="%lvl%/program.txt" scriptReadOnly1=true run=1` in the
+    scene. That is a full developer AI (build → research → WingedShooters).
+  - "vs player": nobody's program is in the scene. Before Start, the player(s) select each team's grabber
+    and write or import its program. Those programs are stored as per-level user files,
+    `savegame/<player>/b001003NNNMMM.txt` (`program_storage_impl.cpp:252`, `LoadAllProgramsForLevel`).
+  - **Both sides can be ours** in either of two ways. One is scene `script1=` lines. The other, which is
+    what this harness needs because `--runscene` always loads `savegame/thiago/saveTropica3/data.sav`
+    (`controller.cpp:58`), is **save** `script1="x.txt"` lines, which resolve to `ai/x.txt`
+    (`LoadAllProgramsForSavedScene`).
+  - `object.factory(cat, "ai/y.txt")` loads a unit's program from a file. A bare name instead wraps a
+    **public** function: `autofactory.cpp:402–420`.
+  - New bots inherit the factory's team (`autofactory.cpp:655`). New buildings inherit the grabber's team
+    (`taskbuild.cpp:96`).
+- **Win/lose.** `EndMissionTake` with `team`: `team=N` counts team N's objects; `team=-N` counts objects
+  whose team is neither N nor 0 (`scene_conditions.cpp:70`). Type `Any` includes **buildings**.
+  - **level003**: `type=Any team=-1 max=0 winTeam=1` and the same for team 2. With `winTeam` set, the
+    team that finishes logs `Team N finished`, and its objects are removed. With no team left: no
+    `Scoreboard` → `INFO_LOST` (YOU LOSE); with a Scoreboard → a dialog that waits for a click
+    (`robotmain.cpp:5229–5390`).
+  - **level002**: classic single-player conditions. `team=1 lost=0` = lose; `team=-1 max=0` = win.
+  - No time limit (`EndMissionTimeout` exists but no battle uses it). The camera is free/spectator; there
+    is no Me.
+- **Harness conflicts I found.**
+  1. **The CODE_BATTLE pause never ends headless.** Nobody presses Start, and autocolobot mode hides the
+     HUD (`invui`).
+  2. **The autocolobot `all` cheat** (`ToggleAutocolobot`, `robotmain.cpp:6586`) marks every research
+     done for team 0. Teams copy team 0's research the first time anyone asks
+     (`IsResearchDone`, `robotmain.cpp:6016`), so **both teams start with everything researched**. The
+     exception is a team object that is `select=1` in the save: selecting it queries research before
+     the cheat runs, so that team keeps the save's bits. That is why our saves select nothing.
+  3. **The engine mod "no explosion underwater"** (`physics.cpp:1851`; vanilla blows up any bot more
+     than 0.5 m under water, `water.cpp:593`) makes the river **passable** for ground units. In vanilla
+     only flyers can cross it, which is why both developer AIs build WingedShooters.
+  4. The "NuclearCells are rechargeable" mod (`old_object.cpp:2441`) tests `OBJECT_NUCLEAR`, which is
+     the NuclearPlant, not `OBJECT_ATOMIC` (NuclearCell). It is a **no-op**. This is a side finding for
+     the volcano work; `state.md` §4 says otherwise.
+
+## 2. What a strong strategy needs
+
+- **Economy** (`object/auto`). The rates, in game-s:
+  - The Derrick yields 1 TitaniumOre per ~20 s (excavate 10 + ascend 5 + export 5) and waits until it
+    is taken.
+  - The Converter turns ore into 1 Titanium in 14.5 s. The ore must lie within 1.25 m of the
+    converter's centre, and no vehicle may be within 2 m.
+  - The PowerPlant makes 1 Titanium → 1 PowerCell in 12 s (on the power spot only).
+  - The BotFactory takes 1 Titanium within 2 m of its centre and no vehicle within 2.5 m, and builds a
+    bot in 25 s. The bot is created **without a power cell**, facing into the factory, back to the
+    door. The grabber drops a cell into it from the door, then the bot backs out (the stock AI does
+    exactly this).
+  - Building a building takes ~13 s and 1 Titanium.
+  - Research needs a ResearchCenter and a **full** regular PowerCell. Tracked and Winged take 9 s,
+    Shooter and the others 30 s (`autoresearch.cpp:102–147`).
+  - Unit prerequisites (`robotmain.cpp:6053`):
+    - WheeledShooter: Shooter only;
+    - TrackedShooter: Tracked + Shooter;
+    - WingedShooter: Winged + Shooter;
+    - PhazerShooter: Phazer.
+  - **One grabber and one derrick ≈ 1 Titanium per 40 s. An armed unit costs 2 Titanium** (body + cell),
+    so about 1 unit per 80 s. Killing the enemy grabber stops its whole economy.
+- **Energy.**
+  - Firing drains 0.1/s of a 1.0 cell (`taskfire.cpp:34`), so a regular cell = 10 s of fire.
+  - Driving drains 0.005/s at full motor (`physics.cpp:1018`), so a cell = 200 s of driving.
+  - A PowerStation charges 0.2/s, free and without Titanium, from a battery that refills 0.01/s on the
+    spot (sustained ≈ 1 cell per 25 s). Build it early.
+- **Units.**
+  - Every shooter has shield 1 with no per-type armour. Speeds are wheeled 5 m/s, tracked/legged
+    3.75 m/s, winged 12.5 m/s (motionvehicle.cpp).
+  - Wheeled/Tracked/Winged/LeggedShooter all fire PARTIGUN1: 3 particles every 0.05 s, 50 m/s for 2 s
+    (100 m range).
+  - **Gun elevation is -70..+10 deg** (`old_object.cpp:2751`). So a flyer hovering H m up can't be hit by
+    a ground shooter closer than ~5.7·H. **Flyers dominate ground units at close range.**
+  - **DefenseTowers are useless here**: their ray damages only aliens (`particle.cpp:3697`).
+  - PhazerShooter damage is applied per *frame* (`particle.cpp:964`), so it depends on frame rate and
+    the bot is slow: avoid it.
+- **Targeting.**
+  - `radar/radarall(cat, angle, focus, min, max, sens, filter)`. `filter` is `FilterEnemy`,
+    `FilterFriendly` or `FilterNeutral`, or a team number in the low byte (`object_manager.cpp:343`).
+  - Calling `busy()` / `factory()` / `research()` on an enemy-team object raises `ERR_ENEMY_OBJECT`, a
+    script **exception** even under errmode(0). So only call them on objects found with
+    FilterFriendly.
+  - Aim (the volcano lessons, `state.md` §7) applies to bots unchanged:
+    - Face the target, re-read it, and lead by velocity × (flight time + reaction).
+    - Use elevation `atan2(dz, dh) − pitch`, with the muzzle +1.6 m.
+    - Aim at the body (+0.8 m bots, +2.5 m buildings), because every particle step is terrain-tested
+      before the hit test.
+    - **Friendly fire is on** (bots *and* buildings): check the line of fire.
+- **CBOT namespace trap** (found with the offline checker):
+  - `public` functions and classes are global across all programs, i.e. across both teams.
+  - A *private* helper with the same name as anyone's public function fails to compile, and
+    then the whole program is dead.
+  - So: no `public` at all. Every helper is prefixed (`bz…` team A, `hk…` team B, `rf…` referee), and
+    unit programs are self-contained files loaded by `factory(cat, "ai/…txt")`. A grabber's death never
+    unloads a library that units depend on.
+
+## 3. The two strategies (in `ai/`)
+
+Both are team-agnostic: they use FilterFriendly/FilterEnemy, and "home" is the start position. So either
+can play either side.
+
+| | **A "Blitz"** (rush) | **B "Hawk"** (economy, then air) |
+|---|---|---|
+| base | `cb_a_base.txt` (`CB_A_Base`) | `cb_b_base.txt` (`CB_B_Base`) |
+| build order | Converter → BotFactory → PowerPlant → [research Shooter if needed] → shooter → PowerStation → shooters | Converter → PowerStation → BotFactory → PowerPlant → [research Shooter, Winged] → guard → flyers; RepairCenter after 3 units; keeps 2 guards |
+| units | WheeledShooter (`cb_a_shooter.txt`): attacks the moment it is powered; priority: armed enemies within 45 m > **enemy grabber** > BotFactory > power buildings > rest; anti-air back-off | guard (`cb_b_guard.txt`, Tracked or Wheeled): never leaves the base, kills raiders. Flyer (`cb_b_flyer.txt`, WingedShooter): hovers 14 m up, rallies in pairs, then hunts (armed > grabber > factory > …) from 16–34 m |
+| grabber | always working | runs to the back of the base while an armed enemy is within 30 m |
+
+What both do:
+- **Line of fire (12-09, shared `ai/shared/cb_lof.txt`, appended to `cb_a_shooter.txt` and `cb_b_guard.txt`
+  by `tools/install_cb.sh`).** The human saw Blitz units in the river fire into the bank. A PARTIGUN1
+  particle flies straight and dies 0.5 m under the terrain (tested every 2.5 m, before the hit test), so from
+  below a bank the line to a target standing back from the edge always ends in the bank. Before each burst
+  the ground shooters sample `topo()` every 2 m along the muzzle→aim-point line. If the terrain cuts it they
+  hold fire and drive (≤ 12 s) to the nearest dry spot 14–30 m from the target with a clear line and the gun
+  in range (B's guard: inside its leash); after 3 blocked tries on one target it is skipped for 20 s.
+  `LOF=0 tools/run_cb.sh ...` = log only (fires as before; the "before" measurement). Logs: `CBLOF ...` for
+  the first 6 blocked bursts per unit, `lof= rep= skip=` in the 30-s unit lines.
+- **Rebuild anything destroyed**, in priority order.
+- Every wait has a time limit. Every object is re-found after a blocking call (a destroyed object reads
+  as `null`). Every loop yields.
+- Units recharge at their own PowerStation (and B's also repair at its RepairCenter).
+
+`cb_referee.txt` (`CB_Referee`) runs in the scene's LevelController (team 0). It is a neutral logger and
+judge plus an optional camera director (`camerafocus` on the shooter in the closest fight, every 8 s).
+It decides the result in three ways:
+- **wipe**: a team has no objects left (the stock rule);
+- **ko**: a team has had no unit with energy for 20 s;
+- **timeout**: after 25 game-min, by score (10/shooter, 6/grabber, 3/building).
+
+Then it calls `endmission()`. Knobs are one-line functions at the top of the file: `RfLimit`,
+`RfKoDelay`, `RfCam`, and `RfStockResearch` (true = clear research on frame 1 so both teams start
+with nothing; see open question 4).
+
+## 4. The custom level
+
+| File | What it is |
+|---|---|
+| `level/levels/battles/chapter001/level004/scene.txt` | The stock map via `level_common.txt`, `Level magnifyDamage=10`, **no `type=CODE_BATTLE`** (MISSION_NORMAL: teams, colours and filters work the same), `LevelController script="cb_referee.txt"`, `BeginObject`, and backup EndMissionTakes (team 1 = "you"). `help/help.E.txt`. |
+| `saves/{stock,quick}-{A1,B1}/data.sav` | Generated by `tools/make_saves.py`. **stock** = the stock vs-player objects. **quick** = stock plus a Converter, a BotFactory (door to the river), a PowerStation, 2 Titanium and 1 PowerCell per team. **A1** = A plays team 1 (Blue, south); **B1** = swapped. Ids from 1000; fixed objects at the heightmap height; nothing `select=1`. |
+
+## 5. Run recipe (for the autocolobot agent)
+
+Nothing is installed in the shared datadir. The battle lives in its own `--savedir`
+(`$RT/codebattle/save`; PhysFS searches it first). It holds the save, `ai/cb_*.txt`, and the level, so
+volcano/Tropica overlays and `~/.local/share/colobot` are untouched. `tools/run_cb.sh` reinstalls the
+battle before every game, holds `/tmp/autocolobot-colobot.lock`, refuses while any colobot runs, and uses
+nice 10 plus a timeout.
+
+```bash
+cd /workspace/autocolobot-wt-codebattle/codebattle     # branch ac/20261208-codebattle
+tools/cbotcheck/build.sh && tools/cbotcheck/cbotcheck ai/*.txt     # offline compile, no game
+# smoke: 1 headless game per side assignment (~0.5-4 min real each)
+tools/run_cb.sh quick-A1 1 900; tools/run_cb.sh quick-B1 1 900
+grep -h "msg: CB\(TEAM\|UNIT\|RESULT\)\|script error\|CScript::" $RT/logs/codebattle/quick-*.log | head -40
+# batch: alternate the sides game by game
+for i in 1 2 3 4 5; do tools/run_cb.sh quick-A1 1 900; tools/run_cb.sh quick-B1 1 900; done
+python3 -I tools/cbresult.py $RT/logs/codebattle/quick-*.log     # winner per STRATEGY, per side
+# show it: FULLSCREEN at the native mode (AGENT.md rule); the referee directs the camera
+DISPLAY=:0 UI=1 tools/run_cb.sh quick-A1 1 900       # AUTOCAM=1 also works but is tuned for the volcano
+```
+
+- **Headless** = `--resolution 1368x768 -headless`. **UI** = `--resolution <xrandr current mode>` without
+  `--windowed`. Both are inside run_cb.sh.
+- **Reading the winner.**
+  - The line to read is `msg: CBRESULT winner=<team> reason=<wipe|ko|timeout> t=<game-s> T1 … | T2 …`.
+  - `CBTEAM team=<n> side=<A|B>` maps team → strategy; `cbresult.py` does both.
+  - `YOU WIN` = team 1 won and `YOU LOSE` = team 2 won *or a draw*. Trust them only when no CBRESULT
+    line exists, because then the referee failed.
+  - Exclude games with `CONCURRENT:`.
+- **N.**
+  - Smoke first: 1 game per side assignment, quick then stock.
+  - Then N = 5 + 5 (A1/B1) per start type as a probe, and 10 + 10 before calling a strategy better.
+  - Cost (measured 12-08): quick ≈ 0.5–2 min real per game, stock ≈ 2–4 min; the timeout is 900 s real.
+  - 20 games is over an hour, so ask first (AGENT.md guardrail).
+
+## 6. Open questions and risks (status after the first 13 games, 12-08)
+
+Answers first:
+1. Grabber hand-offs: **work** (`order` / `unit powered` / CBUNIT in every game).
+2. Flyers landing: **not observed yet**. B's flyers never dropped below 0.25 energy before the game ended.
+3. Factory doors: **fine**. Units back out of both teams' factories in quick and stock starts.
+4. Research: **symmetric**. Both teams log `shooter=1 tracked=1 winged=1` (the `all` cheat; `RfStockResearch()` off).
+5. Balance: see §7. N is far too small for a verdict.
+6. Runtime errors: **0 `script error`** in 13 games. But see the false KO in §7: an engine-side CBOT read failure.
+7. Frame rate: headless ~4800–5600 fps on this tiny map, UI fullscreen ~630. Runs of the same start diverge.
+8, 9: unchanged.
+
+The original questions:
+
+1. **Grabber hand-offs.** These copy the stock developer AI: `goto(building.position); drop()` puts
+   ore into the Converter, Titanium into the BotFactory or PowerPlant, and a cell into a new bot. That
+   AI is marked "TODO: Enable after done debugging" (errmode was left off). Check the `CBA/CBB … order` /
+   `unit powered` lines and the CBUNIT count.
+2. **Flyers landing.** Do flyers land on the PowerStation / RepairCenter with `goto()` + `jet(-1)`?
+   Check `CBB flyer … e=` over time.
+3. **Quick saves' BotFactory.** It faces the river (angle 270/90). The door is the factory's local +x
+   (`autofactory.cpp:646`), so that is where units exit.
+4. **Research.**
+   - Both teams' `CBTEAM … researched shooter=1 tracked=1 winged=1` must match. If one team shows 0,
+     research is asymmetric (see conflict 2).
+   - `RfStockResearch()` relies on the LevelController's script running before the teams' programs in
+     frame 1 (map order by id). Verify it with the CBTEAM lines.
+5. **Balance is unknown.** A's rush versus B's guard + air could be one-sided either way, and the map is
+   only roughly symmetric, so read results per side.
+6. **Runtime-only CBOT errors.** The offline checker proves compilation only. A deleted-object access
+   (`CBotErrDeletedPtr`) stops a script; grep `script error` / `CScript::Continue`.
+7. **Frame rate / instructions per frame.** CBOT runs `m_ipf` instructions per frame per script
+   (default 100, `script.cpp:375`). The programs call `ipf(1000)` (referee `ipf(5000)`), so each decision
+   finishes in one frame and timing comes from `wait()`/game time, not frame rate. Every loop yields, so
+   high ipf costs no CPU while idle. UI (~100–230 fps) vs headless (~750 fps) still changes the physics
+   step; compare `fps=` in ACSTATUS.
+8. **Vanilla Colobot.** On a vanilla engine the river kills ground units, so A's wheeled rush could only
+   shoot across it (the bases are 80 m apart; range is 100 m).
+9. **A real CODE_BATTLE.** To run genuine `type=CODE_BATTLE` levels (scoreboard, spectator camera)
+   headless, see `patches/codebattle-autostart.diff`: a draft, *uncompiled and unapplied*. It skips the
+   start pause and the `all` cheat in autocolobot mode. It is a harness change, not a rule change.
+
+## 7. Results (12-08)
+
+Every game ended with a logged winner. KO = a team had no powered unit for 20 s.
+
+| scripts | game | team 1 | team 2 | winner | reason | game-s |
+|---|---|---|---|---|---|---|
+| 3485760 | quick-A1 | A | B | B | ko | 246 |
+| 3485760 | quick-B1 | B | A | A | ko | 135 |
+| 3485760 | stock-A1 | A | B | A | ko | 906 (B's grabber ran dry at t≈200) |
+| 3485760 | stock-B1 | B | A | A | ko | 644 |
+| 83d2206 | quick-A1 | A | B | B | ko | 406 |
+| 83d2206 | quick-B1 | B | A | A | ko | 135 |
+| 83d2206 | stock-A1 | A | B | draw | ko | 470 (**false KO**, below) |
+| 83d2206 | stock-B1 | B | A | B | ko | 795 |
+| 83d2206 | stock-B1, UI fullscreen | B | A | B | ko | 570 |
+| 83d2206 | stock-A1, 5 reruns (3 with a debug engine) | A | B | B ×4, draw ×1 | ko | 473 (false KO), 596, 518, 560, 524 |
+
+Bugs:
+- **Fixed in 83d2206: grabbers drove their own cell flat.** A grabber empties a full cell in ~200 s of driving, and one
+  production job can take that long. Both bases now recharge below 0.5 between jobs and below 0.25 before every trip,
+  and log `recharge from= to= dur=`.
+- **Open: the false double KO** (2 of 6 stock-A1 runs; never in the 7 other games).
+  - From t≈450, every CBOT read of `energyCell` returns `null` for every bot of both teams, in the referee and in the
+    units' own scripts.
+  - Meanwhile the engine's ACPOS/ACSTATUS show the same bots at 0.75–0.99 energy, and `position` keeps updating.
+  - It starts 1–2 s after B's flyer starts its main loop. It is timing-dependent: 0 of 3 debug-engine runs and the
+    last release run did not reproduce it.
+  - A logging patch for `CScriptFunctions::uObject` is kept outside git
+    (`$RT/logs/codebattle/cbdbg-uobject.diff`).
+  - Until it is found, read a draw with `live=0` on both teams as suspect. **(Found and fixed 12-09, below.)**
+
+Side bias: team 2 (red, north) won all 4 quick games, whichever strategy it had. The quick save may favour the north
+base (N=2 per assignment).
+
+### 12-09: false KO found and fixed; ledge fix; 20-game probe
+
+- **False KO = phantom gun hits on carried PowerCells (engine bug, fixed in ac/20261209-gun-carried, merged here).**
+  `CParticle::SearchObjectGun` tested carried objects like free ones. A carried object's `GetPosition()` is its offset in
+  the carrier's frame, i.e. near the world origin, which on this map is the river crossing where the fights happen. A
+  burst passing near (0,0,0) hit one carried cell per particle: Fragile → `DestroyObject` → its CBOT object marked
+  deleted, so every script read `energyCell == null` from then on while the engine still powered the bot. One flyer
+  burst took 4–6 cells across the map: a double KO, or a one-sided "KO win" (5 of 6 cells). Backtrace-confirmed
+  (`$RT/logs/cb2/cbdbg3.diff`). The fix skips carried objects; with it, a game that recreated the trigger logged 34
+  skipped phantom hits and ended normally. `$RT/logs/cb2/tools/falseko.py` flags old logs (3 found: 2 draws + 1 "win").
+- **Ledge shots fixed** (`ai/shared/cb_lof.txt`, see §3). Before (LOF=0, N=4): Blitz shooter ground 79% (hits 20%),
+  one stock-B1 timed out at 1500 s with every Blitz burst cut by terrain. After (LOF=1, N=4): ground 18% (hits 79%).
+- **Probe, N = 5+5 per start type (20 games, LOF=1; 14 on the fixed engine, the other 6 checked free of phantom hits):**
+
+  | start | team 1 (south) | team 2 (north) | winners | median game-s (range) |
+  |---|---|---|---|---|
+  | quick-A1 | Blitz | Hawk | Blitz 4, Hawk 1 | 250 (149–554) |
+  | quick-B1 | Hawk | Blitz | Blitz 5 | 144 (143–551) |
+  | stock-A1 | Blitz | Hawk | Blitz 5 | 498 (492–610) |
+  | stock-B1 | Hawk | Blitz | Hawk 3, Blitz 2 (1 timeout) | 573 (505–1500) |
+
+  **Blitz 16, Hawk 4; 19 KO + 1 timeout, 0 wipes, 0 draws.** Team 1 won 12, team 2 won 8: no side bias. The old
+  "team 2 wins every quick game" was the ledge bug. Blitz's first shooter (stock: arrives ~250 s) now kills Hawk's
+  guard as it leaves the factory (~290 s), because Hawk builds a PowerStation before its BotFactory. Hawk wins only from
+  the south (stock-B1 3/5). The timeout: Blitz's 9 shooters idle at 8–10% energy around one drained PowerStation while
+  Hawk's last grabber hides. Hawk's guard is also often held by its own friendly-fire check (55–57 "blocked" bursts in
+  some quick games).
+
+## Files
+
+- `ai/cb_referee.txt`, `ai/cb_a_base.txt`, `ai/cb_a_shooter.txt`, `ai/cb_b_base.txt`, `ai/cb_b_guard.txt`,
+  `ai/cb_b_flyer.txt`: the programs. `ai/shared/cb_lof.txt`: the line-of-fire block both ground shooters
+  get at install (not a program by itself).
+- `level/levels/battles/chapter001/level004/{scene.txt,help/help.E.txt}`: the level.
+- `saves/*/data.sav` + `tools/make_saves.py`: the saves.
+- `tools/install_cb.sh`, `tools/run_cb.sh`, `tools/cbresult.py`: install, run, score.
+- `tools/cbotcheck/{gen_inc.py,cbotcheck.cpp,build.sh}`: the offline CBOT compiler. It links the
+  build tree's `libCBot.so`, and its signatures, constants and object class are generated from
+  `scriptfunc.cpp` / `cbottoken.cpp`. `--run` executes non-method `extern void` test programs; that
+  is how I checked that an array passed to a function is filled only if it already exists.
+- `patches/codebattle-autostart.diff`: the optional engine draft.

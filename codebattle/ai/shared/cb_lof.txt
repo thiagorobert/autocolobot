@@ -1,0 +1,139 @@
+
+// ================================================================ shared: line of fire (cb_lof.txt)
+// tools/install_cb.sh appends this block to the ground shooters' programs (cb_a_shooter.txt, cb_b_guard.txt),
+// so both strategies use the same check. (12-09, human report: units below a riverbank fired into the bank.)
+//
+// Why shots hit the terrain: a PARTIGUN1 particle flies straight from the muzzle (1.6 m above position.z) and
+// is deleted when it is more than 0.5 m under the terrain (particle.cpp: GetHeightToFloor < -2 world units),
+// tested every 2.5 m of flight BEFORE the hit test. From the river below a bank, the straight line to a target
+// standing back from the edge passes under the edge: every particle dies in the bank. The gun's elevation
+// limit (+10 deg) is a second, separate limit (the scripts already back off when a target is too high).
+//
+// What the units do (LofMode() 1): before each burst, sample topo() every LofStep() m along the line from the
+// muzzle to the aim point. If the terrain cuts the line, don't fire: look for a firing spot around the target
+// (rings of 14/22/30 m, 16 directions; dry, gun elevation in range, line clear; the nearest to us), drive
+// there for at most LofTime() s, then try again. If no spot exists or the drive fails twice for the same
+// target, skip that target for LofSkip() s (it picks another one or waits). LofMode() 0 = only count and log
+// the blocked bursts (the "before" measurement; behaviour as before the fix).
+// CBOT heights: position.z and topo() are both relative to the water level.
+
+int LofMode() { return 1; }        // 1 = reposition when blocked, 0 = log only (fire anyway)
+float LofGunH() { return 1.6; }    // muzzle height above position.z (m)
+float LofStep() { return 2.0; }    // sample spacing along the line (the engine tests every 2.5 m)
+float LofClear() { return 0.2; }   // the line must pass at least this far above the terrain (m)
+float LofTime() { return 12; }     // max game-s per reposition drive
+float LofSkip() { return 20; }     // game-s a target stays skipped after failed repositions
+float LofWet() { return 30; }      // m of extra cost for a spot under water
+
+// true if the straight line from (from, fz) to (to, tz) stays LofClear() above the terrain; heights in
+// position.z terms. The last 1.5 m before the aim point are not sampled (the target stands there).
+bool lofClearLine(point from, float fz, point to, float tz)
+{
+  float dh = distance2d(from, to);
+  if (dh < 3) return true;
+  float ux = (to.x - from.x) / dh;
+  float uy = (to.y - from.y) / dh;
+  point p = from;
+  for (float s = 2; s < dh - 1.5; s = s + LofStep())
+  {
+    p.x = from.x + ux * s;
+    p.y = from.y + uy * s;
+    float zl = fz + (tz - fz) * s / dh;
+    if (topo(p) > zl - LofClear()) return false;
+  }
+  return true;
+}
+
+// distance along the line at which the terrain first cuts it (for the log), -1 if clear
+float lofBlockAt(point from, float fz, point to, float tz)
+{
+  float dh = distance2d(from, to);
+  if (dh < 3) return -1;
+  float ux = (to.x - from.x) / dh;
+  float uy = (to.y - from.y) / dh;
+  point p = from;
+  for (float s = 2; s < dh - 1.5; s = s + LofStep())
+  {
+    p.x = from.x + ux * s;
+    p.y = from.y + uy * s;
+    float zl = fz + (tz - fz) * s / dh;
+    if (topo(p) > zl - LofClear()) return s;
+  }
+  return -1;
+}
+
+// a firing spot for target t (aim point up m above its base): on rings of 14/22/30 m around it, within
+// leash m of anchor, gun elevation -60..+8 deg (on level ground), line of fire clear; the cheapest to reach
+// (distance, + LofWet() under water). Returns it with .z = its terrain height, or .z = -999 if none.
+point object::lofSpot(object t, float up, point anchor, float leash)
+{
+  point best = position;
+  best.z = -999;
+  if (t == null) return best;
+  point tp = t.position;
+  float tz = tp.z + up;
+  float bc = 100000;
+  for (int k = 0; k < 16; k = k + 1)
+  {
+    float a = k * 22.5;
+    for (int j = 0; j < 3; j = j + 1)
+    {
+      float r = 14 + j * 8;
+      point c = tp;
+      c.x = tp.x + r * cos(a);
+      c.y = tp.y + r * sin(a);
+      if (distance2d(c, anchor) > leash) continue;
+      float g = topo(c);
+      float fz = g + LofGunH();                // (on a river bed g < 0: the unit drives on the bottom)
+      float el = atan2(tz - fz, r);
+      if (el > 8 or el < -60) continue;
+      if (!lofClearLine(c, fz, tp, tz)) continue;
+      float cost = distance2d(position, c);
+      if (g < 0) cost = cost + LofWet();
+      if (cost < bc) { bc = cost; best = c; best.z = g; }
+    }
+  }
+  return best;
+}
+
+// one steering step towards p (the stock steer-while-driving formula), 0.6 s
+void object::lofDrive(point p)
+{
+  float dir = direction(p);
+  if (abs(dir) > 60) { motor(0, 0); turn(dir); dir = direction(p); }
+  float l = 1;
+  float r = 1;
+  if (dir > 0) l = 1 - dir / 45; else r = 1 + dir / 45;
+  if (l < -1) l = -1;
+  if (r < -1) r = -1;
+  motor(l, r);
+  wait(0.6);
+}
+
+// The terrain blocks the line of fire to t: drive to a firing spot, at most LofTime() s.
+// Returns 1 = in position (or the line cleared on the way), 0 = no spot / did not get there.
+int object::lofReposition(object t, float up, point anchor, float leash)
+{
+  point s = lofSpot(t, up, anchor, leash);
+  if (s.z < -900) { motor(0, 0); return 0; }
+  float tq = abstime() + LofTime();
+  point last = position;
+  float tmove = abstime() + 3;
+  while (abstime() < tq)
+  {
+    if (t == null) { motor(0, 0); return 0; }
+    point tp = t.position;
+    float d = distance2d(position, tp);
+    if (d < 34 and lofClearLine(position, position.z + LofGunH(), tp, tp.z + up)) { motor(0, 0); return 1; }
+    if (distance2d(position, s) < 3) { motor(0, 0); return 1; }
+    if (abstime() > tmove)
+    {   // stuck (bank, rock, building): back up, turn, carry on
+      if (distance2d(position, last) < 1.5) { motor(-1, -1); wait(1); turn(60 + rand() * 60); }
+      last = position;
+      tmove = abstime() + 3;
+    }
+    lofDrive(s);
+  }
+  motor(0, 0);
+  return 0;
+}

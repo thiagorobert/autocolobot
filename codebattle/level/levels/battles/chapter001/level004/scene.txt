@@ -1,0 +1,28 @@
+Title.E text="Code battle - both sides scripted (autocolobot)"
+Resume.E text="The stock code-battle map (Blue south, Red north, a river between). Both teams run CBOT programs from the start; a neutral referee in the LevelController logs the battle and ends it."
+
+// Map, sky, terrain, team colours (Blue = team 1, Red = team 2), EnableBuild / EnableResearch:
+// exactly the stock code-battle levels' common file (levels/battles/level_common.txt).
+#Include file="%cat%/level_common.txt"
+
+// The stock code-battle levels say "Level type=CODE_BATTLE magnifyDamage=10". CODE_BATTLE is left out
+// on purpose: in that mode CRobotMain pauses the engine after the first frame until someone presses the
+// Start button (robotmain.cpp, EVENT_CODE_BATTLE_START), and autocolobot mode hides the HUD and runs
+// headless, so nothing would ever move. Without it the mission type is MISSION_NORMAL; teams, team
+// colours, FilterEnemy/FilterFriendly and team EndMissionTake conditions do not depend on the type.
+// magnifyDamage=10 is the stock code-battle damage: a PARTIGUN1 particle takes 0.01 of a shield, so a
+// bot or building dies after 100 hits (1.7 s of point-blank fire).
+Level magnifyDamage=10
+
+// The referee: neutral (team 0), reads and logs the battle, decides the result with endmission().
+LevelController script="cb_referee.txt"
+
+// Objects come from the save (savegame/thiago/saveTropica3/data.sav in the --savedir), as for every
+// autocolobot game: --runscene always loads that save, and its Mission line selects this level.
+BeginObject
+
+// Backup end conditions (stock semantics: team 1 = "you"). Once the referee calls endmission() these
+// are ignored (CRobotMain::m_missionResultFromScript). They only fire if the referee is broken.
+EndMissionTake pos=0;0 dist=10000 type=Any team=1 lost=0
+EndMissionTake pos=0;0 dist=10000 type=Any team=-1 min=0 max=0
+EndMissionDelay win=2.0 lost=2.0

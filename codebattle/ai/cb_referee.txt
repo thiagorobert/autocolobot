@@ -1,0 +1,234 @@
+// cb_referee.txt - neutral referee, logger and (optional) camera director for the code battle.
+// Runs in the scene's LevelController (team 0): it only READS the battle and decides the result.
+// Lines it writes (message() is logged by the autocolobot engine as "time: <gt>, msg: <text>"):
+//   CBSTART t=0 T1 ... | T2 ...                                  once, after 2 game-s
+//   CBSTAT t=<s> T1 sh=<shooters> fly=<flyers> gr=<grabbers> bld=<buildings> live=<units with energy>
+//          e=<mean shooter energy> | T2 ...                       every 10 game-s
+//   CBLOST t=<s> team=<n> id=<id> cat=<category number>           a team's unit disappeared (destroyed)
+//   CBRESULT winner=<1|2|0> reason=<wipe|ko|timeout> t=<s> T1 ... | T2 ... score1=<n> score2=<n>
+//          once; then endmission(): winner 1 -> "YOU WIN", winner 2 or draw -> "YOU LOSE"
+// Rules (this level's, written down in README.md):
+//   wipe    : a team has no object left at all (the stock code-battle rule: EndMissionTake type=Any)
+//   ko      : a team has had no working unit (bot with a power cell above 2%) for RfKoDelay() s
+//             while the other team has one: buildings alone can never act again
+//   timeout : RfLimit() game-s; the higher score wins (10/shooter, 6/grabber, 3/building), equal = draw
+float RfLimit() { return 1500; }   // game-s (25 game-min; about 7 real min headless at speed 4)
+float RfKoDelay() { return 20; }   // game-s
+bool RfCam() { return true; }      // camera director: camerafocus() the unit in the closest fight
+float RfCamDwell() { return 8; }   // game-s between camera choices
+// Research rules. false = whatever the engine says (under the autocolobot harness the "all" cheat has done
+// every research for every team: no ResearchCenter needed). true = stock code-battle rules (no research
+// done): the referee clears team 0's research on its first frame, before any team program asks, so both
+// teams inherit "nothing researched" (CRobotMain::IsResearchDone copies team 0's bits on first use).
+// It relies on the LevelController's script running before the teams' programs in that frame (lower
+// object id); check the CBTEAM lines ("researched shooter=0 ...") of both teams.
+bool RfStockResearch() { return false; }
+
+float rf1(float x) { return round(x * 10) / 10; }
+
+bool rfIsBot(int c)
+{
+  if (c == WheeledGrabber or c == TrackedGrabber or c == WingedGrabber or c == LeggedGrabber) return true;
+  if (rfIsShooter(c)) return true;
+  if (c == WheeledSniffer or c == TrackedSniffer or c == WingedSniffer or c == LeggedSniffer) return true;
+  if (c == Thumper or c == Recycler or c == Shielder or c == Subber) return true;
+  return false;
+}
+
+bool rfIsShooter(int c)
+{
+  if (c == WheeledShooter or c == TrackedShooter or c == WingedShooter or c == LeggedShooter) return true;
+  if (c == WheeledOrgaShooter or c == TrackedOrgaShooter or c == WingedOrgaShooter or c == LeggedOrgaShooter) return true;
+  if (c == PhazerShooter) return true;
+  return false;
+}
+
+bool rfIsGrabber(int c)
+{
+  return c == WheeledGrabber or c == TrackedGrabber or c == WingedGrabber or c == LeggedGrabber;
+}
+
+bool rfIsFlyer(int c)
+{
+  return c == WingedShooter or c == WingedOrgaShooter or c == WingedGrabber or c == WingedSniffer;
+}
+
+// Team summary "T<n> sh=.. fly=.. gr=.. bld=.. live=.. e=..". Also returns counts through r[]:
+// r[0]=all objects, r[1]=shooters, r[2]=grabbers, r[3]=buildings, r[4]=working units, r[5]=flyers
+string object::rfSummary(int team, float[] r)
+{
+  object[] all = radarall(Any, 0, 360, 0, 1000, 1, team);
+  int n = sizeof(all);
+  int sh = 0; int gr = 0; int bld = 0; int live = 0; int fly = 0;
+  float esum = 0;
+  for (int i = 0; i < n; i = i + 1)
+  {
+    object o = all[i];
+    if (o == null) continue;
+    int c = o.category;
+    if (rfIsBot(c))
+    {
+      if (rfIsShooter(c)) sh = sh + 1;
+      if (rfIsGrabber(c)) gr = gr + 1;
+      if (rfIsFlyer(c)) fly = fly + 1;
+      if (o.energyCell != null)
+      {
+        float e = o.energyCell.energyLevel;
+        if (e > 0.02) live = live + 1;
+        if (rfIsShooter(c)) esum = esum + e;
+      }
+    }
+    else
+    {
+      bld = bld + 1;
+    }
+  }
+  r[0] = n; r[1] = sh; r[2] = gr; r[3] = bld; r[4] = live; r[5] = fly;
+  float em = 0;
+  if (sh > 0) em = esum / sh;
+  return "T" + team + " sh=" + sh + " fly=" + fly + " gr=" + gr + " bld=" + bld + " live=" + live + " e=" + rf1(em);
+}
+
+// Bots of a team (for the lost-unit log): ids[] and cats[], returns the count.
+int object::rfBotIds(int team, int[] ids, int[] cats)
+{
+  object[] all = radarall(Any, 0, 360, 0, 1000, 1, team);
+  int k = 0;
+  for (int i = 0; i < sizeof(all); i = i + 1)
+  {
+    object o = all[i];
+    if (o == null) continue;
+    if (!rfIsBot(o.category)) continue;
+    ids[k] = o.id;
+    cats[k] = o.category;
+    k = k + 1;
+  }
+  return k;
+}
+
+void object::rfLostLog(int team, int[] oldIds, int[] oldCats, int nOld, int[] newIds, int nNew, float t)
+{
+  for (int i = 0; i < nOld; i = i + 1)
+  {
+    bool found = false;
+    for (int j = 0; j < nNew; j = j + 1)
+    {
+      if (newIds[j] == oldIds[i]) { found = true; break; }
+    }
+    if (!found) message("CBLOST t=" + rf1(t) + " team=" + team + " id=" + oldIds[i] + " cat=" + oldCats[i]);
+  }
+}
+
+// Camera: the shooter (either team) closest to any enemy object; else a grabber; else nothing.
+void object::rfCamera()
+{
+  object[] a = radarall(Any, 0, 360, 0, 1000, 1, 1);
+  object[] b = radarall(Any, 0, 360, 0, 1000, 1, 2);
+  object best = null;
+  float bd = 100000;
+  for (int i = 0; i < sizeof(a); i = i + 1)
+  {
+    if (a[i] == null) continue;
+    for (int j = 0; j < sizeof(b); j = j + 1)
+    {
+      if (b[j] == null) continue;
+      bool sa = rfIsShooter(a[i].category);
+      bool sb = rfIsShooter(b[j].category);
+      if (!sa and !sb) continue;
+      float d = distance(a[i].position, b[j].position);
+      if (d < bd)
+      {
+        bd = d;
+        if (sa) best = a[i]; else best = b[j];
+      }
+    }
+  }
+  if (best == null)
+  {
+    for (int k = 0; k < sizeof(a) and best == null; k = k + 1)
+    {
+      if (a[k] != null) { if (rfIsGrabber(a[k].category)) best = a[k]; }
+    }
+  }
+  if (best != null) camerafocus(best);
+}
+
+extern void object::CB_Referee()
+{
+  if (RfStockResearch()) setresearchdone(0);
+  errmode(0);
+  ipf(5000);
+  wait(2);
+  float t0 = abstime();
+  // arrays are passed by reference, but only once they exist: create them before passing them
+  float r1[] = {0, 0, 0, 0, 0, 0};
+  float r2[] = {0, 0, 0, 0, 0, 0};
+  string s1 = rfSummary(1, r1);
+  string s2 = rfSummary(2, r2);
+  message("CBSTART t=0 limit=" + RfLimit() + " ko=" + RfKoDelay() + " stockresearch=" + RfStockResearch()
+          + " " + s1 + " | " + s2);
+
+  int ids1[] = {0}; int cats1[] = {0}; int ids2[] = {0}; int cats2[] = {0};
+  int n1 = rfBotIds(1, ids1, cats1);
+  int n2 = rfBotIds(2, ids2, cats2);
+  float dead1 = -1;   // game time when team 1 lost its last working unit (-1 = has one)
+  float dead2 = -1;
+  float tstat = 10;
+  float tcam = 0;
+  int winner = -1;
+  string reason = "";
+
+  while (winner < 0)
+  {
+    wait(1);
+    float t = abstime() - t0;
+    s1 = rfSummary(1, r1);
+    s2 = rfSummary(2, r2);
+
+    int nid1[] = {0}; int ncat1[] = {0}; int nid2[] = {0}; int ncat2[] = {0};
+    int m1 = rfBotIds(1, nid1, ncat1);
+    int m2 = rfBotIds(2, nid2, ncat2);
+    rfLostLog(1, ids1, cats1, n1, nid1, m1, t);
+    rfLostLog(2, ids2, cats2, n2, nid2, m2, t);
+    ids1 = nid1; cats1 = ncat1; n1 = m1;
+    ids2 = nid2; cats2 = ncat2; n2 = m2;
+
+    if (t >= tstat)
+    {
+      message("CBSTAT t=" + rf1(t) + " " + s1 + " | " + s2);
+      tstat = tstat + 10;
+    }
+    if (RfCam() and t >= tcam)
+    {
+      rfCamera();
+      tcam = t + RfCamDwell();
+    }
+
+    // working units
+    if (r1[4] > 0) dead1 = -1; else if (dead1 < 0) dead1 = t;
+    if (r2[4] > 0) dead2 = -1; else if (dead2 < 0) dead2 = t;
+
+    if (r1[0] == 0 and r2[0] == 0) { winner = 0; reason = "wipe"; }
+    else if (r2[0] == 0) { winner = 1; reason = "wipe"; }
+    else if (r1[0] == 0) { winner = 2; reason = "wipe"; }
+    else if (dead1 >= 0 and dead2 >= 0 and t - dead1 >= RfKoDelay() and t - dead2 >= RfKoDelay()) { winner = 0; reason = "ko"; }
+    else if (dead2 >= 0 and dead1 < 0 and t - dead2 >= RfKoDelay()) { winner = 1; reason = "ko"; }
+    else if (dead1 >= 0 and dead2 < 0 and t - dead1 >= RfKoDelay()) { winner = 2; reason = "ko"; }
+    else if (t >= RfLimit())
+    {
+      reason = "timeout";
+      float sc1 = 10 * r1[1] + 6 * r1[2] + 3 * r1[3];
+      float sc2 = 10 * r2[1] + 6 * r2[2] + 3 * r2[3];
+      if (sc1 > sc2) winner = 1; else if (sc2 > sc1) winner = 2; else winner = 0;
+    }
+  }
+
+  float tf = abstime() - t0;
+  float score1 = 10 * r1[1] + 6 * r1[2] + 3 * r1[3];
+  float score2 = 10 * r2[1] + 6 * r2[2] + 3 * r2[3];
+  message("CBRESULT winner=" + winner + " reason=" + reason + " t=" + rf1(tf) + " " + s1 + " | " + s2
+          + " score1=" + score1 + " score2=" + score2);
+  if (winner == 1) endmission(ResultWin, 3);
+  else endmission(ResultLost, 3);
+  while (true) wait(1);
+}

@@ -1,0 +1,394 @@
+// cb_b_flyer.txt - Team B "HAWK": air wing (WingedShooter).
+//
+// Why flyers: a ground shooter's gun stops at +10 deg elevation, so a flyer hovering HkAlt() = 14 m
+// above the ground cannot be hit by ground units closer than ~80 m, while it shoots down at them
+// (-70..+10 deg). Flyer vs flyer at the same height is an even fight.
+//   1. leave the factory, climb to HkAlt() (over the river: above the water surface)
+//   2. rally at the front of our base until 2 flyers are there (or 45 s pass, or an armed enemy comes
+//      within 60 m), then attack for good
+//   3. target score = weight / (distance + 25): armed enemy within 60 m 6 (flyer) / 5 (ground),
+//      grabber 4, BotFactory 2.5, PowerStation / PowerPlant 1.5, Converter 1.2, other buildings 0.8
+//   4. engage from 16-34 m horizontal: hover, face, lead, geometric elevation, friendly-fire check,
+//      0.4-s bursts; too steep below (< -70 deg) -> back off; target above +10 deg -> climb
+//   5. energy < 25 % -> land on our PowerStation; shield < 35 % -> our RepairCenter; reactor hot
+//      (stock engines: temperature) -> land and cool. Our engine has flying range unlimited.
+// Log: "CBUNIT ..." once; "CBB flyer ..." every 30 s.
+
+float HkGunH() { return 1.6; }
+float HkBullet() { return 50.0; }
+float HkAlt() { return 14; }
+
+extern void object::CB_B_Flyer()
+{
+  errmode(0);
+  ipf(1000);
+  point home = position;
+  hkLeaveFactory();
+  float bx = home.x;
+  float by = home.y;
+  float bl = sqrt(bx * bx + by * by);
+  if (bl < 1) { bx = 0; by = -1; bl = 1; }
+  bx = bx / bl;
+  by = by / bl;
+  point rally = home;
+  rally.x = home.x - bx * 20;
+  rally.y = home.y - by * 20;
+  jet(1);
+  wait(1.2);
+  message("CBUNIT side=B role=flyer team=" + team + " id=" + id + " cat=" + category);
+
+  int nfire = 0;
+  int nblock = 0;
+  float tlog = abstime() + 30;
+  float trally = abstime() + 45;
+  bool go = false;
+  while (true)
+  {
+    hkHold(HkAlt());
+    if (abstime() > tlog)
+    {
+      float e = 0;
+      if (energyCell != null) e = energyCell.energyLevel;
+      message("CBB flyer " + id + " team=" + team + " go=" + go + " fire=" + nfire + " blocked=" + nblock
+              + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100) + " alt=" + round(position.z - topo(position)));
+      tlog = abstime() + 30;
+    }
+    if (energyCell == null) { motor(0, 0); wait(1); continue; }
+    if (temperature > 0.85) { hkCool(); continue; }
+    if (energyCell.energyLevel < 0.25) { if (hkLandAt(PowerStation, 1) == 1) continue; }
+    if (shieldLevel < 0.35) { if (hkLandAt(RepairCenter, 2) == 1) continue; }
+
+    if (!go)
+    {
+      if (hkFlyersNear(rally, 50) >= 2 or abstime() > trally or hkArmedNear(60)) go = true;
+      else
+      {
+        if (distance2d(position, rally) > 6) hkFlyTo(rally, 0.6);
+        else { motor(0, 0); wait(0.5); }
+        continue;
+      }
+    }
+
+    object t = hkTargetAir();
+    if (t == null) { motor(0, 0); wait(0.5); continue; }
+    point tp = t.position;
+    float d = distance2d(position, tp);
+    if (d > 34)
+    {
+      float sp = 1;
+      if (d < 60) sp = 0.6;
+      hkFlyTo(tp, sp);
+      continue;
+    }
+    if (d < 16)
+    {
+      turn(direction(tp));
+      motor(-0.6, -0.6); wait(0.5); motor(0, 0);
+      continue;
+    }
+    motor(0, 0);
+    int r = hkShootAir(t, 0.4);
+    if (r == 1) nfire = nfire + 1;
+    else if (r == 0) { nblock = nblock + 1; hkSidestep(); }
+    else if (r == 2) { jet(1); wait(0.6); }
+    else { motor(-0.6, -0.6); wait(0.5); motor(0, 0); }
+  }
+}
+
+void object::hkHold(float want)
+{
+  float g = topo(position);
+  if (g < 0) g = 0;                              // over water: keep the height above the surface
+  float alt = position.z - g;
+  if (alt < want - 2) jet(0.8);
+  else if (alt > want + 3) jet(-0.4);
+  else jet(0.05);
+}
+
+void object::hkFlyTo(point p, float speed)
+{
+  float dir = direction(p);
+  if (abs(dir) > 45) { motor(0, 0); turn(dir); dir = direction(p); }
+  float l = 1;
+  float r = 1;
+  if (dir > 0) l = 1 - dir / 45; else r = 1 + dir / 45;
+  motor(l * speed, r * speed);
+  wait(0.4);
+}
+
+int object::hkFlyersNear(point p, float rad)
+{
+  object[] l = radarall(WingedShooter, 0, 360, 0, 1000, 1, FilterFriendly);
+  int n = 1;                                     // radar never returns the caller itself
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    if (l[i] == null) continue;
+    if (distance2d(l[i].position, p) < rad) n = n + 1;
+  }
+  return n;
+}
+
+bool object::hkArmedNear(float rad)
+{
+  int cats[];
+  cats[0] = WheeledShooter; cats[1] = TrackedShooter; cats[2] = WingedShooter; cats[3] = LeggedShooter;
+  cats[4] = PhazerShooter; cats[5] = WheeledOrgaShooter; cats[6] = TrackedOrgaShooter;
+  cats[7] = WingedOrgaShooter; cats[8] = LeggedOrgaShooter;
+  return radar(cats, 0, 360, 0, rad, 1, FilterEnemy) != null;
+}
+
+object object::hkTargetAir()
+{
+  object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+  object best = null;
+  float bs = -1;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    int c = o.category;
+    float d = distance2d(position, o.position);
+    float w = hkWeight(c, d);
+    if (hkIsArmed(c) and d < 60) { w = 5; if (hkIsFlyer(c)) w = 6; }
+    if (hkIsGrabber(c)) w = 4;
+    float s = w / (d + 25);
+    if (s > bs) { bs = s; best = o; }
+  }
+  return best;
+}
+
+// 1 = fired, 0 = friend in the line of fire, 2 = target above +10 deg (climb), 3 = below -70 deg
+int object::hkShootAir(object t, float dur)
+{
+  if (t == null) return 0;
+  point p = t.position;
+  turn(direction(p));
+  if (t == null) return 0;
+  p = t.position;
+  point v = t.velocity;
+  float up = hkAimUp(t.category);
+  float dh = distance2d(position, p);
+  float dz = (p.z + up) - (position.z + HkGunH());
+  float tf = sqrt(dh * dh + dz * dz) / HkBullet() + 0.2;
+  point q = p;
+  q.x = p.x + v.x * tf;
+  q.y = p.y + v.y * tf;
+  q.z = p.z + v.z * tf;
+  float qh = distance2d(position, q);
+  float dzq = (q.z + up) - (position.z + HkGunH());
+  float av = atan2(dzq, qh) - pitch;
+  if (av > 10) return 2;
+  if (av < -70) return 3;
+  float qd = direction(q);
+  if (abs(qd) > 2) turn(qd);
+  if (hkFriendInLine(q, av, qh)) return 0;
+  aim(av, 0);
+  fire(dur);
+  return 1;
+}
+
+// fly to our building of category cat, land on it, wait for energy (what=1) or shield (what=2)
+int object::hkLandAt(int cat, int what)
+{
+  object b = radar(cat, 0, 360, 0, 1000, 1, FilterFriendly);
+  if (b == null) return 0;
+  goto(b.position);
+  float tl = abstime() + 4;
+  while (position.z - topo(position) > 1 and abstime() < tl) { jet(-1); wait(0.2); }
+  jet(0);
+  float tq = abstime() + 20;
+  while (abstime() < tq)
+  {
+    if (energyCell == null) break;
+    if (what == 1 and energyCell.energyLevel > 0.9) break;
+    if (what == 2 and shieldLevel > 0.9) break;
+    if (radar(cat, 0, 360, 0, 1000, 1, FilterFriendly) == null) break;
+    wait(0.5);
+  }
+  jet(1);
+  wait(1.2);
+  return 1;
+}
+
+// stock engines heat the reactor while flying: land and cool down
+void object::hkCool()
+{
+  motor(0, 0);
+  float tl = abstime() + 15;
+  while (temperature > 0.2 and abstime() < tl) { jet(-1); wait(0.5); }
+  jet(1);
+  wait(1);
+}
+
+// ---------------------------------------------------------------- categories
+bool hkIsFlyer(int c)
+{
+  return c == WingedShooter or c == WingedOrgaShooter or c == WingedGrabber or c == WingedSniffer;
+}
+
+bool hkIsArmed(int c)
+{
+  if (c == WheeledShooter or c == TrackedShooter or c == WingedShooter or c == LeggedShooter) return true;
+  if (c == WheeledOrgaShooter or c == TrackedOrgaShooter or c == WingedOrgaShooter or c == LeggedOrgaShooter) return true;
+  return c == PhazerShooter;
+}
+
+bool hkIsGrabber(int c)
+{
+  return c == WheeledGrabber or c == TrackedGrabber or c == WingedGrabber or c == LeggedGrabber;
+}
+
+bool hkIsBuilding(int c)
+{
+  if (c == BotFactory or c == PowerStation or c == Converter or c == RepairCenter or c == DefenseTower) return true;
+  if (c == ResearchCenter or c == RadarStation or c == ExchangePost or c == PowerPlant or c == AutoLab) return true;
+  return c == NuclearPlant or c == PowerCaptor or c == Derrick or c == Destroyer;
+}
+
+float hkWeight(int c, float d)
+{
+  if (hkIsArmed(c)) { if (d < 45) return 5.0; return 1.5; }
+  if (hkIsGrabber(c)) return 3.0;
+  if (c == BotFactory) return 2.5;
+  if (c == PowerStation or c == PowerPlant) return 1.5;
+  if (c == Converter) return 1.2;
+  if (hkIsBuilding(c)) return 0.8;
+  return 0.5;                                    // other enemy bots (sniffers, ...)
+}
+
+float hkAimUp(int c)
+{
+  if (hkIsBuilding(c)) return 2.5;
+  if (hkIsFlyer(c)) return 0.5;
+  return 0.8;
+}
+
+// ---------------------------------------------------------------- targeting
+object object::hkTarget()
+{
+  object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+  object best = null;
+  float bs = -1;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    float d = distance2d(position, o.position);
+    float s = hkWeight(o.category, d) / (d + 25);
+    if (s > bs) { bs = s; best = o; }
+  }
+  return best;
+}
+
+// 1 = fired, 0 = a friend is in the line of fire, 2 = target outside the gun's elevation range
+int object::hkShoot(object t, float dur)
+{
+  if (t == null) return 0;
+  point p = t.position;
+  turn(direction(p));                            // coarse: face it
+  if (t == null) return 0;
+  p = t.position;                                // fresh position/velocity after the turn
+  point v = t.velocity;
+  float up = hkAimUp(t.category);
+  float dh = distance2d(position, p);
+  float dz = (p.z + up) - (position.z + HkGunH());
+  float tf = sqrt(dh * dh + dz * dz) / HkBullet() + 0.15;
+  point q = p;
+  q.x = p.x + v.x * tf;
+  q.y = p.y + v.y * tf;
+  q.z = p.z + v.z * tf;
+  float qh = distance2d(position, q);
+  float dzq = (q.z + up) - (position.z + HkGunH());
+  float av = atan2(dzq, qh) - pitch;             // the gun is body-relative
+  if (av > 10) return 2;
+  if (av < -70) av = -70;
+  float qd = direction(q);
+  if (abs(qd) > 2) turn(qd);                     // fine: face the lead point
+  if (hkFriendInLine(q, av, qh)) return 0;
+  aim(av, 0);
+  fire(dur);
+  return 1;
+}
+
+// a friendly bot or building near the line of fire (bots: up to just past the target; buildings: 30 m
+// past it, because misses fly on for up to 100 m)
+bool object::hkFriendInLine(point q, float av, float dist)
+{
+  object[] f = radarall(Any, 0, 360, 0, dist + 30, 1, FilterFriendly);
+  float b = atan2(q.y - position.y, q.x - position.x);
+  float z0 = position.z + HkGunH();
+  float sl = tan(av + pitch);
+  for (int i = 0; i < sizeof(f); i = i + 1)
+  {
+    object o = f[i];
+    if (o == null) continue;
+    point m = o.position;
+    float dx = m.x - position.x;
+    float dy = m.y - position.y;
+    float along = dx * cos(b) + dy * sin(b);
+    float lat = abs(-dx * sin(b) + dy * cos(b));
+    float w = 2.75 + 0.015 * along;              // hit radius + particle spread
+    float lim = dist + 6;
+    float h = 1;
+    if (hkIsBuilding(o.category)) { w = w + 4; lim = dist + 30; h = 4; }
+    if (along <= 0 or along > lim) continue;
+    float vz = abs(m.z + h - (z0 + along * sl));
+    if (lat < w and vz < w + h) return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- movement
+void object::hkDrive(point tp)
+{
+  float dir = direction(tp);
+  if (abs(dir) > 60) { motor(0, 0); turn(dir); dir = direction(tp); }
+  float l = 1;
+  float r = 1;
+  if (dir > 0) l = 1 - dir / 45; else r = 1 + dir / 45;   // steer while driving (stock formula)
+  if (l < -1) l = -1;
+  if (r < -1) r = -1;
+  motor(l, r);
+  wait(0.6);
+}
+
+void object::hkBackOff(point tp)
+{
+  turn(direction(tp));                           // keep it in front, reverse away from it
+  motor(-1, -1);
+  wait(1.0);
+  motor(0, 0);
+}
+
+void object::hkSidestep()
+{
+  motor(1, -1); wait(0.3);
+  motor(1, 1); wait(0.5);
+  motor(0, 0);
+}
+
+int object::hkRecharge()
+{
+  object st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+  if (st == null) return 0;
+  goto(st.position);
+  float tq = abstime() + 15;
+  while (abstime() < tq)
+  {
+    if (energyCell == null) return 1;
+    if (energyCell.energyLevel > 0.9) return 1;
+    if (radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly) == null) return 1;
+    wait(0.5);
+  }
+  return 1;
+}
+
+// new bot: wait for the grabber's power cell, wait until nothing stands behind, back out of the factory
+void object::hkLeaveFactory()
+{
+  while (energyCell == null) wait(0.5);         // nothing to do without power
+  float tq = abstime() + 12;
+  while (radar(Any, 180, 45, 0, 5) != null and abstime() < tq) wait(0.25);
+  move(-7.5);
+  turn(180);
+}
