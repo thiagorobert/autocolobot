@@ -1116,6 +1116,7 @@ void CApplication::WebResize(int w, int h)
 }
 
 // Autocolobot web: called by the page (Module._acweb_resize) when the canvas changes size.
+extern "C" EMSCRIPTEN_KEEPALIVE void acweb_resize(int w, int h);
 extern "C" EMSCRIPTEN_KEEPALIVE void acweb_resize(int w, int h)
 {
     if (CApplication::GetInstancePointer() != nullptr)
