@@ -40,6 +40,7 @@
 
 #include "object/interface/damageable_object.h"
 #include "object/interface/destroyable_object.h"
+#include "object/interface/transportable_object.h"
 
 #include "object/subclass/shielder.h"
 
@@ -3575,6 +3576,13 @@ CObject* CParticle::SearchObjectGun(Math::Vector old, Math::Vector pos,
     {
         if (!obj->GetDetectable()) continue;  // inactive?
         if (obj == father) continue;
+        // Autocolobot (2026-12-09): skip carried objects (a PowerCell in its bot, a load in a grabber's claw). Their
+        // GetPosition() is the offset in the carrier's frame, i.e. near the world origin, so a shot passing near (0,0,0)
+        // "hit" the carried PowerCells one per particle: Fragile -> DestroyObject -> DestroyObjectVar marked each cell's
+        // CBOT object deleted (energyCell == null in every script from then on) while the cell kept powering its bot.
+        // That was the code battle's false double KO. The carrier itself is still hit as usual.
+        // Original: carried objects were tested like free ones.
+        if (IsObjectBeingTransported(obj)) continue;
 
         ObjectType oType = obj->GetType();
 
