@@ -279,10 +279,38 @@ Bugs:
     last release run did not reproduce it.
   - A logging patch for `CScriptFunctions::uObject` is kept outside git
     (`$RT/logs/codebattle/cbdbg-uobject.diff`).
-  - Until it is found, read a draw with `live=0` on both teams as suspect.
+  - Until it is found, read a draw with `live=0` on both teams as suspect. **(Found and fixed 12-09, below.)**
 
 Side bias: team 2 (red, north) won all 4 quick games, whichever strategy it had. The quick save may favour the north
 base (N=2 per assignment).
+
+### 12-09: false KO found and fixed; ledge fix; 20-game probe
+
+- **False KO = phantom gun hits on carried PowerCells (engine bug, fixed in ac/20261209-gun-carried, merged here).**
+  `CParticle::SearchObjectGun` tested carried objects like free ones. A carried object's `GetPosition()` is its offset in
+  the carrier's frame, i.e. near the world origin, which on this map is the river crossing where the fights happen. A
+  burst passing near (0,0,0) hit one carried cell per particle: Fragile → `DestroyObject` → its CBOT object marked
+  deleted, so every script read `energyCell == null` from then on while the engine still powered the bot. One flyer
+  burst took 4–6 cells across the map: a double KO, or a one-sided "KO win" (5 of 6 cells). Backtrace-confirmed
+  (`$RT/logs/cb2/cbdbg3.diff`). The fix skips carried objects; with it, a game that recreated the trigger logged 34
+  skipped phantom hits and ended normally. `$RT/logs/cb2/tools/falseko.py` flags old logs (3 found: 2 draws + 1 "win").
+- **Ledge shots fixed** (`ai/shared/cb_lof.txt`, see §3). Before (LOF=0, N=4): Blitz shooter ground 79% (hits 20%),
+  one stock-B1 timed out at 1500 s with every Blitz burst cut by terrain. After (LOF=1, N=4): ground 18% (hits 79%).
+- **Probe, N = 5+5 per start type (20 games, LOF=1; 14 on the fixed engine, the other 6 checked free of phantom hits):**
+
+  | start | team 1 (south) | team 2 (north) | winners | median game-s (range) |
+  |---|---|---|---|---|
+  | quick-A1 | Blitz | Hawk | Blitz 4, Hawk 1 | 250 (149–554) |
+  | quick-B1 | Hawk | Blitz | Blitz 5 | 144 (143–551) |
+  | stock-A1 | Blitz | Hawk | Blitz 5 | 498 (492–610) |
+  | stock-B1 | Hawk | Blitz | Hawk 3, Blitz 2 (1 timeout) | 573 (505–1500) |
+
+  **Blitz 16, Hawk 4; 19 KO + 1 timeout, 0 wipes, 0 draws.** Team 1 won 12, team 2 won 8: no side bias. The old
+  "team 2 wins every quick game" was the ledge bug. Blitz's first shooter (stock: arrives ~250 s) now kills Hawk's
+  guard as it leaves the factory (~290 s), because Hawk builds a PowerStation before its BotFactory. Hawk wins only from
+  the south (stock-B1 3/5). The timeout: Blitz's 9 shooters idle at 8–10% energy around one drained PowerStation while
+  Hawk's last grabber hides. Hawk's guard is also often held by its own friendly-fire check (55–57 "blocked" bursts in
+  some quick games).
 
 ## Files
 
