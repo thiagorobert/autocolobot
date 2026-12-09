@@ -429,6 +429,7 @@ bool CGL33Device::Create()
 
         uni.textureMixMode = glGetUniformLocation(m_normalProgram, "uni_TextureMixMode");
         uni.textureFactor = glGetUniformLocation(m_normalProgram, "uni_TextureFactor");
+        uni.globalAmbient = glGetUniformLocation(m_normalProgram, "uni_GlobalAmbient");
 
         uni.lightCount = glGetUniformLocation(m_normalProgram, "uni_LightCount");
 
@@ -490,6 +491,7 @@ bool CGL33Device::Create()
 
         glUniform1i(uni.textureMixMode, 0);
         glUniform4f(uni.textureFactor, 1.0f, 1.0f, 1.0f, 1.0f);
+        glUniform4fv(uni.globalAmbient, 1, m_globalAmbient.Array());
 
         glUniform1i(uni.alphaTestEnabled, 0);
         glUniform1f(uni.alphaReference, 0.5f);
@@ -690,6 +692,7 @@ void CGL33Device::SetRenderMode(RenderMode mode)
     UpdateTextureState(1);
     UpdateTextureState(2);
     UpdateTextureMix();  // Autocolobot (#741)
+    glUniform4fv(m_uni->globalAmbient, 1, m_globalAmbient.Array());  // Autocolobot
 }
 
 void CGL33Device::SetTransform(TransformType type, const Math::Matrix &matrix)
@@ -1061,6 +1064,7 @@ void CGL33Device::UpdateTextureMix()
         if (params.colorOperation == TEX_MIX_OPER_MODULATE) mode = 1;
         else if (params.colorOperation == TEX_MIX_OPER_ADD) mode = 2;
     }
+    if (m_uni == nullptr) return;
     glUniform1i(m_uni->textureMixMode, mode);
     glUniform4fv(m_uni->textureFactor, 1, params.factor.Array());
 }
@@ -1760,7 +1764,13 @@ void CGL33Device::SetClearColor(const Color &color)
 
 void CGL33Device::SetGlobalAmbient(const Color &color)
 {
-    //glLightModelfv(GL_LIGHT_MODEL_AMBIENT, color.Array());
+    // Autocolobot: the global (scene) ambient was ignored here (original: the commented-out
+    // glLightModelfv(GL_LIGHT_MODEL_AMBIENT) call), so gl33 lit everything darker than gl14, and
+    // slopes facing the Volcano scene's negative light came out black. fs_normal.glsl adds it to
+    // the lights' ambient, as the fixed-function lighting does.
+    m_globalAmbient = color;
+    if (m_uni != nullptr)  // -1 (a no-op) outside the normal program
+        glUniform4fv(m_uni->globalAmbient, 1, m_globalAmbient.Array());
 }
 
 void CGL33Device::SetFogParams(FogMode mode, const Color &color, float start, float end, float density)
@@ -1900,7 +1910,14 @@ void CGL33Device::UpdateLights()
             glUniform4fv(uni.diffuse, 1, light.diffuse.Array());
             glUniform4fv(uni.specular, 1, light.specular.Array());
 
-            glUniform4f(uni.position, -light.direction.x, -light.direction.y, -light.direction.z, 0.0f);
+            // Autocolobot: fixed-function lighting (gl14) normalizes a directional light's direction;
+            // the shader used it as given, so a light set as (1,0,-1) weighed up to 1.41x more. In
+            // the Volcano scene that let the negative terrain light black out whole slopes (the
+            // "dark band"). Original: -light.direction as is.
+            Math::Vector dir = light.direction;
+            float length = dir.Length();
+            if (length > 0.0f) dir = dir * (1.0f / length);
+            glUniform4f(uni.position, -dir.x, -dir.y, -dir.z, 0.0f);
 
             index++;
         }

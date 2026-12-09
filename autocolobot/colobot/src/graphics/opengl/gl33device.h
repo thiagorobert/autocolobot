@@ -255,6 +255,8 @@ private:
 
     //! Whether lighting is enabled
     bool m_lighting = false;
+    //! Autocolobot: global ambient colour (fixed-function default until the engine sets it)
+    Color m_globalAmbient = Color(0.2f, 0.2f, 0.2f, 1.0f);
     //! true means that light update is needed
     bool m_updateLights = false;
     //! Current lights

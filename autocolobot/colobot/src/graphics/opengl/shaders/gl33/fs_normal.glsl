@@ -53,6 +53,8 @@ struct LightParams
 
 uniform vec4 uni_AmbientColor;
 uniform vec4 uni_DiffuseColor;
+// Autocolobot: global (scene) ambient, GL_LIGHT_MODEL_AMBIENT in the fixed-function gl14 device
+uniform vec4 uni_GlobalAmbient;
 uniform vec4 uni_SpecularColor;
 
 uniform int uni_LightCount;
@@ -120,7 +122,8 @@ void main()
             shadow = mix(uni_ShadowColor, 1.0f, value);
         }
 
-        vec4 result = uni_AmbientColor * ambient
+        // Autocolobot: + global ambient, as gl14's fixed-function lighting. Original: ambient only.
+        vec4 result = uni_AmbientColor * (ambient + uni_GlobalAmbient)
                 + uni_DiffuseColor * diffuse * shadow
                 + uni_SpecularColor * specular * shadow;
 

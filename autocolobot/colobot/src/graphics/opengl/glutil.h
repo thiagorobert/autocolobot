@@ -198,6 +198,8 @@ struct UniformLocations
     GLint textureMixMode = -1;
     //! Autocolobot (#741): the texture factor (TextureStageParams::factor of stage 0)
     GLint textureFactor = -1;
+    //! Autocolobot: the global (scene) ambient colour, as GL_LIGHT_MODEL_AMBIENT in gl14
+    GLint globalAmbient = -1;
 
     // Number of enabled lights
     GLint lightCount = -1;
