@@ -373,6 +373,10 @@ object object::hkThreat(point home, int skip)
 }
 
 // ---------------------------------------------------------------- 2b counterattack helpers
+// (12-09) Read energyCell only on bots: on objects without a power slot (Converter, BotFactory, ...) it is never
+// set, and reading it is a CBOT runtime error, which under errmode(0) ends the program WITHOUT any log line (the
+// engine logs script errors only in ERM_STOP mode). The first version read it on every friendly object and froze
+// the guard for good after its first won fight.
 bool hkCanFire(object o)
 {
   if (o == null) return false;
@@ -419,8 +423,8 @@ string object::hkCover(point home)
     {
       object o = f[i];
       if (o == null) continue;
-      if (o.energyCell != null) continue;
-      if (!hkIsArmed(o.category)) continue;
+      if (!hkIsArmed(o.category)) continue;      // first: energyCell is unset (a runtime error) on objects
+      if (o.energyCell != null) continue;        // without a power slot (Converter, ...)
       if (distance2d(o.position, fac.position) < 8) return "waiting:" + o.id;
     }
   }
@@ -439,12 +443,15 @@ int object::hkRaidRank(object o, object[] facs)
 {
   int c = o.category;
   if (hkIsGrabber(c)) return 4;
-  if (hkIsArmed(c) and o.energyCell == null)
+  if (hkIsArmed(c))
   {
-    for (int k = 0; k < sizeof(facs); k = k + 1)
+    if (o.energyCell == null)
     {
-      if (facs[k] == null) continue;
-      if (distance2d(o.position, facs[k].position) < 10) return 3;
+      for (int k = 0; k < sizeof(facs); k = k + 1)
+      {
+        if (facs[k] == null) continue;
+        if (distance2d(o.position, facs[k].position) < 10) return 3;
+      }
     }
   }
   if (c == Converter) return 2;
@@ -483,7 +490,8 @@ object object::hkRaidPick(int skip)
     object o = e[i];
     if (o == null) continue;
     if (o.id == skip) continue;
-    if (!hkIsArmed(o.category) or !hkCanFire(o)) continue;
+    if (!hkIsArmed(o.category)) continue;
+    if (!hkCanFire(o)) continue;
     float d = distance2d(position, o.position);
     if (d < bd) { bd = d; best = o; }
   }
