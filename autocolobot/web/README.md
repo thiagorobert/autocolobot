@@ -6,7 +6,15 @@ builds for the web, plays a Volcano battle headless under Node, and boots in a b
 main loop. Phase (b): rendering on WebGL 2 without errors (shadows, anisotropy, particle fade),
 the canvas sized to the page and devicePixelRatio, web settings, and the outcome on the page.
 Phase (c): the simulation steps like a native run's (substeps, CBOT instructions scaled to game
-time), so battles end as natively; `?variant=`. The real page (d) comes later.
+time), so battles end as natively; `?variant=`. Phase (d): the page for thiago.pub (loading bar,
+fullscreen, hidden-tab pause, variant picker, source and license links, content-hashed files, a deploy
+script), and the full stock game at `/play/` (autocolobot mode is now a switch).
+
+Two pages from one `index.html` (the build writes its mode into the page):
+- **battle** (`thiago.pub/autocolobot/`): the autonomous Volcano battle (`--runscene missions303
+  --autocolobot`), ~8 MB on the wire.
+- **play** (`thiago.pub/autocolobot/play/`): the stock game, menus first, the full stock data (no
+  sounds yet), ~28 MB on the wire. No sound and no persistent saves yet.
 
 ## Build
 
@@ -14,8 +22,8 @@ Needs an Emscripten SDK (tested with emcc 7.0.3), CMake ≥ 3.14, Python 3 and n
 the first build (Emscripten ports, PhysFS 3.2.0 source, Boost 1.83 headers).
 
 ```bash
-EMSDK=/path/to/emsdk BUILD_DIR=/path/outside/git autocolobot/web/build.sh   # engine + data + site
-autocolobot/web/build.sh engine|data|site                                   # one step
+EMSDK=/path/to/emsdk BUILD_DIR=/path/outside/git autocolobot/web/build.sh   # engine, data, site, play
+autocolobot/web/build.sh engine|data|site|play                              # one step
 ```
 
 - `engine`: `embuilder build` of the Emscripten ports (once; on an empty cache parallel make jobs
@@ -32,7 +40,15 @@ autocolobot/web/build.sh engine|data|site                                   # on
   - `VARIANTS` (default `v5-dry-ants v5-aim2 v5-pace`): more variants for `?variant=`. For each, the
     files that differ from the pack (AI scripts, scene, `data.sav`; 30–40 KB) go to
     `variants/<name>.json`, plus `variants/index.json`. Another default: `VARIANT=<name> build.sh data site`.
-- `site`: `index.html`, the engine, the pack and `variants/` in `$BUILD_DIR/site`, and their sizes (raw, gzip, brotli).
+- `site`: the battle page in `$BUILD_DIR/site` (`make_site.py`): the engine, the pack and the variants
+  under content-hashed names (`colobot.<hash>.wasm`, `colobot.<hash>.js`, `colobot.<hash>.data`,
+  `colobot-data.<hash>.js`, `variants/<name>.<hash>.json`) and `index.html` with the build manifest
+  (`window.ACWEB_BUILD`: mode, commit, hashed names, raw sizes, variants; also in `site.json`), and the
+  sizes (raw, gzip, brotli). The page's source link names the commit, so build from a clean tree (the
+  step warns otherwise).
+- `play`: the full game's data (what the native install has with `TRANSLATIONS=OFF`: ai, fonts, icons,
+  models, textures, levels, the English help; no sounds, no volcano files) packed into
+  `$BUILD_DIR/pack-play`, and the page in `$BUILD_DIR/play` (mode play, same engine).
 
 The native build is unchanged: plain `cmake` never reads the Emscripten branch.
 
@@ -42,8 +58,25 @@ In a browser (any static server; `.wasm` must be served as `application/wasm`, w
 `http.server` does):
 
 ```bash
-cd $BUILD_DIR/site && python3 -m http.server 8000   # then open http://localhost:8000/
+cd $BUILD_DIR/site && python3 -m http.server 8000   # then open http://localhost:8000/ (play: $BUILD_DIR/play)
 ```
+
+The page:
+- **Loading:** a progress bar over the engine and the data pack (decoded bytes against their raw sizes,
+  so it is right when the server compresses), then a "Loading level…" overlay: the engine loads the
+  level inside `main()`, which blocks the page for a few seconds, so start-up is held (a run
+  dependency) until the pack is in and the overlay has been painted. The engine calls
+  `Module.onLevelLoaded()` when a level has loaded.
+- **Fullscreen:** the button puts the stage (canvas + overlays) in fullscreen; an "Exit fullscreen"
+  button sits in its corner (or Esc). The resize path does the rest.
+- **Hidden tab:** browsers stop animation frames in a hidden tab, so the game pauses (one frame
+  advances at most 0.1 s, so it doesn't jump on return); the page shows "Paused" while hidden or frozen
+  (`visibilitychange`, Page Lifecycle `freeze`/`resume`) and "Resumed" briefly after.
+- **Variant picker** (battle): v5-duo (the pack) and the `VARIANTS`; picking one reloads with `?variant=`.
+- **Source and licenses:** links to the repository at the build's commit and to the Licenses section
+  below (GPLv3 §6(d)).
+- `mode=play` (from the manifest): no `--runscene`, no `--autocolobot`, stock stepping (no substeps or
+  IPF scaling unless `?substeps=`/`?ipf=` ask), no variants.
 
 Page parameters (all optional; the full list is at the top of `index.html`):
 `variant=<name>`, `autocam=0|1`, `intro=<s>`, `substeps=auto|N`, `ipf=0|1`, `speed=<f>`,
@@ -52,10 +85,17 @@ Page parameters (all optional; the full list is at the top of `index.html`):
 `quality=auto` (default) picks the low preset (about 640x360, no shadows, no MSAA, half the
 particles) when WebGL runs on a software renderer (SwiftShader, llvmpipe), i.e. without a GPU.
 
-- The page passes the engine its command line in `Module.arguments` (`--runscene missions303
-  --datadir /data --savedir /save --windowed --resolution <W>x<H> -graphics gl33`) and the autocam,
-  substep, IPF and speed switches as environment variables (below).
-- **Variant:** `?variant=<name>` fetches `variants/<name>.json` and writes its files under `/save`
+- The page passes the engine its command line in `Module.arguments` (battle: `--runscene missions303
+  --autocolobot --datadir /data --savedir /save --windowed --resolution <W>x<H> -graphics gl33`) and the
+  autocam, substep, IPF and speed switches as environment variables (below).
+- **Autocolobot mode** (`--autocolobot` or `COLOBOT_AUTOCOLOBOT=1`; since 2026-12-09 a switch, before
+  always on): `--runscene` loads the volcano save (`savegame/thiago/saveTropica3`) whatever the scene,
+  and each level starts the autonomous battle (speed 4, no HUD, cheats, quit at the end), with the
+  autocolobot gameplay changes (unlimited flyer range, no reactor heat, rechargeable NuclearCells, no
+  underwater explosions). Without it the engine is the stock game: `--runscene <level>` loads that
+  level. The native harness (`run_volcano.sh`, `auto.py`, `run_cb.sh`, `saves/manager.py`) sets
+  `COLOBOT_AUTOCOLOBOT=1`.
+- **Variant:** `?variant=<name>` fetches `variants/<name>.<hash>.json` and writes its files under `/save`
   before start-up. The engine searches the save dir before the data dir (PhysFS), so they replace
   the pack's AI scripts, scene and save. An unknown name starts the pack's own variant.
 - **Canvas:** it fills the window below the status line; the engine renders at its CSS size x
@@ -106,6 +146,31 @@ python3 autocolobot/src/excite.py game.log
 Settings come from `colobot.ini` in the save dir (`--savedir`;
 on the web `/save/colobot.ini`, which a page can write before the engine starts); without one the
 engine uses its defaults. The log file goes to `./saves/log.txt` under the working directory.
+
+## Deploy (thiago.pub/autocolobot)
+
+thiago.pub is CloudFront (distribution `EJLT6FMDLT5`) in front of the S3 static-website bucket
+`thiago.pub` (us-west-1), whose index document is `public-resume.html`.
+
+```bash
+autocolobot/web/deploy-thiago-pub.sh --site $BUILD_DIR/site --play $BUILD_DIR/play          # dry run
+autocolobot/web/serve.py $BUILD_DIR/upload --https cert.pem key.pem --port 8765  # check it locally
+autocolobot/web/deploy-thiago-pub.sh --site $BUILD_DIR/site --play $BUILD_DIR/play --apply  # publish
+```
+
+- **Dry run by default:** it stages the exact bytes to upload in `$BUILD_DIR/upload/<key>` and prints
+  every object with its headers, the `aws s3 cp` commands and the invalidation; no AWS call without
+  `--apply` (or the read-only `--check-remote`).
+- Hashed files: brotli (quality 11), `Content-Encoding: br`, `Cache-Control: public, max-age=31536000,
+  immutable`; CloudFront compresses only some types and only objects of 1-10 MB, so the data pack must be
+  pre-compressed. `.wasm` is `application/wasm`.
+- The page goes up twice: as `autocolobot/public-resume.html` (the bucket's index document, so
+  `/autocolobot/` works with no CloudFront change; S3 redirects `/autocolobot` to `/autocolobot/`) and as
+  `autocolobot/index.html`, `Cache-Control: no-cache`, uncompressed (CloudFront compresses HTML). Pages
+  are uploaded last; old hashed files stay. The invalidation names only the pages and the redirects.
+- `serve.py` serves a staged upload like the bucket would: each object's headers from
+  `_headers.json`, the index document, the `/dir` → `/dir/` redirect, 404s. Use `--https` (a self-signed
+  certificate): browsers only offer brotli over HTTPS.
 
 ## What differs from the native build
 

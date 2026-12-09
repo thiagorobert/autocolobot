@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# Deploy the web build to thiago.pub/autocolobot (S3 static-website bucket behind CloudFront).
+#
+#   autocolobot/web/deploy-thiago-pub.sh --site <build>/site [--play <build>/play] [options]
+#
+# DRY RUN BY DEFAULT: it stages the exact bytes it would upload (in --stage, default <site>/../upload) and
+# prints every object with its headers, the exact `aws s3 cp` commands and the CloudFront invalidation. It
+# makes no AWS call at all unless --check-remote (read-only `aws s3 ls`) or --apply (uploads + invalidation).
+#
+# Options:
+#   --site DIR          the battle site (build.sh site): goes to s3://<bucket>/<prefix>/
+#   --play DIR          the full game (build.sh play): goes to s3://<bucket>/<prefix>/play/
+#   --bucket NAME       default thiago.pub
+#   --prefix PATH       default autocolobot
+#   --distribution ID   CloudFront distribution, default EJLT6FMDLT5 (thiago.pub, www.thiago.pub)
+#   --stage DIR         where to stage the upload (default: next to --site, "upload")
+#   --check-remote      also list what is already under the prefix (read-only: aws s3 ls)
+#   --apply             upload and invalidate (only after the human approved the publication)
+#
+# What gets uploaded (thiago.pub serves an S3 website endpoint; its index document is public-resume.html):
+#   - hashed files (colobot.<hash>.wasm/.js/.data, colobot-data.<hash>.js, variants/<v>.<hash>.json):
+#     brotli-compressed (quality 11) with Content-Encoding: br, Cache-Control: public, max-age=31536000,
+#     immutable. CloudFront compresses on the fly only some types and only objects of 1-10 MB, so the data
+#     pack (application/octet-stream) must be pre-compressed; the rest is too, for the best ratio.
+#   - the page twice, as <prefix>/public-resume.html (the bucket's index document, so /<prefix>/ serves it
+#     with no CloudFront change; S3 redirects /<prefix> to /<prefix>/) and as <prefix>/index.html (a direct
+#     link), text/html, Cache-Control: no-cache, uncompressed (CloudFront compresses HTML itself).
+#   Hashed files go first and the pages last, so a page never names a file that isn't there yet. Older
+#   hashed files are left in place (a cached old page may still ask for them).
+# Content types: .wasm application/wasm, .js text/javascript, .json application/json, .data
+# application/octet-stream, .html text/html; charset=utf-8. No COOP/COEP headers are needed (no threads).
+#
+# Needs: node (brotli), and for --apply/--check-remote the aws CLI with write access to the bucket.
+set -euo pipefail
+
+SITE= PLAY= BUCKET=thiago.pub PREFIX=autocolobot DIST=EJLT6FMDLT5 STAGE= APPLY=0 CHECK=0
+while [ $# -gt 0 ]; do
+  case $1 in
+    --site) SITE=$2; shift 2 ;;
+    --play) PLAY=$2; shift 2 ;;
+    --bucket) BUCKET=$2; shift 2 ;;
+    --prefix) PREFIX=${2%/}; PREFIX=${PREFIX#/}; shift 2 ;;
+    --distribution) DIST=$2; shift 2 ;;
+    --stage) STAGE=$2; shift 2 ;;
+    --check-remote) CHECK=1; shift ;;
+    --apply) APPLY=1; shift ;;
+    --dryrun|--dry-run) APPLY=0; shift ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    *) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
+  esac
+done
+[ -n "$SITE" ] || { echo "--site <dir> is required (see --help)" >&2; exit 2; }
+for d in "$SITE" ${PLAY:+"$PLAY"}; do
+  [ -f "$d/index.html" ] && [ -f "$d/site.json" ] || { echo "$d is not a build.sh site (no index.html + site.json)" >&2; exit 2; }
+done
+NODE=${NODE:-$(command -v node || true)}
+[ -n "$NODE" ] || { echo "node not found (set NODE=)" >&2; exit 2; }
+STAGE=${STAGE:-$(cd "$SITE/.." && pwd)/upload}
+
+echo "== stage: $STAGE"
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+# Stage <site dir> under <key prefix>: brotli for hashed files, the page as public-resume.html + index.html.
+# Writes $STAGE/<key> and appends {key, file, raw, sent, type, encoding, cache} lines to $STAGE/_plan.jsonl.
+"$NODE" - "$STAGE" "$PREFIX" "$SITE" ${PLAY:+"$PLAY"} <<'JS'
+const fs = require('fs'), path = require('path'), zlib = require('zlib');
+const [stage, prefix, site, play] = process.argv.slice(2);
+const TYPES = { '.wasm': 'application/wasm', '.js': 'text/javascript', '.json': 'application/json',
+                '.data': 'application/octet-stream', '.html': 'text/html; charset=utf-8' };
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+const plan = [];
+function walk(dir, rel = '') {
+  let out = [];
+  for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+    const r = rel ? rel + '/' + e.name : e.name;
+    if (e.isDirectory()) out = out.concat(walk(dir, r)); else out.push(r);
+  }
+  return out;
+}
+function put(key, buf, raw, type, encoding, cache) {
+  const file = path.join(stage, key);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, buf);
+  plan.push({ key, file, raw, sent: buf.length, type, encoding, cache, page: type.startsWith('text/html') });
+}
+function stageSite(dir, keyPrefix) {
+  for (const rel of walk(dir).sort()) {
+    if (rel === 'site.json') continue;                        // build metadata, not served
+    const buf = fs.readFileSync(path.join(dir, rel));
+    const ext = path.extname(rel);
+    const type = TYPES[ext] || 'application/octet-stream';
+    if (rel === 'index.html') {
+      put(keyPrefix + 'public-resume.html', buf, buf.length, type, '', 'no-cache');
+      put(keyPrefix + 'index.html', buf, buf.length, type, '', 'no-cache');
+    } else if (/\.[0-9a-f]{12}\.[a-z]+$/.test(rel)) {
+      const br = zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
+                                                          [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length } });
+      put(keyPrefix + rel, br, buf.length, type, 'br', IMMUTABLE);
+    } else {
+      throw new Error('unexpected file (not hashed, not the page): ' + path.join(dir, rel));
+    }
+  }
+}
+stageSite(site, prefix + '/');
+if (play) stageSite(play, prefix + '/play/');
+plan.sort((a, b) => (a.page - b.page) || a.key.localeCompare(b.key));   // hashed files first, pages last
+fs.writeFileSync(path.join(stage, '_plan.jsonl'), plan.map((p) => JSON.stringify(p)).join('\n') + '\n');
+const headers = {};
+for (const p of plan) headers[p.key] = Object.assign({ 'Content-Type': p.type, 'Cache-Control': p.cache },
+                                                      p.encoding ? { 'Content-Encoding': p.encoding } : {});
+fs.writeFileSync(path.join(stage, '_headers.json'), JSON.stringify(headers, null, 1));
+JS
+
+echo
+echo "== objects (s3://$BUCKET/), in upload order"
+"$NODE" -e '
+const plan = require("fs").readFileSync(process.argv[1], "utf8").trim().split("\n").map(JSON.parse);
+let raw = 0, sent = 0;
+console.log("%s  %s  %s  %s  %s", "key".padEnd(46), "raw B".padStart(9), "sent B".padStart(9), "Content-Type / Content-Encoding".padEnd(42), "Cache-Control");
+for (const p of plan) {
+  raw += p.raw; sent += p.sent;
+  console.log("%s  %s  %s  %s  %s", p.key.padEnd(46), String(p.raw).padStart(9), String(p.sent).padStart(9),
+              (p.type + (p.encoding ? " / " + p.encoding : "")).padEnd(42), p.cache);
+}
+console.log("%d objects, %s MB raw, %s MB uploaded", plan.length, (raw / 1e6).toFixed(2), (sent / 1e6).toFixed(2));
+' "$STAGE/_plan.jsonl"
+
+# The commands, exactly as --apply runs them.
+CMDS=()
+while IFS=$'\x1f' read -r file key type enc cache; do   # \x1f: empty fields (no encoding) survive
+  c=(aws s3 cp "$file" "s3://$BUCKET/$key" --content-type "$type" --cache-control "$cache" --only-show-errors)
+  [ -n "$enc" ] && c+=(--content-encoding "$enc")
+  CMDS+=("$(printf '%q ' "${c[@]}")")
+done < <("$NODE" -e '
+for (const l of require("fs").readFileSync(process.argv[1], "utf8").trim().split("\n")) {
+  const p = JSON.parse(l); console.log([p.file, p.key, p.type, p.encoding, p.cache].join("\x1f"));
+}' "$STAGE/_plan.jsonl")
+INVAL=("/$PREFIX" "/$PREFIX/" "/$PREFIX/index.html" "/$PREFIX/public-resume.html")
+[ -n "$PLAY" ] && INVAL+=("/$PREFIX/play" "/$PREFIX/play/" "/$PREFIX/play/index.html" "/$PREFIX/play/public-resume.html")
+INV_CMD=(aws cloudfront create-invalidation --distribution-id "$DIST" --paths "${INVAL[@]}")
+
+echo
+echo "== upload commands (${#CMDS[@]})"
+printf '%s\n' "${CMDS[@]}"
+echo
+echo "== invalidation (the pages and the redirects only; hashed files are new names)"
+printf '%q ' "${INV_CMD[@]}"; echo
+echo
+echo "== then: https://thiago.pub/$PREFIX/${PLAY:+  and  https://thiago.pub/$PREFIX/play/}"
+
+if [ "$CHECK" = 1 ]; then
+  echo
+  echo "== already under s3://$BUCKET/$PREFIX/ (read-only listing)"
+  aws s3 ls "s3://$BUCKET/$PREFIX/" --recursive || true
+fi
+
+if [ "$APPLY" != 1 ]; then
+  echo
+  echo "DRY RUN: nothing was uploaded or invalidated. Re-run with --apply to publish (needs the human's approval)."
+  exit 0
+fi
+
+echo
+echo "== APPLY: uploading ${#CMDS[@]} objects to s3://$BUCKET/ and invalidating $DIST"
+for c in "${CMDS[@]}"; do echo "+ $c"; eval "$c"; done
+"${INV_CMD[@]}"
+echo "done: https://thiago.pub/$PREFIX/"

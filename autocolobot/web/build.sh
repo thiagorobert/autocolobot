@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build autocolobot for the web (Emscripten + WebGL 2). See README.md in this directory.
 #
-#   autocolobot/web/build.sh [engine|data|site|all]      (default: all)
+#   autocolobot/web/build.sh [engine|data|site|play|all]      (default: all)
 #
 # Steps:
 #   engine  emcmake cmake + make: colobot.js/.wasm (browser) and colobot-node.js/.wasm (headless
@@ -9,7 +9,11 @@
 #   data    stage the files a Volcano battle needs into $BUILD_DIR/stage/data (the subset in
 #           data-manifest.txt, the GL 3.3 shaders converted to GLSL ES 3.00, the volcano-arena
 #           files and the $VARIANT overlay), then pack them into colobot.data with file_packager.
-#   site    copy the page, engine and pack into $BUILD_DIR/site (serve it; README.md).
+#   site    the battle page: index.html (mode battle), the engine, the pack and the variants under
+#           content-hashed names in $BUILD_DIR/site (make_site.py; serve it, or deploy it: README.md).
+#   play    the full game: the stock data (no volcano files, no sounds yet) + the English help packed
+#           into $BUILD_DIR/pack-play, and the page (mode play) in $BUILD_DIR/play.
+#   all     engine, data, site, play.
 #
 # Env:
 #   EMSDK      emsdk checkout (its emsdk_env.sh is sourced); default: emcc already on PATH
@@ -158,37 +162,67 @@ build_data() {
   local b=$BUILD_DIR/pack
   mkdir -p "$b"
   build_variants "$data" "$b/variants"
-  "${NICE[@]}" python3 "$EMROOT/tools/file_packager.py" "$b/colobot.data" \
-      --preload "$data@/data" --js-output="$b/colobot-data.js" --no-node > "$b/file_packager.log" 2>&1 \
+  pack_data "$data" "$b"
+}
+
+# file_packager $1 (a staged data dir) -> $2/colobot.data + colobot-data.js. Run from $2 with relative
+# names, so the loader names the package "colobot.data", not a build path.
+pack_data() {
+  local data=$1 b=$2
+  (cd "$b" && "${NICE[@]}" python3 "$EMROOT/tools/file_packager.py" colobot.data \
+      --preload "$data@/data" --js-output=colobot-data.js --no-node > file_packager.log 2>&1) \
     || { cat "$b/file_packager.log"; exit 1; }
   ls -l "$b/colobot.data" "$b/colobot-data.js"
 }
 
-build_site() {
-  local s=$BUILD_DIR/site
-  echo "== site: $s"
-  mkdir -p "$s"
-  cp "$HERE/index.html" "$s/"
-  cp "$BUILD_DIR/engine/colobot.js" "$BUILD_DIR/engine/colobot.wasm" "$s/"
-  cp "$BUILD_DIR/pack/colobot.data" "$BUILD_DIR/pack/colobot-data.js" "$s/"
-  rm -rf "$s/variants"; cp -r "$BUILD_DIR/pack/variants" "$s/variants"
-  echo "   sizes in bytes (on the wire: gzip -9 / brotli q11 via node's zlib):"
-  local f
-  for f in colobot.wasm colobot.js colobot.data colobot-data.js; do
-    local raw gz br
-    raw=$(stat -c %s "$s/$f")
-    gz=$(gzip -9 -c "$s/$f" | wc -c)
-    br=$("${EMSDK_NODE:-node}" -e 'const z=require("zlib");const b=require("fs").readFileSync(process.argv[1]);
-      console.log(z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:11,[z.constants.BROTLI_PARAM_SIZE_HINT]:b.length}}).length)' "$s/$f")
-    printf "   %-16s raw %10d  gzip %10d  brotli %10d\n" "$f" "$raw" "$gz" "$br"
+# The full game's data: what the native install puts in share/games/colobot with TRANSLATIONS=OFF
+# (data/CMakeLists.txt): ai fonts icons models textures levels (minus po/), mods/ (empty), the English help
+# laid out as data/help/CMakeLists.txt installs it (help/E/{,cbot,object,programs}), the shaders as GLSL ES.
+# No sounds (the web build has none yet: OPENAL_SOUND=OFF) and no volcano files.
+build_play_data() {
+  local stage=$BUILD_DIR/stage-play data
+  data=$stage/data
+  echo "== play data: $data"
+  rm -rf "$stage"
+  mkdir -p "$data/mods" "$data/help/E"
+  local d
+  for d in ai fonts icons models textures levels; do cp -r "$DATA_SRC/$d" "$data/"; done
+  find "$data/levels" -type d -name po -prune -exec rm -rf {} +
+  find "$data" -name CMakeLists.txt -delete
+  local cat sub
+  for cat in bots:object cbot:cbot generic: object:object programs:programs; do
+    sub=${cat#*:}; cat=${cat%%:*}
+    mkdir -p "$data/help/E/$sub"
+    cp "$DATA_SRC/help/$cat/E/"* "$data/help/E/$sub/"
   done
-  echo "   serve: (cd $s && python3 -m http.server 8000)  ->  http://localhost:8000/"
+  python3 "$HERE/gl33_to_es3.py" "$ENGINE_SRC/src/graphics/opengl/shaders/gl33" "$data/shaders/gl33"
+  echo "   staged: $(find "$data" -type f | wc -l) files, $(du -sh "$data" | cut -f1)"
+  mkdir -p "$BUILD_DIR/pack-play"
+  pack_data "$data" "$BUILD_DIR/pack-play"
+}
+
+# build_site battle|play: the page, the engine and the pack (+ the variants) under content-hashed names
+# in $BUILD_DIR/site or $BUILD_DIR/play. The page's source link names the commit; build from a clean tree.
+build_site() {
+  local mode=$1 s pack commit dirty=()
+  if [ "$mode" = play ]; then s=$BUILD_DIR/play; pack=$BUILD_DIR/pack-play; else s=$BUILD_DIR/site; pack=$BUILD_DIR/pack; fi
+  echo "== $mode site: $s"
+  commit=$(git -C "$ROOT" rev-parse HEAD)
+  if ! git -C "$ROOT" diff --quiet HEAD -- autocolobot/colobot autocolobot/web volcano-arena; then
+    echo "   WARNING: uncommitted changes: the page's source link (commit $commit) won't match this build" >&2
+    dirty=(--dirty)
+  fi
+  rm -rf "$s"
+  python3 -I "$HERE/make_site.py" --mode "$mode" --engine "$BUILD_DIR/engine" --pack "$pack" --page "$HERE/index.html" \
+    --out "$s" --commit "$commit" --node "${EMSDK_NODE:-$(command -v node || true)}" "${dirty[@]}"
+  echo "   serve: (cd $s && python3 -m http.server 8000) -> http://localhost:8000/ ; deploy: deploy-thiago-pub.sh (README.md)"
 }
 
 case $STEP in
   engine) build_engine ;;
   data) build_data ;;
-  site) build_site ;;
-  all) build_engine; build_data; build_site ;;
-  *) echo "usage: $0 [engine|data|site|all]" >&2; exit 2 ;;
+  site) build_site battle ;;
+  play) build_play_data; build_site play ;;
+  all) build_engine; build_data; build_site battle; build_play_data; build_site play ;;
+  *) echo "usage: $0 [engine|data|site|play|all]" >&2; exit 2 ;;
 esac

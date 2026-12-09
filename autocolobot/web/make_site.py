@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Assemble a deploy-ready site directory (called by build.sh site / play).
+
+Copies the engine (colobot.js/.wasm) and a data pack (colobot.data + its loader colobot-data.js) under
+content-hashed names (colobot.<hash>.wasm, ...), and the battle variants as variants/<name>.<hash>.json,
+then writes index.html with the build manifest (window.ACWEB_BUILD: mode, commit, hashed names, raw sizes,
+variants). Hashed files never change, so they can be cached for a year; only index.html is revalidated.
+
+  make_site.py --mode battle|play --engine DIR --pack DIR --page index.html --out DIR --commit SHA
+               [--dirty] [--node NODE]
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import zlib
+
+PLACEHOLDER = 'window.ACWEB_BUILD = null; /* ACWEB_BUILD: build.sh writes the build manifest here */'
+REPO = 'https://github.com/thiagorobert/autocolobot'
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(1 << 20), b''):
+            h.update(block)
+    return h.hexdigest()[:12]
+
+
+def hashed_copy(src, out_dir, rel_dir=''):
+    """Copy src to out_dir/rel_dir/<stem>.<hash><ext>; return the relative name."""
+    base = os.path.basename(src)
+    stem, ext = base.split('.', 1)
+    name = '%s.%s.%s' % (stem, digest(src), ext)
+    rel = os.path.join(rel_dir, name) if rel_dir else name
+    os.makedirs(os.path.join(out_dir, rel_dir), exist_ok=True)
+    shutil.copyfile(src, os.path.join(out_dir, rel))
+    return rel
+
+
+def brotli_sizes(node, paths):
+    """Brotli (quality 11) sizes via Node's zlib (Python has no brotli module here); None without Node."""
+    if not node:
+        return None
+    js = ('const z=require("zlib"),fs=require("fs");for(const p of process.argv.slice(1)){const b=fs.readFileSync(p);'
+          'console.log(z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:11,'
+          '[z.constants.BROTLI_PARAM_SIZE_HINT]:b.length}}).length)}')
+    try:
+        out = subprocess.run([node, '-e', js] + paths, check=True, capture_output=True, text=True).stdout.split()
+        return [int(x) for x in out]
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--mode', choices=['battle', 'play'], required=True)
+    ap.add_argument('--engine', required=True)
+    ap.add_argument('--pack', required=True)
+    ap.add_argument('--page', required=True)
+    ap.add_argument('--out', required=True)
+    ap.add_argument('--commit', required=True)
+    ap.add_argument('--dirty', action='store_true')
+    ap.add_argument('--node', default='')
+    a = ap.parse_args()
+
+    os.makedirs(a.out, exist_ok=True)
+    files, sizes = {}, {}
+    for name, src_dir in (('colobot.js', a.engine), ('colobot.wasm', a.engine),
+                          ('colobot.data', a.pack), ('colobot-data.js', a.pack)):
+        src = os.path.join(src_dir, name)
+        files[name] = hashed_copy(src, a.out)
+        sizes[name] = os.path.getsize(src)
+
+    variants = None
+    vdir = os.path.join(a.pack, 'variants')
+    if a.mode == 'battle' and os.path.isfile(os.path.join(vdir, 'index.json')):
+        index = json.load(open(os.path.join(vdir, 'index.json')))
+        vfiles = {}
+        for v in index['variants']:
+            if v != index['default']:
+                vfiles[v] = hashed_copy(os.path.join(vdir, v + '.json'), a.out, 'variants')
+        variants = {'default': index['default'], 'variants': index['variants'], 'files': vfiles}
+
+    wire = brotli_sizes(a.node, [os.path.join(a.out, files[n]) for n in ('colobot.js', 'colobot.wasm', 'colobot.data', 'colobot-data.js')])
+    manifest = {
+        'mode': a.mode,
+        'commit': a.commit,
+        'dirty': a.dirty,
+        'repo': REPO,
+        'files': files,
+        'sizes': sizes,
+        'variants': variants,
+        'wireMB': round(sum(wire) / 1e6, 1) if wire else None,
+    }
+    page = open(a.page, encoding='utf-8').read()
+    if page.count(PLACEHOLDER) != 1:
+        sys.exit('make_site.py: the ACWEB_BUILD placeholder is missing from ' + a.page)
+    page = page.replace(PLACEHOLDER, 'window.ACWEB_BUILD = ' + json.dumps(manifest, sort_keys=True) + ';')
+    with open(os.path.join(a.out, 'index.html'), 'w', encoding='utf-8') as f:
+        f.write(page)
+    with open(os.path.join(a.out, 'site.json'), 'w') as f:
+        json.dump(manifest, f, indent=1, sort_keys=True)
+
+    print('   %s site %s (commit %s%s)' % (a.mode, a.out, a.commit[:12], ', DIRTY TREE' if a.dirty else ''))
+    print('   %-34s %10s %10s %10s' % ('file', 'raw', 'gzip -9', 'brotli 11'))
+    names = sorted(files.values()) + sorted(variants['files'].values() if variants else [])
+    brs = brotli_sizes(a.node, [os.path.join(a.out, n) for n in names]) or [0] * len(names)
+    for n, br in zip(names, brs):
+        raw = open(os.path.join(a.out, n), 'rb').read()
+        print('   %-34s %10d %10d %10d' % (n, len(raw), len(zlib.compress(raw, 9)), br))
+    if wire:
+        print('   on the wire (brotli, first visit, without variants and the page): %.1f MB' % (sum(wire) / 1e6))
+
+
+if __name__ == '__main__':
+    main()
