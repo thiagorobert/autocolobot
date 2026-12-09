@@ -30,8 +30,9 @@
 #              the flyer -> backtrack trigger, whichever comes first (defaults 70 / 2 / 240; 0 = off)
 #              and the backtrack move length (default 6) (engine COLOBOT_AUTOCAM_FLYER_PROGRESS, ...)
 #   VEG=0|1|<name>  append the vegetation block volcano-arena/vegetation/<name>.sav to the installed data.sav,
-#              after the variant's save. Default: the variant chain's `veg` file (v5-duo: veg-full-v1), in UI and
-#              headless alike, else off. VEG=0 turns it off (A/B); VEG=1 = the chain's block, else veg-full-v1.
+#              after the variant's save. Default OFF (VEG=0) for every variant, UI and headless alike (2026-12-09:
+#              vegetation is parked, ~/orchestrator/IDEAS.md #1; before, v5-duo defaulted on). VEG=1 = the chain's
+#              `veg` file (v5-duo: veg-full-v1), else veg-full-v1; VEG=<name> = that block.
 #              veg-full-v1 (volcano-arena/tools/veg_generate.py --palette full) has solid trees and bushes beside
 #              the corridor and on the cone: tanks bump into them (gameplay), so it is part of the scenario.
 #   CAM_PITCH=<deg>  autocam elevation above its look-at, for the arc and the flyer phase (default 28; the flyer
@@ -93,11 +94,11 @@ resolve_chain() {   # appends $1's parents (recursively) and then $1 to CHAIN; e
 SAVE=$VA/savegame/data.sav
 for v in "${CHAIN[@]}"; do [ -f "$VA/variants/$v/savegame/data.sav" ] && SAVE=$VA/variants/$v/savegame/data.sav; done
 [ "$VARIANT" = base ] || echo "overlay: base ${CHAIN[*]} (save: ${SAVE#$VA/})"
-# Vegetation: a variant's `veg` file (last one in the chain wins) names its default block; VEG overrides it
-# (VEG=0 off, e.g. for A/B; VEG=1 the chain's block, else veg-full-v1; VEG=<name>).
+# Vegetation: off unless VEG is set (12-09: parked). A variant's `veg` file (last one in the chain wins) names
+# the block VEG=1 uses (VEG=1 the chain's block, else veg-full-v1; VEG=<name> that block; VEG=0 off).
 VEGDEF=0
 for v in "${CHAIN[@]}"; do [ -f "$VA/variants/$v/veg" ] && VEGDEF=$(tr -d ' \n' < "$VA/variants/$v/veg"); done
-VEG=${VEG:-$VEGDEF}; VEGF=""
+VEG=${VEG:-0}; VEGF=""   # Original (12-08): VEG=${VEG:-$VEGDEF}, i.e. v5-duo on by default
 if [ "$VEG" != 0 ]; then
   [ "$VEG" = 1 ] && { [ "$VEGDEF" != 0 ] && VEG=$VEGDEF || VEG=veg-full-v1; }
   VEGF=$VA/vegetation/$VEG.sav
