@@ -41,8 +41,10 @@ cd $BUILD_DIR/site && python3 -m http.server 8000   # then open http://localhost
 ```
 
 Page parameters (all optional; the full list is at the top of `index.html`):
-`autocam=0|1`, `intro=<s>`, `res=WxH` (fixed resolution), `maxpx=<n>`, `shadows=0|1`,
-`shadowres=<n>`, `msaa=<n>`, `particles=<f>`, `log=0|1`, `loglevel=...`.
+`autocam=0|1`, `intro=<s>`, `quality=auto|low|high`, `res=WxH` (fixed resolution), `maxpx=<n>`,
+`shadows=0|1`, `shadowres=<n>`, `msaa=<n>`, `particles=<f>`, `log=0|1`, `loglevel=...`.
+`quality=auto` (default) picks the low preset (about 640x360, no shadows, no MSAA, half the
+particles) when WebGL runs on a software renderer (SwiftShader, llvmpipe), i.e. without a GPU.
 
 - The page passes the engine its command line in `Module.arguments` (`--runscene missions303
   --datadir /data --savedir /save --windowed --resolution <W>x<H> -graphics gl33`) and the autocam
