@@ -734,8 +734,15 @@ bool CApplication::CreateVideoSurface()
     if (m_deviceConfig.fullScreen)
         videoFlags |= SDL_WINDOW_FULLSCREEN;
 
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: the page owns the canvas size. It passes --resolution in device pixels (CSS
+    // size x devicePixelRatio) and calls acweb_resize() when the canvas changes size. SDL's own
+    // resizable mode would set the canvas to its CSS size and so drop the pixel ratio.
+    // Original: SDL_WINDOW_RESIZABLE when resizeable (windowed mode).
+#else
     if (m_deviceConfig.resizeable)
         videoFlags |= SDL_WINDOW_RESIZABLE;
+#endif
 
     // Set OpenGL attributes
 
@@ -851,7 +858,14 @@ bool CApplication::CreateVideoSurface()
     m_private->glcontext = SDL_GL_CreateContext(m_private->window);
 
     int vsync = 0;
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: the browser paces frames (requestAnimationFrame). On Emscripten a swap
+    // interval of 0 switches the main loop to setTimeout(0), i.e. uncapped, so it is never set.
+    // Original: the VSync setting applied here and in ChangeVideoConfig().
+    if (false)
+#else
     if (GetConfigFile().GetIntProperty("Setup", "VSync", vsync))
+#endif
     {
         while (SDL_GL_SetSwapInterval(vsync) == -1)
         {
@@ -888,6 +902,7 @@ bool CApplication::ChangeVideoConfig(const Gfx::DeviceConfig &newConfig)
     SDL_SetWindowFullscreen(m_private->window, m_deviceConfig.fullScreen ? SDL_WINDOW_FULLSCREEN : 0);
 
     int vsync = m_engine->GetVSync();
+#ifndef __EMSCRIPTEN__ // Autocolobot web: no swap interval (see CreateVideoSurface)
     while (SDL_GL_SetSwapInterval(vsync) == -1)
     {
         switch(vsync)
@@ -906,6 +921,7 @@ bool CApplication::ChangeVideoConfig(const Gfx::DeviceConfig &newConfig)
                 break;
         }
     }
+#endif
     m_engine->SetVSync(vsync);
 
     m_device->ConfigChanged(m_deviceConfig);
@@ -1089,6 +1105,24 @@ int CApplication::Run()
 }
 
 #ifdef __EMSCRIPTEN__
+void CApplication::WebResize(int w, int h)
+{
+    if (m_private->window == nullptr || w < 64 || h < 64)
+        return;
+    // Sets the canvas backing store to w x h (its CSS size is the page's) and queues
+    // SDL_WINDOWEVENT_SIZE_CHANGED; the event loop then calls ChangeVideoConfig() as for a
+    // resized native window (viewport, projection, multisample framebuffer, interface).
+    SDL_SetWindowSize(m_private->window, w, h);
+}
+
+// Autocolobot web: called by the page (Module._acweb_resize) when the canvas changes size.
+extern "C" EMSCRIPTEN_KEEPALIVE void acweb_resize(int w, int h);
+extern "C" EMSCRIPTEN_KEEPALIVE void acweb_resize(int w, int h)
+{
+    if (CApplication::GetInstancePointer() != nullptr)
+        CApplication::GetInstancePointer()->WebResize(w, h);
+}
+
 void CApplication::WebFrame(void* app)
 {
     CApplication* self = static_cast<CApplication*>(app);

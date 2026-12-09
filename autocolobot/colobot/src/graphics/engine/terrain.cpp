@@ -629,6 +629,14 @@ bool CTerrain::CreateMosaic(int ox, int oy, int step, int objRank,
                 texName1 = s.str();
             }
 
+#ifdef __EMSCRIPTEN__
+            // Autocolobot web: one triangle strip per texture square instead of one per row, the
+            // rows joined by degenerate triangles (each row has an even vertex count, so the two
+            // repeated vertices keep the winding). Same triangles, ~brick/step times fewer draw
+            // calls; terrain rows were ~90% of the ~6,000 WebGL draws per frame. Original: one
+            // AddBaseObjQuick() per row, as natively.
+            EngineBaseObjDataTier merged;
+#endif
             for (int y = 0; y < brick; y += step)
             {
                 EngineBaseObjDataTier buffer;
@@ -729,8 +737,26 @@ bool CTerrain::CreateMosaic(int ox, int oy, int step, int objRank,
                     buffer.vertices.push_back(p2);
                 }
 
+#ifdef __EMSCRIPTEN__
+                if (merged.vertices.empty())
+                {
+                    merged = buffer;
+                    merged.vertices.reserve(total * (brick / step) + 2 * (brick / step));
+                }
+                else
+                {
+                    merged.vertices.push_back(merged.vertices.back());
+                    merged.vertices.push_back(buffer.vertices.front());
+                    merged.vertices.insert(merged.vertices.end(), buffer.vertices.begin(), buffer.vertices.end());
+                }
+#else
                 m_engine->AddBaseObjQuick(baseObjRank, buffer, texName1, texName2, true);
+#endif
             }
+#ifdef __EMSCRIPTEN__
+            if (!merged.vertices.empty())
+                m_engine->AddBaseObjQuick(baseObjRank, merged, texName1, texName2, true);
+#endif
         }
     }
 

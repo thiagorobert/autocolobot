@@ -213,6 +213,8 @@ private:
     void UpdateTextureParams(int index);
     //! Updates texture state
     inline void UpdateTextureState(int index);
+    //! Autocolobot (#741): passes stage 0's texture-factor operation to the normal shader
+    void UpdateTextureMix();
     //! Update light parameters
     void UpdateLights();
 
@@ -253,6 +255,8 @@ private:
 
     //! Whether lighting is enabled
     bool m_lighting = false;
+    //! Autocolobot: global ambient colour (fixed-function default until the engine sets it)
+    Color m_globalAmbient = Color(0.2f, 0.2f, 0.2f, 1.0f);
     //! true means that light update is needed
     bool m_updateLights = false;
     //! Current lights

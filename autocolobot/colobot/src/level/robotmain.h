@@ -649,6 +649,7 @@ protected:
     int             m_acFrames = 0;                // Autocolobot: frames since the last ACSTATUS (log only)
     float           m_acFramesReal = 0.0f;         // Autocolobot: real seconds over those frames
     float           m_acFramesGame0 = 0.0f;        // Autocolobot: game time at the last ACSTATUS
+    float           m_acGameTime0 = 0.0f;   // Autocolobot web: m_gameTime when the level finished loading (the save restores m_gameTime)
     std::unique_ptr<CAutoCam> m_autocam;          // Autocolobot: aerial follow-the-battle camera
     // Autocolobot: manual control (Tab) state
     std::map<int, int> m_acTaken;                   // unit id -> index of the program its AI was running

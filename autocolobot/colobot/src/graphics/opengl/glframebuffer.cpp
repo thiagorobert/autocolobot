@@ -109,7 +109,13 @@ bool CGLFramebuffer::Create()
     {
     case 16: depthFormat = GL_DEPTH_COMPONENT16; break;
     case 24: depthFormat = GL_DEPTH_COMPONENT24; break;
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: WebGL 2 / GLES 3 have no GL_DEPTH_COMPONENT32 (INVALID_VALUE, so the shadow
+    // framebuffer was incomplete); 24 bits is the deepest normalized depth format. Original: 32.
+    case 32: depthFormat = GL_DEPTH_COMPONENT24; break;
+#else
     case 32: depthFormat = GL_DEPTH_COMPONENT32; break;
+#endif
     default: depthFormat = GL_DEPTH_COMPONENT16; break;
     }
 
@@ -128,13 +134,21 @@ bool CGLFramebuffer::Create()
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
 
-        float color[] = { 1.0f, 1.0f, 1.0f, 1.0f };
-
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+#ifdef __EMSCRIPTEN__
+        // Autocolobot web: WebGL 2 has no CLAMP_TO_BORDER and no border colour (INVALID_ENUM).
+        // Clamp to the edge; fs_normal.glsl treats lookups outside the map as lit (#ifdef GL_ES),
+        // as the white border did. Original: CLAMP_TO_BORDER + border colour 1,1,1,1.
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+#else
+        float color[] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
         glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, color);
+#endif
 
         glBindTexture(GL_TEXTURE_2D, previous);
 
