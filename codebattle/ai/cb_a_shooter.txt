@@ -15,10 +15,14 @@
 // Never blocks: every action is a bounded motor/wait/fire; the target is re-acquired every step.
 // Line of fire (12-09): no burst while the terrain cuts the line to the target; reposition instead
 // (shared block ai/shared/cb_lof.txt, appended at install).
-// Log: "CBUNIT ..." once; "CBA unit ... lof= rep= skip=" every 30 s; "CBLOF ..." for the first blocked bursts.
+// Energy (12-09): fire(0.5) needs a cell of 0.10 (taskfire.cpp: 0.5 x 0.1 + 0.05) and fails silently under errmode(0).
+// Below BzFireE() the unit never shoots: it recharges if a PowerStation of ours exists, otherwise it waits
+// (logged "CBA unit <id> noenergy"); a fire() that still fails (returns non-zero) counts as nofire and waits too.
+// Log: "CBUNIT ..." once; "CBA unit ... lof= rep= skip= nofire= hold=" every 30 s; "CBLOF ..." for the first blocked bursts.
 
 float BzGunH() { return 1.6; }
 float BzBullet() { return 50.0; }
+float BzFireE() { return 0.11; }   // cell needed before a 0.5-s burst (engine minimum 0.10, + margin)
 
 extern void object::CB_A_Shooter()
 {
@@ -39,6 +43,9 @@ extern void object::CB_A_Shooter()
   int lofRun = 0;
   int skipId = -1;
   float skipUntil = 0;
+  int nnofire = 0;                               // fire() calls that failed (cell too weak)
+  int nhold = 0;                                 // waits for lack of energy with no station to go to
+  bool holding = false;
 
   while (true)
   {
@@ -48,7 +55,7 @@ extern void object::CB_A_Shooter()
       if (energyCell != null) e = energyCell.energyLevel;
       message("CBA unit " + id + " team=" + team + " fire=" + nfire + " blocked=" + nblock
               + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100)
-              + " lof=" + nlof + " rep=" + nrep + " skip=" + nskip);
+              + " lof=" + nlof + " rep=" + nrep + " skip=" + nskip + " nofire=" + nnofire + " hold=" + nhold);
       tlog = abstime() + 30;
     }
     // stuck while driving (rock, building, bank): back up and turn
@@ -66,6 +73,16 @@ extern void object::CB_A_Shooter()
     }
     if (energyCell == null) { motor(0, 0); wait(1); continue; }
     if (energyCell.energyLevel < 0.12) { if (bzRecharge() == 1) continue; }
+    if (energyCell.energyLevel < BzFireE())
+    {   // no station to go to (or it is gone): never spin on an empty gun, wait for one to appear
+      if (!holding) message("CBA unit " + id + " team=" + team + " noenergy e=" + round(energyCell.energyLevel * 100));
+      holding = true;
+      nhold = nhold + 1;
+      motor(0, 0);
+      wait(2);
+      continue;
+    }
+    holding = false;
 
     int skip = -1;
     if (abstime() < skipUntil) skip = skipId;
@@ -105,6 +122,7 @@ extern void object::CB_A_Shooter()
       }
     }
     if (r == 1 or r == 5) { nfire = nfire + 1; lofRun = 0; }
+    else if (r == 6) { nnofire = nnofire + 1; motor(0, 0); wait(1); }
     else if (r == 0) { nblock = nblock + 1; bzSidestep(); drove = true; }
     else if (r == 4)
     {
@@ -185,7 +203,8 @@ object object::bzTarget(int skip)
 }
 
 // 1 = fired, 0 = a friend is in the line of fire, 2 = target outside the gun's elevation range,
-// 4 = the terrain cuts the line of fire (held fire), 5 = it does but LofMode() 0 fired anyway
+// 4 = the terrain cuts the line of fire (held fire), 5 = it does but LofMode() 0 fired anyway,
+// 6 = fire() failed (cell too weak; errmode(0) returns the error instead of stopping)
 int object::bzShoot(object t, float dur)
 {
   if (t == null) return 0;
@@ -213,7 +232,7 @@ int object::bzShoot(object t, float dur)
   bool lof = lofClearLine(position, position.z + BzGunH(), q, q.z + up);
   if (!lof and LofMode() == 1) return 4;
   aim(av, 0);
-  fire(dur);
+  if (fire(dur) != 0) return 6;
   if (!lof) return 5;
   return 1;
 }

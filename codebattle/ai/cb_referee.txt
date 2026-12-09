@@ -15,14 +15,23 @@
 //          once; then endmission(): winner 1 -> "YOU WIN", winner 2 or draw -> "YOU LOSE"
 // Rules (this level's, written down in README.md):
 //   wipe    : a team has no object left at all (the stock code-battle rule: EndMissionTake type=Any)
-//   ko      : a team has had no working unit (bot with a power cell above 2%) for RfKoDelay() s
-//             while the other team has one: buildings alone can never act again
+//   ko      : a team has had no live unit for RfKoDelay() s while the other team has one: buildings alone
+//             can never act again. Live (12-09, human rule (a) for the stalemates): an armed unit counts only
+//             if it can fire a burst (cell >= RfFireE(), the engine's fire(0.5) minimum); a grabber counts while
+//             its cell is above 2% AND its team can still make Titanium (a Converter, or a Titanium in its
+//             claw; always during the first RfEcoGrace() s, before the opening Converter exists). Without that
+//             grabber clause every game would end at t=20 (no team has an armed unit before ~67/189 s).
+//             The CBRESULT reason tells why the loser was out: ko = no powered unit at all (the old KO),
+//             ko-energy = it still had armed units with a cell, too weak to fire; ko-eco = only grabbers with
+//             a cell but no way to make Titanium (Converter lost). kod= lists the loser's weak/noeco units.
 //   timeout : RfLimit() game-s; the higher score wins (10/shooter, 6/grabber, 3/building), equal = draw
 float RfLimit() { return 1500; }   // game-s (25 game-min; about 7 real min headless at speed 4)
 float RfKoDelay() { return 20; }   // game-s
 bool RfCam() { return true; }      // camera director: camerafocus() the unit in the closest fight
 float RfCamDwell() { return 8; }   // game-s between camera choices
 float RfWreckNear() { return 8; }  // m: a wreck this close to a BotFactory's centre counts in wf= (12-09)
+float RfFireE() { return 0.10; }   // cell energy an armed unit needs to count as live (fire(0.5) needs 0.10)
+float RfEcoGrace() { return 60; }  // game-s: grabbers count without a Converter (the opening builds it at ~15 s)
 // Research rules. false = whatever the engine says (under the autocolobot harness the "all" cheat has done
 // every research for every team: no ResearchCenter needed). true = stock code-battle rules (no research
 // done): the referee clears team 0's research on its first frame, before any team program asks, so both
@@ -60,13 +69,16 @@ bool rfIsFlyer(int c)
   return c == WingedShooter or c == WingedOrgaShooter or c == WingedGrabber or c == WingedSniffer;
 }
 
-// Team summary "T<n> sh=.. fly=.. gr=.. bld=.. live=.. e=..". Also returns counts through r[]:
-// r[0]=all objects, r[1]=shooters, r[2]=grabbers, r[3]=buildings, r[4]=working units, r[5]=flyers
-string object::rfSummary(int team, float[] r)
+// Team summary "T<n> sh=.. fly=.. gr=.. bld=.. live=.. e=.. pw=.. weak=.. noeco=..". Also returns counts through r[]:
+// r[0]=all objects, r[1]=shooters, r[2]=grabbers, r[3]=buildings, r[4]=live units (see the rules above),
+// r[5]=flyers, r[6]=powered units (cell > 2%: the old live test), r[7]=armed units with a cell too weak to
+// fire (weak), r[8]=grabbers with a cell but no way to make Titanium (noeco)
+string object::rfSummary(int team, float[] r, float t)
 {
   object[] all = radarall(Any, 0, 360, 0, 1000, 1, team);
   int n = sizeof(all);
-  int sh = 0; int gr = 0; int bld = 0; int live = 0; int fly = 0;
+  int sh = 0; int gr = 0; int bld = 0; int live = 0; int fly = 0; int pw = 0; int weak = 0; int noeco = 0;
+  bool eco = t < RfEcoGrace() or radar(Converter, 0, 360, 0, 1000, 1, team) != null;
   float esum = 0;
   for (int i = 0; i < n; i = i + 1)
   {
@@ -81,7 +93,21 @@ string object::rfSummary(int team, float[] r)
       if (o.energyCell != null)
       {
         float e = o.energyCell.energyLevel;
-        if (e > 0.02) live = live + 1;
+        if (e > 0.02)
+        {
+          pw = pw + 1;
+          if (rfIsShooter(c))
+          {
+            if (e >= RfFireE()) live = live + 1; else weak = weak + 1;
+          }
+          else if (rfIsGrabber(c))
+          {
+            bool ti = false;
+            if (o.load != null) { if (o.load.category == Titanium) ti = true; }
+            if (eco or ti) live = live + 1; else noeco = noeco + 1;
+          }
+          else live = live + 1;                  // other bots (none in this battle): as before
+        }
         if (rfIsShooter(c)) esum = esum + e;
       }
     }
@@ -90,10 +116,20 @@ string object::rfSummary(int team, float[] r)
       bld = bld + 1;
     }
   }
-  r[0] = n; r[1] = sh; r[2] = gr; r[3] = bld; r[4] = live; r[5] = fly;
+  r[0] = n; r[1] = sh; r[2] = gr; r[3] = bld; r[4] = live; r[5] = fly; r[6] = pw; r[7] = weak; r[8] = noeco;
   float em = 0;
   if (sh > 0) em = esum / sh;
-  return "T" + team + " sh=" + sh + " fly=" + fly + " gr=" + gr + " bld=" + bld + " live=" + live + " e=" + rf1(em);
+  return "T" + team + " sh=" + sh + " fly=" + fly + " gr=" + gr + " bld=" + bld + " live=" + live + " e=" + rf1(em)
+         + " pw=" + pw + " weak=" + weak + " noeco=" + noeco;
+}
+
+// why a team without live units is out: ko-energy (armed units with a weak cell), ko-eco (only grabbers that
+// can't make Titanium), ko (nothing powered at all, the old KO)
+string rfKoWhy(float[] r)
+{
+  if (r[7] > 0) return "ko-energy";
+  if (r[8] > 0) return "ko-eco";
+  return "ko";
 }
 
 // Bots of a team (for the lost-unit log): ids[], cats[] and positions xs[]/ys[], returns the count.
@@ -226,11 +262,12 @@ extern void object::CB_Referee()
   wait(2);
   float t0 = abstime();
   // arrays are passed by reference, but only once they exist: create them before passing them
-  float r1[] = {0, 0, 0, 0, 0, 0};
-  float r2[] = {0, 0, 0, 0, 0, 0};
-  string s1 = rfSummary(1, r1);
-  string s2 = rfSummary(2, r2);
-  message("CBSTART t=0 limit=" + RfLimit() + " ko=" + RfKoDelay() + " stockresearch=" + RfStockResearch()
+  float r1[] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+  float r2[] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+  string s1 = rfSummary(1, r1, 0);
+  string s2 = rfSummary(2, r2, 0);
+  message("CBSTART t=0 limit=" + RfLimit() + " ko=" + RfKoDelay() + " fire=" + RfFireE() + " ecograce=" + RfEcoGrace()
+          + " stockresearch=" + RfStockResearch()
           + " " + s1 + " | " + s2);
 
   int ids1[] = {0}; int cats1[] = {0}; int ids2[] = {0}; int cats2[] = {0};
@@ -251,13 +288,14 @@ extern void object::CB_Referee()
   float tcam = 0;
   int winner = -1;
   string reason = "";
+  string kod = "";
 
   while (winner < 0)
   {
     wait(1);
     float t = abstime() - t0;
-    s1 = rfSummary(1, r1);
-    s2 = rfSummary(2, r2);
+    s1 = rfSummary(1, r1, t);
+    s2 = rfSummary(2, r2, t);
 
     int nid1[] = {0}; int ncat1[] = {0}; int nid2[] = {0}; int ncat2[] = {0};
     float nx1[] = {0}; float ny1[] = {0}; float nx2[] = {0}; float ny2[] = {0};
@@ -290,9 +328,20 @@ extern void object::CB_Referee()
     if (r1[0] == 0 and r2[0] == 0) { winner = 0; reason = "wipe"; }
     else if (r2[0] == 0) { winner = 1; reason = "wipe"; }
     else if (r1[0] == 0) { winner = 2; reason = "wipe"; }
-    else if (dead1 >= 0 and dead2 >= 0 and t - dead1 >= RfKoDelay() and t - dead2 >= RfKoDelay()) { winner = 0; reason = "ko"; }
-    else if (dead2 >= 0 and dead1 < 0 and t - dead2 >= RfKoDelay()) { winner = 1; reason = "ko"; }
-    else if (dead1 >= 0 and dead2 < 0 and t - dead1 >= RfKoDelay()) { winner = 2; reason = "ko"; }
+    else if (dead1 >= 0 and dead2 >= 0 and t - dead1 >= RfKoDelay() and t - dead2 >= RfKoDelay())
+    {
+      winner = 0; reason = rfKoWhy(r1);
+      if (reason == "ko") reason = rfKoWhy(r2);
+      kod = " kod=T1:weak" + r1[7] + ",noeco" + r1[8] + ";T2:weak" + r2[7] + ",noeco" + r2[8];
+    }
+    else if (dead2 >= 0 and dead1 < 0 and t - dead2 >= RfKoDelay())
+    {
+      winner = 1; reason = rfKoWhy(r2); kod = " kod=T2:weak" + r2[7] + ",noeco" + r2[8];
+    }
+    else if (dead1 >= 0 and dead2 < 0 and t - dead1 >= RfKoDelay())
+    {
+      winner = 2; reason = rfKoWhy(r1); kod = " kod=T1:weak" + r1[7] + ",noeco" + r1[8];
+    }
     else if (t >= RfLimit())
     {
       reason = "timeout";
@@ -305,7 +354,7 @@ extern void object::CB_Referee()
   float tf = abstime() - t0;
   float score1 = 10 * r1[1] + 6 * r1[2] + 3 * r1[3];
   float score2 = 10 * r2[1] + 6 * r2[2] + 3 * r2[3];
-  message("CBRESULT winner=" + winner + " reason=" + reason + " t=" + rf1(tf) + " " + s1 + " built=" + st1[1]
+  message("CBRESULT winner=" + winner + " reason=" + reason + kod + " t=" + rf1(tf) + " " + s1 + " built=" + st1[1]
           + " wf=" + wf[0] + " | " + s2 + " built=" + st2[1] + " wf=" + wf[1] + " score1=" + score1 + " score2=" + score2);
   if (winner == 1) endmission(ResultWin, 3);
   else endmission(ResultLost, 3);
