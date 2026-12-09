@@ -1,3 +1,13 @@
+// Ant AI for V5 (v5-dry-ants, inherited by v5-aim, v5-aim2, v5-pace, and by v5b/v5c/v6-mix* through their
+// parent files): stock antict.txt + the V2 converge-after-queens fix + a patrol zone for queen-made ants
+// (2026-12-09; the same block as v5-duo/ai/antict.txt).
+// Ants a queen makes with produce() get no cmdline, so their zone was centre (0,0) with radius 0: the
+// "return to zone" loop walked them through the centre and off the map, where they never fought
+// ("sheep", the stray tails). Now an ant without a cmdline zone patrols AntPatrolR() m around the spot
+// where it was born, i.e. at its queen on the plateau: the same rule as the save's inner ants
+// (cmdline = own spawn point, radius 100). Ants with a cmdline zone are unchanged.
+float AntPatrolR() { return 100; }   // m (CBOT units); the save's inner ants use 100
+
 extern void object::Attack( )
 {
 	int		list[], i;	// liste des objets cherchés
@@ -38,6 +48,12 @@ extern void object::Attack( )
 	center.y = cmdline(1);	// du centre de la zone
 	center.z = 0;		// à patrouiller
 	distCent = cmdline(2); 	// rayon de la zone
+	if (distCent <= 0)
+	{   // Autocolobot patrol (12-09): no cmdline zone (made by a queen):
+		center.x = position.x;	// patrol around the birth spot (the queen)
+		center.y = position.y;	// instead of radius 0 around (0,0).
+		distCent = AntPatrolR();	// Original: the cmdline zone only.
+	}
 
 	lastPos = position;	// initialise
 	motor(1,1);			// en avant toute
