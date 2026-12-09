@@ -84,7 +84,7 @@ extern void object::CB_B_Guard()
   float lastShot = -100;
   int nkill = 0;
   int raid = 0;                                  // 1 while on a counterattack (2b); 0 = at home
-  float wonT = -100;                             // when we last killed an armed enemy
+  float wonT = -100000;                          // when we last killed an armed enemy (-100000 = never)
   int nraid = 0;
   int rkills = 0;                                // kills during the current raid
   float raidT0 = 0;
@@ -142,12 +142,12 @@ extern void object::CB_B_Guard()
                 + round(abstime() - raidT0) + " e=" + round(energyCell.energyLevel * 100) + " sh=" + round(shieldLevel * 100)
                 + " at=" + round(position.x) + "," + round(position.y));
         raid = 0;
-        wonT = -100;                               // a new raid needs a new won fight
+        wonT = -100000;                            // a new raid needs a new won fight
       }
     }
     else if (HkRaidOn() and abstime() - wonT < HkRaidWindow())
     {   // 2b: start a raid? (the window closes when the enemy can fire again)
-      if (hkLiveArmedNear(position, 1000) >= 0) wonT = -100;
+      if (hkLiveArmedNear(position, 1000) >= 0) wonT = -100000;
       else if (energyCell.energyLevel >= HkRaidE())
       {
         string cover = hkCover(home);
