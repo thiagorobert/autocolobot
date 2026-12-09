@@ -423,8 +423,9 @@ int object::hkServeCell(point fp, point home)
   object fac = hkMine(BotFactory);
   if (fac == null) return 0;
   if (fac.busy()) return 0;
-  goto(fac.position);
-  drop();
+  int eg = goto(fac.position);
+  int ed = drop();
+  hkDeliver("cell", eg, ed, fac);
   move(-6);
   turn(90);
   move(8);
@@ -449,8 +450,9 @@ int object::hkProduce(int cat, string prog, point home)
     if (hkGetTitanium(home) == 0) return 0;
     fac = hkMine(BotFactory);
     if (fac == null) return 0;
-    goto(fac.position);
-    drop();
+    int eg = goto(fac.position);
+    int ed = drop();
+    hkDeliver("ti", eg, ed, fac);
     move(-6);
   }
   int err = 1;
@@ -478,4 +480,14 @@ int object::hkProduce(int cat, string prog, point home)
     wait(0.5);
   }
   return hkServeCell(fp, home);
+}
+
+// 12-09 (factory wrecks): one line per delivery at the BotFactory: goto/drop error codes and how far from the
+// factory's centre we stood (the factory takes Titanium only within 2 m of its centre: err 370 otherwise)
+void object::hkDeliver(string what, int eg, int ed, object fac)
+{
+  if (fac == null) return;
+  point fp = fac.position;
+  message("CBB team=" + team + " deliver " + what + " goto=" + eg + " drop=" + ed
+          + " d=" + round(distance2d(position, fp) * 10) / 10);
 }

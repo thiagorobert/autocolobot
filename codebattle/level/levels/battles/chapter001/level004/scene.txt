@@ -14,6 +14,13 @@ Resume.E text="The stock code-battle map (Blue south, Red north, a river between
 // bot or building dies after 100 hits (1.7 s of point-blank fire).
 Level magnifyDamage=10
 
+// Wrecks (12-09, engine scene line added by autocolobot; stock: no such line = wrecks stay for good). A bot killed
+// by gunfire burns for 15 s, then stays as a Wreck. One that dies inside its BotFactory (a new unit waiting for
+// its cell) leaves its wreck on the spot where the grabber must drop the Titanium: drop() fails (106, "location
+// occupied") and the factory never builds again. With WreckDecay, wrecks shrink away this many game-s after they
+// form. tools/install_cb.sh WRECK=<s> overrides it (WRECK=0 = stock).
+WreckDecay delay=8
+
 // The referee: neutral (team 0), reads and logs the battle, decides the result with endmission().
 LevelController script="cb_referee.txt"
 

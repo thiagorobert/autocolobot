@@ -2203,6 +2203,8 @@ void CPyro::BurnTerminate()
         m_object->SetType(OBJECT_RUINmobilew1); // Wreck (recoverable by Recycler)
     }
     m_object->SetLock(false);
+    // Autocolobot (2026-12-09): ACWRECK log line + the scene's optional WreckDecay (stock: wrecks stay).
+    m_main->AcWreckCreated(m_object, m_burnType);
 }
 
 void CPyro::FallStart()

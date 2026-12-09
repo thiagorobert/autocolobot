@@ -6,7 +6,8 @@
 #                                                              + ai/shared/cb_lof.txt appended to the ground shooters
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
-#   [LOF=0|1] install_cb.sh <stock-A1|stock-B1|quick-A1|quick-B1>     (LOF: line-of-fire mode, default 1)
+#   [LOF=0|1] [WRECK=<s>] install_cb.sh <stock-A1|stock-B1|quick-A1|quick-B1>
+#   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's)
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 VARIANT=${1:?variant: stock-A1 stock-B1 quick-A1 quick-B1}
@@ -29,4 +30,11 @@ for f in cb_a_shooter.txt cb_b_guard.txt; do
   sed "s/^int LofMode() { return [01]; }/int LofMode() { return $LOF; }/" "$HERE/ai/shared/cb_lof.txt" >> "$SAVEDIR/ai/$f"
 done
 cp -r "$HERE/level/levels/battles/chapter001/level004/." "$LV/"
-echo "installed $VARIANT into $SAVEDIR"
+# wreck decay (12-09, engine scene line "WreckDecay delay=<game-s>"): WRECK=<s> overrides the scene's value,
+# WRECK=0 = stock (wrecks of destroyed bots stay for good); unset = whatever scene.txt says
+if [ -n "${WRECK:-}" ]; then
+  case "$WRECK" in ''|*[!0-9.]*) echo "WRECK must be a number of game-s (0 = off)" >&2; exit 1;; esac
+  sed -i '/^WreckDecay /d' "$LV/scene.txt"
+  sed -i "/^Level /a WreckDecay delay=$WRECK" "$LV/scene.txt"
+fi
+echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"

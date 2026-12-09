@@ -4,7 +4,13 @@
 //   CBSTART t=0 T1 ... | T2 ...                                  once, after 2 game-s
 //   CBSTAT t=<s> T1 sh=<shooters> fly=<flyers> gr=<grabbers> bld=<buildings> live=<units with energy>
 //          e=<mean shooter energy> | T2 ...                       every 10 game-s
-//   CBLOST t=<s> team=<n> id=<id> cat=<category number>           a team's unit disappeared (destroyed)
+//          built=<units the team's factory completed> wf=<wrecks within RfWreckNear() of its BotFactory>
+//   CBBUILT t=<s> team=<n> id=<id> cat=<category> n=<built so far>  a unit was completed (radar skips objects
+//          that are locked or dying, so a unit is first seen when its factory unlocks it)
+//   CBLOST t=<s> team=<n> id=<id> cat=<category number> at=<x>,<y> dfac=<m to its team's BotFactory, -1 = none>
+//          a team's unit disappeared (destroyed; position = last seen, at most 1 s earlier)
+//   CBWRECK t=<s> id=<id> team=<n> at=<x>,<y> dfac1=<m> dfac2=<m>   a new Wreck (a bot destroyed by fire burns
+//          15 s, then stays as a Wreck unless the level has WreckDecay)
 //   CBRESULT winner=<1|2|0> reason=<wipe|ko|timeout> t=<s> T1 ... | T2 ... score1=<n> score2=<n>
 //          once; then endmission(): winner 1 -> "YOU WIN", winner 2 or draw -> "YOU LOSE"
 // Rules (this level's, written down in README.md):
@@ -16,6 +22,7 @@ float RfLimit() { return 1500; }   // game-s (25 game-min; about 7 real min head
 float RfKoDelay() { return 20; }   // game-s
 bool RfCam() { return true; }      // camera director: camerafocus() the unit in the closest fight
 float RfCamDwell() { return 8; }   // game-s between camera choices
+float RfWreckNear() { return 8; }  // m: a wreck this close to a BotFactory's centre counts in wf= (12-09)
 // Research rules. false = whatever the engine says (under the autocolobot harness the "all" cheat has done
 // every research for every team: no ResearchCenter needed). true = stock code-battle rules (no research
 // done): the referee clears team 0's research on its first frame, before any team program asks, so both
@@ -89,8 +96,8 @@ string object::rfSummary(int team, float[] r)
   return "T" + team + " sh=" + sh + " fly=" + fly + " gr=" + gr + " bld=" + bld + " live=" + live + " e=" + rf1(em);
 }
 
-// Bots of a team (for the lost-unit log): ids[] and cats[], returns the count.
-int object::rfBotIds(int team, int[] ids, int[] cats)
+// Bots of a team (for the lost-unit log): ids[], cats[] and positions xs[]/ys[], returns the count.
+int object::rfBotIds(int team, int[] ids, int[] cats, float[] xs, float[] ys)
 {
   object[] all = radarall(Any, 0, 360, 0, 1000, 1, team);
   int k = 0;
@@ -101,12 +108,24 @@ int object::rfBotIds(int team, int[] ids, int[] cats)
     if (!rfIsBot(o.category)) continue;
     ids[k] = o.id;
     cats[k] = o.category;
+    point p = o.position;
+    xs[k] = p.x;
+    ys[k] = p.y;
     k = k + 1;
   }
   return k;
 }
 
-void object::rfLostLog(int team, int[] oldIds, int[] oldCats, int nOld, int[] newIds, int nNew, float t)
+// distance (m, 2-D) from (x, y) to the team's nearest BotFactory; -1 if it has none
+float object::rfFacDist(int team, float x, float y)
+{
+  object f = radar(BotFactory, 0, 360, 0, 1000, 1, team);
+  if (f == null) return -1;
+  point p = f.position;
+  return sqrt((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y));
+}
+
+void object::rfLostLog(int team, int[] oldIds, int[] oldCats, float[] oldXs, float[] oldYs, int nOld, int[] newIds, int nNew, float t)
 {
   for (int i = 0; i < nOld; i = i + 1)
   {
@@ -115,7 +134,53 @@ void object::rfLostLog(int team, int[] oldIds, int[] oldCats, int nOld, int[] ne
     {
       if (newIds[j] == oldIds[i]) { found = true; break; }
     }
-    if (!found) message("CBLOST t=" + rf1(t) + " team=" + team + " id=" + oldIds[i] + " cat=" + oldCats[i]);
+    if (!found)
+    {
+      message("CBLOST t=" + rf1(t) + " team=" + team + " id=" + oldIds[i] + " cat=" + oldCats[i]
+              + " at=" + round(oldXs[i]) + "," + round(oldYs[i]) + " dfac=" + rf1(rfFacDist(team, oldXs[i], oldYs[i])));
+    }
+  }
+}
+
+bool rfIn(int[] a, int n, int v)
+{
+  for (int i = 0; i < n; i = i + 1) { if (a[i] == v) return true; }
+  return false;
+}
+
+// units completed since the start: ids not seen before (st[0] = ids in seen[], st[1] = built so far)
+void object::rfBuiltScan(int team, int[] ids, int[] cats, int n, int[] seen, int[] st, float t)
+{
+  for (int i = 0; i < n; i = i + 1)
+  {
+    if (rfIn(seen, st[0], ids[i])) continue;
+    seen[st[0]] = ids[i];
+    st[0] = st[0] + 1;
+    st[1] = st[1] + 1;
+    message("CBBUILT t=" + rf1(t) + " team=" + team + " id=" + ids[i] + " cat=" + cats[i] + " n=" + st[1]);
+  }
+}
+
+// wrecks: log each new one (distance to both teams' BotFactories); wf[0]/wf[1] = wrecks within RfWreckNear()
+// of team 1's / team 2's factory. ws[0] = ids in wseen[].
+void object::rfWrecks(int[] wseen, int[] ws, float[] wf, float t)
+{
+  wf[0] = 0; wf[1] = 0;
+  object[] w = radarall(Wreck, 0, 360, 0, 1000);
+  for (int i = 0; i < sizeof(w); i = i + 1)
+  {
+    object o = w[i];
+    if (o == null) continue;
+    point p = o.position;
+    float d1 = rfFacDist(1, p.x, p.y);
+    float d2 = rfFacDist(2, p.x, p.y);
+    if (d1 >= 0 and d1 < RfWreckNear()) wf[0] = wf[0] + 1;
+    if (d2 >= 0 and d2 < RfWreckNear()) wf[1] = wf[1] + 1;
+    if (rfIn(wseen, ws[0], o.id)) continue;
+    wseen[ws[0]] = o.id;
+    ws[0] = ws[0] + 1;
+    message("CBWRECK t=" + rf1(t) + " id=" + o.id + " team=" + o.team + " at=" + round(p.x) + "," + round(p.y)
+            + " dfac1=" + rf1(d1) + " dfac2=" + rf1(d2));
   }
 }
 
@@ -169,8 +234,17 @@ extern void object::CB_Referee()
           + " " + s1 + " | " + s2);
 
   int ids1[] = {0}; int cats1[] = {0}; int ids2[] = {0}; int cats2[] = {0};
-  int n1 = rfBotIds(1, ids1, cats1);
-  int n2 = rfBotIds(2, ids2, cats2);
+  float xs1[] = {0}; float ys1[] = {0}; float xs2[] = {0}; float ys2[] = {0};
+  int n1 = rfBotIds(1, ids1, cats1, xs1, ys1);
+  int n2 = rfBotIds(2, ids2, cats2, xs2, ys2);
+  // built units: ids present at the start are not counted (st[0] = ids seen, st[1] = built)
+  int seen1[] = {0}; int seen2[] = {0};
+  int st1[] = {0, 0}; int st2[] = {0, 0};
+  for (int i = 0; i < n1; i = i + 1) { seen1[i] = ids1[i]; }
+  for (int i = 0; i < n2; i = i + 1) { seen2[i] = ids2[i]; }
+  st1[0] = n1; st2[0] = n2;
+  int wseen[] = {0}; int ws[] = {0};
+  float wf[] = {0, 0};
   float dead1 = -1;   // game time when team 1 lost its last working unit (-1 = has one)
   float dead2 = -1;
   float tstat = 10;
@@ -186,16 +260,21 @@ extern void object::CB_Referee()
     s2 = rfSummary(2, r2);
 
     int nid1[] = {0}; int ncat1[] = {0}; int nid2[] = {0}; int ncat2[] = {0};
-    int m1 = rfBotIds(1, nid1, ncat1);
-    int m2 = rfBotIds(2, nid2, ncat2);
-    rfLostLog(1, ids1, cats1, n1, nid1, m1, t);
-    rfLostLog(2, ids2, cats2, n2, nid2, m2, t);
-    ids1 = nid1; cats1 = ncat1; n1 = m1;
-    ids2 = nid2; cats2 = ncat2; n2 = m2;
+    float nx1[] = {0}; float ny1[] = {0}; float nx2[] = {0}; float ny2[] = {0};
+    int m1 = rfBotIds(1, nid1, ncat1, nx1, ny1);
+    int m2 = rfBotIds(2, nid2, ncat2, nx2, ny2);
+    rfLostLog(1, ids1, cats1, xs1, ys1, n1, nid1, m1, t);
+    rfLostLog(2, ids2, cats2, xs2, ys2, n2, nid2, m2, t);
+    rfBuiltScan(1, nid1, ncat1, m1, seen1, st1, t);
+    rfBuiltScan(2, nid2, ncat2, m2, seen2, st2, t);
+    rfWrecks(wseen, ws, wf, t);
+    ids1 = nid1; cats1 = ncat1; xs1 = nx1; ys1 = ny1; n1 = m1;
+    ids2 = nid2; cats2 = ncat2; xs2 = nx2; ys2 = ny2; n2 = m2;
 
     if (t >= tstat)
     {
-      message("CBSTAT t=" + rf1(t) + " " + s1 + " | " + s2);
+      message("CBSTAT t=" + rf1(t) + " " + s1 + " built=" + st1[1] + " wf=" + wf[0] + " | " + s2
+              + " built=" + st2[1] + " wf=" + wf[1]);
       tstat = tstat + 10;
     }
     if (RfCam() and t >= tcam)
@@ -226,8 +305,8 @@ extern void object::CB_Referee()
   float tf = abstime() - t0;
   float score1 = 10 * r1[1] + 6 * r1[2] + 3 * r1[3];
   float score2 = 10 * r2[1] + 6 * r2[2] + 3 * r2[3];
-  message("CBRESULT winner=" + winner + " reason=" + reason + " t=" + rf1(tf) + " " + s1 + " | " + s2
-          + " score1=" + score1 + " score2=" + score2);
+  message("CBRESULT winner=" + winner + " reason=" + reason + " t=" + rf1(tf) + " " + s1 + " built=" + st1[1]
+          + " wf=" + wf[0] + " | " + s2 + " built=" + st2[1] + " wf=" + wf[1] + " score1=" + score1 + " score2=" + score2);
   if (winner == 1) endmission(ResultWin, 3);
   else endmission(ResultLost, 3);
   while (true) wait(1);

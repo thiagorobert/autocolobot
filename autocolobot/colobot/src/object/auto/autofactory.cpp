@@ -20,6 +20,7 @@
 
 #include "object/auto/autofactory.h"
 
+#include "common/logger.h"
 #include "common/make_unique.h"
 
 #include "level/robotmain.h"
@@ -34,12 +35,14 @@
 #include "object/object_manager.h"
 #include "object/old_object.h"
 
+#include "object/interface/destroyable_object.h"
 #include "object/interface/program_storage_object.h"
 #include "object/interface/programmable_object.h"
 #include "object/interface/transportable_object.h"
 
 #include "physics/physics.h"
 
+#include "script/cbottoken.h"
 #include "script/script.h"
 
 #include "sound/sound.h"
@@ -118,6 +121,47 @@ void CAutoFactory::Init()
 }
 
 
+// Autocolobot (2026-12-09, code battle): factory log lines (log only; original: none).
+//   ACFACT t=<gt> fac=<id> team=<n> start type=<category>
+//   ACFACT t=<gt> fac=<id> team=<n> err=<code> type=<category> near=<category>:<id>:<dist m>[:T|:L|:D],...
+//          (370 = no Titanium within 2 m of the centre, 371 = a vehicle within 2.5 m; objects within 12 m;
+//           T = carried, L = locked, D = dying)
+//   ACFACT t=<gt> fac=<id> team=<n> done id=<vehicle id or -1> type=<category>
+static std::string AcFactNear(CObject* factory)
+{
+    std::string out;
+    char buf[96];
+    Math::Vector c = factory->GetPosition();
+    for (CObject* obj : CObjectManager::GetInstancePointer()->GetAllObjects())
+    {
+        if (obj == factory) continue;
+        Math::Vector p = obj->GetPosition();
+        if (IsObjectBeingTransported(obj)) continue;     // a carried object's position is its local offset
+        float d = Math::DistanceProjected(c, p) / g_unit;
+        if (d > 12.0f) continue;
+        const char* name = GetObjectName(obj->GetType());
+        std::string flags;
+        if (obj->GetLock()) flags += ":L";
+        if (obj->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(obj)->IsDying()) flags += ":D";
+        snprintf(buf, sizeof(buf), "%s%s:%d:%.1f%s", out.empty() ? "" : ",",
+                 (name != nullptr && name[0] != 0) ? name : "?", obj->GetID(), d, flags.c_str());
+        out += buf;
+    }
+    return out.empty() ? "-" : out;
+}
+
+static void AcFactLog(CRobotMain* main, CObject* factory, const std::string& what)
+{
+    GetLogger()->Info("ACFACT t=%.1f fac=%d team=%d %s\n", main->GetGameTime(), factory->GetID(), factory->GetTeam(),
+                      what.c_str());
+}
+
+static std::string AcTypeName(ObjectType type)
+{
+    const char* name = GetObjectName(type);
+    return (name != nullptr && name[0] != 0) ? name : "?";
+}
+
 // Starts an action
 
 Error CAutoFactory::StartAction(int param)
@@ -137,12 +181,15 @@ Error CAutoFactory::StartAction(int param)
         cargo = SearchCargo();  // transform metal?
         if ( cargo == nullptr )
         {
+            AcFactLog(m_main, m_object, "err=370 type=" + AcTypeName(type) + " near=" + AcFactNear(m_object));
             return ERR_FACTORY_NULL;
         }
         if ( NearestVehicle() )
         {
+            AcFactLog(m_main, m_object, "err=371 type=" + AcTypeName(type) + " near=" + AcFactNear(m_object));
             return ERR_FACTORY_NEAR;
         }
+        AcFactLog(m_main, m_object, "start type=" + AcTypeName(type));
 
         m_program = "";
         SetBusy(true);
@@ -389,6 +436,8 @@ bool CAutoFactory::EventProcess(const Event &event)
             }
 
             vehicle = SearchVehicle();
+            AcFactLog(m_main, m_object, "done id=" + std::to_string(vehicle != nullptr ? static_cast<int>(vehicle->GetID()) : -1)
+                      + " type=" + AcTypeName(m_type));
             if ( vehicle != nullptr )
             {
                 assert(vehicle->Implements(ObjectInterfaceType::Movable));

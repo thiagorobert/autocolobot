@@ -385,8 +385,9 @@ int object::bzServeCell(point fp, point home)
   object fac = bzMine(BotFactory);
   if (fac == null) return 0;
   if (fac.busy()) return 0;
-  goto(fac.position);
-  drop();
+  int eg = goto(fac.position);
+  int ed = drop();
+  bzDeliver("cell", eg, ed, fac);
   move(-6);
   turn(90);
   move(8);
@@ -411,8 +412,9 @@ int object::bzProduce(int cat, point home)
     if (bzGetTitanium(home) == 0) return 0;
     fac = bzMine(BotFactory);
     if (fac == null) return 0;
-    goto(fac.position);
-    drop();
+    int eg = goto(fac.position);
+    int ed = drop();
+    bzDeliver("ti", eg, ed, fac);
     move(-6);
   }
   int err = 1;
@@ -440,4 +442,14 @@ int object::bzProduce(int cat, point home)
     wait(0.5);
   }
   return bzServeCell(fp, home);
+}
+
+// 12-09 (factory wrecks): one line per delivery at the BotFactory: goto/drop error codes and how far from the
+// factory's centre we stood (the factory takes Titanium only within 2 m of its centre: err 370 otherwise)
+void object::bzDeliver(string what, int eg, int ed, object fac)
+{
+  if (fac == null) return;
+  point fp = fac.position;
+  message("CBA team=" + team + " deliver " + what + " goto=" + eg + " drop=" + ed
+          + " d=" + round(distance2d(position, fp) * 10) / 10);
 }

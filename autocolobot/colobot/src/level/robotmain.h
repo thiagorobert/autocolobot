@@ -485,6 +485,11 @@ public:
     void        ToggleAutocolobot();
     void        LogAutocolobotStatus();  // Autocolobot: excitement-metrics status line
     void        LogAcGun();  // Autocolobot: ACGUN shot/hit counters (log only)
+    // Autocolobot: wrecks (2026-12-09, code battle). A bot destroyed by fire (every gun) burns, then stays as a
+    // Wreck for good (stock). Scene line "WreckDecay delay=<game-s>" makes such wrecks vanish that long after
+    // they form; 0 / no line = stock. ACWRECK log lines either way.
+    void        AcWreckCreated(CObject* wreck, ObjectType was);  //!< CPyro::BurnTerminate: log + schedule decay
+    void        AcWreckFrame();                                  //!< removes the wrecks whose decay time has come
     // Autocolobot: manual control of a unit with Tab while the autocam runs (2026-12-08; robotmain.cpp
     // "Manual control"). Original: Tab selects, but a running program blocks driving and firing.
     bool        AcManualKey(const Event& event);     //!< key-down hook; true = key consumed
@@ -646,6 +651,8 @@ protected:
     bool            m_cheatAutocolobot = false;    // Autocolobot mode.
     float           m_acNextStatusTime = 0.0f;     // Autocolobot: next ACSTATUS log (game time)
     int             m_acStatusCount = 0;           // Autocolobot: ACSTATUS lines written
+    float           m_acWreckDecay = 0.0f;         // Autocolobot: scene WreckDecay delay (game-s; 0 = stock, wrecks stay)
+    std::map<int, float> m_acWreckDue;             // Autocolobot: wreck id -> game time it vanishes
     int             m_acFrames = 0;                // Autocolobot: frames since the last ACSTATUS (log only)
     float           m_acFramesReal = 0.0f;         // Autocolobot: real seconds over those frames
     float           m_acFramesGame0 = 0.0f;        // Autocolobot: game time at the last ACSTATUS

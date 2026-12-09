@@ -2017,6 +2017,45 @@ void CRobotMain::LogAcGun()
     GetLogger()->Info("ACGUN t=%.1f%s\n", m_gameTime, line.c_str());
 }
 
+// Autocolobot: a bot became a Wreck (CPyro::BurnTerminate) or a building a ruin. Log it, and schedule the
+// wreck's removal if the scene asked for WreckDecay (buildings' ruins are never removed).
+// ACWRECK t=<gt> id=<id> team=<n> was=<category> kind=<wreck|ruin> at=<x>,<y> [decay=<gt>]
+void CRobotMain::AcWreckCreated(CObject* wreck, ObjectType was)
+{
+    if (wreck == nullptr) return;
+    bool bot = wreck->GetType() == OBJECT_RUINmobilew1;
+    Math::Vector p = wreck->GetPosition() / g_unit;
+    const char* name = GetObjectName(was);
+    char due[32] = "";
+    if (bot && m_acWreckDecay > 0.0f)
+    {
+        m_acWreckDue[wreck->GetID()] = m_gameTime + m_acWreckDecay;
+        snprintf(due, sizeof(due), " decay=%.1f", m_gameTime + m_acWreckDecay);
+    }
+    GetLogger()->Info("ACWRECK t=%.1f id=%d team=%d was=%s kind=%s at=%.1f,%.1f%s\n", m_gameTime, wreck->GetID(),
+                      wreck->GetTeam(), (name != nullptr && name[0] != 0) ? name : "?", bot ? "wreck" : "ruin",
+                      p.x, p.z, due);
+}
+
+// Autocolobot: scene WreckDecay. A due wreck shrinks away in 2 s (the stock flag-removal effect, PT_FLDELETE,
+// which deletes the object at its end). Skipped if the wreck is gone or carried (stock Recycler / grabber).
+void CRobotMain::AcWreckFrame()
+{
+    for (auto it = m_acWreckDue.begin(); it != m_acWreckDue.end(); )
+    {
+        if (m_gameTime < it->second) { ++it; continue; }
+        int id = it->first;
+        it = m_acWreckDue.erase(it);
+        CObject* obj = m_objMan->GetObjectById(id);
+        if (obj == nullptr) continue;
+        if (obj->GetType() != OBJECT_RUINmobilew1) continue;
+        if (IsObjectBeingTransported(obj)) continue;
+        Math::Vector p = obj->GetPosition() / g_unit;
+        GetLogger()->Info("ACWRECK t=%.1f id=%d gone at=%.1f,%.1f\n", m_gameTime, id, p.x, p.z);
+        m_engine->GetPyroManager()->Create(Gfx::PT_FLDELETE, obj);
+    }
+}
+
 CObject* CRobotMain::GetSelectObject()
 {
     if (m_selectObject != nullptr) return m_selectObject;
@@ -2670,6 +2709,9 @@ bool CRobotMain::EventFrame(const Event &event)
                 }
             }
 
+            // Autocolobot: scene WreckDecay (no-op unless the scene sets it).
+            AcWreckFrame();
+
             // Autocolobot: periodic status line for the excitement metrics (log only,
             // no gameplay effect; original: no such line). Every 10 game-s.
             m_acFrames++;
@@ -2972,6 +3014,8 @@ void CRobotMain::CreateScene(bool soluce, bool fixScene, bool resetObject)
         m_teamFinished.clear();
         m_scoreboard.reset();
         m_globalMagnifyDamage = 1.0f;
+        m_acWreckDecay = 0.0f;   // Autocolobot: stock (wrecks stay) unless the scene says WreckDecay
+        m_acWreckDue.clear();
         m_obligatoryTokens.clear();
         m_mapShow = true;
         m_mapImage = false;
@@ -3365,6 +3409,16 @@ void CRobotMain::CreateScene(bool soluce, bool fixScene, bool resetObject)
                 m_missionType = line->GetParam("type")->AsMissionType(MISSION_NORMAL);
                 m_globalMagnifyDamage = line->GetParam("magnifyDamage")->AsFloat(1.0f);
 
+                continue;
+            }
+
+            // Autocolobot (2026-12-09): "WreckDecay delay=<game-s>": wrecks of bots destroyed by fire vanish that
+            // long after they form (AcWreckFrame). Original: no such line; wrecks stay for good (delay 0 = stock).
+            if (line->GetCommand() == "WreckDecay" && !resetObject)
+            {
+                m_acWreckDecay = line->GetParam("delay")->AsFloat(0.0f);
+                if (m_acWreckDecay < 0.0f) m_acWreckDecay = 0.0f;
+                GetLogger()->Info("ACWRECK decay=%.1f (scene WreckDecay)\n", m_acWreckDecay);
                 continue;
             }
 
