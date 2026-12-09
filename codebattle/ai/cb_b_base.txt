@@ -177,6 +177,7 @@ object object::hkTiAt(point p, float r)
 // End holding a Titanium; returns 1 on success.
 int object::hkGetTitanium(point home)
 {
+  hkCharge(0.25);
   if (hkCarrying(Titanium)) return 1;
   if (load != null) drop();                      // holding something else: put it down here
 
@@ -222,6 +223,7 @@ int object::hkGetTitanium(point home)
 // go to an item and grab it; returns 1 if it is now in the claw
 int object::hkTake(object o)
 {
+  hkCharge(0.25);
   if (o == null) return 0;
   int cat = o.category;
   point p = o.position;
@@ -239,6 +241,7 @@ int object::hkTake(object o)
 // End holding a charged PowerCell; returns 1 on success.
 int object::hkGetCell(point home)
 {
+  hkCharge(0.25);
   if (hkCarrying(PowerCell)) { if (load.energyLevel > 0.9) return 1; }
   object st = hkMine(PowerStation);
   if (hkCarrying(PowerCell) and st != null)
@@ -302,6 +305,7 @@ int object::hkBuildHere(int cat)
 // fetch a Titanium, carry it near slot, drop it, build; up to 4 spots around the slot
 int object::hkBuild(int cat, point slot, point home)
 {
+  hkCharge(0.25);
   for (int k = 0; k < 4; k = k + 1)
   {
     if (hkGetTitanium(home) == 0) { wait(1); return 0; }
@@ -326,15 +330,24 @@ int object::hkBuild(int cat, point slot, point home)
   return 0;
 }
 
-// recharge the grabber itself at our PowerStation when low
+// recharge the grabber itself at our PowerStation. A grabber drives a full cell flat in ~200 s, so one
+// job (ore -> Converter -> PowerPlant -> new bot) can drain it: 0.5 between jobs, and hkCharge(0.25) before
+// every trip inside a job (12-08: a grabber at 0.36 started a job and stopped dead at 0, which ended its team).
 void object::hkSelfCare(point home)
 {
+  hkCharge(0.5);
+}
+
+void object::hkCharge(float lim)
+{
   if (energyCell == null) return;
-  if (energyCell.energyLevel > 0.35) return;
+  if (energyCell.energyLevel > lim) return;
   object st = hkMine(PowerStation);
   if (st == null) return;
+  float e0 = energyCell.energyLevel;
+  float t0 = abstime();
   goto(st.position);
-  float tq = abstime() + 20;
+  float tq = abstime() + 25;
   while (abstime() < tq)
   {
     if (energyCell == null) return;
@@ -342,6 +355,9 @@ void object::hkSelfCare(point home)
     if (hkMine(PowerStation) == null) return;
     wait(0.5);
   }
+  if (energyCell == null) return;
+  message("CBB team=" + team + " recharge from=" + round(e0 * 100) + " to="
+          + round(energyCell.energyLevel * 100) + " dur=" + round(abstime() - t0));
 }
 
 // ---------------------------------------------------------------- research (only if not done:
@@ -399,6 +415,7 @@ object object::hkWaiting(point fp)
 // give the waiting bot our charged cell, then get out of its way (it backs out of the factory)
 int object::hkServeCell(point fp, point home)
 {
+  hkCharge(0.25);
   if (hkWaiting(fp) == null) return 0;
   if (hkGetCell(home) == 0) return 0;
   object w = hkWaiting(fp);

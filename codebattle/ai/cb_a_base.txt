@@ -139,6 +139,7 @@ object object::bzTiAt(point p, float r)
 // End holding a Titanium; returns 1 on success.
 int object::bzGetTitanium(point home)
 {
+  bzCharge(0.25);
   if (bzCarrying(Titanium)) return 1;
   if (load != null) drop();                      // holding something else: put it down here
 
@@ -184,6 +185,7 @@ int object::bzGetTitanium(point home)
 // go to an item and grab it; returns 1 if it is now in the claw
 int object::bzTake(object o)
 {
+  bzCharge(0.25);
   if (o == null) return 0;
   int cat = o.category;
   point p = o.position;
@@ -201,6 +203,7 @@ int object::bzTake(object o)
 // End holding a charged PowerCell; returns 1 on success.
 int object::bzGetCell(point home)
 {
+  bzCharge(0.25);
   if (bzCarrying(PowerCell)) { if (load.energyLevel > 0.9) return 1; }
   object st = bzMine(PowerStation);
   if (bzCarrying(PowerCell) and st != null)
@@ -264,6 +267,7 @@ int object::bzBuildHere(int cat)
 // fetch a Titanium, carry it near slot, drop it, build; up to 4 spots around the slot
 int object::bzBuild(int cat, point slot, point home)
 {
+  bzCharge(0.25);
   for (int k = 0; k < 4; k = k + 1)
   {
     if (bzGetTitanium(home) == 0) { wait(1); return 0; }
@@ -288,15 +292,24 @@ int object::bzBuild(int cat, point slot, point home)
   return 0;
 }
 
-// recharge the grabber itself at our PowerStation when low
+// recharge the grabber itself at our PowerStation. A grabber drives a full cell flat in ~200 s, so one
+// job (ore -> Converter -> PowerPlant -> new bot) can drain it: 0.5 between jobs, and bzCharge(0.25) before
+// every trip inside a job (12-08: a grabber at 0.36 started a job and stopped dead at 0, which ended its team).
 void object::bzSelfCare(point home)
 {
+  bzCharge(0.5);
+}
+
+void object::bzCharge(float lim)
+{
   if (energyCell == null) return;
-  if (energyCell.energyLevel > 0.35) return;
+  if (energyCell.energyLevel > lim) return;
   object st = bzMine(PowerStation);
   if (st == null) return;
+  float e0 = energyCell.energyLevel;
+  float t0 = abstime();
   goto(st.position);
-  float tq = abstime() + 20;
+  float tq = abstime() + 25;
   while (abstime() < tq)
   {
     if (energyCell == null) return;
@@ -304,6 +317,9 @@ void object::bzSelfCare(point home)
     if (bzMine(PowerStation) == null) return;
     wait(0.5);
   }
+  if (energyCell == null) return;
+  message("CBA team=" + team + " recharge from=" + round(e0 * 100) + " to="
+          + round(energyCell.energyLevel * 100) + " dur=" + round(abstime() - t0));
 }
 
 // ---------------------------------------------------------------- research (only if not done:
@@ -361,6 +377,7 @@ object object::bzWaiting(point fp)
 // give the waiting bot our charged cell, then get out of its way (it backs out of the factory)
 int object::bzServeCell(point fp, point home)
 {
+  bzCharge(0.25);
   if (bzWaiting(fp) == null) return 0;
   if (bzGetCell(home) == 0) return 0;
   object w = bzWaiting(fp);
