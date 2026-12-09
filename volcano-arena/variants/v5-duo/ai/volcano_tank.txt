@@ -12,6 +12,24 @@
 //    CBOT (distance - 4 < 5 world). A blocked tank sidesteps instead.
 //  - burst lengths unchanged (0.05 s; 0.2 s in the cleanup).
 // Log-only telemetry every 30 s: "TNK <id> sh=<shots fired> bl=<shots blocked by a squadmate>".
+// Unstick (2026-12-08, vegetation: solid trees and bushes beside the corridor, human via the Chief): a
+// time-based watchdog replaces the old per-branch stuck counters. While the tank is trying to drive and has
+// not moved 3 m for STUCK_T() game s, it backs up for 2 s, drives 2.5 s at 60-90 deg off its goal (side
+// alternating on repeated tries), then faces the goal again. Shooting does not count as stuck.
+// Log: "UNSTK <id> try=<n> idle=<s> pos=<x>,<y>" per manoeuvre, "UNSTK <id> done dur=<s> tries=<n>" when it
+// moves again (dur from the last progress).
+// Stray rule (2026-12-08, human via the Chief): spawned ants have no patrol zone and walk off across the map.
+// The cleanup hunts only ants within ARENA_R() of the plateau centre, and the v5-duo scene counts only those
+// for the win (EndMissionTake AlienAnt dist=600), so a walk-off stray can neither pull a tank to the map edge
+// nor keep the game going.
+// Energy (2026-12-08, human via the Chief: in the vegetation show game every unit ended out of energy):
+// below max(PWR_MIN(), 0.10 + PWR_PERM() x distance to the PowerStation) the tank drives to the station
+// (with the unstick watchdog), waits nearby while another of our units is on the pad, goto()s onto the pad
+// and charges to 0.95 (or until the level stops rising for 6 s: station empty / not on the pad), then backs
+// off the pad and rejoins. No station, or an empty one (its own reserve: 4 energy units = 0.4 of a
+// NuclearCell, refilled only on TR_POWER ground, which the volcano has none of): it fights on and logs
+// "ACPWR <id> low" every 60 s. Log: "ACPWR <id> go e= d=", "ACPWR <id> waited=<s>",
+// "ACPWR <id> charged e= from= dur= pad= <full|stalled>".
 //
 // v5-duo (2026-12-08): the stray-ant fix. In the cleanup hunt (queens dead) each tank used to chase
 // ants[id % 3] of its own radarall list, so with some tanks dead the survivors could all chase the
@@ -22,12 +40,23 @@
 float GUNH() { return 1.6; }      // muzzle height above position.z (cannon part y=5.3 + muzzle 1, world/4)
 float BULLET() { return 50.0; }   // PARTIGUN1 200 world/s = 50 CBOT/s
 
+float STUCK_T() { return 6.0; }   // game s without 3 m of progress while driving
+float ARENA_R() { return 600.0; } // ants farther than this from the plateau centre are walk-off strays
+float PWR_MIN() { return 0.25; }  // recharge below this energy level ...
+float PWR_PERM() { return 0.00015; } // ... or 0.10 + this x m to the station (tank ~0.033/game-min at 3.7 m/s)
+
 extern void object::VolcanoTank()
 {
   errmode(0);
   int tick = 0;
-  point prev = position;
-  int stuck = 0;
+  bool moving = false;    // the last step commanded driving (not shooting)
+  point goal = position;  // where that drive was heading
+  point anchor = position;
+  float tprog = abstime();
+  float tstk0 = 0;
+  int ustk = 0;           // unstick tries in the current episode
+  float tpwlog = 0;
+  float tpwretry = 0;     // after a recharge that did not get above the limit: no retry before this
   int nsh = 0;
   int nbl = 0;
   float tlog = abstime() + 30;
@@ -35,10 +64,51 @@ extern void object::VolcanoTank()
   while (true)
   {
     tick = tick + 1;
+    // --- unstick watchdog (see header) ---
+    if (!moving or distance2d(position, anchor) > 3)
+    {
+      if (moving && ustk > 0)
+      {
+        message("UNSTK " + id + " done dur=" + round(abstime() - tstk0) + " tries=" + ustk);
+        ustk = 0;
+      }
+      anchor = position;
+      tprog = abstime();
+    }
+    else if (abstime() - tprog > STUCK_T())
+    {
+      if (ustk == 0) tstk0 = tprog;
+      ustk = ustk + 1;
+      message("UNSTK " + id + " try=" + ustk + " idle=" + round(abstime() - tprog) + " pos=" + round(position.x) + "," + round(position.y));
+      unstick(ustk, goal);
+      anchor = position;
+      tprog = abstime();
+    }
+    moving = false;
     if (abstime() > tlog)
     {
       message("TNK " + id + " sh=" + nsh + " bl=" + nbl);
       tlog = abstime() + 30;
+    }
+
+    // --- energy (see header) ---
+    int pw = power_state();
+    if (pw == 1 and abstime() > tpwretry)
+    {
+      recharge();
+      if (power_state() != 0) tpwretry = abstime() + 120;   // station empty or pad missed: fight on a while
+      anchor = position;
+      tprog = abstime();
+      continue;
+    }
+    if (pw == 1) pw = 4;
+    if (pw >= 2 and abstime() > tpwlog)
+    {
+      string why = "none";
+      if (pw == 3) why = "empty";
+      if (pw == 4) why = "retry_later";
+      message("ACPWR " + id + " low e=" + round(energyCell.energyLevel * 100) / 100 + " station=" + why);
+      tpwlog = abstime() + 60;
     }
 
     object queen = radar(AlienQueen, 0, 360, 0, 5000);
@@ -67,14 +137,30 @@ extern void object::VolcanoTank()
       {
         if (shoot(ants[0], 0.2) == 1) nsh = nsh + 1;
         else { nbl = nbl + 1; sidestep(); }
-        prev = position;
-        stuck = 0;
         continue;
       }
 
-      int k = tank_rank();               // v5-duo stray fix (was: id % 3)
-      if (k >= na) k = na - 1;
-      point tp = ants[k].position;
+      // the k-th nearest ant INSIDE the arena, k = rank among the live tanks (v5-duo stray fix; was id % 3)
+      int k = tank_rank();
+      point ctr;
+      ctr.x = 0;
+      ctr.y = 0;
+      ctr.z = 0;
+      int pick = -1;
+      int seen = 0;
+      int ia = 0;
+      while (ia < na)
+      {
+        if (distance2d(ants[ia].position, ctr) < ARENA_R())
+        {
+          pick = ia;
+          if (seen == k) break;
+          seen = seen + 1;
+        }
+        ia = ia + 1;
+      }
+      if (pick < 0) { motor(0, 0); wait(1); continue; }   // only walk-off strays left (they don't count)
+      point tp = ants[pick].position;
 
       float b = atan2(tp.y - position.y, tp.x - position.x);
       float hh = topo(position);
@@ -112,20 +198,8 @@ extern void object::VolcanoTank()
       gp.y = position.y + 40 * sin(b + bestoff);
       turn(direction(gp));
       motor(1, 1); wait(1.5); motor(0, 0);
-
-      if (distance2d(prev, position) < 2)
-      {
-        stuck = stuck + 1;
-        if (stuck > 2)
-        {
-          motor(-1, -1); wait(1.5);
-          turn(90 + rand() * 180);
-          motor(1, 1); wait(3); motor(0, 0);
-          stuck = 0;
-        }
-      }
-      else { stuck = 0; }
-      prev = position;
+      moving = true;
+      goal = tp;
       continue;
     }
 
@@ -151,7 +225,8 @@ extern void object::VolcanoTank()
       else nbl = nbl + 1;
       if (queen != null) turn(direction(queen.position));
       motor(1, 1); wait(1.5); motor(0, 0);
-      prev = position;
+      moving = true;
+      if (queen != null) goal = queen.position;
       continue;
     }
 
@@ -212,20 +287,8 @@ extern void object::VolcanoTank()
     motor(1, 1);
     wait(2);
     motor(0, 0);
-
-    if (distance(prev, position) < 3)
-    {
-      stuck = stuck + 1;
-      if (stuck > 3)
-      {
-        motor(-1, -1); wait(1);
-        turn(td + 90);
-        motor(1, 1); wait(2); motor(0, 0);
-        stuck = 0;
-      }
-    }
-    else { stuck = 0; }
-    prev = position;
+    moving = true;
+    goal = target.position;
 
     if (tick % 15 == 0 && queen != null)
       message("qd=" + qdist + " hp=" + shieldLevel);
@@ -290,6 +353,118 @@ bool object::friend_in_line(point q, float av)
 }
 
 // v5-duo: this tank's rank by id among the live TrackedShooters (0 = lowest id alive)
+// Back up, then drive around the obstacle at 60-90 deg off the goal (alternating sides), then face the goal.
+void object::unstick(int n, point g)
+{
+  motor(-1, -1); wait(2);
+  motor(0, 0);
+  float side = 60 + 30 * rand();
+  if (n % 2 == 0) side = -side;
+  turn(direction(g) + side);
+  motor(1, 1); wait(2.5); motor(0, 0);
+  turn(direction(g));
+}
+
+// 0 = fine, 1 = go recharge, 2 = low but no station, 3 = low but the station is empty (see header)
+int object::power_state()
+{
+  if (energyCell == null) return 0;
+  object st = radar(PowerStation, 0, 360, 0, 5000);
+  float lim = PWR_MIN();
+  if (st != null)
+  {
+    float l2 = 0.10 + distance2d(position, st.position) * PWR_PERM();
+    if (l2 > lim) lim = l2;
+  }
+  if (energyCell.energyLevel >= lim) return 0;
+  if (st == null) return 2;
+  if (st.energyLevel < 0.05) return 3;
+  return 1;
+}
+
+// true if another of our units is on (or right at) the station's pad
+bool object::pad_busy(object st)
+{
+  int cats[];
+  cats[0] = TrackedShooter;
+  cats[1] = WingedShooter;
+  object[] u = radarall(cats, 0, 360, 0, 5000);
+  int i = 0;
+  while (i < sizeof(u))
+  {
+    if (u[i].id != id and distance(u[i].position, st.position) < 4) return true;   // 3-D: a flyer above it is not on it
+    i = i + 1;
+  }
+  return false;
+}
+
+// motor bursts toward p until within r m, with the unstick watchdog (10 game-min safety cap)
+void object::drive_to(point p, float r)
+{
+  point anchor = position;
+  float tprog = abstime();
+  float t0 = abstime();
+  float tstk0 = 0;
+  int n = 0;
+  while (distance2d(position, p) > r and abstime() - t0 < 600)
+  {
+    turn(direction(p));
+    motor(1, 1); wait(1.5); motor(0, 0);
+    if (distance2d(position, anchor) > 3)
+    {
+      if (n > 0)
+      {
+        message("UNSTK " + id + " done dur=" + round(abstime() - tstk0) + " tries=" + n);
+        n = 0;
+      }
+      anchor = position;
+      tprog = abstime();
+    }
+    else if (abstime() - tprog > STUCK_T())
+    {
+      if (n == 0) tstk0 = tprog;
+      n = n + 1;
+      message("UNSTK " + id + " try=" + n + " idle=" + round(abstime() - tprog) + " pos=" + round(position.x) + "," + round(position.y));
+      unstick(n, p);
+      anchor = position;
+      tprog = abstime();
+    }
+  }
+}
+
+void object::recharge()
+{
+  object st = radar(PowerStation, 0, 360, 0, 5000);
+  if (st == null) return;
+  float t0 = abstime();
+  float e0 = energyCell.energyLevel;
+  message("ACPWR " + id + " go e=" + round(e0 * 100) / 100 + " d=" + round(distance2d(position, st.position)));
+  drive_to(st.position, 20);
+  motor(0, 0);
+  float tw = abstime();
+  while (pad_busy(st) and abstime() - tw < 120) wait(2);
+  if (abstime() - tw > 1) message("ACPWR " + id + " waited=" + round(abstime() - tw));
+  goto(st.position);
+  float elast = energyCell.energyLevel;
+  float tlast = abstime();
+  float st0 = st.energyLevel;
+  float pad0 = distance(position, st.position);
+  while (energyCell.energyLevel < 0.95)
+  {
+    wait(1);
+    if (energyCell.energyLevel > elast + 0.001)
+    {
+      elast = energyCell.energyLevel;
+      tlast = abstime();
+    }
+    if (abstime() - tlast > 6) break;
+  }
+  string how = "full";
+  if (energyCell.energyLevel < 0.95) how = "stalled";
+  message("ACPWR " + id + " charged e=" + round(energyCell.energyLevel * 100) / 100 + " from=" + round(e0 * 100) / 100 + " dur=" + round(abstime() - t0) + " pad=" + round(pad0 * 10) / 10 + "/" + round(distance(position, st.position) * 10) / 10 + " st=" + round(st0 * 100) / 100 + "->" + round(st.energyLevel * 100) / 100 + " " + how);
+  motor(-1, -1); wait(2); motor(0, 0);
+}
+
 int object::tank_rank()
 {
   object[] t = radarall(TrackedShooter, 0, 360, 0, 5000);
