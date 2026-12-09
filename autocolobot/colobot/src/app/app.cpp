@@ -182,9 +182,9 @@ CApplication::CApplication(CSystemUtils* systemUtils)
         m_substepBudgetMs = std::max(0.0f, static_cast<float>(atof(v)));
     if (const char* v = getenv("COLOBOT_SUBSTEP_MAXSTEP"))
         m_substepMaxStep = std::max(0.0f, static_cast<float>(atof(v)));
-    // COLOBOT_SEED: seed rand() (Math::Rand, CBOT rand()), for varied headless batches: with
-    // COLOBOT_FIXED_FRAME an unseeded as-is game is the same every run (seeded ones still diverge after
-    // a few game-minutes, cause unknown). Original: never seeded.
+    // COLOBOT_SEED: seed rand() (Math::Rand, CBOT rand()), for varied headless batches. With
+    // COLOBOT_FIXED_FRAME and a fixed COLOBOT_SUBSTEPS a seeded game replays exactly (since 2026-12-09: the pyro
+    // effects are processed in creation order, not heap-address order). Original: never seeded.
     if (const char* v = getenv("COLOBOT_SEED"))
         srand(static_cast<unsigned>(strtoul(v, nullptr, 10)));
     if (const char* v = getenv("COLOBOT_FIXED_FRAME"))   // seconds, or "1/<fps>"

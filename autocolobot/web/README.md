@@ -126,7 +126,8 @@ It exits with the game's exit code. Engine environment switches (all off nativel
 | `COLOBOT_IPF_SCALE=1` | CBOT instructions per (sub)step × max(1, step / `COLOBOT_IPF_REF`), REF 0.005 game-s (v5-duo native headless: ~760 fps × speed 4) | `ipf=` (default 1) |
 | `COLOBOT_SPEED=<f>` | game speed of autocolobot mode (default 4) | `speed=` (default 4; 2 on the low preset, i.e. no GPU) |
 | `COLOBOT_FIXED_FRAME=1/60` | every frame advances 1/60 s of real time instead of the clock's: Node then steps exactly like a 60-fps browser, at full speed | — |
-| `COLOBOT_SEED=<n>` | seed `rand()`. Unseeded, fixed-frame as-is games repeated exactly. Seeded runs are not fully repeatable either: the same seed, build and switches matched for ~4 game-min, then diverged in the queen fight (cause not found), so batch games are independent samples | — |
+| `COLOBOT_SEED=<n>` | seed `rand()`. With `COLOBOT_FIXED_FRAME` and a fixed `COLOBOT_SUBSTEPS` (not `auto`, which follows the wall clock) a seeded game replays exactly, so batches can be seed-paired. Before 2026-12-09 the same seed diverged after ~4 game-min: the pyro effects were kept in a `std::set` of pointers, i.e. processed in heap-address order, and each draws `rand()` (now a list in creation order) | — |
+| `COLOBOT_DETTRACE=1` | log only: one `ACDET` line per simulation step (step, game time, `Math::Rand` calls so far, a hash of every object's state, a hash of the particles), to check that two runs are identical (`cmp`) and find the step where they part | — |
 
 Why: at 60 fps × speed 4 a frame is 0.067 game-s, against ~0.005 natively headless. Bullets then
 jump 13 units per step past hit radii of 5, and CBOT runs a fixed 100 instructions per frame,

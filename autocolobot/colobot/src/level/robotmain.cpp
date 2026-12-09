@@ -2591,9 +2591,42 @@ void CRobotMain::InitEye()
 }
 
 //! Advances the entire scene
+// Autocolobot (2026-12-09): COLOBOT_DETTRACE=1 (log only; for checking that two runs of the same seeded
+// fixed-frame game are identical, and finding where they part): at every simulation step one "ACDET" line with
+// the step number, game time, the calls of Math::Rand so far, a hash of every object's id, type, position,
+// rotation, shield and energy, and a hash of the particles. Found the pyro-order divergence (pyro_manager.h).
+static void AcDetTrace(CObjectManager* objMan, Gfx::CParticle* particle, float gameTime)
+{
+    static const bool on = getenv("COLOBOT_DETTRACE") != nullptr && std::string(getenv("COLOBOT_DETTRACE")) == "1";
+    if (!on) return;
+    static long long step = 0;
+    step++;
+    unsigned long long h = 1469598103934665603ULL;   // FNV-1a
+    auto mix = [&h](const void* p, size_t n)
+    {
+        for (size_t i = 0; i < n; i++) { h ^= static_cast<const unsigned char*>(p)[i]; h *= 1099511628211ULL; }
+    };
+    int objects = 0;
+    for (CObject* obj : objMan->GetAllObjects())
+    {
+        int id = obj->GetID(), type = obj->GetType();
+        Math::Vector pos = obj->GetPosition(), rot = obj->GetRotation();
+        float shield = obj->Implements(ObjectInterfaceType::Shielded) ? dynamic_cast<CShieldedObject*>(obj)->GetShield() : -1.0f;
+        float energy = obj->Implements(ObjectInterfaceType::Powered) ? GetObjectEnergyLevel(obj) : -1.0f;
+        mix(&id, sizeof(id)); mix(&type, sizeof(type)); mix(&pos, sizeof(pos)); mix(&rot, sizeof(rot));
+        mix(&shield, sizeof(shield)); mix(&energy, sizeof(energy));
+        objects++;
+    }
+    int particles = 0;
+    unsigned long long ph = particle != nullptr ? particle->AcStateHash(particles) : 0;
+    GetLogger()->Info("ACDET n=%lld t=%.6f rand=%llu objs=%d h=%016llx parts=%d ph=%016llx\n", step, gameTime,
+                      Math::AcRandCalls(), objects, h, particles, ph);
+}
+
 bool CRobotMain::EventFrame(const Event &event)
 {
     m_time += event.rTime;
+    AcDetTrace(m_objMan.get(), m_particle, m_gameTime);   // Autocolobot (log only; off unless COLOBOT_DETTRACE=1)
 
     m_water->EventProcess(event);
     m_cloud->EventProcess(event);
