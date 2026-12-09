@@ -55,7 +55,7 @@ Page parameters (all optional; the full list is at the top of `index.html`):
   MSAA 2, particle density 1, terrain shadows off; the rest are engine defaults) and creates
   `/save/savegame/Player` (the player profile's `.gam` files).
 - **Outcome:** at the end of the battle the engine calls `Module.onGameResult('WIN'|'LOSE',
-  gameSeconds)`; the page shows it over the canvas, then `Module.onExit(code)` fires (code 0 either
+  gameSeconds)` (game time since the level loaded); the page shows it over the canvas, then `Module.onExit(code)` fires (code 0 either
   way). Test drivers can read `window.acweb` (`state`, `result`, `gameSeconds`, `exitCode`, `size`).
 - No COOP/COEP headers are needed: the build has no threads.
 
@@ -86,6 +86,7 @@ engine uses its defaults. The log file goes to `./saves/log.txt` under the worki
 | Graphics | GL 3.3 device only, on a WebGL 2 (OpenGL ES 3.0) context; gl14/gl21 and EXT framebuffers not built; the GL version is reported as 3.3; GLEW is Emscripten's emulation; wireframe/debug-line calls are no-ops; textures uploaded as RGBA; buffers never mapped | `glutil.cpp`, `gl33device.cpp`, `glframebuffer.*` |
 | Shadow map | `DEPTH_COMPONENT24` (WebGL 2 has no 32-bit normalized depth), `CLAMP_TO_EDGE` instead of `CLAMP_TO_BORDER` + border colour, the white border emulated in `fs_normal.glsl` (`#ifdef GL_ES`); only the offscreen (framebuffer) path | `glframebuffer.cpp`, `gl33device.cpp`, `engine.cpp`, `fs_normal.glsl` |
 | Anisotropy | `EXT_texture_filter_anisotropic` enabled with `emscripten_webgl_enable_extension`, used only if the browser has it | `gl33device.cpp` |
+| Multi-draw | `glMultiDrawArrays` (text, debug lines) only with `WEBGL_multi_draw` (Chromium); without it (Firefox, Safari) one `glDrawArrays` per primitive | `gl33device.cpp` |
 | Terrain | each texture square's rows joined into one triangle strip (degenerate triangles): same triangles, brick/step (4 here) times fewer terrain draw calls; median draws per frame 8.1k → 2.9k | `terrain.cpp` |
 | Window | not SDL-resizable; the page sets the size (`acweb_resize`); no swap interval (on Emscripten 0 would mean an uncapped `setTimeout` loop) | `app.cpp` |
 | Shaders | GLSL 330 → GLSL ES 3.00 at pack time | `gl33_to_es3.py` |
@@ -97,9 +98,15 @@ engine uses its defaults. The log file goes to `./saves/log.txt` under the worki
 | Logs | console (stderr); `ACWEB fps= step=` every 2.5 real s | `app.cpp` |
 | Outcome | `Module.onGameResult(result, gameSeconds)` at YOU WIN / YOU LOSE | `robotmain.cpp` |
 
-Two gl33 fixes apply natively too (the native runs use the gl14 device, so they don't see them):
-particles fade out (upstream #741: the texture-factor operations the engine fades particles with are
-passed to `fs_normal.glsl`), and the specular `pow()` no longer takes a negative base (undefined).
+Some gl33 fixes apply natively too (the native runs use the gl14 device, so they don't see them).
+They bring gl33's look to gl14's, the reference:
+- Directional light directions are normalized, as fixed-function lighting does. Unnormalized, the
+  Volcano scene's negative terrain light (`dir=1;0;-1 color=-0.70`) blacked out whole slopes (the
+  "dark band" of phase a).
+- The global (scene) ambient (`SetGlobalAmbient`, a stub in gl33) is applied.
+- Particles fade out (upstream #741): the texture-factor operations the engine fades particles with
+  are passed to `fs_normal.glsl`.
+- The specular `pow()` no longer takes a negative base (undefined behaviour).
 
 ## Data
 
