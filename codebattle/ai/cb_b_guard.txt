@@ -24,9 +24,11 @@
 // > Converter > PowerStation (an armed enemy within 45 m of us first: self-defence), with the cb_lof line of fire.
 // It returns (to the post) when its cell drops below HkRaidBackE(), its shield below 0.4, an armed enemy that can
 // fire comes within HkRaidHomeR() m of our base, or no target is left. Log: "CBB guard <id> raid start|end".
-// Post trips (2b): within 40 m of the post it drives there with goto() (the stock pathfinder), because on the south
-// side the straight motor drive from the factory ran into our own Converter and stayed stuck against it (all 5
-// stock-B1 games at t=270; the Converter was then shot to ruins in 2, which ended our economy for good).
+// Post trips (2b): when the straight line to the post passes within 7 m of one of our buildings, it first drives
+// to a detour point (the factory's x, the post's y: out toward the river, then along the bank), because on the
+// south side the straight motor drive from the factory ran into our own Converter and stayed stuck against it
+// (6/6 stock-B1 games at t=270; the Converter was then shot to ruins in 2, which ended our economy for good).
+// goto() was tried first and froze the guard for good on short re-trips (12-09, 3 of 4 stock games).
 // Log: "CBUNIT ..." once; "CBB guard ... lof= rep= skip= nofire= hold= kills= raids=" every 30 s; "CBLOF ..." for
 // the first blocked bursts; "CBB guard <id> kill tid= cat= raid=" when an enemy it just fired at leaves the radar.
 
@@ -58,6 +60,8 @@ extern void object::CB_B_Guard()
   bx = bx / bl;
   by = by / bl;
   point post = hkPickPost(home, bx, by);
+  point postWp = post;                           // 2b detour: the factory's line across, then along the bank
+  if (abs(bx) > abs(by)) postWp.y = home.y; else postWp.x = home.x;
   point front = home;
   front.x = home.x - bx * 200;
   front.y = home.y - by * 200;
@@ -183,8 +187,8 @@ extern void object::CB_B_Guard()
     {
       float dp = distance2d(position, post);
       if (dp > 4)
-      {   // 2b: the stock pathfinder for the last 40 m (a straight drive ran into our Converter); motor beyond
-        if (dp < 40) { if (goto(post) != 0) hkDrive(post); }
+      {   // 2b: around our own buildings (a straight drive from the factory jammed us against our Converter)
+        if (hkOwnBuildingOnLine(position, post)) hkDrive(postWp);
         else hkDrive(post);
         drove = true;
       }
@@ -487,6 +491,32 @@ object object::hkRaidPick(int skip)
   object t = hkRaidTarget();
   if (t != null) { if (t.id == skip) return null; }
   return t;
+}
+
+// 2b: one of our buildings within 7 m of the segment a-b (not counting one within 3 m of b): a straight
+// drive from a to b would run into it. (12-09: goto() was tried first; it froze the guard for good on short
+// trips to its post at the bank edge - 0 status lines for up to 270 s in 3 of 4 stock games.)
+bool object::hkOwnBuildingOnLine(point a, point b)
+{
+  object[] l = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  float dx = b.x - a.x;
+  float dy = b.y - a.y;
+  float len2 = dx * dx + dy * dy;
+  if (len2 < 1) return false;
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (!hkIsBuilding(o.category)) continue;
+    point m = o.position;
+    if (distance2d(m, b) < 3) continue;
+    float u = ((m.x - a.x) * dx + (m.y - a.y) * dy) / len2;
+    if (u < 0 or u > 1) continue;
+    float px = a.x + u * dx - m.x;
+    float py = a.y + u * dy - m.y;
+    if (sqrt(px * px + py * py) < 7) return true;
+  }
+  return false;
 }
 
 // is the enemy object with this id still on the radar (alive, not dying)?
