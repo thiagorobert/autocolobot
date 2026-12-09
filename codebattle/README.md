@@ -1,8 +1,9 @@
 # Colobot code battles: both sides scripted (research + draft code, 2026-12-08)
 
-Nothing here has been run in the game yet. All six CBOT programs compile offline with the game's own
-CBOT library and the engine's own compile-time signatures (`tools/cbotcheck`, below). Everything else is
-read from the code: file:line references are to `/workspace/autocolobot/autocolobot/colobot/src`.
+**Status (2026-12-08, run 20261209-015304):** it runs. Every game below ended with a logged `CBRESULT`, 0 runtime
+script errors, and research flags equal on both teams. See §6 for what each open question turned out to be, and §7 for
+results. File:line references are to `/workspace/autocolobot/autocolobot/colobot/src`. All six CBOT programs also compile
+offline with the game's own CBOT library (`tools/cbotcheck`, below).
 
 ## 1. How the mode works (stock)
 
@@ -172,9 +173,9 @@ battle before every game, holds `/tmp/autocolobot-colobot.lock`, refuses while a
 nice 10 plus a timeout.
 
 ```bash
-cd /workspace/autocolobot-research-codebattle            # or a copy committed on an ac/ branch
+cd /workspace/autocolobot-wt-codebattle/codebattle     # branch ac/20261208-codebattle
 tools/cbotcheck/build.sh && tools/cbotcheck/cbotcheck ai/*.txt     # offline compile, no game
-# smoke: 1 headless game per side assignment (~2-7 min real each)
+# smoke: 1 headless game per side assignment (~0.5-4 min real each)
 tools/run_cb.sh quick-A1 1 900; tools/run_cb.sh quick-B1 1 900
 grep -h "msg: CB\(TEAM\|UNIT\|RESULT\)\|script error\|CScript::" $RT/logs/codebattle/quick-*.log | head -40
 # batch: alternate the sides game by game
@@ -195,10 +196,22 @@ DISPLAY=:0 UI=1 tools/run_cb.sh quick-A1 1 900       # AUTOCAM=1 also works but 
 - **N.**
   - Smoke first: 1 game per side assignment, quick then stock.
   - Then N = 5 + 5 (A1/B1) per start type as a probe, and 10 + 10 before calling a strategy better.
-  - Cost: quick ≈ 2–5 min real per game; stock ≈ 4–8 min; the timeout is 900 s real.
+  - Cost (measured 12-08): quick ≈ 0.5–2 min real per game, stock ≈ 2–4 min; the timeout is 900 s real.
   - 20 games is over an hour, so ask first (AGENT.md guardrail).
 
-## 6. Open questions and risks (only a game run settles them)
+## 6. Open questions and risks (status after the first 13 games, 12-08)
+
+Answers first:
+1. Grabber hand-offs: **work** (`order` / `unit powered` / CBUNIT in every game).
+2. Flyers landing: **not observed yet**. B's flyers never dropped below 0.25 energy before the game ended.
+3. Factory doors: **fine**. Units back out of both teams' factories in quick and stock starts.
+4. Research: **symmetric**. Both teams log `shooter=1 tracked=1 winged=1` (the `all` cheat; `RfStockResearch()` off).
+5. Balance: see §7. N is far too small for a verdict.
+6. Runtime errors: **0 `script error`** in 13 games. But see the false KO in §7: an engine-side CBOT read failure.
+7. Frame rate: headless ~4800–5600 fps on this tiny map, UI fullscreen ~630. Runs of the same start diverge.
+8, 9: unchanged.
+
+The original questions:
 
 1. **Grabber hand-offs.** These copy the stock developer AI: `goto(building.position); drop()` puts
    ore into the Converter, Titanium into the BotFactory or PowerPlant, and a cell into a new bot. That
@@ -227,6 +240,40 @@ DISPLAY=:0 UI=1 tools/run_cb.sh quick-A1 1 900       # AUTOCAM=1 also works but 
 9. **A real CODE_BATTLE.** To run genuine `type=CODE_BATTLE` levels (scoreboard, spectator camera)
    headless, see `patches/codebattle-autostart.diff`: a draft, *uncompiled and unapplied*. It skips the
    start pause and the `all` cheat in autocolobot mode. It is a harness change, not a rule change.
+
+## 7. Results (12-08)
+
+Every game ended with a logged winner. KO = a team had no powered unit for 20 s.
+
+| scripts | game | team 1 | team 2 | winner | reason | game-s |
+|---|---|---|---|---|---|---|
+| 3485760 | quick-A1 | A | B | B | ko | 246 |
+| 3485760 | quick-B1 | B | A | A | ko | 135 |
+| 3485760 | stock-A1 | A | B | A | ko | 906 (B's grabber ran dry at t≈200) |
+| 3485760 | stock-B1 | B | A | A | ko | 644 |
+| 83d2206 | quick-A1 | A | B | B | ko | 406 |
+| 83d2206 | quick-B1 | B | A | A | ko | 135 |
+| 83d2206 | stock-A1 | A | B | draw | ko | 470 (**false KO**, below) |
+| 83d2206 | stock-B1 | B | A | B | ko | 795 |
+| 83d2206 | stock-B1, UI fullscreen | B | A | B | ko | 570 |
+| 83d2206 | stock-A1, 4 reruns (3 with a debug engine) | A | B | B ×3, draw ×1 | ko | 473 (false KO), 518, 560, 596, 524 |
+
+Bugs:
+- **Fixed in 83d2206: grabbers drove their own cell flat.** A grabber empties a full cell in ~200 s of driving, and one
+  production job can take that long. Both bases now recharge below 0.5 between jobs and below 0.25 before every trip,
+  and log `recharge from= to= dur=`.
+- **Open: the false double KO** (2 of 6 stock-A1 runs; never in the 7 other games).
+  - From t≈450, every CBOT read of `energyCell` returns `null` for every bot of both teams, in the referee and in the
+    units' own scripts.
+  - Meanwhile the engine's ACPOS/ACSTATUS show the same bots at 0.75–0.99 energy, and `position` keeps updating.
+  - It starts 1–2 s after B's flyer starts its main loop. It is timing-dependent: 0 of 3 debug-engine runs and the
+    last release run did not reproduce it.
+  - A logging patch for `CScriptFunctions::uObject` is kept outside git
+    (`$RT/logs/codebattle/cbdbg-uobject.diff`).
+  - Until it is found, read a draw with `live=0` on both teams as suspect.
+
+Side bias: team 2 (red, north) won all 4 quick games, whichever strategy it had. The quick save may favour the north
+base (N=2 per assignment).
 
 ## Files
 
