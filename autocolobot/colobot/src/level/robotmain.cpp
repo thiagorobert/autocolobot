@@ -123,7 +123,7 @@
 #endif
 
 // Autocolobot web: hand the outcome to the page, which shows it (Module.onGameResult(result,
-// gameSeconds), result "WIN" or "LOSE"). The exit code is 0 either way, so the page can't tell
+// gameSeconds), result "WIN" or "LOSE", gameSeconds = game time since the level finished loading). The exit code is 0 either way, so the page can't tell
 // them apart from Module.onExit alone. No-op natively.
 static void WebGameResult(bool win, float gameTime)
 {
@@ -594,6 +594,7 @@ void CRobotMain::ChangePhase(Phase phase)
             LevelLoadingError("An error occurred while trying to load a level", e);
         }
         m_autocam->Reset();  // Autocolobot
+        m_acGameTime0 = m_gameTime;  // Autocolobot web: battle duration for the page
         ToggleAutocolobot();
     }
 
@@ -601,7 +602,7 @@ void CRobotMain::ChangePhase(Phase phase)
     {
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU WIN\n");
-        WebGameResult(true, m_gameTime);  // Autocolobot web
+        WebGameResult(true, m_gameTime - m_acGameTime0);  // Autocolobot web
         m_sound->StopAll();
         if (m_endingWin.empty())
         {
@@ -649,7 +650,7 @@ void CRobotMain::ChangePhase(Phase phase)
         /** Autocolobot **/
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU LOSE\n");
-        WebGameResult(false, m_gameTime);  // Autocolobot web
+        WebGameResult(false, m_gameTime - m_acGameTime0);  // Autocolobot web
         GetLogger()->Info("Autocolobot quitting game!\n");
         m_eventQueue->AddEvent(Event(EVENT_QUIT));
 
