@@ -6660,7 +6660,14 @@ void CRobotMain::ToggleAutocolobot()
           GetLogger()->Info("Autocolobot enabled!\n");
           m_endTakeImmediat = true;
           m_exitAfterMission = true;
-          ExecuteCmd("speed 4");
+          // Autocolobot: COLOBOT_SPEED overrides the game speed (e.g. 2-3 for a slow browser, whose
+          // longer frames would otherwise mean coarser simulation steps). Original: always speed 4.
+          {
+              const char* speedEnv = getenv("COLOBOT_SPEED");
+              float speed = speedEnv != nullptr ? static_cast<float>(atof(speedEnv)) : 0.0f;
+              if (speed > 0.0f && speed <= 16.0f) ExecuteCmd("speed " + StrUtils::ToString<float>(speed));
+              else ExecuteCmd("speed 4");
+          }
           ExecuteCmd("invui");
           ExecuteCmd("all");
           ExecuteCmd("nolimit");

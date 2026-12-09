@@ -62,6 +62,8 @@
 #endif
 
 #include <stdlib.h>
+#include <chrono>
+#include <cmath>
 #include <libintl.h>
 #include <getopt.h>
 #include <localename.h>
@@ -162,6 +164,30 @@ CApplication::CApplication(CSystemUtils* systemUtils)
     m_forceWindowed = false;
 
     m_language = LANGUAGE_ENV;
+
+    // Autocolobot: simulation substeps and fixed frame time (see UpdateSimulation, CreateUpdateEvent).
+    // Original: neither (one update per frame, the clock's time).
+    if (const char* v = getenv("COLOBOT_SUBSTEPS"))
+        m_substeps = std::string(v) == "auto" ? 0 : std::max(1, atoi(v));
+    if (const char* v = getenv("COLOBOT_SUBSTEPS_MAX"))
+        m_substepsMax = std::max(1, atoi(v));
+    if (const char* v = getenv("COLOBOT_SUBSTEP_TARGET"))
+        m_substepTarget = std::max(0.001f, static_cast<float>(atof(v)));
+    if (const char* v = getenv("COLOBOT_SUBSTEP_BUDGET_MS"))
+        m_substepBudgetMs = std::max(0.0f, static_cast<float>(atof(v)));
+    if (const char* v = getenv("COLOBOT_SUBSTEP_MAXSTEP"))
+        m_substepMaxStep = std::max(0.0f, static_cast<float>(atof(v)));
+    // COLOBOT_SEED: seed rand() (Math::Rand, CBOT rand()), for varied headless batches: with
+    // COLOBOT_FIXED_FRAME an unseeded as-is game is the same every run (seeded ones still diverge after
+    // a few game-minutes, cause unknown). Original: never seeded.
+    if (const char* v = getenv("COLOBOT_SEED"))
+        srand(static_cast<unsigned>(strtoul(v, nullptr, 10)));
+    if (const char* v = getenv("COLOBOT_FIXED_FRAME"))   // seconds, or "1/<fps>"
+    {
+        std::string f = v;
+        double sec = f.compare(0, 2, "1/") == 0 ? 1.0 / std::max(1.0, atof(f.c_str() + 2)) : atof(f.c_str());
+        if (sec > 0.0) m_fixedFrameNs = static_cast<long long>(sec * 1e9 + 0.5);
+    }
 }
 
 CApplication::~CApplication()
@@ -1250,13 +1276,7 @@ bool CApplication::Frame()
 
             m_sound->FrameMove(m_relTime);
 
-            CProfiler::StartPerformanceCounter(PCNT_UPDATE_GAME);
-            m_controller->ProcessEvent(event);
-            CProfiler::StopPerformanceCounter(PCNT_UPDATE_GAME);
-
-            CProfiler::StartPerformanceCounter(PCNT_UPDATE_ENGINE);
-            m_engine->FrameUpdate();
-            CProfiler::StopPerformanceCounter(PCNT_UPDATE_ENGINE);
+            UpdateSimulation(event);
         }
 
         CProfiler::StopPerformanceCounter(PCNT_UPDATE_ALL);
@@ -1272,16 +1292,24 @@ bool CApplication::Frame()
 #ifdef __EMSCRIPTEN__
         // Autocolobot web, log only: frame rate and game seconds per frame, every 2.5 real s
         // ("ACWEB fps=... step=..."), to compare with native ACSTATUS fps=/step=. Original: none.
-        static int webFrames = 0;
+        // Since phase (c) also: sub = mean simulation substeps per frame, sim = game-s per substep,
+        // simms = wall ms per substep (moving average), split into ctl (controller: objects, physics,
+        // CBOT, camera) and eng (CEngine::FrameUpdate: particles, bullet hit tests).
+        static int webFrames = 0, webSubsteps = 0;
         static float webGameTime = 0.0f;
         static double webT0 = emscripten_get_now();
         webFrames++;
+        webSubsteps += m_lastSubsteps;
         webGameTime += m_relTime;
         double webNow = emscripten_get_now();
         if (webNow - webT0 >= 2500.0)
         {
-            GetLogger()->Info("ACWEB fps=%.0f step=%.4f\n", webFrames * 1000.0 / (webNow - webT0), webGameTime / webFrames);
+            GetLogger()->Info("ACWEB fps=%.0f step=%.4f sub=%.2f sim=%.4f simms=%.2f ctl=%.2f eng=%.2f\n",
+                              webFrames * 1000.0 / (webNow - webT0), webGameTime / webFrames,
+                              static_cast<float>(webSubsteps) / webFrames, webGameTime / std::max(1, webSubsteps),
+                              m_substepCostMs, m_substepCtlMs, m_substepEngMs);
             webFrames = 0;
+            webSubsteps = 0;
             webGameTime = 0.0f;
             webT0 = webNow;
         }
@@ -1289,6 +1317,97 @@ bool CApplication::Frame()
     }
 
     return true;
+}
+
+// Autocolobot: one frame's simulation update. With n substeps (COLOBOT_SUBSTEPS) each is a whole stock
+// update with 1/n of the frame's time: EVENT_FRAME to the controller (objects, physics, CBOT, camera)
+// and CEngine::FrameUpdate (particles, i.e. bullet flight and hit tests). The relative and absolute
+// times (game and real) advance substep by substep, then hold the frame's totals again for the render.
+// Why: on the web a frame is 1/60 s, i.e. 0.067 game-s at speed 4, against about 0.005 natively
+// headless; bullets (200 units/s) then jump 13 units per step past hit radii of 5, and CBOT runs its
+// instructions per frame. Original: one update per frame (n = 1, the default).
+void CApplication::UpdateSimulation(Event& event)
+{
+    const int n = SubstepCount(event.rTime);
+    m_lastSubsteps = n;
+    float ctlMs = 0.0f, engMs = 0.0f;
+
+    // One stock update: the controller (objects, physics, CBOT, camera, interface), then the engine
+    // (light progression, particles incl. bullet hit tests, render bookkeeping).
+    auto update = [&](Event& e)
+    {
+        const auto t0 = std::chrono::steady_clock::now();
+        CProfiler::StartPerformanceCounter(PCNT_UPDATE_GAME);
+        m_controller->ProcessEvent(e);
+        CProfiler::StopPerformanceCounter(PCNT_UPDATE_GAME);
+        const auto t1 = std::chrono::steady_clock::now();
+        CProfiler::StartPerformanceCounter(PCNT_UPDATE_ENGINE);
+        m_engine->FrameUpdate();
+        CProfiler::StopPerformanceCounter(PCNT_UPDATE_ENGINE);
+        const auto t2 = std::chrono::steady_clock::now();
+        ctlMs += std::chrono::duration<float, std::milli>(t1 - t0).count();
+        engMs += std::chrono::duration<float, std::milli>(t2 - t1).count();
+    };
+
+    if (n <= 1)
+    {
+        update(event);
+    }
+    else
+    {
+        const long long exactRel = m_exactRelTime, realRel = m_realRelTime;
+        const long long exactAbsEnd = m_exactAbsTime, realAbsEnd = m_realAbsTime;
+        const float relTime = m_relTime, absTime = m_absTime;
+        for (int i = 0; i < n; i++)
+        {
+            const long long e0 = exactRel * i / n, e1 = exactRel * (i + 1) / n;
+            const long long r0 = realRel * i / n, r1 = realRel * (i + 1) / n;
+            m_exactRelTime = e1 - e0;
+            m_realRelTime = r1 - r0;
+            m_relTime = m_exactRelTime / 1e9f;
+            m_exactAbsTime = exactAbsEnd - exactRel + e1;
+            m_realAbsTime = realAbsEnd - realRel + r1;
+            m_absTime = i == n - 1 ? absTime : m_exactAbsTime / 1e9f;
+
+            Event sub(EVENT_FRAME);
+            sub.rTime = m_relTime;
+            m_input->EventProcess(sub);
+            update(sub);
+        }
+        m_exactRelTime = exactRel;
+        m_realRelTime = realRel;
+        m_relTime = relTime;
+    }
+
+    // Moving averages per substep, for the auto substep count and the ACWEB log
+    const float ms = (ctlMs + engMs) / n;
+    const float a = m_substepCostMs <= 0.0f ? 1.0f : 0.1f;
+    m_substepCostMs += a * (ms - m_substepCostMs);
+    m_substepCtlMs += a * (ctlMs / n - m_substepCtlMs);
+    m_substepEngMs += a * (engMs / n - m_substepEngMs);
+}
+
+int CApplication::SubstepCount(float rTime) const
+{
+    if (m_substeps > 0)
+        return m_substeps;
+    if (rTime <= 0.0f)
+        return 1;
+    // A little slack, so a frame that runs a bit long doesn't get one more substep (60 fps x speed 4
+    // with the default target: 12 for 0.067-0.069 game-s, before the budget cap).
+    int n = static_cast<int>(std::ceil(rTime / m_substepTarget - 0.25f));
+    int cap = m_substepsMax;
+    if (m_substepBudgetMs > 0.0f && m_substepCostMs > 0.0f)
+        cap = std::min(cap, static_cast<int>(m_substepBudgetMs / m_substepCostMs));
+    // Floor: never a coarser step than m_substepMaxStep (phase b's 60-fps step), whatever the budget.
+    // The budget alone can spiral down: with CBOT IPF scaled to game time, a substep's cost grows with
+    // its length, so fewer substeps cost more each and the cap drops further (SwiftShader at peak
+    // combat fell to 1 substep, 0.33 game-s, for ~15 real s). A slow frame then costs frame rate (the
+    // web's 0.1-s frame cap bounds it: at most 6 substeps at speed 4), not accuracy.
+    int least = 1;
+    if (m_substepMaxStep > 0.0f)
+        least = std::min(m_substepsMax, static_cast<int>(std::ceil(rTime / m_substepMaxStep - 0.25f)));
+    return std::max(std::max(1, least), std::min(n, cap));
 }
 
 int CApplication::GetExitCode() const
@@ -1647,6 +1766,15 @@ Event CApplication::CreateUpdateEvent()
     long long absDiff = m_systemUtils->TimeStampExactDiff(m_baseTimeStamp, m_curTimeStamp);
     long long newRealAbsTime = m_realAbsTimeBase + absDiff;
     long long newRealRelTime = m_systemUtils->TimeStampExactDiff(m_lastTimeStamp, m_curTimeStamp);
+
+    // Autocolobot: COLOBOT_FIXED_FRAME: each frame advances a fixed real time instead of the clock's
+    // (absDiff counts from the time base, which a speed change or resume resets). Original: the clock.
+    if (m_fixedFrameNs > 0)
+    {
+        newRealRelTime = m_fixedFrameNs;
+        newRealAbsTime = m_realAbsTime + m_fixedFrameNs;
+        absDiff = newRealAbsTime - m_realAbsTimeBase;
+    }
 
 #ifdef __EMSCRIPTEN__
     // Autocolobot web: a hidden tab stops requestAnimationFrame, and on return one frame would

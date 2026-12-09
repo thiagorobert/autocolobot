@@ -22,6 +22,8 @@
 
 #include "CBot/CBot.h"
 
+#include "app/app.h"
+
 #include "common/restext.h"
 #include "common/stringutils.h"
 
@@ -46,7 +48,41 @@
 
 #include <libintl.h>
 
+#include <algorithm>
+#include <cstdlib>
+
 const int CBOT_IPF = 100;       // CBOT: default number of instructions / frame
+
+// Autocolobot: CBOT instructions per frame scaled to game time (COLOBOT_IPF_SCALE=1; the web page
+// turns it on). A script gets m_ipf x max(1, step / COLOBOT_IPF_REF) instructions per frame, where
+// step is the frame's (or substep's) game seconds, so it runs as many instructions per game second as
+// in a native headless run, whose frames are about COLOBOT_IPF_REF game-s (default 0.005: v5-duo at
+// ~760 fps x speed 4). Original: m_ipf per frame, however long the frame (a 60-fps browser frame at
+// speed 4 is 0.067 game-s, so the scripts thought ~13x less per game second).
+namespace
+{
+struct IpfScale
+{
+    bool on = false;
+    float ref = 0.005f;
+    IpfScale()
+    {
+        if (const char* v = getenv("COLOBOT_IPF_SCALE")) on = atoi(v) != 0;
+        if (const char* v = getenv("COLOBOT_IPF_REF")) ref = std::max(0.0001f, static_cast<float>(atof(v)));
+    }
+};
+
+int ScaledIpf(int ipf)
+{
+    static const IpfScale scale;
+    if (!scale.on || ipf <= 0)
+        return ipf;
+    float step = CApplication::GetInstancePointer()->GetRelTime();
+    if (step <= scale.ref)
+        return ipf;
+    return static_cast<int>(std::min(1e8f, ipf * step / scale.ref + 0.5f));
+}
+}
 
 
 // Object's constructor.
@@ -372,7 +408,7 @@ bool CScript::Continue()
         return false;
     }
 
-    if ( m_botProg->Run(this, m_ipf) )
+    if ( m_botProg->Run(this, ScaledIpf(m_ipf)) )   // Autocolobot: scaled to game time; original m_ipf
     {
         m_botProg->GetError(m_error, m_cursor1, m_cursor2);
         if ( m_cursor1 < 0 || m_cursor1 > m_len ||

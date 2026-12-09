@@ -282,6 +282,11 @@ protected:
     //! Autocolobot: one pass of the main loop (events, update, render); false when the game should
     //! exit. Run() calls it in a loop natively; on the web the browser calls it once per frame.
     bool        Frame();
+    //! Autocolobot: runs one frame's simulation update (EVENT_FRAME + CEngine::FrameUpdate), split
+    //! into SubstepCount() substeps of equal game time
+    void        UpdateSimulation(Event& event);
+    //! Autocolobot: substeps for a frame that advances rTime game seconds (COLOBOT_SUBSTEPS)
+    int         SubstepCount(float rTime) const;
 #ifdef __EMSCRIPTEN__
     //! Autocolobot web: the emscripten_set_main_loop_arg() callback; ends the program after the last frame
     static void WebFrame(void* app);
@@ -368,6 +373,29 @@ protected:
 
     float           m_simulationSpeed;
     bool            m_simulationSuspended;
+
+    //! Autocolobot: simulation substeps (see UpdateSimulation). COLOBOT_SUBSTEPS: N > 0 = always N,
+    //! 0 = auto (enough substeps that one is at most about m_substepTarget game-s, at most
+    //! m_substepsMax, and within m_substepBudgetMs of wall time per frame). Default 1 (the stock
+    //! one update per frame); the web page passes auto. The target is a native headless step
+    //! (v5-duo: 0.0052 game-s): battle outcomes improve steadily as the step shrinks toward it.
+    int             m_substeps = 1;
+    int             m_substepsMax = 12;
+    float           m_substepTarget = 0.0056f;
+    float           m_substepBudgetMs = 9.0f;
+    //! Auto never steps coarser than this (game-s), even over the budget (COLOBOT_SUBSTEP_MAXSTEP; 0 = off)
+    float           m_substepMaxStep = 0.067f;
+    //! Moving average of the wall time of one substep, ms
+    float           m_substepCostMs = 0.0f;
+    //! The same for its two parts: the controller's EVENT_FRAME and CEngine::FrameUpdate (logged)
+    float           m_substepCtlMs = 0.0f;
+    float           m_substepEngMs = 0.0f;
+    //! Substeps of the last frame (logged)
+    int             m_lastSubsteps = 1;
+    //! Autocolobot: COLOBOT_FIXED_FRAME: every frame advances this much real time (ns) instead of
+    //! the clock's, e.g. 1/60 s: a headless run then steps exactly like a 60-fps browser, at full
+    //! speed. 0 = the clock (stock)
+    long long       m_fixedFrameNs = 0;
     //@}
 
     SystemTimeStamp* m_manualFrameLast;
