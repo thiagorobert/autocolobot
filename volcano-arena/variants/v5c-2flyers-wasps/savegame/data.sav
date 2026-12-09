@@ -3,16 +3,16 @@ Version maj=0 min=1
 Mission base="missions" chap=3 gametime=4760.96973 rank=3
 Map zoom=2
 DoneResearch bits=7
-CreateObject aBusy=0 aProgressTime=0 aProgressTotal=1 aTime=4763.18555 aType=SpaceShip angle=0;0 camera=4 energy=1 id=129 lifetime=4763.18555 option=0 pos=650;200;-650 range=30 run=0 trainer=0 type=SpaceShip zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=1 lifetime=4763.18555 motor=0;0 option=0 pos=670;200;-650 range=30 select=1 trainer=0 type=Me zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=800 lifetime=4763.18555 option=0 pos=630;200;-580 range=30 trainer=0 type=PowerStation zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=801 lifetime=4763.18555 option=0 pos=700;200;-580 range=30 trainer=0 type=RepairCenter zoom=1;1;1
+CreateObject aBusy=0 aProgressTime=0 aProgressTotal=1 aTime=4763.18555 aType=SpaceShip angle=0;0 camera=4 energy=1 id=129 lifetime=4763.18555 option=0 pos=660;55.5;-660 range=30 run=0 trainer=0 type=SpaceShip zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=1 lifetime=4763.18555 motor=0;0 option=0 pos=685;54.25;-650 range=30 select=1 trainer=0 type=Me zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=800 lifetime=4763.18555 option=0 pos=690;55.5;-625 range=30 trainer=0 type=PowerStation zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=801 lifetime=4763.18555 option=0 pos=700;53.25;-580 range=30 trainer=0 type=RepairCenter zoom=1;1;1
 CreateObject angle=0;0;0 camera=4 energy=1 id=180 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-20;200;0 range=30 selectable=0 shield=0.5 script1="queen_volcano.txt" run=1 type=AlienQueen cmdline=-20;0;40 zoom=1;1;1
 CreateObject angle=0;0;0 camera=4 energy=1 id=181 lifetime=4763.18555 motor=0.85;-0.3 option=0 pos=20;200;0 range=30 selectable=0 shield=0.5 script1="queen_volcano.txt" run=1 type=AlienQueen cmdline=20;0;40 zoom=1;1;1
 CreateObject angle=0;0;0 camera=4 energy=1 id=182 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=180;200;180 range=30 selectable=0 shield=0.5 script1="queen_wasp.txt" run=1 type=AlienQueen cmdline=6 zoom=1;1;1
 CreateObject angle=0;0;0 camera=4 energy=1 id=183 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-60;200;240 range=30 selectable=0 shield=0.5 script1="queen_wasp.txt" run=1 type=AlienQueen cmdline=6 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=186 lifetime=4763.18555 option=0 pos=200;200;195 range=30 selectable=0 type=AlienNest zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=187 lifetime=4763.18555 option=0 pos=-40;200;255 range=30 selectable=0 type=AlienNest zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=186 lifetime=4763.18555 option=0 pos=200;22.5;195 range=30 selectable=0 type=AlienNest zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=187 lifetime=4763.18555 option=0 pos=-40;26;255 range=30 selectable=0 type=AlienNest zoom=1;1;1
 CreatePower angle=0;0 camera=4 energy=1 id=650 lifetime=4763.18555 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
 CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=150 lifetime=4763.18555 motor=0;0 option=0 pos=600;200;-630 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
 CreatePower angle=0;0 camera=4 energy=1 id=651 lifetime=4763.18555 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1

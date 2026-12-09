@@ -158,6 +158,11 @@ public:
     float       GetMotorSpeedY();
     float       GetMotorSpeedZ();
 
+    // Autocolobot: per-object forward/backward speed factor, set from CBOT speedfactor() (original: none).
+    // Scales motor(), move() and goto() alike; 1 = stock speed, never above it.
+    void        SetSpeedFactor(float factor);
+    float       GetSpeedFactor();
+
     Error       GetError();
 
     float       GetFallingHeight();
@@ -211,6 +216,7 @@ protected:
     float       m_gravity;      // force of gravity
     float       m_time;         // absolute time
     Math::Vector    m_motorSpeed;       // motor speed (-1..1)
+    float       m_speedFactor = 1.0f;   // Autocolobot: forward/backward speed factor (0.05..1, CBOT speedfactor())
     Motion      m_linMotion;        // linear motion
     Motion      m_cirMotion;        // circular motion
     bool        m_bMotor;

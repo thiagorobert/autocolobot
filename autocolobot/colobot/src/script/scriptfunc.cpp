@@ -2577,6 +2577,46 @@ bool CScriptFunctions::rJet(CBotVar* var, CBotVar* result, int& exception, void*
     return true;
 }
 
+// Autocolobot: compilation of "speedfactor()" / "speedfactor(factor)" (original: no such function).
+
+CBotTypResult CScriptFunctions::cSpeedFactor(CBotVar* &var, void* user)
+{
+    if ( var == nullptr )  return CBotTypResult(CBotTypFloat);
+    if ( var->GetType() > CBotTypDouble )  return CBotTypResult(CBotErrBadNum);
+    var = var->GetNext();
+    if ( var != nullptr )  return CBotTypResult(CBotErrOverParam);
+    return CBotTypResult(CBotTypFloat);
+}
+
+// Autocolobot: instruction "speedfactor(factor)" (original: no such function).
+// Sets this object's forward/backward speed to <factor> times its stock speed, for motor(),
+// move() and goto() alike, until changed again; clamped to 0.05..1 (it can only slow down).
+// Returns the factor now in effect. "speedfactor()" with no argument only returns it.
+// Turning and jet() are unchanged. Logs "ACSPEED id=<id> factor=<f>" when the value changes.
+
+bool CScriptFunctions::rSpeedFactor(CBotVar* var, CBotVar* result, int& exception, void* user)
+{
+    CObject*    pThis = static_cast<CScript*>(user)->m_object;
+    CPhysics*   physics = (static_cast<CScript*>(user)->m_object)->GetPhysics();
+
+    if ( physics == nullptr )
+    {
+        result->SetValFloat(1.0f);
+        return true;
+    }
+    if ( var != nullptr )
+    {
+        float before = physics->GetSpeedFactor();
+        physics->SetSpeedFactor(var->GetValFloat());
+        if ( physics->GetSpeedFactor() != before )
+        {
+            GetLogger()->Info("ACSPEED id=%d factor=%.3f\n", pThis->GetID(), physics->GetSpeedFactor());
+        }
+    }
+    result->SetValFloat(physics->GetSpeedFactor());
+    return true;
+}
+
 // Compilation of the instruction "topo(pos)".
 
 CBotTypResult CScriptFunctions::cTopo(CBotVar* &var, void* user)
@@ -3342,6 +3382,7 @@ void CScriptFunctions::Init()
     CBotProgram::AddFunction("aim",       rAim,       cAim);
     CBotProgram::AddFunction("motor",     rMotor,     cMotor);
     CBotProgram::AddFunction("jet",       rJet,       cOneFloat);
+    CBotProgram::AddFunction("speedfactor", rSpeedFactor, cSpeedFactor);   // Autocolobot (original: none)
     CBotProgram::AddFunction("topo",      rTopo,      cTopo);
     CBotProgram::AddFunction("message",   rMessage,   cMessage);
     CBotProgram::AddFunction("cmdline",   rCmdline,   cOneFloat);

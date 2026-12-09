@@ -8,6 +8,7 @@ import socket
 import sys
 import time
 
+import display
 import hypothesis
 import parse
 
@@ -40,13 +41,14 @@ def record_game(gid, game_fn):
     """Wrap game_fn with ffmpeg screen capture. Returns after game ends."""
     os.makedirs(VIDEO_DIR, exist_ok=True)
     video_path = os.path.join(VIDEO_DIR, gid + '.mp4')
-    display = os.environ.get('DISPLAY', ':0')
+    x_display = os.environ.get('DISPLAY', ':0')
+    # The game is fullscreen at the native mode (display.py), so grab the whole screen.
     ffmpeg_cmd = [
         'ffmpeg', '-y',
         '-f', 'x11grab',
         '-r', '30',
-        '-s', '1368x768',
-        '-i', display,
+        '-s', display.current_resolution(x_display),
+        '-i', x_display,
         '-c:v', 'libx264',
         '-preset', 'ultrafast',
         '-crf', '28',
@@ -101,10 +103,10 @@ def game(ui, out, timeout_secs=3600):
 #    GetLogger()->Message("  -glprofile          sets OpenGL context profile to use (one of: default, core, compatibility, opengles)\n");
 
     #cmd_list = [BIN_PATH, '--loglevel', 'debug', '--runscene', 'missions303', '--debug', 'all']
-    cmd_list = [BIN_PATH, '--datadir', os.path.join(parse.COLOBOT_INSTALL, 'share/games/colobot'), '--loglevel', 'info', '--runscene', 'missions303', '--resolution', '1368x768']
+    cmd_list = [BIN_PATH, '--datadir', os.path.join(parse.COLOBOT_INSTALL, 'share/games/colobot'), '--loglevel', 'info', '--runscene', 'missions303']
     #cmd_list = [BIN_PATH, '--loglevel', 'info', '--runscene', 'missions303', '--graphics', 'gl14']
-    if not ui:
-        cmd_list.append('-headless')
+    # UI: fullscreen at the display's native mode, so the mode never changes; else headless.
+    cmd_list += display.colobot_mode_args(ui)
     start = time.time()
     p = subprocess.Popen(cmd_list,
                          universal_newlines=True,

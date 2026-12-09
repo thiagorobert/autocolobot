@@ -5,6 +5,13 @@
  * CAM_TYPE_SCRIPT camera. It creates no object and changes no game state, so it cannot
  * influence the fight. Enabled with COLOBOT_AUTOCAM=1 when autocolobot mode starts, or
  * toggled with the cheat "autocam".
+ *
+ * Phases (2026-12-08, "flyer first"; logged as ACPHASE and in every ACCAM line):
+ *   intro     -> the frozen-world flyover (COLOBOT_AUTOCAM_INTRO real s)
+ *   flyer     -> follows the escort WingedShooter nearest the action, framing it and the ants it
+ *                shoots at or flies toward (COLOBOT_AUTOCAM_FLYER=0 skips it)
+ *   backtrack -> a crane move (rise, pull back, swing) from the flyer to behind the tank column
+ *   arc       -> the v5 limited arc behind the tanks (unchanged)
  */
 
 #pragma once
@@ -24,8 +31,9 @@ public:
 
     //! Forget all tracking state (new level).
     void Reset();
-    //! withIntro: fly the intro first (only when switched on at level start, env COLOBOT_AUTOCAM=1).
-    void SetEnabled(bool enabled, bool withIntro = false);
+    //! atStart: switched on at level start (env COLOBOT_AUTOCAM=1): fly the intro, then the flyer
+    //! phase. Otherwise (cheat "autocam" mid-game) go straight to the arc.
+    void SetEnabled(bool enabled, bool atStart = false);
     //! True while the intro flyover still has to run or is running; CRobotMain freezes the
     //! simulation (PAUSE_ENGINE | PAUSE_OBJECT_UPDATES) meanwhile.
     bool IntroActive() const { return m_enabled && m_introState != 0; }
@@ -37,6 +45,9 @@ public:
     void Frame(float rTime, float gameTime);
 
 private:
+    enum Phase { PH_NONE = 0, PH_INTRO, PH_FLYER, PH_BACKTRACK, PH_ARC };
+    static const char* PhaseName(int p);
+
     struct Track
     {
         int kind;            // 0 bot, 1 winged bot, 2 ant/insect, 3 queen
@@ -65,15 +76,82 @@ private:
     bool InView(const Math::Vector& p) const;
     void ApplyDrawDistance(float minDeep = 600.0f * 4.0f);
     float ArcAzimuth(float tReal) const;
+    //! lift = look-at height above the terrain under it (world units)
     void PlaceCamera(Math::Vector look, float dist, float minPitch, float az, float azAhead,
-                     float dtReal, bool snap);
+                     float dtReal, bool snap, float lift);
+
+    // Flyer-first phases
+    void SetPhase(int phase, float gameTime, const char* reason);
+    void StartPhases(float gameTime);          // after the intro (or at once without one)
+    bool PickFlyer(float gameTime);            // choose the flyer nearest the action; false if none
+    void FlyerSample(float gameTime);          // focus (what the flyer shoots at / flies to) + raw framing
+    void CheckBacktrack(float gameTime);       // the flyer -> backtrack trigger
+    void EnterBacktrack(float gameTime, const char* reason);
+    bool TankFrame(Math::Vector& center, float& radius) const;   // tank column centre + framing radius
+    float TankProgress(int* nCombat) const;    // share of the start distance to the enemy closed (0..1)
+    float TankEnemyDist(int* nCombat) const;   // tank centroid -> enemy (queens) distance; -1 if none
+    bool UpdateFlyerRig(float dt, float dtReal);   // true = cut (switched to a far flyer)
 
     struct Key
     {
         Math::Vector look;
-        float dist, pitch, az;
+        float dist, pitch, az, lift;
     };
     float m_introLen = 15.0f;     // real seconds (env COLOBOT_AUTOCAM_INTRO)
+    // flyer-first knobs (env, see autocam.cpp)
+    bool m_flyerOn = true;        // COLOBOT_AUTOCAM_FLYER
+    float m_trigProgress = 0.70f; // COLOBOT_AUTOCAM_FLYER_PROGRESS (env in percent; 0 = off)
+    int m_trigCombat = 2;         // COLOBOT_AUTOCAM_FLYER_COMBAT (tanks in combat; 0 = off)
+    float m_trigTime = 240.0f;    // COLOBOT_AUTOCAM_FLYER_TIME (game s; 0 = off)
+    float m_btLen = 6.0f;         // COLOBOT_AUTOCAM_BACKTRACK (real s)
+    float m_basePitch = 0.4887f;  // COLOBOT_AUTOCAM_PITCH (env in degrees, default 28): arc + flyer-phase elevation
+
+    int m_phase = PH_NONE;
+    bool m_startPending = false;  // StartPhases() still to run
+    bool m_startFlyer = false;    // ... with the flyer phase (switched on at level start, knob on)
+    bool m_startAtLevel = false;  // switched on at level start (not by the cheat)
+    float m_phaseT0 = 0.0f;       // game time the phase started
+    float m_phaseReal0 = 0.0f;    // real clock when the phase started
+    float m_realClock = 0.0f;     // real seconds since the camera was switched on (sim speed based)
+
+    // flyer rig
+    int m_flyerId = -1;
+    int m_flyerCand = -1;         // another flyer that is nearer the action (switch dwell)
+    float m_flyerCandTime = 0.0f;
+    int m_nFlyers = 0;
+    bool m_flyerContact = false;  // an enemy within FLY_CONTACT_R of the flyer
+    Math::Vector m_flyerPos;      // live flyer position (every frame)
+    Math::Vector m_flyerVel;      // low-passed flyer velocity (world units per game s)
+    bool m_flyerPosValid = false;
+    Math::Vector m_focus;         // what the flyer shoots at / flies toward
+    Math::Vector m_fOffset;       // raw look-at = flyer + offset
+    float m_fRawRadius = 0.0f;
+    float m_fRawAz = 0.0f;
+    float m_fRawPitch = 0.0f;
+    Math::Vector m_fLook, m_fLookVel;
+    float m_fRadius = 0.0f, m_fAz = 0.0f, m_fPitch = 0.0f, m_fLift = 0.0f;
+    bool m_fInit = false;
+    bool m_fSnap = false;         // flyer switched far away: cut
+    int m_flySeen = 0, m_flyTotal = 0, m_focSeen = 0, m_focTotal = 0;
+
+    // progress trigger
+    float m_startDist = 0.0f;     // tank centroid -> enemy at the start of the flyer phase
+    int m_startQueens = 0;
+
+    // backtrack
+    float m_btT = 0.0f;           // real seconds into the backtrack
+    float m_btRise = 0.0f;        // extra distance at the top of the crane move
+    float m_btAzDelta = 0.0f;     // arc azimuth - flyer azimuth, unwrapped continuously
+    bool m_btAzInit = false;
+    bool m_snapBase = false;      // snap the arc base azimuth at the next sample (backtrack start)
+    bool m_btSnapArc = false;     // snap the hidden arc rig onto the tank column's fight (backtrack start)
+    bool m_arcInit = false;       // the arc rig has a look-at (it runs hidden during flyer/backtrack)
+
+    // cut detector (log only): largest per-frame eye/look-at move since the last ACCAM line
+    Math::Vector m_prevEye, m_prevLook;
+    bool m_prevValid = false;
+    float m_jumpMax = 0.0f;       // world units
+    float m_eyeVMax = 0.0f;       // world units per real second
     int m_introState = 0;         // 0 none/done, 1 armed, 2 flying
     float m_introT = 0.0f;
     std::vector<Key> m_keys;
@@ -107,6 +185,8 @@ private:
     Math::Vector m_lookApplied;
     bool m_applied = false;
     int m_cuts = 0;
+    float m_distApplied = 0.0f;
+    float m_radiusShown = 0.0f;
 
     // stats since the last ACCAM line
     int m_combatSeen = 0, m_combatTotal = 0;

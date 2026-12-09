@@ -78,6 +78,7 @@ private:
     static CBot::CBotTypResult cAim(CBot::CBotVar* &var, void* user);
     static CBot::CBotTypResult cMotor(CBot::CBotVar* &var, void* user);
     static CBot::CBotTypResult cTopo(CBot::CBotVar* &var, void* user);
+    static CBot::CBotTypResult cSpeedFactor(CBot::CBotVar* &var, void* user);  // Autocolobot
     static CBot::CBotTypResult cMessage(CBot::CBotVar* &var, void* user);
     static CBot::CBotTypResult cPenDown(CBot::CBotVar* &var, void* user);
 
@@ -131,6 +132,7 @@ private:
     static bool rAim(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
     static bool rMotor(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
     static bool rJet(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
+    static bool rSpeedFactor(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);  // Autocolobot
     static bool rTopo(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
     static bool rMessage(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
     static bool rCmdline(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
