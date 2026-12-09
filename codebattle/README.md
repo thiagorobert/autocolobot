@@ -256,7 +256,7 @@ Every game ended with a logged winner. KO = a team had no powered unit for 20 s.
 | 83d2206 | stock-A1 | A | B | draw | ko | 470 (**false KO**, below) |
 | 83d2206 | stock-B1 | B | A | B | ko | 795 |
 | 83d2206 | stock-B1, UI fullscreen | B | A | B | ko | 570 |
-| 83d2206 | stock-A1, 4 reruns (3 with a debug engine) | A | B | B ×3, draw ×1 | ko | 473 (false KO), 518, 560, 596, 524 |
+| 83d2206 | stock-A1, 5 reruns (3 with a debug engine) | A | B | B ×4, draw ×1 | ko | 473 (false KO), 596, 518, 560, 524 |
 
 Bugs:
 - **Fixed in 83d2206: grabbers drove their own cell flat.** A grabber empties a full cell in ~200 s of driving, and one
