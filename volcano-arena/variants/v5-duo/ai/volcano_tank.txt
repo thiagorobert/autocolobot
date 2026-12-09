@@ -56,6 +56,12 @@ float STEP_T() { return 0.3; }    // game s between steering updates while drivi
 float LOOK() { return 40; }       // m: hill probes this far ahead (as the old code)
 float CLIMB_MAX() { return 6; }   // m of climb over LOOK() m that the approach avoids (as the old code; cleanup 8)
 float STEER_K() { return 60; }    // deg of heading error for which the inner track stops (stock formula: 45)
+float LANE() { return 10; }       // m: on the approach each tank steers this far to its side of the target line
+                                  // (by rank among the live tanks), fading out from LANE_FAR() to LANE_NEAR() m
+                                  // from the target. 12-09: without it the smooth tanks reached the plateau 2-3 m
+                                  // apart (the zig-zag ones 13-20 m), and v5-duo went 7W/3L (N=10). 0 = off.
+float LANE_FAR() { return 210; }
+float LANE_NEAR() { return 60; }
 
 float GUNH() { return 1.6; }      // muzzle height above position.z (cannon part y=5.3 + muzzle 1, world/4)
 float BULLET() { return 50.0; }   // PARTIGUN1 200 world/s = 50 CBOT/s
@@ -319,11 +325,23 @@ extern void object::VolcanoTank()
     {   // smooth approach (see header); the crater rule: straight on when downhill near the queens
       point tgp = target.position;
       float bq = atan2(tgp.y - position.y, tgp.x - position.x);
+      if (LANE() > 0)
+      {   // spread the column (see LANE()): shift the aim point sideways by rank, less as we get closer
+        object[] mates = radarall(TrackedShooter, 0, 360, 0, 5000);
+        float nt = sizeof(mates) + 1;
+        float lane = (tank_rank() - (nt - 1) / 2) * 2 * LANE();
+        float dq = distance2d(position, tgp);
+        float fade = (dq - LANE_NEAR()) / (LANE_FAR() - LANE_NEAR());
+        if (fade > 1) fade = 1;
+        if (fade < 0) fade = 0;
+        tgp.x = tgp.x - sin(bq) * lane * fade;
+        tgp.y = tgp.y + cos(bq) * lane * fade;
+      }
       point a0s;
       a0s.x = position.x + LOOK() * cos(bq);
       a0s.y = position.y + LOOK() * sin(bq);
       bool straight = (topo(a0s) - topo(position) < -2 && qdist < 300);
-      steer_to(target.position, st, CLIMB_MAX(), straight);
+      steer_to(tgp, st, CLIMB_MAX(), straight);
       moving = true;
       goal = target.position;
       if (tick % 50 == 0 && queen != null) message("qd=" + qdist + " hp=" + shieldLevel);
