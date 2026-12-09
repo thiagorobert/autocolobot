@@ -46,6 +46,9 @@ float HkRaidBackE() { return 0.3; }  // below this the raid ends (back to the po
 float HkRaidHomeR() { return 50; }   // m: an armed enemy this close to our base (home) ends the raid (the river
                                      // axis is ~40 m from home: such an enemy has crossed to our side)
 bool HkRaidNoEco() { return true; }  // also raid when we have no grabber left (nothing to cover, nothing to build)
+float HkRaidTopUp() { return 0.85; } // once the other gates hold: recharge at our PowerStation first if below this
+                                     // (12-09: raids that started at ~0.5 ended 'energy' at 0.3 after 2 s of fire,
+                                     // 0 kills in the first 3; a kill takes 100 hits = ~2 s of fire on target)
 
 extern void object::CB_B_Guard()
 {
@@ -92,6 +95,7 @@ extern void object::CB_B_Guard()
   int nraid = 0;
   int rkills = 0;                                // kills during the current raid
   float raidT0 = 0;
+  bool topped = false;                           // one top-up per window
   while (true)
   {
     if (lastTid >= 0)
@@ -151,12 +155,25 @@ extern void object::CB_B_Guard()
     }
     else if (HkRaidOn() and abstime() - wonT < HkRaidWindow())
     {   // 2b: start a raid? (the window closes when the enemy can fire again)
-      if (hkLiveArmedNear(position, 1000) >= 0) wonT = -100000;
-      else if (energyCell.energyLevel >= HkRaidE())
+      if (hkLiveArmedNear(position, 1000) >= 0) { wonT = -100000; topped = false; }
+      else
       {
         string cover = hkCover(home);
-        if (cover != "" and hkRaidTarget() != null)
+        bool go = false;
+        if (cover != "" and hkRaidTarget() != null) go = true;
+        if (go and !topped and energyCell.energyLevel < HkRaidTopUp())
         {
+          if (radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly) != null)
+          {   // top up first, then check the gates again
+            topped = true;
+            message("CBB guard " + id + " team=" + team + " raid topup e=" + round(energyCell.energyLevel * 100));
+            hkRecharge();
+            continue;
+          }
+        }
+        if (go and energyCell.energyLevel >= HkRaidE())
+        {
+          topped = false;
           raid = 1; nraid = nraid + 1; rkills = 0; raidT0 = abstime();
           message("CBB guard " + id + " team=" + team + " raid start cover=" + cover + " e="
                   + round(energyCell.energyLevel * 100) + " since_win=" + round(abstime() - wonT)
