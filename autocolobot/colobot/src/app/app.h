@@ -384,6 +384,9 @@ protected:
     float           m_substepBudgetMs = 8.0f;
     //! Moving average of the wall time of one substep, ms
     float           m_substepCostMs = 0.0f;
+    //! The same for its two parts: the controller's EVENT_FRAME and CEngine::FrameUpdate (logged)
+    float           m_substepCtlMs = 0.0f;
+    float           m_substepEngMs = 0.0f;
     //! Substeps of the last frame (logged)
     int             m_lastSubsteps = 1;
     //! Autocolobot: COLOBOT_FIXED_FRAME: every frame advances this much real time (ns) instead of

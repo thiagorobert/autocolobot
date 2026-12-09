@@ -175,6 +175,10 @@ CApplication::CApplication(CSystemUtils* systemUtils)
         m_substepTarget = std::max(0.001f, static_cast<float>(atof(v)));
     if (const char* v = getenv("COLOBOT_SUBSTEP_BUDGET_MS"))
         m_substepBudgetMs = std::max(0.0f, static_cast<float>(atof(v)));
+    // COLOBOT_SEED: seed rand() (Math::Rand, CBOT rand()), for repeatable or varied headless batches;
+    // with COLOBOT_FIXED_FRAME a game is otherwise the same every run. Original: never seeded.
+    if (const char* v = getenv("COLOBOT_SEED"))
+        srand(static_cast<unsigned>(strtoul(v, nullptr, 10)));
     if (const char* v = getenv("COLOBOT_FIXED_FRAME"))   // seconds, or "1/<fps>"
     {
         std::string f = v;
@@ -1285,8 +1289,9 @@ bool CApplication::Frame()
 #ifdef __EMSCRIPTEN__
         // Autocolobot web, log only: frame rate and game seconds per frame, every 2.5 real s
         // ("ACWEB fps=... step=..."), to compare with native ACSTATUS fps=/step=. Original: none.
-        // Since phase (c) also: sub = mean simulation substeps per frame, simms = mean wall ms per
-        // substep (moving average), sim = game-s per substep.
+        // Since phase (c) also: sub = mean simulation substeps per frame, sim = game-s per substep,
+        // simms = wall ms per substep (moving average), split into ctl (controller: objects, physics,
+        // CBOT, camera) and eng (CEngine::FrameUpdate: particles, bullet hit tests).
         static int webFrames = 0, webSubsteps = 0;
         static float webGameTime = 0.0f;
         static double webT0 = emscripten_get_now();
@@ -1296,9 +1301,10 @@ bool CApplication::Frame()
         double webNow = emscripten_get_now();
         if (webNow - webT0 >= 2500.0)
         {
-            GetLogger()->Info("ACWEB fps=%.0f step=%.4f sub=%.2f sim=%.4f simms=%.2f\n", webFrames * 1000.0 / (webNow - webT0),
-                              webGameTime / webFrames, static_cast<float>(webSubsteps) / webFrames,
-                              webGameTime / std::max(1, webSubsteps), m_substepCostMs);
+            GetLogger()->Info("ACWEB fps=%.0f step=%.4f sub=%.2f sim=%.4f simms=%.2f ctl=%.2f eng=%.2f\n",
+                              webFrames * 1000.0 / (webNow - webT0), webGameTime / webFrames,
+                              static_cast<float>(webSubsteps) / webFrames, webGameTime / std::max(1, webSubsteps),
+                              m_substepCostMs, m_substepCtlMs, m_substepEngMs);
             webFrames = 0;
             webSubsteps = 0;
             webGameTime = 0.0f;
@@ -1321,17 +1327,28 @@ void CApplication::UpdateSimulation(Event& event)
 {
     const int n = SubstepCount(event.rTime);
     m_lastSubsteps = n;
-    const auto t0 = std::chrono::steady_clock::now();
+    float ctlMs = 0.0f, engMs = 0.0f;
 
-    if (n <= 1)
+    // One stock update: the controller (objects, physics, CBOT, camera, interface), then the engine
+    // (light progression, particles incl. bullet hit tests, render bookkeeping).
+    auto update = [&](Event& e)
     {
+        const auto t0 = std::chrono::steady_clock::now();
         CProfiler::StartPerformanceCounter(PCNT_UPDATE_GAME);
-        m_controller->ProcessEvent(event);
+        m_controller->ProcessEvent(e);
         CProfiler::StopPerformanceCounter(PCNT_UPDATE_GAME);
-
+        const auto t1 = std::chrono::steady_clock::now();
         CProfiler::StartPerformanceCounter(PCNT_UPDATE_ENGINE);
         m_engine->FrameUpdate();
         CProfiler::StopPerformanceCounter(PCNT_UPDATE_ENGINE);
+        const auto t2 = std::chrono::steady_clock::now();
+        ctlMs += std::chrono::duration<float, std::milli>(t1 - t0).count();
+        engMs += std::chrono::duration<float, std::milli>(t2 - t1).count();
+    };
+
+    if (n <= 1)
+    {
+        update(event);
     }
     else
     {
@@ -1352,22 +1369,19 @@ void CApplication::UpdateSimulation(Event& event)
             Event sub(EVENT_FRAME);
             sub.rTime = m_relTime;
             m_input->EventProcess(sub);
-
-            CProfiler::StartPerformanceCounter(PCNT_UPDATE_GAME);
-            m_controller->ProcessEvent(sub);
-            CProfiler::StopPerformanceCounter(PCNT_UPDATE_GAME);
-
-            CProfiler::StartPerformanceCounter(PCNT_UPDATE_ENGINE);
-            m_engine->FrameUpdate();
-            CProfiler::StopPerformanceCounter(PCNT_UPDATE_ENGINE);
+            update(sub);
         }
         m_exactRelTime = exactRel;
         m_realRelTime = realRel;
         m_relTime = relTime;
     }
 
-    const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count() / n;
-    m_substepCostMs = m_substepCostMs <= 0.0f ? ms : 0.9f * m_substepCostMs + 0.1f * ms;
+    // Moving averages per substep, for the auto substep count and the ACWEB log
+    const float ms = (ctlMs + engMs) / n;
+    const float a = m_substepCostMs <= 0.0f ? 1.0f : 0.1f;
+    m_substepCostMs += a * (ms - m_substepCostMs);
+    m_substepCtlMs += a * (ctlMs / n - m_substepCtlMs);
+    m_substepEngMs += a * (engMs / n - m_substepEngMs);
 }
 
 int CApplication::SubstepCount(float rTime) const
