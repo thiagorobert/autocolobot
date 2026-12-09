@@ -54,6 +54,10 @@
 
 #include "level/autocam.h"
 #include <cstdlib>
+#include "object/old_object.h"                              // Autocolobot: manual control (Tab)
+#include "object/interface/destroyable_object.h"
+#include "object/interface/program_storage_object.h"
+#include "object/interface/programmable_object.h"
 #include "level/mainmovie.h"
 #include "level/player_profile.h"
 #include "level/scene_conditions.h"
@@ -117,6 +121,23 @@
 #include <ctime>
 
 #include <boost/lexical_cast.hpp>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+// Autocolobot web: hand the outcome to the page, which shows it (Module.onGameResult(result,
+// gameSeconds), result "WIN" or "LOSE", gameSeconds = game time since the level finished loading). The exit code is 0 either way, so the page can't tell
+// them apart from Module.onExit alone. No-op natively.
+static void WebGameResult(bool win, float gameTime)
+{
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ if (Module['onGameResult']) Module['onGameResult']($0 ? 'WIN' : 'LOSE', $1); },
+           win ? 1 : 0, gameTime);
+#else
+    (void)win; (void)gameTime;
+#endif
+}
 
 
 // Global variables.
@@ -577,6 +598,7 @@ void CRobotMain::ChangePhase(Phase phase)
             LevelLoadingError("An error occurred while trying to load a level", e);
         }
         m_autocam->Reset();  // Autocolobot
+        m_acGameTime0 = m_gameTime;  // Autocolobot web: battle duration for the page
         ToggleAutocolobot();
     }
 
@@ -584,6 +606,7 @@ void CRobotMain::ChangePhase(Phase phase)
     {
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU WIN\n");
+        WebGameResult(true, m_gameTime - m_acGameTime0);  // Autocolobot web
         m_sound->StopAll();
         if (m_endingWin.empty())
         {
@@ -631,6 +654,7 @@ void CRobotMain::ChangePhase(Phase phase)
         /** Autocolobot **/
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU LOSE\n");
+        WebGameResult(false, m_gameTime - m_acGameTime0);  // Autocolobot web
         GetLogger()->Info("Autocolobot quitting game!\n");
         m_eventQueue->AddEvent(Event(EVENT_QUIT));
 
@@ -963,6 +987,9 @@ bool CRobotMain::ProcessEvent(Event &event)
                     }
                     return false;
                 }
+                // Autocolobot: manual control of a unit (Tab, take control, Backspace = autocam).
+                if (m_cheatAutocolobot && AcManualKey(event))
+                    return false;
                 if (data->slot == INPUT_SLOT_QUIT)
                 {
                     if (m_movie->IsExist())
@@ -1072,6 +1099,7 @@ bool CRobotMain::ProcessEvent(Event &event)
                 if (event.GetData<MouseButtonEventData>()->button != MOUSE_BUTTON_LEFT) // only left mouse button
                     break;
 
+                if (m_cheatAutocolobot) AcManualMouse();   // Autocolobot: a click may select a unit
                 obj = DetectObject(event.mousePos);
                 if (!m_shortCut) obj = nullptr;
                 if (obj != nullptr && obj->GetType() == OBJECT_TOTO)
@@ -1181,8 +1209,14 @@ bool CRobotMain::ProcessEvent(Event &event)
 
         if (event.type >= EVENT_OBJECT_SHORTCUT_MODE && event.type <= EVENT_OBJECT_SHORTCUT_MAX)
         {
+            if (m_cheatAutocolobot) m_acSelPending = "shortcut";   // Autocolobot: manual control
             m_short->SelectShortcut(event.type);
         }
+
+        // Autocolobot: a fire command (fire button, or a click in the gun sight) takes control of the
+        // selected unit before the unit sees it (its running program would block the shot).
+        if (m_cheatAutocolobot && event.type == EVENT_OBJECT_FIRE)
+            AcTakeControl(GetSelect(), "fire");
 
         EventObject(event);
         return false;
@@ -2391,6 +2425,10 @@ void CRobotMain::ChangeCamera()
 
     ObjectType oType = obj->GetType();
     Gfx::CameraType type = controllableObj->GetCameraType();
+    // Autocolobot: toggle from the camera actually shown. Firing (EVENT_OBJECT_FIRE) switches to the gun
+    // sight without updating the unit's camera type, so stock Space went onboard -> onboard after a shot.
+    if (m_cheatAutocolobot && (m_camera->GetType() == Gfx::CAM_TYPE_ONBOARD || m_camera->GetType() == Gfx::CAM_TYPE_BACK))
+        type = m_camera->GetType();
 
     if ( oType != OBJECT_HUMAN &&
          oType != OBJECT_TECH &&
@@ -2642,6 +2680,9 @@ bool CRobotMain::EventFrame(const Event &event)
                 LogAutocolobotStatus();
             }
 
+            // Autocolobot: manual control (Tab): autocam yield, AI hand-back, test keys. Before the
+            // autocam frame, so a unit selected this frame keeps its own camera.
+            AcManualFrame();
             // Autocolobot: aerial follow-the-battle camera (render/log only, see level/autocam.cpp).
             m_autocam->Frame(event.rTime, m_gameTime);
         }
@@ -6280,6 +6321,282 @@ void CRobotMain::SetCodeBattleSpectatorMode(bool mode)
 
     m_codeBattleSpectator = mode;
     SelectObject(obj, false); // this uses code battle selection mode already
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Autocolobot: manual control of a unit (2026-12-08; human: "press TAB to switch perspective to a
+// unit and TAKE CONTROL of it, as I was able to before"). Original: none (stock Tab only selects).
+// Why it did not work in autocolobot mode:
+//  1. the autocam rewrote the camera every frame (CAM_TYPE_SCRIPT), so selecting a unit changed
+//     nothing on screen;
+//  2. a unit whose program runs cannot be driven and its fire button is disabled (stock:
+//     COldObject::EventProcess canMove = !IsProgram(); CObjectInterface bEnable = !IsProgram());
+//  3. autocolobot mode hides the HUD ("invui"), so the stock stop button was not there to press.
+// Behaviour now (autocolobot mode only; nothing changes unless a human presses a key or clicks):
+//  - Tab / Home / Keypad-0 / a click select a unit as in stock (the stock camera of that unit, the
+//    chase view; Space toggles the gun sight). With the autocam on, it yields (CAutoCam::SetManual)
+//    and the HUD is shown while the human is on a unit.
+//  - The first drive or fire input on a unit whose program runs takes control of it: the program is
+//    stopped the stock way (the stop button = CProgrammableObject::StopProgram, which also ends its
+//    current task) and its speedfactor() is reset to 1 (stock speed).
+//  - The unit's AI is handed back as soon as it is no longer selected (Tab to another unit,
+//    Backspace): the same program is started again from its beginning, as the stock run button does.
+//  - Backspace: back to the autocam (the LevelController is selected again, the HUD hidden). If the
+//    controlled unit dies, the autocam takes over again by itself after 3 real s.
+// Logs: ACMANUAL (autocam yields / resumes), ACCTL (select, take, resume, state every 2 game-s).
+namespace
+{
+const char* AcCamName(Gfx::CameraType t)
+{
+    switch (t)
+    {
+        case Gfx::CAM_TYPE_FREE:    return "free";
+        case Gfx::CAM_TYPE_EDIT:    return "edit";
+        case Gfx::CAM_TYPE_ONBOARD: return "onboard";
+        case Gfx::CAM_TYPE_BACK:    return "back";
+        case Gfx::CAM_TYPE_FIX:     return "fix";
+        case Gfx::CAM_TYPE_EXPLO:   return "explo";
+        case Gfx::CAM_TYPE_SCRIPT:  return "script";
+        case Gfx::CAM_TYPE_VISIT:   return "visit";
+        case Gfx::CAM_TYPE_PLANE:   return "plane";
+        default:                    return "other";
+    }
+}
+
+bool AcIsFlyer(ObjectType t)
+{
+    return t == OBJECT_MOBILEfa || t == OBJECT_MOBILEfc || t == OBJECT_MOBILEfi ||
+           t == OBJECT_MOBILEfs || t == OBJECT_MOBILEft;
+}
+
+bool AcIsDying(CObject* obj)
+{
+    return obj->Implements(ObjectInterfaceType::Destroyable) &&
+           dynamic_cast<CDestroyableObject*>(obj)->IsDying();
+}
+}
+
+bool CRobotMain::AcManualKey(const Event& event)
+{
+    auto data = event.GetData<KeyEventData>();
+    if (!data->virt && data->key == KEY(BACKSPACE))
+    {
+        AcReturnToAuto("key");
+        return true;
+    }
+    if (data->slot == INPUT_SLOT_NEXT)  { m_acSelPending = "tab";   return false; }
+    if (data->slot == INPUT_SLOT_HUMAN) { m_acSelPending = "home";  return false; }
+    if (data->slot == INPUT_SLOT_DESEL) { m_acSelPending = "desel"; return false; }
+
+    CObject* sel = GetSelect();
+    if (sel == nullptr || sel == m_controller) return false;
+    bool alt = (event.kmodState & KEY_MOD(ALT)) != 0, ctrl = (event.kmodState & KEY_MOD(CTRL)) != 0;
+    const char* why = nullptr;
+    if (data->slot == INPUT_SLOT_UP)    why = "up";
+    if (data->slot == INPUT_SLOT_DOWN)  why = "down";
+    if (data->slot == INPUT_SLOT_LEFT)  why = "left";
+    if (data->slot == INPUT_SLOT_RIGHT) why = "right";
+    if (data->slot == INPUT_SLOT_ACTION && !alt && !ctrl) why = "fire";   // Alt/Ctrl+Enter = stock program keys
+    if (AcIsFlyer(sel->GetType()))
+    {
+        if (data->slot == INPUT_SLOT_GUP)   why = "climb";
+        if (data->slot == INPUT_SLOT_GDOWN) why = "descend";
+    }
+    if (why != nullptr) AcTakeControl(sel, why);
+    return false;
+}
+
+void CRobotMain::AcManualMouse()
+{
+    m_acSelPending = "click";
+}
+
+void CRobotMain::AcTakeControl(CObject* obj, const char* why)
+{
+    if (obj == nullptr || obj == m_controller || AcIsDying(obj)) return;
+    if (!obj->Implements(ObjectInterfaceType::Programmable)) return;
+    auto prog = dynamic_cast<CProgrammableObject*>(obj);
+    if (!prog->IsProgram()) return;   // no AI running: the stock controls already work
+    int idx = -1;
+    if (obj->Implements(ObjectInterfaceType::ProgramStorage))
+        idx = dynamic_cast<CProgramStorageObject*>(obj)->GetProgramIndex(prog->GetCurrentProgram());
+    prog->StopProgram();              // stock: the program panel's stop button
+    float sf = 1.0f;
+    if (obj->Implements(ObjectInterfaceType::Old))
+    {
+        CPhysics* physics = dynamic_cast<COldObject*>(obj)->GetPhysics();
+        if (physics != nullptr)
+        {
+            sf = physics->GetSpeedFactor();
+            physics->SetSpeedFactor(1.0f);   // the human drives at stock speed
+        }
+    }
+    m_acTaken[obj->GetID()] = idx;
+    GetLogger()->Info("ACCTL t=%.1f take id=%d type=%d by=%s prog=%d speedfactor=%.2f->1 cam=%s\n",
+                      m_gameTime, obj->GetID(), static_cast<int>(obj->GetType()), why, idx, sf,
+                      AcCamName(m_camera->GetType()));
+}
+
+void CRobotMain::AcHandBack(int id, const char* reason)
+{
+    auto it = m_acTaken.find(id);
+    if (it == m_acTaken.end()) return;
+    int idx = it->second;
+    m_acTaken.erase(it);
+    CObject* obj = m_objMan->GetObjectById(id);
+    const char* result = "restarted";
+    if (obj == nullptr || AcIsDying(obj) || !obj->Implements(ObjectInterfaceType::Programmable) ||
+        !obj->Implements(ObjectInterfaceType::ProgramStorage))
+        result = "gone";
+    else
+    {
+        auto prog = dynamic_cast<CProgrammableObject*>(obj);
+        auto storage = dynamic_cast<CProgramStorageObject*>(obj);
+        if (prog->IsProgram()) result = "already_running";
+        else if (idx < 0 || idx >= storage->GetProgramCount()) result = "no_program";
+        else prog->RunProgram(storage->GetProgram(idx));   // stock: the run button (from the start)
+    }
+    GetLogger()->Info("ACCTL t=%.1f resume id=%d prog=%d reason=%s result=%s\n", m_gameTime, id, idx, reason, result);
+}
+
+void CRobotMain::AcReturnToAuto(const char* reason)
+{
+    std::vector<int> ids;
+    for (const auto& t : m_acTaken) ids.push_back(t.first);
+    for (int id : ids) AcHandBack(id, reason);
+    if (m_controller != nullptr) ExecuteCmd("controller");   // the observer, as autocolobot mode starts
+    if (m_autocam->GetEnabled()) m_autocam->SetManual(false, m_gameTime, reason);
+    if (m_acHudShown)
+    {
+        m_engine->SetRenderInterface(false);
+        m_acHudShown = false;
+    }
+    m_acNoUnitReal = 0.0f;
+    GetLogger()->Info("ACCTL t=%.1f auto reason=%s cam=%s\n", m_gameTime, reason, AcCamName(m_camera->GetType()));
+}
+
+void CRobotMain::AcManualFrame()
+{
+    if (!m_cheatAutocolobot) return;
+    AcTestKeysFrame();
+
+    CObject* sel = GetSelect();
+    bool unit = sel != nullptr && sel != m_controller && !AcIsDying(sel);
+    int selId = unit ? sel->GetID() : -1;
+    bool manual = m_autocam->GetEnabled() && m_autocam->GetManual();
+
+    if (m_acSelPending != nullptr)
+    {
+        if (unit && m_autocam->GetEnabled() && !manual)
+        {
+            m_autocam->SetManual(true, m_gameTime, m_acSelPending, selId);
+            if (!m_engine->GetRenderInterface())
+            {
+                m_engine->SetRenderInterface(true);
+                m_acHudShown = true;
+            }
+            manual = true;
+            m_acNoUnitReal = 0.0f;
+            m_acNextCtlLog = m_gameTime;
+        }
+        m_acSelPending = nullptr;
+    }
+    if (selId != m_acLastSelId)
+    {
+        if (manual || !m_acTaken.empty())
+            GetLogger()->Info("ACCTL t=%.1f select id=%d type=%d cam=%s\n", m_gameTime, selId,
+                              unit ? static_cast<int>(sel->GetType()) : -1, AcCamName(m_camera->GetType()));
+        m_acLastSelId = selId;
+    }
+    // A unit the human drove gets its AI back as soon as it is no longer the selected one.
+    for (auto it = m_acTaken.begin(); it != m_acTaken.end(); )
+    {
+        int id = it->first;
+        ++it;
+        if (id != selId) AcHandBack(id, "deselect");
+    }
+    if (manual)
+    {
+        if (!unit)   // the unit died (stock: deselected, explosion camera) or nothing is selected
+        {
+            m_acNoUnitReal += m_app->GetRealRelTime() / 1e9f;
+            if (m_acNoUnitReal > 3.0f) AcReturnToAuto("unit_lost");
+        }
+        else m_acNoUnitReal = 0.0f;
+        if (unit && m_gameTime >= m_acNextCtlLog)
+        {
+            m_acNextCtlLog = m_gameTime + 2.0f;
+            bool ai = sel->Implements(ObjectInterfaceType::Programmable) &&
+                      dynamic_cast<CProgrammableObject*>(sel)->IsProgram();
+            Math::Vector p = sel->GetPosition();
+            GetLogger()->Info("ACCTL t=%.1f state id=%d cam=%s ai=%d pos=%.0f,%.0f,%.0f hud=%d\n", m_gameTime, selId,
+                              AcCamName(m_camera->GetType()), ai ? 1 : 0, p.x / g_unit, p.z / g_unit, p.y / g_unit,
+                              m_engine->GetRenderInterface() ? 1 : 0);
+        }
+    }
+}
+
+// Test hook (headless; no effect unless the env is set): COLOBOT_TESTKEYS="<t>:<key>[:<hold>],..." presses
+// <key> at <t> game-s after the first simulated frame for <hold> game-s (default 0.1), through the
+// same event queue and CInput key binding as a real key. Keys: tab, home, kp0, up, down, left, right,
+// return, e, space, backspace, shift, ctrl. Logs ACTESTKEY.
+void CRobotMain::AcTestKeysFrame()
+{
+    if (m_acTestT0 < 0.0f)
+    {
+        m_acTestT0 = m_gameTime;
+        const char* env = getenv("COLOBOT_TESTKEYS");
+        std::string list = (env != nullptr) ? env : "";
+        std::stringstream ss(list);
+        std::string item;
+        while (std::getline(ss, item, ','))
+        {
+            std::vector<std::string> f;
+            std::stringstream is(item);
+            std::string tok;
+            while (std::getline(is, tok, ':')) f.push_back(tok);
+            if (f.size() < 2) continue;
+            float t = static_cast<float>(atof(f[0].c_str()));
+            float hold = (f.size() >= 3) ? static_cast<float>(atof(f[2].c_str())) : 0.1f;
+            unsigned int key = 0;
+            bool virt = false;
+            const std::string& n = f[1];
+            if (n == "tab") key = KEY(TAB);
+            else if (n == "home") key = KEY(HOME);
+            else if (n == "kp0") key = KEY(KP_0);
+            else if (n == "up") key = KEY(UP);
+            else if (n == "down") key = KEY(DOWN);
+            else if (n == "left") key = KEY(LEFT);
+            else if (n == "right") key = KEY(RIGHT);
+            else if (n == "return") key = KEY(RETURN);
+            else if (n == "e") key = KEY(e);
+            else if (n == "space") key = KEY(SPACE);
+            else if (n == "backspace") key = KEY(BACKSPACE);
+            else if (n == "shift") { key = VIRTUAL_KMOD(SHIFT); virt = true; }
+            else if (n == "ctrl") { key = VIRTUAL_KMOD(CTRL); virt = true; }
+            else { GetLogger()->Warn("ACTESTKEY unknown key '%s'\n", n.c_str()); continue; }
+            m_acTestKeys.push_back({t, true, virt, key, n});
+            m_acTestKeys.push_back({t + std::max(hold, 0.02f), false, virt, key, n});
+        }
+        std::stable_sort(m_acTestKeys.begin(), m_acTestKeys.end(),
+                         [](const AcTestKey& a, const AcTestKey& b) { return a.t < b.t; });
+        if (!m_acTestKeys.empty())
+            GetLogger()->Info("ACTESTKEY loaded %d key events from COLOBOT_TESTKEYS\n", static_cast<int>(m_acTestKeys.size()));
+    }
+    while (m_acTestNext < m_acTestKeys.size() && m_gameTime - m_acTestT0 >= m_acTestKeys[m_acTestNext].t)
+    {
+        const AcTestKey& k = m_acTestKeys[m_acTestNext];
+        Event ev(k.down ? EVENT_KEY_DOWN : EVENT_KEY_UP);
+        auto data = MakeUnique<KeyEventData>();
+        data->key = k.key;
+        data->virt = k.virt;
+        ev.data = std::move(data);
+        m_eventQueue->AddEvent(std::move(ev));
+        GetLogger()->Info("ACTESTKEY t=%.1f rel=%.1f %s %s\n", m_gameTime, m_gameTime - m_acTestT0,
+                          k.name.c_str(), k.down ? "down" : "up");
+        m_acTestNext++;
+    }
 }
 
 void CRobotMain::ToggleAutocolobot()

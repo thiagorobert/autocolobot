@@ -277,6 +277,7 @@ CAutoCam::CAutoCam()
 
 void CAutoCam::Reset()
 {
+    m_manual = false;
     m_haveTarget = false;
     m_nextSample = 0.0f;
     m_nextLog = 0.0f;
@@ -319,6 +320,7 @@ void CAutoCam::SetEnabled(bool enabled, bool atStart)
 {
     if (enabled == m_enabled) return;
     m_enabled = enabled;
+    m_manual = false;
     m_introState = (enabled && atStart && m_introLen > 0.0f) ? 1 : 0;
     GetLogger()->Info("Autocolobot autocam %s\n", enabled ? "on" : "off");
     m_haveTarget = false;   // re-frame from scratch (cut) when switched on
@@ -413,9 +415,10 @@ void CAutoCam::Sample(float gameTime)
         {
             float w = old.kind == 3 ? 10.0f : old.kind == 2 ? 4.0f : 6.0f;   // v4: ant 3 -> 4
             m_events.push_back({old.pos, gameTime, w});
-            GetLogger()->Info("ACEVT t=%.1f kill=%s id=%d x=%.0f y=%.0f inview=%d phase=%s\n",
+            GetLogger()->Info("ACEVT t=%.1f kill=%s id=%d x=%.0f y=%.0f inview=%d phase=%s%s\n",
                               gameTime, KindName(old.kind), it.first,
-                              old.pos.x / M, old.pos.z / M, InView(old.pos) ? 1 : 0, PhaseName(m_phase));
+                              old.pos.x / M, old.pos.z / M, InView(old.pos) ? 1 : 0, PhaseName(m_phase),
+                              m_manual ? " manual=1" : "");
         }
         else if (cur->second.shield < old.shield - 0.0001f)
         {
@@ -733,7 +736,7 @@ void CAutoCam::UpdateCamera(float dt, float gameTime)
         }
         GetLogger()->Info("ACCAM t=%.1f look=%.0f,%.0f,%.0f eye=%.0f,%.0f,%.0f dist=%.0f r=%.0f "
                           "raw=%.0f,%.0f rawr=%.0f pitch=%.0f az=%.0f base=%.0f combat_in=%d/%d bots_in=%d/%d cut=%d cuts=%d fps=%.0f step=%.3f"
-                          " phase=%s jump=%.1f vmax=%.0f%s\n",
+                          " phase=%s jump=%.1f vmax=%.0f%s%s\n",
                           gameTime, m_lookApplied.x / M, m_lookApplied.z / M, m_lookApplied.y / M,
                           m_eye.x / M, m_eye.z / M, m_eye.y / M,
                           m_distApplied / M, m_radiusShown / M, m_rawTarget.x / M, m_rawTarget.z / M, m_rawRadius / M,
@@ -741,7 +744,7 @@ void CAutoCam::UpdateCamera(float dt, float gameTime)
                           cut ? 1 : 0, m_cuts,
                           m_framesReal > 0.0f ? m_frames / m_framesReal : 0.0f,
                           m_frames > 0 ? (gameTime - m_framesT0) / m_frames : 0.0f,
-                          PhaseName(m_phase), m_jumpMax / M, m_eyeVMax / M, fly);
+                          PhaseName(m_phase), m_jumpMax / M, m_eyeVMax / M, fly, m_manual ? " manual=1" : "");
         m_frames = 0;
         m_framesReal = 0.0f;
         m_framesT0 = gameTime;
@@ -794,12 +797,17 @@ void CAutoCam::PlaceCamera(Math::Vector look, float dist, float minPitch, float 
     Math::Vector eye = look + Math::Vector(cosf(az), 0.0f, sinf(az)) * (dist * cosf(m_pitch));
     eye.y = look.y + dist * sinf(m_pitch);
 
-    if (camera->GetType() != Gfx::CAM_TYPE_SCRIPT)
+    // Manual control (Tab): the stock camera of the selected unit is shown; the rigs keep running
+    // (so the phase triggers and the in-view bookkeeping stay current) but nothing is written.
+    if (!m_manual)
     {
-        ApplyDrawDistance();
-        camera->SetType(Gfx::CAM_TYPE_SCRIPT);
+        if (camera->GetType() != Gfx::CAM_TYPE_SCRIPT)
+        {
+            ApplyDrawDistance();
+            camera->SetType(Gfx::CAM_TYPE_SCRIPT);
+        }
+        camera->SetScriptCamera(eye, look);
     }
-    camera->SetScriptCamera(eye, look);
     // Cut detector (log only): the largest per-frame move of the eye or the look-at, and the eye
     // speed. A smooth move at speed 4 stays under ~1 m per frame; a cut moves tens of metres.
     if (m_prevValid)
@@ -939,6 +947,23 @@ void CAutoCam::Frame(float rTime, float gameTime)
     }
     if (!m_haveTarget) return;
     UpdateCamera(std::min(rTime, 0.5f), gameTime);
+}
+
+void CAutoCam::SetManual(bool manual, float gameTime, const char* reason, int unitId)
+{
+    if (!m_enabled || manual == m_manual) return;
+    m_manual = manual;
+    GetLogger()->Info("ACMANUAL t=%.1f cam=%s reason=%s id=%d phase=%s dur=%.1f\n", gameTime,
+                      manual ? "manual" : "auto", reason, unitId, PhaseName(m_phase),
+                      manual ? 0.0f : gameTime - m_manualT0);
+    if (manual) m_manualT0 = gameTime;
+    else
+    {
+        // back to the director: re-frame at once (the jump from the unit's view is not a cut)
+        m_applied = false;
+        m_prevValid = false;
+        m_nextLog = gameTime;
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

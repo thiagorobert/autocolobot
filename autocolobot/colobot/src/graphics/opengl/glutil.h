@@ -194,6 +194,13 @@ struct UniformLocations
     //! Shadow color
     GLint shadowColor = -1;
 
+    //! Autocolobot (#741): how the primary texture combines with the texture factor (see fs_normal.glsl)
+    GLint textureMixMode = -1;
+    //! Autocolobot (#741): the texture factor (TextureStageParams::factor of stage 0)
+    GLint textureFactor = -1;
+    //! Autocolobot: the global (scene) ambient colour, as GL_LIGHT_MODEL_AMBIENT in gl14
+    GLint globalAmbient = -1;
+
     // Number of enabled lights
     GLint lightCount = -1;
     //! Ambient color

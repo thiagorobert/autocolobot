@@ -44,6 +44,11 @@ build_engine() {
   local b=$BUILD_DIR/engine
   mkdir -p "$b"
   echo "== engine: $b (emcc $(emcc --version | head -1 | grep -o '[0-9]*\.[0-9]*\.[0-9]*' | head -1), -j$JOBS)"
+  # Build the Emscripten ports first (a no-op once cached): on an empty cache, parallel make jobs
+  # race for the cache lock ("attempt to lock the cache while a parent process is holding the lock").
+  # The list matches WEB_PORT_FLAGS in cmake/emscripten.cmake.
+  "${NICE[@]}" embuilder build sdl2 sdl2_image:formats=png sdl2_ttf libpng zlib boost_headers > "$b/embuilder.log" 2>&1 \
+    || { tail -20 "$b/embuilder.log"; exit 1; }
   (cd "$b" && "${NICE[@]}" emcmake cmake "$ENGINE_SRC" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -Wno-dev > configure.log 2>&1) \
     || { tail -30 "$b/configure.log"; exit 1; }
   (cd "$b" && "${NICE[@]}" make -j"$JOBS" colobot colobot-node > build.log 2>&1) \

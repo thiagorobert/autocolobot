@@ -485,6 +485,15 @@ public:
     void        ToggleAutocolobot();
     void        LogAutocolobotStatus();  // Autocolobot: excitement-metrics status line
     void        LogAcGun();  // Autocolobot: ACGUN shot/hit counters (log only)
+    // Autocolobot: manual control of a unit with Tab while the autocam runs (2026-12-08; robotmain.cpp
+    // "Manual control"). Original: Tab selects, but a running program blocks driving and firing.
+    bool        AcManualKey(const Event& event);     //!< key-down hook; true = key consumed
+    void        AcManualMouse();                     //!< left click (selects, or fires in the gun sight)
+    void        AcManualFrame();                     //!< per simulation frame
+    void        AcTakeControl(CObject* obj, const char* why);
+    void        AcHandBack(int id, const char* reason);
+    void        AcReturnToAuto(const char* reason);
+    void        AcTestKeysFrame();                   //!< env COLOBOT_TESTKEYS (headless tests)
 
 protected:
     bool        EventFrame(const Event &event);
@@ -640,7 +649,19 @@ protected:
     int             m_acFrames = 0;                // Autocolobot: frames since the last ACSTATUS (log only)
     float           m_acFramesReal = 0.0f;         // Autocolobot: real seconds over those frames
     float           m_acFramesGame0 = 0.0f;        // Autocolobot: game time at the last ACSTATUS
+    float           m_acGameTime0 = 0.0f;   // Autocolobot web: m_gameTime when the level finished loading (the save restores m_gameTime)
     std::unique_ptr<CAutoCam> m_autocam;          // Autocolobot: aerial follow-the-battle camera
+    // Autocolobot: manual control (Tab) state
+    std::map<int, int> m_acTaken;                   // unit id -> index of the program its AI was running
+    const char*     m_acSelPending = nullptr;       // a human selection key/click this frame (reason)
+    int             m_acLastSelId = -2;             // selection seen by the last frame (log only)
+    bool            m_acHudShown = false;           // the HUD was turned on for manual control
+    float           m_acNoUnitReal = 0.0f;          // real s in manual mode with no unit selected
+    float           m_acNextCtlLog = 0.0f;          // next ACCTL state line (game time)
+    struct AcTestKey { float t; bool down; bool virt; unsigned int key; std::string name; };
+    std::vector<AcTestKey> m_acTestKeys;            // env COLOBOT_TESTKEYS, sorted by time
+    std::size_t     m_acTestNext = 0;
+    float           m_acTestT0 = -1.0f;             // game time of the first frame (keys are relative)
     bool            m_cheatExpectator = false;    // Expectator mode.
     bool            m_friendAim = false;
     bool            m_resetCreate = false;

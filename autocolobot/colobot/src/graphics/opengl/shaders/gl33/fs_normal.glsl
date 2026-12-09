@@ -36,6 +36,10 @@ uniform vec4 uni_FogColor;
 
 uniform float uni_ShadowColor;
 
+// Autocolobot (#741): 0 = vertex colour x texture (default), 1 = texture x factor, 2 = texture + factor
+uniform int uni_TextureMixMode;
+uniform vec4 uni_TextureFactor;
+
 uniform bool uni_AlphaTestEnabled;
 uniform float uni_AlphaReference;
 
@@ -49,6 +53,8 @@ struct LightParams
 
 uniform vec4 uni_AmbientColor;
 uniform vec4 uni_DiffuseColor;
+// Autocolobot: global (scene) ambient, GL_LIGHT_MODEL_AMBIENT in the fixed-function gl14 device
+uniform vec4 uni_GlobalAmbient;
 uniform vec4 uni_SpecularColor;
 
 uniform int uni_LightCount;
@@ -88,7 +94,10 @@ void main()
             ambient += uni_Light[i].Ambient;
             diffuse += clamp(dot(normal, lightDirection), 0.0f, 1.0f)
                     * uni_Light[i].Diffuse;
-            specular += clamp(pow(dot(normal, lightDirection + reflectDirection), 10.0f), 0.0f, 1.0f)
+            // Autocolobot: pow() of a negative base is undefined; on ANGLE/NVIDIA it gave NaN, which
+            // blackened every surface facing away from a light (even with a zero specular colour).
+            // Clamp the base at 0 first. Original: pow(dot(normal, lightDirection + reflectDirection), 10.0f).
+            specular += clamp(pow(max(dot(normal, lightDirection + reflectDirection), 0.0f), 10.0f), 0.0f, 1.0f)
                     * uni_Light[i].Specular;
         }
 
@@ -104,10 +113,17 @@ void main()
                    + textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2( 0,-1));
             value = value * (1.0f / 5.0f);
 #endif
+#ifdef GL_ES
+            // Autocolobot web: WebGL 2 has no CLAMP_TO_BORDER, so the shadow map is clamped to its
+            // edge; outside the map count as lit, as the native white border does.
+            if (any(lessThan(data.ShadowCoord.xy, vec2(0.0f))) || any(greaterThan(data.ShadowCoord.xy, vec2(1.0f))))
+                value = 1.0f;
+#endif
             shadow = mix(uni_ShadowColor, 1.0f, value);
         }
 
-        vec4 result = uni_AmbientColor * ambient
+        // Autocolobot: + global ambient, as gl14's fixed-function lighting. Original: ambient only.
+        vec4 result = uni_AmbientColor * (ambient + uni_GlobalAmbient)
                 + uni_DiffuseColor * diffuse * shadow
                 + uni_SpecularColor * specular * shadow;
 
@@ -116,7 +132,14 @@ void main()
 
     if (uni_PrimaryTextureEnabled)
     {
-        color = color * texture(uni_PrimaryTexture, data.TexCoord0);
+        vec4 texel = texture(uni_PrimaryTexture, data.TexCoord0);
+        // Autocolobot (#741): the fixed-function texture-factor operations the engine fades particles with
+        if (uni_TextureMixMode == 1)
+            color = vec4(texel.rgb * uni_TextureFactor.rgb, color.a * texel.a);
+        else if (uni_TextureMixMode == 2)
+            color = vec4(min(texel.rgb + uni_TextureFactor.rgb, vec3(1.0f)), color.a * texel.a);
+        else
+            color = color * texel;
     }
 
     if (uni_SecondaryTextureEnabled)

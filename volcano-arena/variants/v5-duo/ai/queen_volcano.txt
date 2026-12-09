@@ -1,0 +1,36 @@
+// Volcano queen (base: volcano-arena/ai/queen_volcano.txt) with the spawn rate and population cap read
+// from the save (v5-duo, 2026-12-08: balance the enemy side for 2 tanks + 1 flyer):
+//   cmdline(3) = wait between spawn attempts, game s (0 or absent = 1, the base value)
+//   cmdline(4) = cap: no spawn while this many AlienAnts are alive (0 or absent = 80, the base value)
+// e.g. CreateObject ... type=AlienQueen cmdline=-20;0;40;6;27. With both absent this is the base script.
+// One cycle = the wait + a random turn + 1 s of wander, so a queen spawns about every wait + 1.5 s.
+extern void object::Produce()
+{
+  errmode(0);
+  float period = cmdline(3);
+  float cap = cmdline(4);
+  if (period <= 0) period = 1;
+  if (cap <= 0) cap = 80;
+  message("QUEEN " + id + " period=" + period + " cap=" + cap);
+  while (true)
+  {
+    wait(period);
+    int count = 0;
+    int i = 0;
+    while (true)
+    {
+      object item = retobject(i);
+      if (item == null) break;
+      if (item.category == AlienAnt) count = count + 1;
+      i = i + 1;
+    }
+    if (count < cap)
+    {
+      produce(position, orientation, AlienAnt, "antict.txt");
+    }
+    turn(rand() * 180 - 90);
+    motor(0.5, 0.5);
+    wait(1);
+    motor(0, 0);
+  }
+}

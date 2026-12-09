@@ -1,0 +1,490 @@
+// V5 tank (v5-dry-ants hunt + converge) with the flyer-aim back-port (2026-12-08), v5-aim2:
+//  - every shot goes through shoot(): face the target, recompute with fresh position/velocity,
+//    lead it by its velocity x (bullet flight time + 0.15 s), and set the gun elevation from the
+//    geometry: muzzle 1.6 above position.z, aim point ant +0.5 / queen +1.0 above position.z
+//    (each 2.5-CBOT particle step is terrain-tested BEFORE the hit test, so a line aimed at an
+//    ant's centre dies in the ground). The gun is body-relative, so the body pitch (slope) is
+//    subtracted. Before this the tanks never called aim(): flat fire on a hilly map.
+//  - friendly-fire check (v5-aim2): no shot while a squadmate's hit sphere is near the line of fire
+//    anywhere within the bullet's 100-CBOT range: tanks fire flat, so misses fly on past the target
+//    (v5-aim's flyer-style cone, closer than the target only, left tank FF at ~11-19%).
+//    particle.cpp SearchObjectGun: a particle hits an object whose base position is within 2.25
+//    CBOT (distance - 4 < 5 world). A blocked tank sidesteps instead.
+//  - burst lengths unchanged (0.05 s; 0.2 s in the cleanup).
+// Log-only telemetry every 30 s: "TNK <id> sh=<shots fired> bl=<shots blocked by a squadmate>".
+// Unstick (2026-12-08, vegetation: solid trees and bushes beside the corridor, human via the Chief): a
+// time-based watchdog replaces the old per-branch stuck counters. While the tank is trying to drive and has
+// not moved 3 m for STUCK_T() game s, it backs up for 2 s, drives 2.5 s at 60-90 deg off its goal (side
+// alternating on repeated tries), then faces the goal again. Shooting does not count as stuck.
+// Log: "UNSTK <id> try=<n> idle=<s> pos=<x>,<y>" per manoeuvre, "UNSTK <id> done dur=<s> tries=<n>" when it
+// moves again (dur from the last progress).
+// Stray rule (2026-12-08, human via the Chief): spawned ants have no patrol zone and walk off across the map.
+// The cleanup hunts only ants within ARENA_R() of the plateau centre, and the v5-duo scene counts only those
+// for the win (EndMissionTake AlienAnt dist=600), so a walk-off stray can neither pull a tank to the map edge
+// nor keep the game going.
+// Energy (2026-12-08, human via the Chief: in the vegetation show game every unit ended out of energy):
+// below max(PWR_MIN(), 0.10 + PWR_PERM() x distance to the PowerStation) the tank drives to the station
+// (with the unstick watchdog), waits nearby while another of our units is on the pad, goto()s onto the pad
+// and charges to 0.95 (or until the level stops rising for 6 s: station empty / not on the pad), then backs
+// off the pad and rejoins. No station, or an empty one (its own reserve: 4 energy units = 0.4 of a
+// NuclearCell, refilled only on TR_POWER ground, which the volcano has none of): it fights on and logs
+// "ACPWR <id> low" every 60 s. Log: "ACPWR <id> go e= d=", "ACPWR <id> waited=<s>",
+// "ACPWR <id> charged e= from= dur= pad= <full|stalled>".
+//
+// v5-duo (2026-12-08): the stray-ant fix. In the cleanup hunt (queens dead) each tank used to chase
+// ants[id % 3] of its own radarall list, so with some tanks dead the survivors could all chase the
+// same far stray while nobody hunted the nearest ant (2/20 V5 games ended in a long stray tail), and
+// with 2 tanks (ids 150, 154 -> 0 and 1) the spread depended on which ids survived. Now a tank hunts
+// its r-th nearest ant, r = its rank by id among the LIVE tanks: the lowest-ranked survivor always
+// hunts its nearest ant, and the others spread over the next ones.
+float GUNH() { return 1.6; }      // muzzle height above position.z (cannon part y=5.3 + muzzle 1, world/4)
+float BULLET() { return 50.0; }   // PARTIGUN1 200 world/s = 50 CBOT/s
+
+float STUCK_T() { return 6.0; }   // game s without 3 m of progress while driving
+float ARENA_R() { return 600.0; } // ants farther than this from the plateau centre are walk-off strays
+float PWR_MIN() { return 0.25; }  // recharge below this energy level ...
+float PWR_PERM() { return 0.00015; } // ... or 0.10 + this x m to the station (tank ~0.033/game-min at 3.7 m/s)
+
+extern void object::VolcanoTank()
+{
+  errmode(0);
+  int tick = 0;
+  bool moving = false;    // the last step commanded driving (not shooting)
+  point goal = position;  // where that drive was heading
+  point anchor = position;
+  float tprog = abstime();
+  float tstk0 = 0;
+  int ustk = 0;           // unstick tries in the current episode
+  float tpwlog = 0;
+  float tpwretry = 0;     // after a recharge that did not get above the limit: no retry before this
+  int nsh = 0;
+  int nbl = 0;
+  float tlog = abstime() + 30;
+
+  while (true)
+  {
+    tick = tick + 1;
+    // --- unstick watchdog (see header) ---
+    if (!moving or distance2d(position, anchor) > 3)
+    {
+      if (moving && ustk > 0)
+      {
+        message("UNSTK " + id + " done dur=" + round(abstime() - tstk0) + " tries=" + ustk);
+        ustk = 0;
+      }
+      anchor = position;
+      tprog = abstime();
+    }
+    else if (abstime() - tprog > STUCK_T())
+    {
+      if (ustk == 0) tstk0 = tprog;
+      ustk = ustk + 1;
+      message("UNSTK " + id + " try=" + ustk + " idle=" + round(abstime() - tprog) + " pos=" + round(position.x) + "," + round(position.y));
+      unstick(ustk, goal);
+      anchor = position;
+      tprog = abstime();
+    }
+    moving = false;
+    if (abstime() > tlog)
+    {
+      message("TNK " + id + " sh=" + nsh + " bl=" + nbl);
+      tlog = abstime() + 30;
+    }
+
+    // --- energy (see header) ---
+    int pw = power_state();
+    if (pw == 1 and abstime() > tpwretry)
+    {
+      recharge();
+      if (power_state() != 0) tpwretry = abstime() + 120;   // station empty or pad missed: fight on a while
+      anchor = position;
+      tprog = abstime();
+      continue;
+    }
+    if (pw == 1) pw = 4;
+    if (pw >= 2 and abstime() > tpwlog)
+    {
+      string why = "none";
+      if (pw == 3) why = "empty";
+      if (pw == 4) why = "retry_later";
+      message("ACPWR " + id + " low e=" + round(energyCell.energyLevel * 100) / 100 + " station=" + why);
+      tpwlog = abstime() + 60;
+    }
+
+    object queen = radar(AlienQueen, 0, 360, 0, 5000);
+    float qdist = 9999;
+    float qdir = 0;
+    if (queen != null)
+    {
+      qdist = distance2d(position, queen.position);
+      qdir = direction(queen.position);
+    }
+
+    // =============================================
+    // CLEANUP (V1 dead-air fix): queens dead -> HUNT
+    // radarall over the whole map, spread the squad over the
+    // nearest ants (by rank among the live tanks), slope-aware motor bursts using
+    // absolute bearings from atan2 (no orientation mixing).
+    // =============================================
+    if (queen == null)
+    {
+      object[] ants = radarall(AlienAnt, 0, 360, 0, 5000);
+      int na = sizeof(ants);
+      if (na == 0) { wait(0.5); continue; }
+
+      point np = ants[0].position;
+      if (distance2d(position, np) < 45)
+      {
+        if (shoot(ants[0], 0.2) == 1) nsh = nsh + 1;
+        else { nbl = nbl + 1; sidestep(); }
+        continue;
+      }
+
+      // the k-th nearest ant INSIDE the arena, k = rank among the live tanks (v5-duo stray fix; was id % 3)
+      int k = tank_rank();
+      point ctr;
+      ctr.x = 0;
+      ctr.y = 0;
+      ctr.z = 0;
+      int pick = -1;
+      int seen = 0;
+      int ia = 0;
+      while (ia < na)
+      {
+        if (distance2d(ants[ia].position, ctr) < ARENA_R())
+        {
+          pick = ia;
+          if (seen == k) break;
+          seen = seen + 1;
+        }
+        ia = ia + 1;
+      }
+      if (pick < 0) { motor(0, 0); wait(1); continue; }   // only walk-off strays left (they don't count)
+      point tp = ants[pick].position;
+
+      float b = atan2(tp.y - position.y, tp.x - position.x);
+      float hh = topo(position);
+      float bestoff = 0;
+      float bestclimb = 9999;
+      int j = 0;
+      while (j < 7)
+      {
+        float off = 0;
+        if (j == 1) off = 30;
+        if (j == 2) off = -30;
+        if (j == 3) off = 60;
+        if (j == 4) off = -60;
+        if (j == 5) off = 100;
+        if (j == 6) off = -100;
+        point pr;
+        pr.x = position.x + 40 * cos(b + off);
+        pr.y = position.y + 40 * sin(b + off);
+        float climb = topo(pr) - hh;
+        if (climb < 8)
+        {
+          bestoff = off;
+          bestclimb = climb;
+          break;
+        }
+        if (climb < bestclimb)
+        {
+          bestclimb = climb;
+          bestoff = off;
+        }
+        j = j + 1;
+      }
+      point gp;
+      gp.x = position.x + 40 * cos(b + bestoff);
+      gp.y = position.y + 40 * sin(b + bestoff);
+      turn(direction(gp));
+      motor(1, 1); wait(1.5); motor(0, 0);
+      moving = true;
+      goal = tp;
+      continue;
+    }
+
+    // =============================================
+    // QUEEN ASSAULT: within 80 units — fire!
+    // =============================================
+    object qclose = radar(AlienQueen, 0, 360, 0, 80);
+    if (qclose != null)
+    {
+      if (shoot(qclose, 0.05) == 1) nsh = nsh + 1;
+      else { nbl = nbl + 1; sidestep(); }
+      continue;
+    }
+
+    // =============================================
+    // APPROACH: forward cone clearing + self defense
+    // =============================================
+    // Forward cone: kill ants blocking path to queen
+    object fwd_ant = radar(AlienAnt, qdir, 35, 0, 40);
+    if (fwd_ant != null)
+    {
+      if (shoot(fwd_ant, 0.05) == 1) nsh = nsh + 1;
+      else nbl = nbl + 1;
+      if (queen != null) turn(direction(queen.position));
+      motor(1, 1); wait(1.5); motor(0, 0);
+      moving = true;
+      if (queen != null) goal = queen.position;
+      continue;
+    }
+
+    // Self-defense: ant biting from any direction
+    object ant = radar(AlienAnt, 0, 360, 0, 15);
+    if (ant != null)
+    {
+      if (shoot(ant, 0.05) == 1) nsh = nsh + 1;
+      else { nbl = nbl + 1; sidestep(); }
+      continue;
+    }
+
+    // Find target: queen first, then ants
+    object target = radar(AlienQueen, 0, 360, 0, 1000);
+    if (target == null) target = radar(AlienAnt, 0, 360, 0, 1000);
+    if (target == null) { wait(1); continue; }
+
+    float td = direction(target.position);
+    float go = td;
+    float my_h = topo(position);
+
+    point a0;
+    a0.x = position.x + 40 * cos(td);
+    a0.y = position.y + 40 * sin(td);
+    float s0 = topo(a0) - my_h;
+
+    if (s0 > 6)
+    {
+      point a1;
+      a1.x = position.x + 40 * cos(td + 45);
+      a1.y = position.y + 40 * sin(td + 45);
+      float s1 = topo(a1) - my_h;
+      point a2;
+      a2.x = position.x + 40 * cos(td - 45);
+      a2.y = position.y + 40 * sin(td - 45);
+      float s2 = topo(a2) - my_h;
+      if (s1 < s2 && s1 < s0) go = td + 45;
+      if (s2 < s1 && s2 < s0) go = td - 45;
+      if (s1 > 6 && s2 > 6)
+      {
+        point a3;
+        a3.x = position.x + 40 * cos(td + 90);
+        a3.y = position.y + 40 * sin(td + 90);
+        float s3 = topo(a3) - my_h;
+        point a4;
+        a4.x = position.x + 40 * cos(td - 90);
+        a4.y = position.y + 40 * sin(td - 90);
+        float s4 = topo(a4) - my_h;
+        if (s3 < s4) go = td + 90;
+        else go = td - 90;
+      }
+    }
+
+    // Downhill into crater: go straight
+    if (s0 < -2 && qdist < 300) go = td;
+
+    turn(go);
+    motor(1, 1);
+    wait(2);
+    motor(0, 0);
+    moving = true;
+    goal = target.position;
+
+    if (tick % 15 == 0 && queen != null)
+      message("qd=" + qdist + " hp=" + shieldLevel);
+  }
+}
+
+// Aimed shot at t (see header). Returns 1 if it fired, 0 if t is gone or a squadmate is in the line.
+int object::shoot(object t, float dur)
+{
+  if (t == null) return 0;
+  point p = t.position;
+  turn(direction(p));                       // coarse: face the target
+  if (t == null) return 0;
+  p = t.position;                           // fresh position/velocity after the turn
+  point v = t.velocity;
+  float up = 0.5;
+  if (t.category == AlienQueen) up = 1.0;
+  float dh = distance2d(position, p);
+  float dz = (p.z + up) - (position.z + GUNH());
+  float tf = sqrt(dh*dh + dz*dz) / BULLET() + 0.15;
+  point q = p;
+  q.x = p.x + v.x * tf;
+  q.y = p.y + v.y * tf;
+  float qh = distance2d(position, q);
+  turn(direction(q));                       // fine: face the lead point
+  float av = atan2(dz, qh) - pitch;         // gun elevation is relative to the (tilted) body
+  if (av < -70) av = -70;
+  if (av > 10) av = 10;
+  if (friend_in_line(q, av)) return 0;
+  aim(av, 0);
+  fire(dur);
+  return 1;
+}
+
+// true if a squadmate's hit sphere lies near the line of fire towards q at body elevation av,
+// within the bullet's 100-CBOT range (lateral and vertical miss < 2.75 + spread)
+bool object::friend_in_line(point q, float av)
+{
+  int cats[];
+  cats[0] = TrackedShooter;
+  cats[1] = WingedShooter;
+  object[] f = radarall(cats, 0, 360, 0, 103);
+  float b = atan2(q.y - position.y, q.x - position.x);
+  float z0 = position.z + GUNH();
+  float sl = tan(av + pitch);              // world slope of the line of fire
+  int i = 0;
+  while (i < sizeof(f))
+  {
+    point m = f[i].position;
+    float dx = m.x - position.x;
+    float dy = m.y - position.y;
+    float along = dx * cos(b) + dy * sin(b);
+    float lat = -dx * sin(b) + dy * cos(b);
+    if (lat < 0) lat = -lat;
+    float vz = m.z - (z0 + along * sl);
+    if (vz < 0) vz = -vz;
+    float w = 2.75 + 0.015 * along;        // hit radius + particle spread (+-0.9 deg)
+    if (along > 0 and along < 100 and lat < w and vz < w) return true;
+    i = i + 1;
+  }
+  return false;
+}
+
+// v5-duo: this tank's rank by id among the live TrackedShooters (0 = lowest id alive)
+// Back up, then drive around the obstacle at 60-90 deg off the goal (alternating sides), then face the goal.
+void object::unstick(int n, point g)
+{
+  motor(-1, -1); wait(2);
+  motor(0, 0);
+  float side = 60 + 30 * rand();
+  if (n % 2 == 0) side = -side;
+  turn(direction(g) + side);
+  motor(1, 1); wait(2.5); motor(0, 0);
+  turn(direction(g));
+}
+
+// 0 = fine, 1 = go recharge, 2 = low but no station, 3 = low but the station is empty (see header)
+int object::power_state()
+{
+  if (energyCell == null) return 0;
+  object st = radar(PowerStation, 0, 360, 0, 5000);
+  float lim = PWR_MIN();
+  if (st != null)
+  {
+    float l2 = 0.10 + distance2d(position, st.position) * PWR_PERM();
+    if (l2 > lim) lim = l2;
+  }
+  if (energyCell.energyLevel >= lim) return 0;
+  if (st == null) return 2;
+  if (st.energyLevel < 0.05) return 3;
+  return 1;
+}
+
+// true if another of our units is on (or right at) the station's pad
+bool object::pad_busy(object st)
+{
+  int cats[];
+  cats[0] = TrackedShooter;
+  cats[1] = WingedShooter;
+  object[] u = radarall(cats, 0, 360, 0, 5000);
+  int i = 0;
+  while (i < sizeof(u))
+  {
+    if (u[i].id != id and distance(u[i].position, st.position) < 4) return true;   // 3-D: a flyer above it is not on it
+    i = i + 1;
+  }
+  return false;
+}
+
+// motor bursts toward p until within r m, with the unstick watchdog (10 game-min safety cap)
+void object::drive_to(point p, float r)
+{
+  point anchor = position;
+  float tprog = abstime();
+  float t0 = abstime();
+  float tstk0 = 0;
+  int n = 0;
+  while (distance2d(position, p) > r and abstime() - t0 < 600)
+  {
+    turn(direction(p));
+    motor(1, 1); wait(1.5); motor(0, 0);
+    if (distance2d(position, anchor) > 3)
+    {
+      if (n > 0)
+      {
+        message("UNSTK " + id + " done dur=" + round(abstime() - tstk0) + " tries=" + n);
+        n = 0;
+      }
+      anchor = position;
+      tprog = abstime();
+    }
+    else if (abstime() - tprog > STUCK_T())
+    {
+      if (n == 0) tstk0 = tprog;
+      n = n + 1;
+      message("UNSTK " + id + " try=" + n + " idle=" + round(abstime() - tprog) + " pos=" + round(position.x) + "," + round(position.y));
+      unstick(n, p);
+      anchor = position;
+      tprog = abstime();
+    }
+  }
+}
+
+void object::recharge()
+{
+  object st = radar(PowerStation, 0, 360, 0, 5000);
+  if (st == null) return;
+  float t0 = abstime();
+  float e0 = energyCell.energyLevel;
+  message("ACPWR " + id + " go e=" + round(e0 * 100) / 100 + " d=" + round(distance2d(position, st.position)));
+  drive_to(st.position, 20);
+  motor(0, 0);
+  float tw = abstime();
+  while (pad_busy(st) and abstime() - tw < 120) wait(2);
+  if (abstime() - tw > 1) message("ACPWR " + id + " waited=" + round(abstime() - tw));
+  goto(st.position);
+  float elast = energyCell.energyLevel;
+  float tlast = abstime();
+  float st0 = st.energyLevel;
+  float pad0 = distance(position, st.position);
+  while (energyCell.energyLevel < 0.95)
+  {
+    wait(1);
+    if (energyCell.energyLevel > elast + 0.001)
+    {
+      elast = energyCell.energyLevel;
+      tlast = abstime();
+    }
+    if (abstime() - tlast > 6) break;
+  }
+  string how = "full";
+  if (energyCell.energyLevel < 0.95) how = "stalled";
+  message("ACPWR " + id + " charged e=" + round(energyCell.energyLevel * 100) / 100 + " from=" + round(e0 * 100) / 100 + " dur=" + round(abstime() - t0) + " pad=" + round(pad0 * 10) / 10 + "/" + round(distance(position, st.position) * 10) / 10 + " st=" + round(st0 * 100) / 100 + "->" + round(st.energyLevel * 100) / 100 + " " + how);
+  motor(-1, -1); wait(2); motor(0, 0);
+}
+
+int object::tank_rank()
+{
+  object[] t = radarall(TrackedShooter, 0, 360, 0, 5000);
+  int r = 0;
+  int i = 0;
+  while (i < sizeof(t))
+  {
+    if (t[i].id < id) r = r + 1;
+    i = i + 1;
+  }
+  return r;
+}
+
+// get out of a squadmate's line of fire: turn +-70 deg (by id) and roll 0.8 s
+void object::sidestep()
+{
+  float s = 70;
+  if (id % 2 == 0) s = -70;
+  turn(s);
+  motor(1, 1);
+  wait(0.8);
+  motor(0, 0);
+}

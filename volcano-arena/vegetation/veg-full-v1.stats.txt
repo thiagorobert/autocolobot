@@ -1,0 +1,3 @@
+423 plants (D 134, A 176, S 113), 216 within 600 m of the corridor axis; ids 20000..20422
+  Greenery0:14 Greenery1:12 Greenery10:1 Greenery14:1 Greenery15:27 Greenery16:23 Greenery17:5 Greenery18:39 Greenery19:22 Greenery2:14 Greenery3:15 Greenery4:11 Greenery5:47 Greenery6:28 Greenery7:37 MegaStalk0:2 MegaStalk1:2 MegaStalk2:2 MegaStalk3:1 Mushroom1:14 Tree0:25 Tree1:26 Tree2:15 Tree3:40
+  zones: cone r<470 {'D': 23, 'S': 20, 'A': 74}  lane<250 {'S': 15, 'A': 23, 'D': 3}  outer >1300 {'D': 49, 'A': 3}  rim 470-1300 {'A': 70, 'S': 68, 'D': 50}  start<350 {'D': 9, 'S': 10, 'A': 6}

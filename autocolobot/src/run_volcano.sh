@@ -29,6 +29,11 @@
 #   FLYER_PROGRESS=<%> / FLYER_COMBAT=<tanks> / FLYER_TIME=<game s> / BACKTRACK=<real s>
 #              the flyer -> backtrack trigger, whichever comes first (defaults 70 / 2 / 240; 0 = off)
 #              and the backtrack move length (default 6) (engine COLOBOT_AUTOCAM_FLYER_PROGRESS, ...)
+#   VEG=0|1|<name>  append the vegetation block volcano-arena/vegetation/<name>.sav to the installed data.sav,
+#              after the variant's save. Default: the variant chain's `veg` file (v5-duo: veg-full-v1), in UI and
+#              headless alike, else off. VEG=0 turns it off (A/B); VEG=1 = the chain's block, else veg-full-v1.
+#              veg-full-v1 (volcano-arena/tools/veg_generate.py --palette full) has solid trees and bushes beside
+#              the corridor and on the cone: tanks bump into them (gameplay), so it is part of the scenario.
 #   CAM_PITCH=<deg>  autocam elevation above its look-at, for the arc and the flyer phase (default 28; the flyer
 #              phase rises above it only when the flyer is steeply above its target) (engine COLOBOT_AUTOCAM_PITCH)
 #   WAIT=<s>   if another colobot is running when a game is due, wait up to <s> s for it to end
@@ -88,6 +93,20 @@ resolve_chain() {   # appends $1's parents (recursively) and then $1 to CHAIN; e
 SAVE=$VA/savegame/data.sav
 for v in "${CHAIN[@]}"; do [ -f "$VA/variants/$v/savegame/data.sav" ] && SAVE=$VA/variants/$v/savegame/data.sav; done
 [ "$VARIANT" = base ] || echo "overlay: base ${CHAIN[*]} (save: ${SAVE#$VA/})"
+# Vegetation: a variant's `veg` file (last one in the chain wins) names its default block; VEG overrides it
+# (VEG=0 off, e.g. for A/B; VEG=1 the chain's block, else veg-full-v1; VEG=<name>).
+VEGDEF=0
+for v in "${CHAIN[@]}"; do [ -f "$VA/variants/$v/veg" ] && VEGDEF=$(tr -d ' \n' < "$VA/variants/$v/veg"); done
+VEG=${VEG:-$VEGDEF}; VEGF=""
+if [ "$VEG" != 0 ]; then
+  [ "$VEG" = 1 ] && { [ "$VEGDEF" != 0 ] && VEG=$VEGDEF || VEG=veg-full-v1; }
+  VEGF=$VA/vegetation/$VEG.sav
+  [ -f "$VEGF" ] || { echo "no vegetation block $VEGF" >&2; exit 1; }
+  # ids must not collide with the save's (the block uses 20000+)
+  dup=$(grep -ho ' id=[0-9]*' "$SAVE" "$VEGF" | sort | uniq -d | head -3)
+  [ -z "$dup" ] || { echo "VEG: duplicate ids between $SAVE and $VEGF: $dup" >&2; exit 1; }
+  echo "vegetation: ${VEGF#$VA/} ($(grep -c '^CreateObject' "$VEGF") objects)"
+fi
 install_overlay() {
   [ -f "$L3/scene_original.txt" ] || cp "$L3/scene.txt" "$L3/scene_original.txt"
   cp "$VA/scene/scene.txt" "$L3/scene.txt"
@@ -100,7 +119,11 @@ install_overlay() {
     [ -f "$VD/scene/scene.txt" ] && cp "$VD/scene/scene.txt" "$L3/scene.txt"
   done
   # The user save dir is searched first (reference/engine.md), so the game loads this copy.
-  cmp -s "$SAVE" "$SAV/data.sav" || cp "$SAVE" "$SAV/data.sav"
+  if [ -n "$VEGF" ]; then
+    { cat "$SAVE"; echo; cat "$VEGF"; } > "$SAV/data.sav.tmp" && mv "$SAV/data.sav.tmp" "$SAV/data.sav"
+  else
+    cmp -s "$SAVE" "$SAV/data.sav" || cp "$SAVE" "$SAV/data.sav"
+  fi
 }
 
 require_no_colobot
@@ -123,7 +146,7 @@ for i in $(seq 1 "$N"); do
   require_no_colobot
   install_overlay
   stamp=$(date +%Y%m%d%H%M%S)
-  tag=""; [ "${AUTOCAM:-0}" = 1 ] && tag="$tag-cam"; [ "${UI:-0}" = 1 ] && tag="$tag-ui"
+  tag=""; [ "${AUTOCAM:-0}" = 1 ] && tag="$tag-cam"; [ "${UI:-0}" = 1 ] && tag="$tag-ui"; [ -n "$VEGF" ] && tag="$tag-veg"
   log=$LOGS_ROOT/volcano/$VARIANT$tag-$stamp.log
   echo "[$(date +%T)] $VARIANT game $i/$N -> $log"
   start=$(date +%s.%N)

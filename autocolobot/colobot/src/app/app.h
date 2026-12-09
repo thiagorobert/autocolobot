@@ -285,6 +285,10 @@ protected:
 #ifdef __EMSCRIPTEN__
     //! Autocolobot web: the emscripten_set_main_loop_arg() callback; ends the program after the last frame
     static void WebFrame(void* app);
+public:
+    //! Autocolobot web: the page resized the canvas; w x h is its new size in device pixels
+    void        WebResize(int w, int h);
+protected:
 #endif
 
     //! Creates the window's SDL_Surface

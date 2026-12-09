@@ -12,6 +12,9 @@
  *                shoots at or flies toward (COLOBOT_AUTOCAM_FLYER=0 skips it)
  *   backtrack -> a crane move (rise, pull back, swing) from the flyer to behind the tank column
  *   arc       -> the v5 limited arc behind the tanks (unchanged)
+ *
+ * Manual control (2026-12-08): while the human drives a unit (Tab, see CRobotMain), the autocam
+ * yields: it keeps its state up to date but writes no camera (ACCAM/ACEVT lines end " manual=1").
  */
 
 #pragma once
@@ -43,6 +46,13 @@ public:
 
     //! Called every simulation frame (rTime = game seconds since the last frame).
     void Frame(float rTime, float gameTime);
+
+    //! Manual control (2026-12-08, human: "press TAB to switch perspective to a unit and take control
+    //! of it"). While manual, the autocam keeps sampling, logging and running its rigs and phase
+    //! triggers, but never touches the camera, so the stock camera of the selected unit is shown.
+    //! Leaving manual re-frames at once (the phase the autocam has reached meanwhile).
+    void SetManual(bool manual, float gameTime, const char* reason, int unitId = -1);
+    bool GetManual() const { return m_manual; }
 
 private:
     enum Phase { PH_NONE = 0, PH_INTRO, PH_FLYER, PH_BACKTRACK, PH_ARC };
@@ -157,6 +167,8 @@ private:
     std::vector<Key> m_keys;
 
     bool m_enabled = false;
+    bool m_manual = false;        // the human controls a unit: no camera writes (SetManual)
+    float m_manualT0 = 0.0f;      // game time manual control began
     bool m_haveTarget = false;
     float m_nextSample = 0.0f;
     float m_nextLog = 0.0f;
