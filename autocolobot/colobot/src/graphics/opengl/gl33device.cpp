@@ -57,6 +57,26 @@ static const GLint WRAP_CLAMP_TO_BORDER = GL_CLAMP_TO_EDGE;
 static const GLint WRAP_CLAMP_TO_BORDER = GL_CLAMP_TO_BORDER;
 #endif
 
+#ifdef __EMSCRIPTEN__
+// Autocolobot web: glMultiDrawArrays needs WEBGL_multi_draw. Firefox (and Safari) don't have it,
+// and Emscripten then throws ("GLctx.multiDrawWebgl is null"), which killed the main loop at the
+// first text draw. Use it where the browser has it, else one glDrawArrays per primitive.
+static bool s_webMultiDraw = false;
+
+static void MultiDrawArrays(GLenum mode, const GLint* first, const GLsizei* count, GLsizei drawCount)
+{
+    if (s_webMultiDraw)
+    {
+        glMultiDrawArrays(mode, first, count, drawCount);
+        return;
+    }
+    for (GLsizei i = 0; i < drawCount; ++i)
+        glDrawArrays(mode, first[i], count[i]);
+}
+#else
+#define MultiDrawArrays glMultiDrawArrays
+#endif
+
 CGL33Device::CGL33Device(const DeviceConfig &config)
     : m_config(config)
 {}
@@ -229,6 +249,8 @@ bool CGL33Device::Create()
     // browser has it, so texParameterf(TEXTURE_MAX_ANISOTROPY_EXT) is never an INVALID_ENUM.
     m_capabilities.anisotropySupported = emscripten_webgl_enable_extension(
         emscripten_webgl_get_current_context(), "EXT_texture_filter_anisotropic");
+    s_webMultiDraw = emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "WEBGL_multi_draw");
+    GetLogger()->Info("WEBGL_multi_draw %s\n", s_webMultiDraw ? "available" : "not available, drawing primitives one by one");
 #else
     m_capabilities.anisotropySupported = AreExtensionsSupported("GL_EXT_texture_filter_anisotropic");
 #endif
@@ -1275,7 +1297,7 @@ void CGL33Device::DrawPrimitives(PrimitiveType type, const Vertex *vertices,
     glDisableVertexAttribArray(4);
     glVertexAttrib2f(4, 0.0f, 0.0f);
 
-    glMultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
+    MultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
 }
 
 void CGL33Device::DrawPrimitives(PrimitiveType type, const VertexTex2 *vertices,
@@ -1328,7 +1350,7 @@ void CGL33Device::DrawPrimitives(PrimitiveType type, const VertexTex2 *vertices,
     glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(VertexTex2),
         reinterpret_cast<void*>(offset + offsetof(VertexTex2, texCoord2)));
 
-    glMultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
+    MultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
 }
 
 void CGL33Device::DrawPrimitives(PrimitiveType type, const VertexCol *vertices,
@@ -1379,7 +1401,7 @@ void CGL33Device::DrawPrimitives(PrimitiveType type, const VertexCol *vertices,
     glDisableVertexAttribArray(4);
     glVertexAttrib2f(4, 0.0f, 0.0f);
 
-    glMultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
+    MultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
 }
 
 namespace
