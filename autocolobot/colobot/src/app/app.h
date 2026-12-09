@@ -377,11 +377,12 @@ protected:
     //! Autocolobot: simulation substeps (see UpdateSimulation). COLOBOT_SUBSTEPS: N > 0 = always N,
     //! 0 = auto (enough substeps that one is at most about m_substepTarget game-s, at most
     //! m_substepsMax, and within m_substepBudgetMs of wall time per frame). Default 1 (the stock
-    //! one update per frame); the web page passes auto.
+    //! one update per frame); the web page passes auto. The target is a native headless step
+    //! (v5-duo: 0.0052 game-s): battle outcomes improve steadily as the step shrinks toward it.
     int             m_substeps = 1;
-    int             m_substepsMax = 3;
-    float           m_substepTarget = 0.0225f;
-    float           m_substepBudgetMs = 8.0f;
+    int             m_substepsMax = 12;
+    float           m_substepTarget = 0.0056f;
+    float           m_substepBudgetMs = 9.0f;
     //! Moving average of the wall time of one substep, ms
     float           m_substepCostMs = 0.0f;
     //! The same for its two parts: the controller's EVENT_FRAME and CEngine::FrameUpdate (logged)

@@ -9,8 +9,9 @@
                      variants/<name>.json, written over /save before start-up)
     autocam=0|1      aerial follow camera (default 1; engine env COLOBOT_AUTOCAM)
     intro=<s>        autocam intro flyover, real seconds (default 15; 0 = off)
-    substeps=auto|N  simulation substeps per frame (default auto: ~0.022 game-s each, at most 3, within
-                     a CPU budget; 1 = one update per frame as in phase b; engine COLOBOT_SUBSTEPS)
+    substeps=auto|N  simulation substeps per frame (default auto: toward a native step of ~0.0056 game-s,
+                     at most 12, within a 9-ms CPU budget, ~6 on a desktop at 60 fps; 1 = one update per
+                     frame as in phase b; engine COLOBOT_SUBSTEPS)
     ipf=0|1          CBOT instructions per frame scaled to game time (default 1; COLOBOT_IPF_SCALE)
     speed=<f>        game speed (default 4; e.g. 2 on a slow machine; COLOBOT_SPEED)
     quality=auto|low|high  settings preset (default auto: low on a software renderer such as

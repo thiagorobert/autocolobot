@@ -82,7 +82,7 @@ It exits with the game's exit code. Engine environment switches (all off nativel
 
 | Variable | What | Page |
 |---|---|---|
-| `COLOBOT_SUBSTEPS=N\|auto` | split each frame's simulation update into N substeps (`CApplication::UpdateSimulation`): each is a whole stock update (EVENT_FRAME + `CEngine::FrameUpdate`) with 1/N of the time; render once. `auto`: ~`COLOBOT_SUBSTEP_TARGET` (0.0225) game-s each, at most `COLOBOT_SUBSTEPS_MAX` (3), within `COLOBOT_SUBSTEP_BUDGET_MS` (8) of wall time per frame | `substeps=` (default auto) |
+| `COLOBOT_SUBSTEPS=N\|auto` | split each frame's simulation update into N substeps (`CApplication::UpdateSimulation`): each is a whole stock update (EVENT_FRAME + `CEngine::FrameUpdate`) with 1/N of the time; render once. `auto`: ~`COLOBOT_SUBSTEP_TARGET` (0.0056, a native headless step) game-s each, at most `COLOBOT_SUBSTEPS_MAX` (12), within `COLOBOT_SUBSTEP_BUDGET_MS` (9) of wall time per frame (about 6 at 60 fps on a desktop CPU) | `substeps=` (default auto) |
 | `COLOBOT_IPF_SCALE=1` | CBOT instructions per (sub)step × max(1, step / `COLOBOT_IPF_REF`), REF 0.005 game-s (v5-duo native headless: ~760 fps × speed 4) | `ipf=` (default 1) |
 | `COLOBOT_SPEED=<f>` | game speed of autocolobot mode (default 4) | `speed=` |
 | `COLOBOT_FIXED_FRAME=1/60` | every frame advances 1/60 s of real time instead of the clock's: Node then steps exactly like a 60-fps browser, at full speed | — |

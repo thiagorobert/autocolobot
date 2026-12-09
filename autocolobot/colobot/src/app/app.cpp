@@ -1390,7 +1390,8 @@ int CApplication::SubstepCount(float rTime) const
         return m_substeps;
     if (rTime <= 0.0f)
         return 1;
-    // A little slack, so a 60-fps frame that runs a bit long (0.070 game-s) still gets 3, not 4.
+    // A little slack, so a frame that runs a bit long doesn't get one more substep (60 fps x speed 4
+    // with the default target: 12 for 0.067-0.069 game-s, before the budget cap).
     int n = static_cast<int>(std::ceil(rTime / m_substepTarget - 0.25f));
     int cap = m_substepsMax;
     if (m_substepBudgetMs > 0.0f && m_substepCostMs > 0.0f)
