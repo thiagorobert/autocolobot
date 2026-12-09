@@ -1,42 +1,105 @@
 <!doctype html>
 <!--
-  autocolobot web build, phase (a) test page: loads the data pack and the engine, starts the
-  Volcano battle (--runscene missions303) on a WebGL 2 canvas, and mirrors the engine log below
-  the canvas. Not the final page (phase d). Based on Colobot: Gold Edition (GPLv3).
+  autocolobot web build, test page (phases a-b): loads the data pack and the engine, starts the
+  Volcano battle (--runscene missions303) on a WebGL 2 canvas that fills the window, and shows the
+  outcome when the battle ends. Not the final page (phase d). Based on Colobot: Gold Edition (GPLv3).
 
   URL parameters (all optional):
-    autocam=0|1   aerial follow camera (default 1; engine env COLOBOT_AUTOCAM)
-    intro=<s>     autocam intro flyover, real seconds (default 15; 0 = off)
-    res=WxH       canvas / game resolution (default 1280x720)
-    loglevel=...  trace|debug|info|warn|error|none (default info)
+    autocam=0|1      aerial follow camera (default 1; engine env COLOBOT_AUTOCAM)
+    intro=<s>        autocam intro flyover, real seconds (default 15; 0 = off)
+    res=WxH          fixed game resolution in device pixels (default: the canvas size x devicePixelRatio)
+    maxpx=<n>        cap on width x height in fill mode (default 3686400 = 2560x1440)
+    shadows=0|1      dynamic shadows (default 1)
+    shadowres=<n>    shadow map size (default 1024)
+    msaa=<n>         multisample anti-aliasing samples, 1 = off (default 2)
+    particles=<f>    particle density, 0..2 (default 1)
+    log=0|1          show the engine log panel (default 1)
+    loglevel=...     trace|debug|info|warn|error|none (default info)
+
+  For test drivers: window.acweb holds {state, result, gameSeconds, exitCode, size}.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>autocolobot (web, phase a)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>autocolobot (web)</title>
 <style>
-  body { margin: 0; background: #111; color: #ccc; font: 13px/1.35 monospace; }
-  #canvas { display: block; margin: 0 auto; background: #000; }
-  #status { text-align: center; padding: 4px; color: #8c8; }
-  #log { height: 30vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333; }
+  html, body { margin: 0; height: 100%; background: #111; color: #ccc; font: 13px/1.35 monospace; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  #status { flex: none; text-align: center; padding: 3px; color: #8c8; }
+  #stage { flex: 1 1 auto; position: relative; min-height: 0; }
+  /* The canvas's CSS size is the page's; its backing store (canvas.width/height) is set by the
+     engine to CSS size x devicePixelRatio. */
+  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: #000; }
+  #canvas.fixed { position: static; margin: 0 auto; }
+  #result { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: none;
+            padding: 18px 36px; border-radius: 8px; background: rgba(0, 0, 0, 0.7);
+            font: bold 40px/1.2 sans-serif; text-align: center; pointer-events: none; }
+  #result small { display: block; font: 15px/1.4 sans-serif; color: #ccc; }
+  #result.win { color: #7e7; } #result.lose { color: #f77; }
+  #log { flex: none; height: 18vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333; }
+  #log.hidden { display: none; }
 </style>
 </head>
 <body>
 <div id="status">Loading…</div>
-<canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+<div id="stage">
+  <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+  <div id="result"></div>
+</div>
 <div id="log"></div>
 <script>
   const params = new URLSearchParams(location.search);
-  const res = /^\d+x\d+$/.test(params.get('res') || '') ? params.get('res') : '1280x720';
+  const num = (name, def, min, max) => {
+    const v = Number(params.get(name));
+    return params.has(name) && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
+  };
+  const canvas = document.getElementById('canvas');
   const logEl = document.getElementById('log');
   const statusEl = document.getElementById('status');
+  const resultEl = document.getElementById('result');
+  const acweb = window.acweb = { state: 'loading', result: null, gameSeconds: null, exitCode: null, size: null };
+  if (params.get('log') === '0') logEl.classList.add('hidden');
+
+  // Resolution: fixed (?res=WxH) or the canvas's CSS size x devicePixelRatio, capped at maxpx pixels.
+  const fixedRes = /^\d+x\d+$/.test(params.get('res') || '') ? params.get('res').split('x').map(Number) : null;
+  const maxPixels = num('maxpx', 2560 * 1440, 320 * 240, 7680 * 4320);
+  function wantedSize() {
+    if (fixedRes) return fixedRes;
+    const r = canvas.getBoundingClientRect();
+    let scale = window.devicePixelRatio || 1;
+    if (r.width * r.height * scale * scale > maxPixels) scale = Math.sqrt(maxPixels / (r.width * r.height));
+    return [Math.max(64, Math.round(r.width * scale)), Math.max(64, Math.round(r.height * scale))];
+  }
+  if (fixedRes) {
+    canvas.classList.add('fixed');
+    canvas.style.width = (fixedRes[0] / (window.devicePixelRatio || 1)) + 'px';
+    canvas.style.height = (fixedRes[1] / (window.devicePixelRatio || 1)) + 'px';
+  }
+  const startSize = wantedSize();
+  acweb.size = startSize.join('x');
+
+  // Web defaults for the engine's settings (/save/colobot.ini, read at start-up). Everything not
+  // listed keeps the engine default. VSync is not used on the web (the browser paces frames).
+  const settings = [
+    '[Setup]',
+    'ShadowMapping=' + (params.get('shadows') === '0' ? 0 : 1),
+    'ShadowMappingQuality=1',
+    'ShadowMappingResolution=' + num('shadowres', 1024, 256, 4096),
+    'MSAA=' + num('msaa', 2, 1, 8),
+    'ParticleDensity=' + num('particles', 1, 0, 2),
+    '[Experimental]',
+    'TerrainShadows=0',
+    '',
+  ].join('\n');
+
   const logLines = [];
   let logTimer = null;
   function addLog(text) {
     // The engine logs a lot at info level: keep the last 400 lines, redraw at most 4 times a second.
     logLines.push(text);
     if (logLines.length > 400) logLines.shift();
-    if (logTimer === null) {
+    if (logTimer === null && !logEl.classList.contains('hidden')) {
       logTimer = setTimeout(function () {
         logTimer = null;
         logEl.textContent = logLines.join('\n');
@@ -46,25 +109,58 @@
   }
   function setStatus(text) { statusEl.textContent = text; }
 
+  // Resize: tell the engine the new size in device pixels (it sets the backing store and its viewport).
+  let resizeTimer = null;
+  function onResize() {
+    if (fixedRes || acweb.state !== 'running') return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      const [w, h] = wantedSize();
+      if (w + 'x' + h === acweb.size || !Module._acweb_resize) return;
+      acweb.size = w + 'x' + h;
+      Module._acweb_resize(w, h);
+    }, 100);
+  }
+  new ResizeObserver(onResize).observe(canvas);
+  window.addEventListener('resize', onResize);   // also fires when devicePixelRatio changes (zoom)
+
   var Module = {
-    canvas: document.getElementById('canvas'),
+    canvas: canvas,
     // The engine's command line (CApplication::ParseArguments). /data is the preloaded pack
     // (colobot-data.js); /save starts empty and is writable (in memory).
     arguments: ['--runscene', 'missions303', '--datadir', '/data', '--savedir', '/save',
-                '--windowed', '--resolution', res, '-graphics', 'gl33',
+                '--windowed', '--resolution', startSize.join('x'), '-graphics', 'gl33',
                 '--loglevel', params.get('loglevel') || 'info'],
     preRun: [function (m) {
       m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : '1';
       m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
-      m.FS.mkdirTree('/save');
+      m.FS.mkdirTree('/save/savegame/Player');   // the player profile (.gam files) lives here
+      m.FS.writeFile('/save/colobot.ini', settings);
     }],
     print: function (text) { console.log(text); addLog(text); },
     printErr: function (text) { console.log(text); addLog(text); },
     setStatus: function (text) { if (text) setStatus(text); },
     monitorRunDependencies: function (left) { setStatus(left ? 'Loading… (' + left + ')' : 'Starting engine…'); },
-    onRuntimeInitialized: function () { setStatus('Running'); },
-    onExit: function (code) { setStatus('Game over (exit code ' + code + ')'); },
-    onAbort: function (what) { setStatus('Engine stopped: ' + what); },
+    onRuntimeInitialized: function () { acweb.state = 'running'; setStatus('Running'); onResize(); },
+    // Called by the engine when the battle ends (CRobotMain, PHASE_WIN / PHASE_LOST).
+    onGameResult: function (result, gameSeconds) {
+      acweb.result = result;
+      acweb.gameSeconds = gameSeconds;
+      const min = (gameSeconds / 60).toFixed(1);
+      resultEl.className = result === 'WIN' ? 'win' : 'lose';
+      resultEl.innerHTML = (result === 'WIN' ? 'The bots win' : 'The ants win') +
+        '<small>' + (result === 'WIN' ? 'Both queens destroyed' : 'The bots were defeated') +
+        ' after ' + min + ' game minutes</small>';
+      resultEl.style.display = 'block';
+      setStatus('Battle over: ' + (result === 'WIN' ? 'YOU WIN' : 'YOU LOSE') + ' (' + min + ' game-min)');
+    },
+    onExit: function (code) {
+      acweb.state = 'exited';
+      acweb.exitCode = code;
+      setStatus((acweb.result ? 'Battle over: ' + (acweb.result === 'WIN' ? 'YOU WIN' : 'YOU LOSE') + ', ' : 'Game over, ') +
+                'exit code ' + code);
+    },
+    onAbort: function (what) { acweb.state = 'aborted'; setStatus('Engine stopped: ' + what); },
   };
   window.addEventListener('error', function (e) { setStatus('Error: ' + e.message); });
 </script>
