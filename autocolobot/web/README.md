@@ -5,7 +5,8 @@ compiled with Emscripten to WebAssembly and rendering through WebGL 2. Phase (a)
 builds for the web, plays a Volcano battle headless under Node, and boots in a browser to its
 main loop. Phase (b): rendering on WebGL 2 without errors (shadows, anisotropy, particle fade),
 the canvas sized to the page and devicePixelRatio, web settings, and the outcome on the page.
-The autonomous-fight tuning (c) and the real page (d) come later.
+Phase (c): the simulation steps like a native run's (substeps, CBOT instructions scaled to game
+time), so battles end as natively; `?variant=`. The real page (d) comes later.
 
 ## Build
 
@@ -25,9 +26,13 @@ autocolobot/web/build.sh engine|data|site                                   # on
   - `colobot-node.js` + `colobot-node.wasm`: the same engine for Node, reading the host file system.
 - `data`: stages the files a Volcano battle needs (`data-manifest.txt`, the GL 3.3 shaders converted
   to GLSL ES 3.00 by `gl33_to_es3.py`, `volcano-arena/` and the `$VARIANT` overlay, default
-  `v5-dry-ants`) into `$BUILD_DIR/stage/data`, then packs them into `colobot.data` +
-  `colobot-data.js` (Emscripten's `file_packager`). `STAGE_ALL=1` stages the whole data dir instead.
-- `site`: `index.html`, the engine and the pack in `$BUILD_DIR/site`, and their sizes (raw, gzip, brotli).
+  `v5-duo`, without vegetation as run_volcano.sh's default) into `$BUILD_DIR/stage/data`, then packs
+  them into `colobot.data` + `colobot-data.js` (Emscripten's `file_packager`). `STAGE_ALL=1` stages
+  the whole data dir instead.
+  - `VARIANTS` (default `v5-dry-ants v5-aim2 v5-pace`): more variants for `?variant=`. For each, the
+    files that differ from the pack (AI scripts, scene, `data.sav`; 30–40 KB) go to
+    `variants/<name>.json`, plus `variants/index.json`. Another default: `VARIANT=<name> build.sh data site`.
+- `site`: `index.html`, the engine, the pack and `variants/` in `$BUILD_DIR/site`, and their sizes (raw, gzip, brotli).
 
 The native build is unchanged: plain `cmake` never reads the Emscripten branch.
 
@@ -41,14 +46,18 @@ cd $BUILD_DIR/site && python3 -m http.server 8000   # then open http://localhost
 ```
 
 Page parameters (all optional; the full list is at the top of `index.html`):
-`autocam=0|1`, `intro=<s>`, `quality=auto|low|high`, `res=WxH` (fixed resolution), `maxpx=<n>`,
-`shadows=0|1`, `shadowres=<n>`, `msaa=<n>`, `particles=<f>`, `log=0|1`, `loglevel=...`.
+`variant=<name>`, `autocam=0|1`, `intro=<s>`, `substeps=auto|N`, `ipf=0|1`, `speed=<f>`,
+`quality=auto|low|high`, `res=WxH` (fixed resolution), `maxpx=<n>`, `shadows=0|1`, `shadowres=<n>`,
+`msaa=<n>`, `particles=<f>`, `log=0|1`, `loglevel=...`.
 `quality=auto` (default) picks the low preset (about 640x360, no shadows, no MSAA, half the
 particles) when WebGL runs on a software renderer (SwiftShader, llvmpipe), i.e. without a GPU.
 
 - The page passes the engine its command line in `Module.arguments` (`--runscene missions303
-  --datadir /data --savedir /save --windowed --resolution <W>x<H> -graphics gl33`) and the autocam
-  switches as environment variables.
+  --datadir /data --savedir /save --windowed --resolution <W>x<H> -graphics gl33`) and the autocam,
+  substep, IPF and speed switches as environment variables (below).
+- **Variant:** `?variant=<name>` fetches `variants/<name>.json` and writes its files under `/save`
+  before start-up. The engine searches the save dir before the data dir (PhysFS), so they replace
+  the pack's AI scripts, scene and save. An unknown name starts the pack's own variant.
 - **Canvas:** it fills the window below the status line; the engine renders at its CSS size x
   `devicePixelRatio` (capped at `maxpx` pixels, default 2560x1440). On a resize or zoom the page calls
   `Module._acweb_resize(w, h)` (device pixels), which resizes the canvas backing store and the
@@ -69,7 +78,32 @@ node $BUILD_DIR/engine/colobot-node.js --runscene missions303 -headless \
   --datadir $BUILD_DIR/stage/data --savedir save --loglevel info 2> game.log
 ```
 
-It exits with the game's exit code. Settings come from `colobot.ini` in the save dir (`--savedir`;
+It exits with the game's exit code. Engine environment switches (all off natively by default):
+
+| Variable | What | Page |
+|---|---|---|
+| `COLOBOT_SUBSTEPS=N\|auto` | split each frame's simulation update into N substeps (`CApplication::UpdateSimulation`): each is a whole stock update (EVENT_FRAME + `CEngine::FrameUpdate`) with 1/N of the time; render once. `auto`: ~`COLOBOT_SUBSTEP_TARGET` (0.0225) game-s each, at most `COLOBOT_SUBSTEPS_MAX` (3), within `COLOBOT_SUBSTEP_BUDGET_MS` (8) of wall time per frame | `substeps=` (default auto) |
+| `COLOBOT_IPF_SCALE=1` | CBOT instructions per (sub)step × max(1, step / `COLOBOT_IPF_REF`), REF 0.005 game-s (v5-duo native headless: ~760 fps × speed 4) | `ipf=` (default 1) |
+| `COLOBOT_SPEED=<f>` | game speed of autocolobot mode (default 4) | `speed=` |
+| `COLOBOT_FIXED_FRAME=1/60` | every frame advances 1/60 s of real time instead of the clock's: Node then steps exactly like a 60-fps browser, at full speed | — |
+| `COLOBOT_SEED=<n>` | seed `rand()`. Unseeded, a fixed-frame game is the same every run | — |
+
+Why: at 60 fps × speed 4 a frame is 0.067 game-s, against ~0.005 natively headless. Bullets then
+jump 13 units per step past hit radii of 5, and CBOT runs a fixed 100 instructions per frame,
+i.e. ~13× fewer per game second. The browser log line `ACWEB fps= step= sub= sim= simms= ctl= eng=`
+shows the frame rate, game-s per frame, substeps per frame, game-s per substep and the wall ms per
+substep (controller / engine).
+
+Equivalence batches (Node, fixed frame, seeded), as phase (c) ran them:
+
+```bash
+COLOBOT_FIXED_FRAME=1/60 COLOBOT_SUBSTEPS=3 COLOBOT_IPF_SCALE=1 COLOBOT_SEED=1001 \
+  COLOBOT_AUTOCAM=1 COLOBOT_AUTOCAM_INTRO=0 node $BUILD_DIR/engine/colobot-node.js --runscene missions303 \
+  -headless --datadir $BUILD_DIR/stage/data --savedir save --loglevel info 2> game.log
+python3 autocolobot/src/excite.py game.log
+```
+
+Settings come from `colobot.ini` in the save dir (`--savedir`;
 on the web `/save/colobot.ini`, which a page can write before the engine starts); without one the
 engine uses its defaults. The log file goes to `./saves/log.txt` under the working directory.
 
@@ -96,6 +130,7 @@ engine uses its defaults. The log file goes to `./saves/log.txt` under the worki
 | Threads | none: `CResourceOwningThread::Start()` runs the function inline | `resource_owning_thread.h` |
 | Crash handlers | no signal handlers | `main.cpp` |
 | Timing | `emscripten_get_now()` (sub-ms) instead of `SDL_GetTicks()`; one frame advances at most 0.1 s of real time (a hidden tab pauses the game instead of jumping) | `system_other.cpp`, `app.cpp` |
+| Simulation steps | the page turns on substeps (auto, ~3 at 60 fps) and CBOT instructions scaled to game time (env switches above; native defaults unchanged) | `app.cpp`, `script.cpp`, `index.html` |
 | System dialogs | logged, answered OK (no stdin prompt) | `system_other.cpp` |
 | Logs | console (stderr); `ACWEB fps= step=` every 2.5 real s | `app.cpp` |
 | Outcome | `Module.onGameResult(result, gameSeconds)` at YOU WIN / YOU LOSE | `robotmain.cpp` |

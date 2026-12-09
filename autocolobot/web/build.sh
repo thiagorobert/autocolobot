@@ -14,7 +14,10 @@
 # Env:
 #   EMSDK      emsdk checkout (its emsdk_env.sh is sourced); default: emcc already on PATH
 #   BUILD_DIR  output root, outside git (default: <repo>-web-build next to the repo)
-#   VARIANT    volcano-arena variant overlaid on the base files (default v5-dry-ants; "base" = none)
+#   VARIANT    volcano-arena variant overlaid on the base files, the page's default (default v5-duo; "base" = none)
+#   VARIANTS   more variants the page offers with ?variant=<name> (default "v5-dry-ants v5-aim2 v5-pace"; "" = none):
+#              each one's files that differ from the pack (AI scripts, scene, data.sav) go to
+#              site/variants/<name>.json, which the page writes over /save (searched first) before start-up
 #   JOBS       parallel compile jobs (default 4); everything runs under nice -n 19
 #   BUILD_TYPE CMake build type (default Release)
 #   STAGE_ALL  1 = stage the whole data dir instead of the manifest subset (to find missing files)
@@ -27,7 +30,8 @@ DATA_SRC=$ENGINE_SRC/data
 VA=$ROOT/volcano-arena
 
 BUILD_DIR=${BUILD_DIR:-$ROOT-web-build}
-VARIANT=${VARIANT:-v5-dry-ants}
+VARIANT=${VARIANT:-v5-duo}
+VARIANTS=${VARIANTS-v5-dry-ants v5-aim2 v5-pace}
 JOBS=${JOBS:-4}
 BUILD_TYPE=${BUILD_TYPE:-Release}
 STEP=${1:-all}
@@ -82,6 +86,45 @@ overlay_variant() {
   return 0
 }
 
+# The volcano files a variant sets: base files, then the variant chain (as build_data and run_volcano.sh).
+stage_variant() {
+  local v=$1 dst=$2
+  mkdir -p "$dst/ai" "$dst/levels/missions/chapter003/level003" "$dst/savegame/thiago/saveTropica3"
+  cp "$VA/scene/scene.txt" "$dst/levels/missions/chapter003/level003/scene.txt"
+  cp "$VA"/ai/*.txt "$dst/ai/"
+  cp "$VA/savegame/data.sav" "$dst/savegame/thiago/saveTropica3/data.sav"
+  [ "$v" = base ] || overlay_variant "$v" "$dst"
+}
+
+# site/variants/<v>.json for each of $VARIANTS: {"variant", "files": {path: content}} with the files that
+# differ from the default pack (latin-1 text: one char per byte), plus index.json {default, variants}.
+build_variants() {
+  local data=$1 out=$2 v tmp
+  rm -rf "$out"; mkdir -p "$out"
+  for v in $VARIANTS; do
+    [ "$v" = "$VARIANT" ] && continue
+    tmp=$(mktemp -d)
+    stage_variant "$v" "$tmp"
+    python3 -I - "$tmp" "$data" "$out/$v.json" "$v" <<'PY'
+import json, os, sys
+src, data, out, name = sys.argv[1:5]
+files = {}
+for root, _, names in os.walk(src):
+    for n in names:
+        rel = os.path.relpath(os.path.join(root, n), src)
+        new = open(os.path.join(src, rel), 'rb').read()
+        old_path = os.path.join(data, rel)
+        if not os.path.exists(old_path) or open(old_path, 'rb').read() != new:
+            files[rel] = new.decode('latin-1')
+json.dump({'variant': name, 'files': files}, open(out, 'w'), sort_keys=True)
+print('   variant %s: %d files differ from the pack (%s)' % (name, len(files), ', '.join(sorted(files))))
+PY
+    rm -rf "$tmp"
+  done
+  python3 -I -c 'import json, sys; print(json.dumps({"default": sys.argv[1], "variants": sys.argv[1:]}))' \
+    "$VARIANT" $(for v in $VARIANTS; do [ "$v" = "$VARIANT" ] || echo "$v"; done) > "$out/index.json"
+}
+
 build_data() {
   local stage=$BUILD_DIR/stage data
   data=$stage/data
@@ -114,6 +157,7 @@ build_data() {
   echo "   staged: $(find "$data" -type f | wc -l) files, $(du -sh "$data" | cut -f1)"
   local b=$BUILD_DIR/pack
   mkdir -p "$b"
+  build_variants "$data" "$b/variants"
   "${NICE[@]}" python3 "$EMROOT/tools/file_packager.py" "$b/colobot.data" \
       --preload "$data@/data" --js-output="$b/colobot-data.js" --no-node > "$b/file_packager.log" 2>&1 \
     || { cat "$b/file_packager.log"; exit 1; }
@@ -127,6 +171,7 @@ build_site() {
   cp "$HERE/index.html" "$s/"
   cp "$BUILD_DIR/engine/colobot.js" "$BUILD_DIR/engine/colobot.wasm" "$s/"
   cp "$BUILD_DIR/pack/colobot.data" "$BUILD_DIR/pack/colobot-data.js" "$s/"
+  rm -rf "$s/variants"; cp -r "$BUILD_DIR/pack/variants" "$s/variants"
   echo "   sizes in bytes (on the wire: gzip -9 / brotli q11 via node's zlib):"
   local f
   for f in colobot.wasm colobot.js colobot.data colobot-data.js; do
