@@ -21,6 +21,8 @@ Per game it prints:
   cuts         hard cuts (target stayed > 250 m away for 3 game-s)
 --windows also prints one line per 10 game-s window.
 
+ACCAM/ACEVT lines logged while a human controlled a unit (" manual=1", Tab; 2026-12-08) are skipped.
+
 --phases (flyer-first camera, 2026-12-08; logs with ACPHASE lines) adds, per game and phase
 (intro / flyer / backtrack / arc):
   game_s/real_s  phase length (game s; real s = game s / speed, from ACPHASE dur/dur_real)
@@ -87,6 +89,8 @@ def score(path, windows=False):
     intro_end = None
     with open(path, errors="replace") as fh:
         for line in fh:
+            if " manual=1" in line:   # a human drove a unit (Tab): the autocam was not on screen
+                continue
             m = ACCAM.search(line)
             if m:
                 g = m.groups()
