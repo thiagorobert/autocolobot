@@ -18,8 +18,9 @@
 //   ko      : a team has had no live unit for RfKoDelay() s while the other team has one: buildings alone
 //             can never act again. Live (12-09, human rule (a) for the stalemates): an armed unit counts only
 //             if it can fire a burst (cell >= RfFireE(), the engine's fire(0.5) minimum); a grabber counts while
-//             its cell is above 2% AND its team can still make Titanium (a Converter, or a Titanium in its
-//             claw; always during the first RfEcoGrace() s, before the opening Converter exists). Without that
+//             its cell is above 2% AND its team can still make a fighter: a Converter, or a Titanium in its
+//             claw, or a charged PowerCell in its claw while an armed unit of the team waits without a cell;
+//             always during the first RfEcoGrace() s, before the opening Converter exists. Without that
 //             grabber clause every game would end at t=20 (no team has an armed unit before ~67/189 s).
 //             The CBRESULT reason tells why the loser was out: ko = no powered unit at all (the old KO),
 //             ko-energy = it still had armed units with a cell, too weak to fire; ko-eco = only grabbers with
@@ -79,6 +80,12 @@ string object::rfSummary(int team, float[] r, float t)
   int n = sizeof(all);
   int sh = 0; int gr = 0; int bld = 0; int live = 0; int fly = 0; int pw = 0; int weak = 0; int noeco = 0;
   bool eco = t < RfEcoGrace() or radar(Converter, 0, 360, 0, 1000, 1, team) != null;
+  bool waiting = false;                          // an armed unit of ours without a cell (built, waiting for it)
+  for (int i = 0; i < n; i = i + 1)
+  {
+    if (all[i] == null) continue;
+    if (rfIsShooter(all[i].category) and all[i].energyCell == null) waiting = true;
+  }
   float esum = 0;
   for (int i = 0; i < n; i = i + 1)
   {
@@ -102,8 +109,12 @@ string object::rfSummary(int team, float[] r, float t)
           }
           else if (rfIsGrabber(c))
           {
-            bool ti = false;
-            if (o.load != null) { if (o.load.category == Titanium) ti = true; }
+            bool ti = false;                     // it can still make a fighter: Titanium in its claw, or a
+            if (o.load != null)                  // charged cell for a unit that waits for one
+            {
+              if (o.load.category == Titanium) ti = true;
+              if (o.load.category == PowerCell and waiting) { if (o.load.energyLevel >= RfFireE()) ti = true; }
+            }
             if (eco or ti) live = live + 1; else noeco = noeco + 1;
           }
           else live = live + 1;                  // other bots (none in this battle): as before

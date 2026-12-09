@@ -156,13 +156,44 @@ What both do:
   bot, which destroyed it ("unit powered" was logged for a dead unit).
 - Every wait has a time limit. Every object is re-found after a blocking call (a destroyed object reads
   as `null`). Every loop yields.
+- **Energy (12-09, brief-04 §3).** `fire(0.5)` needs a cell of 0.10 (`taskfire.cpp`: 0.5 x 0.1 + 0.05) and under
+  `errmode(0)` fails silently (one Hawk guard at 7% "fired" 133,889 times). Blitz's shooter and Hawk's guard
+  never fire below 0.11 (Hawk's flyer below 0.10): they recharge if a PowerStation of theirs exists, otherwise
+  they hold (log `noenergy`; the flyer lands at its rally point and waits for a station); `fire()`'s return is
+  checked (`nofire=` in the 30-s unit lines, `hold=` = 2-s waits for lack of energy).
+
+Hawk only (12-09, brief-04 §2b; the human: "red team's second tank just sat there waiting after killing team
+blue's tank"):
+- **Counterattack window** (`cb_b_guard.txt`, knobs `HkRaid*`): after the guard kills an armed enemy it raids the
+  enemy base - any time until the enemy has an armed unit that can fire again (cap 600 s; a fixed 60 s, the first
+  version, missed the usual opening: Hawk's factory restarts ~100 s after a win) - if no enemy armed unit that can
+  fire is left anywhere, its cell is >= 0.5, and our base is
+  covered: another armed unit of ours is home, our factory is producing, or (`HkRaidNoEco`) we have no grabber
+  left (nothing to cover, nothing more to build: the 13:56 show's situation). Targets: grabber > units at their
+  BotFactory door (no cell yet) > Converter > PowerStation, self-defence first (an armed enemy within 45 m), with
+  the line-of-fire check and no leash. It returns below 0.3 energy or 0.4 shield, when an armed enemy that can
+  fire comes within 50 m of our base (`HkRaidHomeR`; the river axis is ~40 m from home), or when no target is
+  left. Logs `CBB guard <id> raid start cover=… | raid end why=…`, `kill tid= cat= raid=0|1`.
+- **Post trip by `goto()`** for the last 40 m: on the south side the straight motor drive from the factory to the
+  post jammed the guard against our own Converter (all 5 stock-B1 games of the 12-09 batch at t=270: (-2,-38),
+  2 m from the Converter's centre); Blitz then shot the Converter to ruins in 2 of them (no Titanium ever again,
+  1 unit built in the whole game).
+- **The grabber's flee check runs inside its long waits** (ore, Converter, PowerPlant, factory), not only between
+  jobs: in the 13:56 show it was shot at home in the middle of a job, which ended Hawk's economy.
 - Units recharge at their own PowerStation (and B's also repair at its RepairCenter).
 
 `cb_referee.txt` (`CB_Referee`) runs in the scene's LevelController (team 0). It is a neutral logger and
 judge plus an optional camera director (`camerafocus` on the shooter in the closest fight, every 8 s).
 It decides the result in three ways:
 - **wipe**: a team has no objects left (the stock rule);
-- **ko**: a team has had no unit with energy for 20 s;
+- **ko**: a team has had no **live** unit for 20 s while the other team has one. Since 12-09 (the human's rule (a)
+  for the stalemates): an armed unit is live only with a cell >= 0.10 (`RfFireE()`, the engine's `fire(0.5)`
+  minimum: it can fire); a grabber is live while its cell is above 2% **and** its team can still make a fighter
+  (a Converter, or a Titanium in its claw, or a charged PowerCell in its claw while an armed unit of the team waits
+  without a cell; always during the first `RfEcoGrace()` = 60 s, before the opening Converter exists). Without the grabber clause every game would end at t=20, because no team has an armed unit
+  before ~67 s (quick) / ~189 s (stock). The result says why: `reason=ko` (the loser had no powered unit),
+  `ko-energy` (it still had armed units with a cell too weak to fire), `ko-eco` (only grabbers that can't
+  make Titanium: Converter lost); `kod=T<n>:weak<k>,noeco<m>`. Before 12-09: any bot with a cell above 2%;
 - **timeout**: after 25 game-min, by score (10/shooter, 6/grabber, 3/building).
 
 Then it calls `endmission()`. Knobs are one-line functions at the top of the file: `RfLimit`,
@@ -202,7 +233,9 @@ DISPLAY=:0 UI=1 tools/run_cb.sh quick-A1 1 900       # AUTOCAM=1 also works but 
 - **Headless** = `--resolution 1368x768 -headless`. **UI** = `--resolution <xrandr current mode>` without
   `--windowed`. Both are inside run_cb.sh.
 - **Reading the winner.**
-  - The line to read is `msg: CBRESULT winner=<team> reason=<wipe|ko|timeout> t=<game-s> T1 … | T2 …`.
+  - The line to read is `msg: CBRESULT winner=<team> reason=<wipe|ko|ko-energy|ko-eco|timeout> [kod=…] t=<game-s>
+    T1 … | T2 …` (CBSTAT/CBRESULT team parts: `live=` by the rule above, `pw=` powered units = the old live,
+    `weak=` armed units below 0.10, `noeco=` grabbers without a Converter).
   - `CBTEAM team=<n> side=<A|B>` maps team → strategy; `cbresult.py` does both.
   - `YOU WIN` = team 1 won and `YOU LOSE` = team 2 won *or a draw*. Trust them only when no CBRESULT
     line exists, because then the referee failed.

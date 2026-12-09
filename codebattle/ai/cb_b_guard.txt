@@ -17,8 +17,8 @@
 // never shoots: it recharges if a PowerStation of ours exists, otherwise it holds still (logged "noenergy");
 // a fire() that still fails counts as nofire and waits.
 // Counterattack (12-09 2b, the human watched the guard sit at its post after winning a fight): after the guard
-// kills an armed enemy, it raids the enemy base when (within HkRaidWindow() s of that kill) no armed enemy that
-// can fire is left on the map, its own cell is >= HkRaidE(), and the base is covered: another armed unit of ours
+// kills an armed enemy, it raids the enemy base when (after that kill, and until the enemy has an armed unit that
+// can fire again) no armed enemy that can fire is left on the map, its own cell is >= HkRaidE(), and the base is covered: another armed unit of ours
 // is home, or our BotFactory is producing, or (HkRaidNoEco()) we have no grabber left, so there is nothing to
 // cover and nothing more will be built. Targets in order: grabber > units at their BotFactory door (no cell yet)
 // > Converter > PowerStation (an armed enemy within 45 m of us first: self-defence), with the cb_lof line of fire.
@@ -36,7 +36,9 @@ float HkFireE() { return 0.11; }   // cell needed before a 0.5-s burst (engine m
 float HkLeash() { return 70; }
 float HkPostRange() { return 45; }   // m: from its post the guard fires at targets this far if the line is clear
 bool HkRaidOn() { return true; }      // 2b counterattack window on/off
-float HkRaidWindow() { return 60; }  // game-s after a won fight in which a raid may start
+float HkRaidWindow() { return 600; } // game-s after a won fight in which a raid may start; the window also closes
+                                     // as soon as the enemy has an armed unit that can fire again (12-09: a fixed
+                                     // 60 s missed the usual opening: our factory restarts ~100 s after a win)
 float HkRaidE() { return 0.5; }      // cell needed to start a raid
 float HkRaidBackE() { return 0.3; }  // below this the raid ends (back to the post / station)
 float HkRaidHomeR() { return 50; }   // m: an armed enemy this close to our base (home) ends the raid (the river
@@ -143,9 +145,10 @@ extern void object::CB_B_Guard()
         wonT = -100;                               // a new raid needs a new won fight
       }
     }
-    else if (HkRaidOn() and abstime() - wonT < HkRaidWindow() and energyCell.energyLevel >= HkRaidE())
-    {   // 2b: start a raid?
-      if (hkLiveArmedNear(position, 1000) < 0)
+    else if (HkRaidOn() and abstime() - wonT < HkRaidWindow())
+    {   // 2b: start a raid? (the window closes when the enemy can fire again)
+      if (hkLiveArmedNear(position, 1000) >= 0) wonT = -100;
+      else if (energyCell.energyLevel >= HkRaidE())
       {
         string cover = hkCover(home);
         if (cover != "" and hkRaidTarget() != null)
