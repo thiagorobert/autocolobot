@@ -2438,7 +2438,10 @@ float COldObject::GetCapacity()
 
 bool COldObject::IsRechargeable()
 {
-    return m_type == OBJECT_POWER || m_type == OBJECT_NUCLEAR;  // Allow NuclearCell recharging for ground combat endurance
+    // Autocolobot: allow NuclearCell recharging for ground combat endurance. The 2026-03 mod tested
+    // OBJECT_NUCLEAR (the NuclearPlant building), so NuclearCells were never rechargeable; a NuclearCell is
+    // OBJECT_ATOMIC (fixed 2026-12-08, found when the v5-duo units could not charge at the PowerStation).
+    return m_type == OBJECT_POWER || m_type == OBJECT_ATOMIC;
 }
 
 

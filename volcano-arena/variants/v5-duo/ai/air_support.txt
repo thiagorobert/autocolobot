@@ -1,0 +1,489 @@
+// v5-duo escort WingedShooter (2026-12-08, human via the Chief): 2 tanks + 1 flyer. On the approach the
+// flyer stays BEHIND the tanks, so the camera that follows it (autocam flyer phase) frames the tanks
+// ahead of it; once an ant is within its radar it fights at full speed, then it falls in behind the
+// tanks again. Parent v5-pace (the paced escort, which flew level with the column at speedfactor 0.30
+// and lost a third of its kills); the aimed shot (engage) and the friendly-fire check are unchanged.
+//
+// Escort-behind (queens alive, no ant within CONTACT()):
+//   column = the live TrackedShooters' centroid C; axis u = unit vector from C to the nearest queen;
+//   station S = C - BEHIND() x u (BEHIND m behind the column, on its axis).
+//   along = (flyer - C) . u (negative = behind the column).
+//   - ahead of the station by more than SLACK() (e.g. after a fight, or at the start among the tanks):
+//     HOVER facing the enemy until the column has passed (no turning back to the station);
+//   - otherwise fly to S at the tanks' pace: speedfactor(PACE()) plus a catch-up term (the farther
+//     behind, the faster, up to 1).
+//   PACE = the tank column's cruise / the flyer's stock speed = 3.7 / 12.5 = 0.30 (v5-pace). The engine's
+//   CBOT speedfactor() scales motor()/move()/goto() forward speed for this object only.
+// Contact (queens alive, an ant within CONTACT() m): speedfactor(1); within 45 m it stops and fires
+// (engage, as v5-pace), farther it closes in at full speed.
+// Queens dead: full speed, hunts the nearest ant (v5-pace cleanup, steered step by step instead of goto()).
+// Targets above the gun (2026-12-08, v5-duo smoke game: a stray on a ridge beyond the rim sat 6-13 m ABOVE
+// the hovering flyer, out of the gun's +10 deg reach, for a 25-game-min tail): while engaging, the flyer
+// holds at least 6 m above its target (hold_over), and climbs instead of firing when the target is above
+// the gun's reach.
+// Unstick (2026-12-08, vegetation with solid trees, human via the Chief; and a v5-duo smoke game where the
+// cleanup flight pressed against a far ridge until its energy ran out): the altitude hold looks 20 and 40 m
+// ahead along the heading (climbs before a ridge), and a watchdog, as in volcano_tank.txt: while flying to
+// a point with less than 3 m of progress for STUCK_T() game s, it climbs while backing off for 1.5 s, then
+// flies 2 s at +-70 deg (alternating), then resumes. Hovering and firing do not count as stuck.
+// Log: "UNSTK <id> try=<n> idle=<s> pos=<x>,<y>" and "UNSTK <id> done dur=<s> tries=<n>".
+// Stray rule (2026-12-08, human via the Chief; as in volcano_tank.txt): the cleanup flies only to ants within
+// ARENA_R() of the plateau centre (the v5-duo scene counts only those for the win), so a walk-off spawned ant
+// can't pull the flyer to the map edge.
+// Energy (2026-12-08, human via the Chief; as in volcano_tank.txt, PWR_PERM() for flight): below the limit it
+// flies to the PowerStation, waits nearby while the pad is busy, lands on it with goto(), charges, takes off.
+// Log: "ACPWR <id> go|waited|charged|low ...".
+// Log-only telemetry every 30 s: "AIR <id> ab=<ant bursts> ak=<bursts after which the ant was dead>
+// esc=<escort steps> hov=<hover steps> con=<contact steps> cln=<cleanup steps>" (cumulative).
+float PACE() { return 0.30; }      // tank cruise / flyer stock speed
+float BEHIND() { return 30.0; }    // station distance behind the tank column's centroid (CBOT m)
+float SLACK() { return 12.0; }     // ahead of the station by more than this: hover (wait for the tanks)
+float CONTACT() { return 60.0; }   // an ant this close: fight at full speed
+float GUNH() { return 1.6; }       // muzzle height above own position.z (cannon part y=5.3+1 world / 4)
+float BULLET() { return 50.0; }    // PARTIGUN1 speed 200 world/s = 50 CBOT/s (2 s life = 100 CBOT)
+float STUCK_T() { return 6.0; }    // game s without 3 m of progress while flying somewhere
+float ARENA_R() { return 600.0; }  // ants farther than this from the plateau centre are walk-off strays
+float PWR_MIN() { return 0.25; }   // recharge below this energy level ...
+float PWR_PERM() { return 0.0001; } // ... or 0.10 + this x m to the station (escort ~0.04/game-min at 12.5 m/s)
+
+extern void object::AirSupport()
+{
+  errmode(0);
+
+  // Launch
+  jet(1);
+  wait(2);
+  int nab = 0;
+  int nak = 0;
+  int nesc = 0;
+  int nhov = 0;
+  int ncon = 0;
+  int ncln = 0;
+  float tlog = abstime() + 30;
+  bool moving = false;    // the last step flew toward goal (not hovering/firing)
+  point goal = position;
+  point anchor = position;
+  float tprog = abstime();
+  float tstk0 = 0;
+  int ustk = 0;
+  float tpwlog = 0;
+  float tpwretry = 0;     // after a recharge that did not get above the limit: no retry before this
+
+  while (true)
+  {
+    hold_altitude(10);
+    // --- unstick watchdog (see header) ---
+    if (!moving or distance2d(position, anchor) > 3)
+    {
+      if (moving && ustk > 0)
+      {
+        message("UNSTK " + id + " done dur=" + round(abstime() - tstk0) + " tries=" + ustk);
+        ustk = 0;
+      }
+      anchor = position;
+      tprog = abstime();
+    }
+    else if (abstime() - tprog > STUCK_T())
+    {
+      if (ustk == 0) tstk0 = tprog;
+      ustk = ustk + 1;
+      message("UNSTK " + id + " try=" + ustk + " idle=" + round(abstime() - tprog) + " pos=" + round(position.x) + "," + round(position.y));
+      unstick_fly(ustk, goal);
+      anchor = position;
+      tprog = abstime();
+    }
+    moving = false;
+    if (abstime() > tlog)
+    {
+      message("AIR " + id + " ab=" + nab + " ak=" + nak + " esc=" + nesc + " hov=" + nhov + " con=" + ncon + " cln=" + ncln);
+      tlog = abstime() + 30;
+    }
+
+    // --- energy (see header) ---
+    int pw = power_state();
+    if (pw == 1 and abstime() > tpwretry)
+    {
+      recharge_fly();
+      if (power_state() != 0) tpwretry = abstime() + 120;   // station empty or pad missed: fight on a while
+      anchor = position;
+      tprog = abstime();
+      continue;
+    }
+    if (pw == 1) pw = 4;
+    if (pw >= 2 and abstime() > tpwlog)
+    {
+      string why = "none";
+      if (pw == 3) why = "empty";
+      if (pw == 4) why = "retry_later";
+      message("ACPWR " + id + " low e=" + round(energyCell.energyLevel * 100) / 100 + " station=" + why);
+      tpwlog = abstime() + 60;
+    }
+
+    // === ANT IN FIRING RANGE: fight at full speed (never queens) ===
+    object ant = radar(AlienAnt, 0, 360, 0, 45);
+    if (ant != null)
+    {
+      speedfactor(1);
+      int r = engage(ant);
+      if (r >= 1) nab = nab + 1;
+      if (r == 2) nak = nak + 1;
+      ncon = ncon + 1;
+      continue;
+    }
+
+    object queen = radar(AlienQueen, 0, 360, 0, 5000);
+    object far_ant = radar(AlienAnt, 0, 360, 0, 5000);
+
+    if (queen == null)
+    {
+      // Queens dead: cleanup, fly to the nearest ant at full speed. Steered in 0.5-1 s steps, not with
+      // goto(): v5-pace's goto(far_ant.position) never returned in a v5-duo test game (the flyer flew the
+      // other way and hung there with the stray 2100 m off), so the flyer never re-aimed.
+      speedfactor(1);
+      object tgt = arena_ant();    // nearest ant inside the arena (stray rule, see header)
+      if (tgt != null)
+      {
+        turn(direction(tgt.position));
+        motor(1, 1);
+        if (distance2d(position, tgt.position) > 150) wait(1);
+        else wait(0.5);
+        moving = true;
+        goal = tgt.position;
+      }
+      else
+      {
+        motor(0, 0);
+        wait(0.5);
+      }
+      ncln = ncln + 1;
+      continue;
+    }
+
+    // === ANT WITHIN RADAR: close in at full speed ===
+    if (far_ant != null)
+    {
+      if (distance2d(position, far_ant.position) < CONTACT())
+      {
+        speedfactor(1);
+        turn(direction(far_ant.position));
+        motor(1, 1);
+        wait(0.5);
+        moving = true;
+        goal = far_ant.position;
+        ncon = ncon + 1;
+        continue;
+      }
+    }
+
+    // === ESCORT BEHIND THE TANKS ===
+    object[] tanks = radarall(TrackedShooter, 0, 360, 0, 5000);
+    int nt = sizeof(tanks);
+    if (nt == 0)
+    {
+      // no tank left (the game is lost anyway): hold position
+      motor(0, 0);
+      wait(0.5);
+      continue;
+    }
+    point c;
+    c.x = 0;
+    c.y = 0;
+    int i = 0;
+    while (i < nt)
+    {
+      c.x = c.x + tanks[i].position.x;
+      c.y = c.y + tanks[i].position.y;
+      i = i + 1;
+    }
+    c.x = c.x / nt;
+    c.y = c.y / nt;
+    point qp = queen.position;
+    float ux = qp.x - c.x;
+    float uy = qp.y - c.y;
+    float ul = sqrt(ux*ux + uy*uy);
+    if (ul < 1) ul = 1;
+    ux = ux / ul;
+    uy = uy / ul;
+    float along = (position.x - c.x) * ux + (position.y - c.y) * uy;
+    point s;
+    s.x = c.x - BEHIND() * ux;
+    s.y = c.y - BEHIND() * uy;
+    s.z = 0;
+
+    if (along > -BEHIND() + SLACK())
+    {
+      // ahead of the station: wait for the column to pass, facing the enemy
+      motor(0, 0);
+      float qd = direction(qp);
+      if (qd > 20 or qd < -20) turn(qd);
+      wait(0.5);
+      nhov = nhov + 1;
+      continue;
+    }
+
+    // behind (or on) the station: fly to it at the tanks' pace, faster the farther behind
+    float back = -(along + BEHIND());          // m behind the station (>= -SLACK)
+    float sf = PACE() + back / 60;
+    if (sf < PACE()) sf = PACE();
+    if (sf > 1) sf = 1;
+    speedfactor(round(sf * 20) / 20);   // 0.05 steps (the engine logs ACSPEED on every change)
+    float sd = direction(s);
+    if (distance2d(position, s) < 6)
+    {
+      // on station: keep the column's heading
+      point ahead;
+      ahead.x = position.x + 20 * ux;
+      ahead.y = position.y + 20 * uy;
+      ahead.z = 0;
+      sd = direction(ahead);
+    }
+    if (sd > 8 or sd < -8) turn(sd);
+    motor(1, 1);
+    wait(0.5);
+    moving = true;
+    goal = s;
+    nesc = nesc + 1;
+  }
+}
+
+// nearest ant within ARENA_R() of the plateau centre, or null
+object object::arena_ant()
+{
+  object[] ants = radarall(AlienAnt, 0, 360, 0, 5000);
+  point ctr;
+  ctr.x = 0;
+  ctr.y = 0;
+  ctr.z = 0;
+  int i = 0;
+  while (i < sizeof(ants))
+  {
+    if (distance2d(ants[i].position, ctr) < ARENA_R()) return ants[i];
+    i = i + 1;
+  }
+  return null;
+}
+
+// 0 = fine, 1 = go recharge, 2 = low but no station, 3 = low but the station is empty
+int object::power_state()
+{
+  if (energyCell == null) return 0;
+  object st = radar(PowerStation, 0, 360, 0, 5000);
+  float lim = PWR_MIN();
+  if (st != null)
+  {
+    float l2 = 0.10 + distance2d(position, st.position) * PWR_PERM();
+    if (l2 > lim) lim = l2;
+  }
+  if (energyCell.energyLevel >= lim) return 0;
+  if (st == null) return 2;
+  if (st.energyLevel < 0.05) return 3;
+  return 1;
+}
+
+// true if another of our units is on (or right at) the station's pad
+bool object::pad_busy(object st)
+{
+  int cats[];
+  cats[0] = TrackedShooter;
+  cats[1] = WingedShooter;
+  object[] u = radarall(cats, 0, 360, 0, 5000);
+  int i = 0;
+  while (i < sizeof(u))
+  {
+    if (u[i].id != id and distance(u[i].position, st.position) < 4) return true;   // 3-D: a flyer above it is not on it
+    i = i + 1;
+  }
+  return false;
+}
+
+// fly to the station (altitude hold + unstick), wait while the pad is busy, land on it (goto), charge, take off
+void object::recharge_fly()
+{
+  object st = radar(PowerStation, 0, 360, 0, 5000);
+  if (st == null) return;
+  float t0 = abstime();
+  float e0 = energyCell.energyLevel;
+  message("ACPWR " + id + " go e=" + round(e0 * 100) / 100 + " d=" + round(distance2d(position, st.position)));
+  speedfactor(1);
+  point anchor = position;
+  float tprog = abstime();
+  int n = 0;
+  while (distance2d(position, st.position) > 15 and abstime() - t0 < 600)
+  {
+    hold_altitude(10);
+    turn(direction(st.position));
+    motor(1, 1);
+    wait(0.5);
+    if (distance2d(position, anchor) > 3)
+    {
+      anchor = position;
+      tprog = abstime();
+    }
+    else if (abstime() - tprog > STUCK_T())
+    {
+      n = n + 1;
+      message("UNSTK " + id + " try=" + n + " idle=" + round(abstime() - tprog) + " pos=" + round(position.x) + "," + round(position.y));
+      unstick_fly(n, st.position);
+      anchor = position;
+      tprog = abstime();
+    }
+  }
+  motor(0, 0);
+  float tw = abstime();
+  while (pad_busy(st) and abstime() - tw < 120)
+  {
+    hold_altitude(10);
+    wait(1);
+  }
+  if (abstime() - tw > 1) message("ACPWR " + id + " waited=" + round(abstime() - tw));
+  goto(st.position);
+  motor(0, 0);
+  jet(-1);
+  wait(1);
+  jet(0);
+  float elast = energyCell.energyLevel;
+  float tlast = abstime();
+  float st0 = st.energyLevel;
+  float pad0 = distance(position, st.position);
+  while (energyCell.energyLevel < 0.95)
+  {
+    wait(1);
+    if (energyCell.energyLevel > elast + 0.001)
+    {
+      elast = energyCell.energyLevel;
+      tlast = abstime();
+    }
+    if (abstime() - tlast > 6) break;
+  }
+  string how = "full";
+  if (energyCell.energyLevel < 0.95) how = "stalled";
+  message("ACPWR " + id + " charged e=" + round(energyCell.energyLevel * 100) / 100 + " from=" + round(e0 * 100) / 100 + " dur=" + round(abstime() - t0) + " pad=" + round(pad0 * 10) / 10 + "/" + round(distance(position, st.position) * 10) / 10 + " st=" + round(st0 * 100) / 100 + "->" + round(st.energyLevel * 100) / 100 + " " + how);
+  jet(1);
+  wait(2);
+}
+
+// Climb while backing off, then fly around at +-70 deg off the goal (alternating sides), full speed.
+void object::unstick_fly(int n, point g)
+{
+  speedfactor(1);
+  motor(-1, -1);
+  jet(1);
+  wait(1.5);
+  motor(0, 0);
+  float side = 70;
+  if (n % 2 == 0) side = -70;
+  turn(direction(g) + side);
+  motor(1, 1);
+  wait(2);
+  jet(0.05);
+}
+
+// Highest terrain under the flyer and 20 / 40 m ahead along its heading (climb before a ridge, not into it).
+float object::ground_ahead()
+{
+  float g = topo(position);
+  point a;
+  a.x = position.x + 20 * cos(orientation);
+  a.y = position.y + 20 * sin(orientation);
+  float h = topo(a);
+  if (h > g) g = h;
+  a.x = position.x + 40 * cos(orientation);
+  a.y = position.y + 40 * sin(orientation);
+  h = topo(a);
+  if (h > g) g = h;
+  return g;
+}
+
+void object::hold_altitude(float want)
+{
+  float alt = position.z - ground_ahead();
+  if (alt < want - 3) { jet(0.8); }
+  else if (alt > want + 4) { jet(-0.4); }
+  else { jet(0.05); }
+}
+
+// hold_altitude(10), but at least 6 m above the target point p (CBOT z is relative to the water level, as topo)
+void object::hold_over(point p)
+{
+  float ground = ground_ahead();
+  float want = 10;
+  float over = p.z + 6 - ground;
+  if (over > want) want = over;
+  float alt = position.z - ground;
+  if (alt < want - 3) { jet(0.8); }
+  else if (alt > want + 4) { jet(-0.4); }
+  else { jet(0.05); }
+}
+
+// 0 = no shot (gone / blocked / backed off), 1 = burst fired, 2 = burst fired and the ant is dead
+int object::engage(object t)
+{
+  motor(0, 0);
+  int tid = t.id;
+  for (int k = 0; k < 4; k = k + 1)
+  {
+    if (t == null) return 0;
+    point p = t.position;
+    hold_over(p);
+    point v = t.velocity;
+    float dh = distance2d(position, p);
+    float dz = (p.z + 0.5) - (position.z + GUNH());
+    if (dh > 60) return 0;
+
+    // too steep below us for the -70 deg gun: back off a little
+    if (dz < 0 and dh < -dz / tan(60))
+    {
+      turn(direction(p));
+      motor(-1, -1);
+      wait(0.5);
+      motor(0, 0);
+      continue;
+    }
+
+    // lead: where the ant will be when the bullet arrives (+0.3 s reaction for turn/aim)
+    float tf = sqrt(dh*dh + dz*dz) / BULLET() + 0.3;
+    point q = p;
+    q.x = p.x + v.x * tf;
+    q.y = p.y + v.y * tf;
+    float qh = distance2d(position, q);
+    turn(direction(q));
+    float av = atan2(dz, qh) - pitch;
+    if (av > 10)
+    {
+      // above the gun's reach: climb (hold_over then keeps us above it)
+      jet(1);
+      wait(0.6);
+      continue;
+    }
+    if (av < -70) av = -70;
+    if (friend_in_line(sqrt(qh*qh + dz*dz)))
+    {
+      // squadmate in the way: slide sideways and try again
+      motor(1, -1);
+      wait(0.3);
+      motor(1, 1);
+      wait(0.4);
+      motor(0, 0);
+      continue;
+    }
+    aim(av, 0);
+    fire(0.15);
+    wait(0.2);   // let the last particles arrive before checking (log only)
+    // dead = no longer the nearest live ant on that bearing (radar skips dying ants)
+    object n = radar(AlienAnt, direction(q), 6, 0, 60);
+    if (n == null) return 2;
+    if (n.id != tid) return 2;
+    return 1;
+  }
+  return 0;
+}
+
+// true if another bot of ours is within the narrow cone ahead, closer than the target
+bool object::friend_in_line(float dist)
+{
+  int cats[];
+  cats[0] = WingedShooter;
+  cats[1] = TrackedShooter;
+  object f = radar(cats, 0, 16, 0, dist + 3);
+  return f != null;
+}
