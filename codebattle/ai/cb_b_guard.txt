@@ -28,7 +28,9 @@
 // to a detour point (the factory's x, the post's y: out toward the river, then along the bank), because on the
 // south side the straight motor drive from the factory ran into our own Converter and stayed stuck against it
 // (6/6 stock-B1 games at t=270; the Converter was then shot to ruins in 2, which ended our economy for good).
-// goto() was tried first and froze the guard for good on short re-trips (12-09, 3 of 4 stock games).
+// (goto() was tried first; guards then froze for good, which was first blamed on goto() but was the energyCell
+// read below. The detour stays: it keeps the guard in its reactive loop and doesn't depend on TaskGoto, whose
+// path search can return ERR_CONTINUE indefinitely with no CBOT time limit.)
 // Log: "CBUNIT ..." once; "CBB guard ... lof= rep= skip= nofire= hold= kills= raids=" every 30 s; "CBLOF ..." for
 // the first blocked bursts; "CBB guard <id> kill tid= cat= raid=" when an enemy it just fired at leaves the radar.
 
@@ -519,8 +521,7 @@ object object::hkRaidPick(int skip)
 }
 
 // 2b: one of our buildings within 7 m of the segment a-b (not counting one within 3 m of b): a straight
-// drive from a to b would run into it. (12-09: goto() was tried first; it froze the guard for good on short
-// trips to its post at the bank edge - 0 status lines for up to 270 s in 3 of 4 stock games.)
+// drive from a to b would run into it.
 bool object::hkOwnBuildingOnLine(point a, point b)
 {
   object[] l = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);

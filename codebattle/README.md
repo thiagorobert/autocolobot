@@ -174,10 +174,15 @@ blue's tank"):
   the line-of-fire check and no leash. It returns below 0.3 energy or 0.4 shield, when an armed enemy that can
   fire comes within 50 m of our base (`HkRaidHomeR`; the river axis is ~40 m from home), or when no target is
   left. Logs `CBB guard <id> raid start cover=… | raid end why=…`, `kill tid= cat= raid=0|1`.
-- **Post trip by `goto()`** for the last 40 m: on the south side the straight motor drive from the factory to the
-  post jammed the guard against our own Converter (all 5 stock-B1 games of the 12-09 batch at t=270: (-2,-38),
+- **Post trip around our own buildings**: on the south side the straight motor drive from the factory to the post
+  jammed the guard against our own Converter (all 6 stock-B1 games of 12-09 before the fix, at t=270: (-2,-38),
   2 m from the Converter's centre); Blitz then shot the Converter to ruins in 2 of them (no Titanium ever again,
-  1 unit built in the whole game).
+  1 unit built in the whole game). Now, when the straight line passes within 7 m of one of our buildings, the guard
+  first drives to a detour point (the factory's x, the post's y). (A goto() version was tried first and dropped.)
+- **Trap found on the way (12-09):** reading `energyCell` of an object without a power slot (Converter, ...) is a
+  CBOT runtime error (the engine never sets that field), and under `errmode(0)` a runtime error ends the program with
+  NO log line (the engine logs script errors only in ERM_STOP mode). The first raid code did that and froze the
+  guard after its first won fight. Symptom: a unit's 30-s status lines stop while it is alive.
 - **The grabber's flee check runs inside its long waits** (ore, Converter, PowerPlant, factory), not only between
   jobs: in the 13:56 show it was shot at home in the middle of a job, which ended Hawk's economy.
 - Units recharge at their own PowerStation (and B's also repair at its RepairCenter).
