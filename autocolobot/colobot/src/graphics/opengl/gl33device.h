@@ -213,6 +213,8 @@ private:
     void UpdateTextureParams(int index);
     //! Updates texture state
     inline void UpdateTextureState(int index);
+    //! Autocolobot (#741): passes stage 0's texture-factor operation to the normal shader
+    void UpdateTextureMix();
     //! Update light parameters
     void UpdateLights();
 

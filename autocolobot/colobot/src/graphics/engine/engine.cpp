@@ -3783,6 +3783,11 @@ void CEngine::RenderShadowMap()
     m_shadowMapping = m_shadowMapping && m_device->IsShadowMappingSupported();
     m_offscreenShadowRendering = m_offscreenShadowRendering && m_device->IsFramebufferSupported();
     m_offscreenShadowRenderingResolution = Math::Min(m_offscreenShadowRenderingResolution, m_device->GetMaxTextureSize());
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: the on-screen path copies the depth buffer into a texture, which WebGL 2
+    // can't do (no copyTexSubImage2D of depth). Only the offscreen (framebuffer) path works.
+    if (!m_offscreenShadowRendering) m_shadowMapping = false;
+#endif
 
     if (!m_shadowMapping) return;
 

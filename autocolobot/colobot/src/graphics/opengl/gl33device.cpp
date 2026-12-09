@@ -38,12 +38,24 @@
 #include <SDL.h>
 #include <physfs.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5_webgl.h>
+#endif
+
 #include <cassert>
 
 
 // Graphics module namespace
 namespace Gfx
 {
+
+#ifdef __EMSCRIPTEN__
+// Autocolobot web: WebGL 2 has no CLAMP_TO_BORDER (INVALID_ENUM). Its one user is the shadow map
+// (CEngine::UseShadowMapping), whose white border fs_normal.glsl emulates, so clamp to the edge.
+static const GLint WRAP_CLAMP_TO_BORDER = GL_CLAMP_TO_EDGE;
+#else
+static const GLint WRAP_CLAMP_TO_BORDER = GL_CLAMP_TO_BORDER;
+#endif
 
 CGL33Device::CGL33Device(const DeviceConfig &config)
     : m_config(config)
@@ -211,7 +223,15 @@ bool CGL33Device::Create()
     }
 
     // Detect support of anisotropic filtering
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: a WebGL extension works only once enabled (getExtension). SDL's context
+    // normally enables all of them, but don't rely on that: enable it here, and use it only if the
+    // browser has it, so texParameterf(TEXTURE_MAX_ANISOTROPY_EXT) is never an INVALID_ENUM.
+    m_capabilities.anisotropySupported = emscripten_webgl_enable_extension(
+        emscripten_webgl_get_current_context(), "EXT_texture_filter_anisotropic");
+#else
     m_capabilities.anisotropySupported = AreExtensionsSupported("GL_EXT_texture_filter_anisotropic");
+#endif
     if (m_capabilities.anisotropySupported)
     {
         // Obtain maximum anisotropy level available
@@ -385,6 +405,9 @@ bool CGL33Device::Create()
 
         uni.shadowColor = glGetUniformLocation(m_normalProgram, "uni_ShadowColor");
 
+        uni.textureMixMode = glGetUniformLocation(m_normalProgram, "uni_TextureMixMode");
+        uni.textureFactor = glGetUniformLocation(m_normalProgram, "uni_TextureFactor");
+
         uni.lightCount = glGetUniformLocation(m_normalProgram, "uni_LightCount");
 
         uni.ambientColor = glGetUniformLocation(m_normalProgram, "uni_AmbientColor");
@@ -442,6 +465,9 @@ bool CGL33Device::Create()
         glUniform4f(uni.fogColor, 0.8f, 0.8f, 0.8f, 1.0f);
 
         glUniform1f(uni.shadowColor, 0.5f);
+
+        glUniform1i(uni.textureMixMode, 0);
+        glUniform4f(uni.textureFactor, 1.0f, 1.0f, 1.0f, 1.0f);
 
         glUniform1i(uni.alphaTestEnabled, 0);
         glUniform1f(uni.alphaReference, 0.5f);
@@ -641,6 +667,7 @@ void CGL33Device::SetRenderMode(RenderMode mode)
     UpdateTextureState(0);
     UpdateTextureState(1);
     UpdateTextureState(2);
+    UpdateTextureMix();  // Autocolobot (#741)
 }
 
 void CGL33Device::SetTransform(TransformType type, const Math::Matrix &matrix)
@@ -847,21 +874,38 @@ Texture CGL33Device::CreateDepthTexture(int width, int height, int depth)
         format = GL_DEPTH_COMPONENT24;
         break;
     case 32:
+#ifdef __EMSCRIPTEN__
+        format = GL_DEPTH_COMPONENT24; // Autocolobot web: no DEPTH_COMPONENT32 in WebGL 2. Original: 32.
+#else
         format = GL_DEPTH_COMPONENT32;
+#endif
         break;
     }
 
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: WebGL 2 needs a sized depth format with GL_UNSIGNED_INT data (GL_INT and
+    // unsized GL_DEPTH_COMPONENT are INVALID_OPERATION). Original: format as chosen, GL_INT.
+    if (format == GL_DEPTH_COMPONENT) format = GL_DEPTH_COMPONENT24;
+    glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+#else
     glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, GL_DEPTH_COMPONENT, GL_INT, nullptr);
+#endif
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
 
-    float color[] = { 1.0f, 1.0f, 1.0f, 1.0f };
-
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: no CLAMP_TO_BORDER / border colour in WebGL 2 (see CGLFramebuffer::Create).
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+#else
+    float color[] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
     glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, color);
+#endif
 
     return result;
 }
@@ -977,6 +1021,26 @@ void CGL33Device::SetTextureStageParams(int index, const TextureStageParams &par
     m_textureStageParams[index] = params;
 
     UpdateTextureParams(index);
+
+    if (index == 0) UpdateTextureMix();  // Autocolobot (#741)
+}
+
+// Autocolobot (#741, particles don't fade out on gl21/gl33): the engine fades particles through the
+// texture factor of stage 0 (ENG_RSTATE_TTEXTURE_BLACK: texture x factor, ENG_RSTATE_TTEXTURE_WHITE:
+// texture + factor, with factor = intensity or 1 - intensity), which only the fixed-function gl14
+// device applied. Pass those two operations to the normal shader; every other combination keeps the
+// shader's usual vertex colour x texture. The location is -1 (a no-op) in the other two programs.
+void CGL33Device::UpdateTextureMix()
+{
+    const TextureStageParams &params = m_textureStageParams[0];
+    int mode = 0;
+    if (params.colorArg1 == TEX_MIX_ARG_TEXTURE && params.colorArg2 == TEX_MIX_ARG_FACTOR)
+    {
+        if (params.colorOperation == TEX_MIX_OPER_MODULATE) mode = 1;
+        else if (params.colorOperation == TEX_MIX_OPER_ADD) mode = 2;
+    }
+    glUniform1i(m_uni->textureMixMode, mode);
+    glUniform4fv(m_uni->textureFactor, 1, params.factor.Array());
 }
 
 void CGL33Device::UpdateTextureParams(int index)
@@ -994,7 +1058,7 @@ void CGL33Device::UpdateTextureParams(int index)
     if      (params.wrapS == TEX_WRAP_CLAMP)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     else if (params.wrapS == TEX_WRAP_CLAMP_TO_BORDER)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, WRAP_CLAMP_TO_BORDER);
     else if (params.wrapS == TEX_WRAP_REPEAT)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     else  assert(false);
@@ -1002,7 +1066,7 @@ void CGL33Device::UpdateTextureParams(int index)
     if      (params.wrapT == TEX_WRAP_CLAMP)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     else if (params.wrapT == TEX_WRAP_CLAMP_TO_BORDER)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, WRAP_CLAMP_TO_BORDER);
     else if (params.wrapT == TEX_WRAP_REPEAT)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     else  assert(false);
@@ -1025,7 +1089,7 @@ void CGL33Device::SetTextureStageWrap(int index, TexWrapMode wrapS, TexWrapMode 
     if      (wrapS == TEX_WRAP_CLAMP)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     else if (wrapS == TEX_WRAP_CLAMP_TO_BORDER)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, WRAP_CLAMP_TO_BORDER);
     else if (wrapS == TEX_WRAP_REPEAT)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     else  assert(false);
@@ -1033,7 +1097,7 @@ void CGL33Device::SetTextureStageWrap(int index, TexWrapMode wrapS, TexWrapMode 
     if      (wrapT == TEX_WRAP_CLAMP)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     else if (wrapT == TEX_WRAP_CLAMP_TO_BORDER)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, WRAP_CLAMP_TO_BORDER);
     else if (wrapT == TEX_WRAP_REPEAT)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     else  assert(false);
