@@ -118,6 +118,23 @@
 
 #include <boost/lexical_cast.hpp>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+// Autocolobot web: hand the outcome to the page, which shows it (Module.onGameResult(result,
+// gameSeconds), result "WIN" or "LOSE"). The exit code is 0 either way, so the page can't tell
+// them apart from Module.onExit alone. No-op natively.
+static void WebGameResult(bool win, float gameTime)
+{
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ if (Module['onGameResult']) Module['onGameResult']($0 ? 'WIN' : 'LOSE', $1); },
+           win ? 1 : 0, gameTime);
+#else
+    (void)win; (void)gameTime;
+#endif
+}
+
 
 // Global variables.
 
@@ -584,6 +601,7 @@ void CRobotMain::ChangePhase(Phase phase)
     {
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU WIN\n");
+        WebGameResult(true, m_gameTime);  // Autocolobot web
         m_sound->StopAll();
         if (m_endingWin.empty())
         {
@@ -631,6 +649,7 @@ void CRobotMain::ChangePhase(Phase phase)
         /** Autocolobot **/
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU LOSE\n");
+        WebGameResult(false, m_gameTime);  // Autocolobot web
         GetLogger()->Info("Autocolobot quitting game!\n");
         m_eventQueue->AddEvent(Event(EVENT_QUIT));
 
