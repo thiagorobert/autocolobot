@@ -87,7 +87,9 @@ def run_game(headless=True, timeout=300):
     cmd = [BIN, '--datadir', DATADIR, '--loglevel', 'info', '--runscene', 'missions303']
     cmd += display.colobot_mode_args(ui=not headless)
     print(f"Running: {' '.join(cmd)}")
-    subprocess.run(cmd, timeout=timeout)
+    # COLOBOT_AUTOCOLOBOT=1: autocolobot mode (the volcano save, the autonomous battle); without it the
+    # engine (since 2026-12-09) plays the stock game. Older binaries ignore it.
+    subprocess.run(cmd, timeout=timeout, env=dict(os.environ, COLOBOT_AUTOCOLOBOT='1'))
 
 
 if __name__ == '__main__':

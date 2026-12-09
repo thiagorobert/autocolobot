@@ -66,9 +66,9 @@ cp -r /workspace/autocolobot/autocolobot/colobot/data/ai /tmp/colobot-install/sh
 
 ## How to run
 
-**Headless:** `timeout 600 /tmp/colobot-install/games/colobot --datadir /tmp/colobot-install/share/games/colobot --loglevel info --runscene missions303 -headless`
+**Headless:** `COLOBOT_AUTOCOLOBOT=1 timeout 600 /tmp/colobot-install/games/colobot --datadir /tmp/colobot-install/share/games/colobot --loglevel info --runscene missions303 -headless`
 
-**With UI:** `/tmp/colobot-install/games/colobot --datadir /tmp/colobot-install/share/games/colobot --loglevel info --runscene missions303 --resolution 1368x768`
+**With UI:** `COLOBOT_AUTOCOLOBOT=1 /tmp/colobot-install/games/colobot --datadir /tmp/colobot-install/share/games/colobot --loglevel info --runscene missions303 --resolution 1368x768`
 
 **Record video:**
 ```bash
@@ -254,7 +254,7 @@ Create a completely new scenario separate from Tropica3: a volcano island with a
 
 ### What we learned about custom scenarios
 
-**Scene file loading**: `--runscene missions303` doesn't pick the scene from the flag — it loads the **save game** at `~/.local/share/colobot/savegame/thiago/saveTropica3/data.sav`, which has `rank=3` that points to `chapter003/level003/scene.txt`. The `--runscene` flag is essentially ignored in favor of the save.
+**Scene file loading**: `--runscene missions303` doesn't pick the scene from the flag — it loads the **save game** at `~/.local/share/colobot/savegame/thiago/saveTropica3/data.sav`, which has `rank=3` that points to `chapter003/level003/scene.txt`. The `--runscene` flag is essentially ignored in favor of the save. (Since 2026-12-09 only in autocolobot mode, `--autocolobot` or `COLOBOT_AUTOCOLOBOT=1`, which the harness scripts set; without it `--runscene` loads the named stock level and the game plays as stock.)
 
 **Terrain size**: The game expects the relief PNG to match a specific size. For chapter003, it expects **161×161** normally, but when the scene.txt is replaced wholesale (not modified incrementally from the original), it somehow expects **321×321**. The workaround: start from the ORIGINAL scene.txt and modify it incrementally (sed replacements + appending). Do NOT write a new scene.txt from scratch.
 
@@ -297,7 +297,7 @@ bash /workspace/autocolobot/autocolobot/swap_tropica.sh   # → Tropica3
 
 **Launch command** (same for both):
 ```bash
-/tmp/colobot-install/games/colobot --datadir /tmp/colobot-install/share/games/colobot --loglevel info --runscene missions303 --resolution 1368x768
+COLOBOT_AUTOCOLOBOT=1 /tmp/colobot-install/games/colobot --datadir /tmp/colobot-install/share/games/colobot --loglevel info --runscene missions303 --resolution 1368x768
 ```
 
 **Key files**:

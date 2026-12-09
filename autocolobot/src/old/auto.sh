@@ -52,11 +52,11 @@ run_hypothesis() {
 			cp ~/.local/share/colobot/savegame/thiago/program/m.txt ~/.local/share/colobot/savegame/thiago/saveTropica3/prog002004.txt
 		fi
 		if [ -z "$UI" ]; then
-			alarm 600 ./builddir/games/colobot --loglevel info --runscene missions303 --headless 2> $GAME_OUT
+			COLOBOT_AUTOCOLOBOT=1 alarm 600 ./builddir/games/colobot --loglevel info --runscene missions303 --headless 2> $GAME_OUT
 			cat $GAME_OUT | grep -B10 WIN
 			cat $GAME_OUT | grep -B5 Alarm
 		else
-			alarm 600 ./builddir/games/colobot --loglevel info --runscene missions303 2> $GAME_OUT
+			COLOBOT_AUTOCOLOBOT=1 alarm 600 ./builddir/games/colobot --loglevel info --runscene missions303 2> $GAME_OUT
 			cat $GAME_OUT | grep -B10 WIN
 			cat $GAME_OUT | grep -B5 Alarm
 		fi

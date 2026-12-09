@@ -108,7 +108,10 @@ def game(ui, out, timeout_secs=3600):
     # UI: fullscreen at the display's native mode, so the mode never changes; else headless.
     cmd_list += display.colobot_mode_args(ui)
     start = time.time()
+    # COLOBOT_AUTOCOLOBOT=1: autocolobot mode (the volcano save, the autonomous battle, quit at the end);
+    # without it the engine (since 2026-12-09) plays the stock game. Older binaries ignore it.
     p = subprocess.Popen(cmd_list,
+                         env=dict(os.environ, COLOBOT_AUTOCOLOBOT='1'),
                          universal_newlines=True,
                          bufsize=1,
                          stderr=subprocess.PIPE,

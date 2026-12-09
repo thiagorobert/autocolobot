@@ -1102,9 +1102,9 @@ void COldObject::Read(CLevelParserLine* line)
     }
     if (Implements(ObjectInterfaceType::JetFlying))
     {
-        // Autocolobot: increase range of all flying objects.
-        //SetRange(line->GetParam("range")->AsFloat(30.0f));
-        SetRange(line->GetParam("range")->AsFloat(0.0f));
+        // Autocolobot: increase range of all flying objects (autocolobot mode only, since 2026-12-09;
+        // see CApplication::IsAutocolobotMode). Original: 30.
+        SetRange(line->GetParam("range")->AsFloat(CApplication::GetInstancePointer()->IsAutocolobotMode() ? 0.0f : 30.0f));
     }
     if (Implements(ObjectInterfaceType::Fragile))
     {
@@ -2441,7 +2441,9 @@ bool COldObject::IsRechargeable()
     // Autocolobot: allow NuclearCell recharging for ground combat endurance. The 2026-03 mod tested
     // OBJECT_NUCLEAR (the NuclearPlant building), so NuclearCells were never rechargeable; a NuclearCell is
     // OBJECT_ATOMIC (fixed 2026-12-08, found when the v5-duo units could not charge at the PowerStation).
-    return m_type == OBJECT_POWER || m_type == OBJECT_ATOMIC;
+    // Autocolobot mode only (since 2026-12-09). Original: OBJECT_POWER only.
+    return m_type == OBJECT_POWER ||
+           (m_type == OBJECT_ATOMIC && CApplication::GetInstancePointer()->IsAutocolobotMode());
 }
 
 

@@ -139,6 +139,16 @@ static void WebGameResult(bool win, float gameTime)
 #endif
 }
 
+// Autocolobot web: tell the page a level has finished loading (Module.onLevelLoaded(), e.g. to hide its
+// "Loading level..." overlay: loading blocks the browser's main thread, so the engine's own loading screen
+// is never shown). No-op natively.
+static void WebLevelLoaded()
+{
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ if (Module['onLevelLoaded']) Module['onLevelLoaded'](); });
+#endif
+}
+
 
 // Global variables.
 
@@ -599,14 +609,17 @@ void CRobotMain::ChangePhase(Phase phase)
         }
         m_autocam->Reset();  // Autocolobot
         m_acGameTime0 = m_gameTime;  // Autocolobot web: battle duration for the page
-        ToggleAutocolobot();
+        WebLevelLoaded();  // Autocolobot web
+        // Autocolobot: every level starts the autonomous battle, in autocolobot mode only
+        // (--autocolobot / COLOBOT_AUTOCOLOBOT=1; before 2026-12-09 always). Original: none.
+        if (m_app->IsAutocolobotMode()) ToggleAutocolobot();
     }
 
     if (m_phase == PHASE_WIN)
     {
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU WIN\n");
-        WebGameResult(true, m_gameTime - m_acGameTime0);  // Autocolobot web
+        if (m_app->IsAutocolobotMode()) WebGameResult(true, m_gameTime - m_acGameTime0);  // Autocolobot web
         m_sound->StopAll();
         if (m_endingWin.empty())
         {
@@ -654,9 +667,13 @@ void CRobotMain::ChangePhase(Phase phase)
         /** Autocolobot **/
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU LOSE\n");
-        WebGameResult(false, m_gameTime - m_acGameTime0);  // Autocolobot web
-        GetLogger()->Info("Autocolobot quitting game!\n");
-        m_eventQueue->AddEvent(Event(EVENT_QUIT));
+        // Autocolobot: in autocolobot mode a lost battle quits the game (stock: the lost screen).
+        if (m_app->IsAutocolobotMode())
+        {
+            WebGameResult(false, m_gameTime - m_acGameTime0);  // Autocolobot web
+            GetLogger()->Info("Autocolobot quitting game!\n");
+            m_eventQueue->AddEvent(Event(EVENT_QUIT));
+        }
 
 //        The idea was to take a screenshot here so I could see the last frame
 //        when the game is lost (crazy ant), but it didn't work here.. maybe figure out how to do it
@@ -3636,9 +3653,9 @@ void CRobotMain::CreateScene(bool soluce, bool fixScene, bool resetObject)
                 continue;
             }
 
-            // Autocolobot - I had to make this change for level controller to work.
-            //if (line->GetCommand() == "LevelController" && m_sceneReadPath.empty())
-            if (line->GetCommand() == "LevelController")
+            // Autocolobot - I had to make this change for level controller to work: in autocolobot mode
+            // the scene's LevelController is created even when loading a save (the volcano save).
+            if (line->GetCommand() == "LevelController" && (m_sceneReadPath.empty() || m_app->IsAutocolobotMode()))
             {
                 if (m_controller != nullptr)
                 {

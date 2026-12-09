@@ -22,6 +22,7 @@
 
 #include "common/make_unique.h"
 
+#include "app/app.h"
 #include "level/player_profile.h"
 #include "level/robotmain.h"
 
@@ -52,13 +53,19 @@ void CController::StartApp()
 
 void CController::StartGame(LevelCategory cat, int chap, int lvl)
 {
-    // Autocolobot: this starts a specific level (via --runscene).
+    // Autocolobot: --runscene in autocolobot mode (--autocolobot / COLOBOT_AUTOCOLOBOT=1) always loads
+    // the manually saved volcano game (its data.sav names the level), whatever the scene. Without the
+    // switch: the stock behaviour, the named level.
+    if (!CApplication::GetInstancePointer()->IsAutocolobotMode())
+    {
+        m_main->SetLevel(cat, chap, lvl);
+        m_main->ChangePhase(PHASE_SIMUL);
+        return;
+    }
+
     // Skips intro (see StartApp above).
-    // Autocolobot -- we always load this manually saved game.
     auto savedir = "savegame/thiago/saveTropica3";
     m_main->GetPlayerProfile()->LoadScene(savedir);
-    // m_main->SetLevel(cat, chap, lvl);
-    // m_main->ChangePhase(PHASE_SIMUL);
 
     //m_main->m_camera->SetType(static_cast<Gfx::CameraType>(4));
     m_main->SetCodeBattleSpectatorMode(false);

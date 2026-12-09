@@ -154,6 +154,9 @@ for i in $(seq 1 "$N"); do
   # UI games are always fullscreen at the display's current (native) mode, so the mode never
   # changes (human rule, 2026-12-08). No --windowed: the patched app.cpp then forces fullscreen.
   if [ "${UI:-0}" = 1 ]; then mode=(--resolution "$UIRES"); else mode=(--resolution 1368x768 -headless); fi
+  # COLOBOT_AUTOCOLOBOT=1: autocolobot mode (the volcano save, the autonomous battle, quit at the end);
+  # without it the engine (since 2026-12-09) plays the stock game. Older binaries ignore it.
+  COLOBOT_AUTOCOLOBOT=1 \
   COLOBOT_AUTOCAM=${AUTOCAM:-0} COLOBOT_AUTOCAM_INTRO=${INTRO:-15} COLOBOT_AUTOCAM_FLYER=${FLYER:-1} \
   COLOBOT_AUTOCAM_FLYER_PROGRESS=${FLYER_PROGRESS:-70} COLOBOT_AUTOCAM_FLYER_COMBAT=${FLYER_COMBAT:-2} \
   COLOBOT_AUTOCAM_FLYER_TIME=${FLYER_TIME:-240} COLOBOT_AUTOCAM_BACKTRACK=${BACKTRACK:-6} \

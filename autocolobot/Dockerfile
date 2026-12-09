@@ -87,6 +87,8 @@ RUN npm run build
 # Colobot installation directory.
 ENV AUTOCOLOBOT_ROOT=/go/src/autocolobot
 ENV COLOBOT_INSTALL=${AUTOCOLOBOT_ROOT}/build
+# Autocolobot mode (the volcano save, the autonomous battle); without it the engine plays the stock game.
+ENV COLOBOT_AUTOCOLOBOT=1
 
 
 # Copy and build colobot.
