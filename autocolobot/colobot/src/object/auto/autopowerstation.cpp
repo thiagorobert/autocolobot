@@ -147,7 +147,11 @@ bool CAutoPowerStation::EventProcess(const Event &event)
                         float energy = powerContainer->GetEnergy();
                         float add = event.rTime*0.2f;
                         if ( add > big*4.0f )  add = big*4.0f;
-                        if ( add > 1.0f-energy )  add = 1.0f-energy;
+                        // Autocolobot (2026-12-08): clamp to the cell's capacity, not 1.0. A NuclearCell holds
+                        // 10 units (GetCapacity), so 1.0-energy went negative and DRAINED a rechargeable
+                        // NuclearCell to 1 unit (level 0.1). Same 4:1 station economics as stock.
+                        float cap = powerContainer->GetCapacity();
+                        if ( add > cap-energy )  add = cap-energy;
                         energy += add;  // Charging the battery
                         powerContainer->SetEnergy(energy);
                         if ( energy < freq )  freq = energy;
@@ -167,7 +171,11 @@ bool CAutoPowerStation::EventProcess(const Event &event)
                         float energy = powerContainer->GetEnergy();
                         float add = event.rTime*0.2f;
                         if ( add > big*4.0f )  add = big*4.0f;
-                        if ( add > 1.0f-energy )  add = 1.0f-energy;
+                        // Autocolobot (2026-12-08): clamp to the cell's capacity, not 1.0. A NuclearCell holds
+                        // 10 units (GetCapacity), so 1.0-energy went negative and DRAINED a rechargeable
+                        // NuclearCell to 1 unit (level 0.1). Same 4:1 station economics as stock.
+                        float cap = powerContainer->GetCapacity();
+                        if ( add > cap-energy )  add = cap-energy;
                         energy += add;  // Charging the battery
                         powerContainer->SetEnergy(energy);
                         if ( energy < freq )  freq = energy;
