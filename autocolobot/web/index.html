@@ -10,12 +10,15 @@
                      variants/<name>.<hash>.json, written over /save before start-up)
     autocam=0|1      aerial follow camera (battle; default 1; engine env COLOBOT_AUTOCAM)
     intro=<s>        autocam intro flyover, real seconds (battle; default 15; 0 = off)
-    substeps=auto|N  simulation substeps per frame (battle default auto: toward a native step of ~0.0056 game-s,
-                     at most 12, within a 9-ms CPU budget, ~10 on a desktop at 60 fps; play default: off, the
-                     stock one update per frame; engine COLOBOT_SUBSTEPS)
-    ipf=0|1          CBOT instructions per frame scaled to game time (battle default 1, play 0; COLOBOT_IPF_SCALE)
-    speed=<f>        battle game speed (default 4, but 2 on the low preset: there auto affords only ~4 substeps
-                     per 15-fps frame, and speed 2 halves the step; COLOBOT_SPEED)
+    step=<s>|auto|off  battle stepping (default 0.0048828125: the native fixed step, every simulation step that many
+                     game-s at any frame rate, as a native run with COLOBOT_FIXED_STEP (not 0.005: a step dividing
+                     0.05 s makes every fire(0.05) burst fire no bullet); at most stepms=<ms> (default 35) of
+                     steps per frame, the rest dropped, so a machine too slow for the speed runs in slow motion;
+                     auto = phase (c)'s auto substeps + IPF scaling; off = stock, one step per frame)
+    substeps=auto|N  simulation substeps per frame, without the fixed step (step=auto: auto; play default off,
+                     the stock one update per frame; engine COLOBOT_SUBSTEPS)
+    ipf=0|1          CBOT instructions per frame scaled to game time (step=auto: 1; else 0; COLOBOT_IPF_SCALE)
+    speed=<f>        battle game speed (default 4; with step=auto 2 on the low preset; COLOBOT_SPEED)
     quality=auto|low|high  settings preset (default auto: low on a software renderer such as
                      SwiftShader or llvmpipe, i.e. no GPU, where the high preset runs at ~3 fps)
     res=WxH          fixed game resolution in device pixels (default: the canvas size x devicePixelRatio)
@@ -27,8 +30,13 @@
     log=0|1          show the engine log panel (default 0)
     loglevel=...     trace|debug|info|warn|error|none (default info)
 
+  play mode: /save (saved games, the player profile and its progress, colobot.ini) is kept in IndexedDB
+  (IDBFS) and survives a reload; if the browser blocks storage the game runs from memory, without saves.
+  Keys on the web: Esc or M = the pause menu (in fullscreen the browser takes Esc, except where the Keyboard
+  Lock API lets the page have it: Chromium), P = pause.
+
   For test drivers: window.acweb holds {state, result, gameSeconds, exitCode, size, quality, renderer, variant,
-  speed, mode, loaded, levelLoaded, paused, pauses}.
+  speed, step, rtf, mode, loaded, levelLoaded, levelLoads, paused, pauses, storage, fullscreen, escLocked}.
 -->
 <html lang="en">
 <head>
@@ -48,6 +56,10 @@
                              border-radius: 3px; padding: 1px 6px; }
   #bar button:hover, #bar select:hover { border-color: #777; }
   #bar label.hidden, #bar button.hidden { display: none; }
+  /* A one-line note above the stage (play mode): outside the stage, so not shown in fullscreen. */
+  #note { flex: none; padding: 2px 10px; background: #221d10; color: #dcb878; font-size: 12px;
+          border-bottom: 1px solid #2a2a2a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #note.hidden { display: none; }
   #stage { flex: 1 1 auto; position: relative; min-height: 0; background: #000; }
   /* The canvas's CSS size is the page's; its backing store (canvas.width/height) is set by the
      engine to CSS size x devicePixelRatio. */
@@ -78,6 +90,11 @@
             background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 4px;
             padding: 3px 9px; cursor: pointer; opacity: 0.55; }
   #fsExit:hover { opacity: 1; }
+  #hint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: none; padding: 5px 14px;
+          border-radius: 5px; background: rgba(0, 0, 0, 0.6); color: #eee; font-size: 14px; pointer-events: none;
+          transition: opacity 0.6s; }
+  #hint.shown { display: block; }
+  #hint.fade { opacity: 0; }
   #stage:fullscreen #fsExit { display: block; }
   #log { flex: none; height: 18vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333;
          font: 12px/1.35 monospace; }
@@ -96,6 +113,7 @@
   <a id="lic" href="https://github.com/thiagorobert/autocolobot" target="_blank" rel="noopener"
      title="Licenses of the engine, the game data and the libraries">Licenses</a>
 </div>
+<div id="note" class="hidden">Early version: no sound yet. <span id="noteSave"></span>Keys: Esc or M = menu, P = pause.</div>
 <div id="stage">
   <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
   <div id="loading" class="overlay shown">
@@ -107,6 +125,7 @@
   </div>
   <div id="paused" class="overlay"></div>
   <div id="result" class="overlay"></div>
+  <div id="hint"></div>
   <button id="fsExit" title="Leave fullscreen (Esc)">Exit fullscreen</button>
 </div>
 <div id="log" class="hidden"></div>
@@ -129,11 +148,14 @@
   const loadingEl = document.getElementById('loading');
   const pausedEl = document.getElementById('paused');
   const acweb = window.acweb = { state: 'loading', result: null, gameSeconds: null, exitCode: null, size: null, mode,
-                                 loaded: 0, levelLoaded: false, paused: false, pauses: [] };
+                                 loaded: 0, levelLoaded: false, levelLoads: 0, paused: false, pauses: [],
+                                 storage: { state: 'off' }, fullscreen: false, escLocked: false };
   if (params.get('log') === '1') logEl.classList.remove('hidden');
   if (mode === 'play') {
     document.title = 'Colobot (autocolobot web build)';
     document.getElementById('title').textContent = 'Colobot';
+    document.getElementById('note').classList.remove('hidden');
+    document.getElementById('fs').title = 'Fullscreen (M opens the menu there)';
   }
 
   // Source and licenses (GPLv3 §6(d)): the repository at the exact commit this page was built from.
@@ -145,6 +167,18 @@
   }
 
   function setStatus(text) { statusEl.textContent = text; }
+  // Pace (battle, fixed step): the engine logs "ACWEB fps=<f> step=<game-s per frame>" every 2.5 s, so game-s per
+  // real s = fps x step, and rtf = that / speed (1 = the battle runs at its speed). Below 0.9 the machine can't keep
+  // up and the battle runs in slow motion (the same game, slower): say so in the status line.
+  let baseStatus = null;
+  function trackPace(text) {
+    if (acweb.state !== 'running' || mode !== 'battle' || acweb.result || acweb.paused) return;
+    const m = /ACWEB fps=([\d.]+) step=([\d.]+)/.exec(text);
+    if (!m) return;
+    acweb.rtf = Math.round(Number(m[1]) * Number(m[2]) / (acweb.speed || 4) * 100) / 100;
+    if (baseStatus === null) baseStatus = statusEl.textContent;
+    setStatus(baseStatus + (acweb.rtf < 0.9 ? ' \u2014 slow motion (' + Math.round(acweb.rtf * 100) + '% speed: this machine can\'t keep up)' : ''));
+  }
 
   // Loading overlay: a real progress bar over the engine (.wasm) and the data pack, both counted in
   // decoded bytes against their raw sizes (the server may send them compressed), then "Loading level…".
@@ -224,17 +258,96 @@
 
   // Web defaults for the engine's settings (/save/colobot.ini, read at start-up). Everything not
   // listed keeps the engine default. VSync is not used on the web (the browser paces frames).
-  const settings = [
-    '[Setup]',
-    'ShadowMapping=' + (params.has('shadows') ? (params.get('shadows') === '0' ? 0 : 1) : (low ? 0 : 1)),
-    'ShadowMappingQuality=1',
-    'ShadowMappingResolution=' + num('shadowres', 1024, 256, 4096),
-    'MSAA=' + num('msaa', low ? 1 : 2, 1, 8),
-    'ParticleDensity=' + num('particles', low ? 0.5 : 1, 0, 2),
-    '[Experimental]',
-    'TerrainShadows=0',
-    '',
-  ].join('\n');
+  const settingsList = [
+    ['Setup', 'ShadowMapping', params.has('shadows') ? (params.get('shadows') === '0' ? 0 : 1) : (low ? 0 : 1)],
+    ['Setup', 'ShadowMappingQuality', 1],
+    ['Setup', 'ShadowMappingResolution', num('shadowres', 1024, 256, 4096)],
+    ['Setup', 'MSAA', num('msaa', low ? 1 : 2, 1, 8)],
+    ['Setup', 'ParticleDensity', num('particles', low ? 0.5 : 1, 0, 2)],
+    ['Experimental', 'TerrainShadows', 0],
+  ];
+  // Set key=value in [section] of an INI text (the engine writes colobot.ini with boost's write_ini).
+  function iniSet(text, section, key, value) {
+    const trimmed = text.replace(/\n+$/, '');
+    const lines = trimmed ? trimmed.split('\n') : [];
+    let start = -1, end = lines.length;
+    for (let i = 0; i < lines.length; i++) {
+      const h = /^\s*\[(.*)\]\s*$/.exec(lines[i]);
+      if (!h) continue;
+      if (start >= 0) { end = i; break; }
+      if (h[1] === section) start = i;
+    }
+    if (start < 0) return lines.concat(['[' + section + ']', key + '=' + value]).join('\n') + '\n';
+    for (let i = start + 1; i < end; i++) {
+      if (lines[i].split('=')[0].trim() === key) { lines[i] = key + '=' + value; return lines.join('\n') + '\n'; }
+    }
+    lines.splice(end, 0, key + '=' + value);
+    return lines.join('\n') + '\n';
+  }
+  const settingsText = function (base) {
+    return settingsList.reduce(function (t, kv) { return iniSet(t, kv[0], kv[1], kv[2]); }, base);
+  };
+  // The page's settings go into colobot.ini on a first visit. A kept colobot.ini (play mode, IndexedDB) has the
+  // player's own settings: the page then changes only what the URL asks for (?quality=, ?shadows=, ...).
+  const settingsAsked = ['quality', 'shadows', 'shadowres', 'msaa', 'particles'].some(function (k) { return params.has(k); });
+
+  // play mode: /save in IndexedDB (IDBFS). autoPersist syncs a moment after every file written, directory made or
+  // file deleted there: a saved game (data.sav, cbot.run, its screenshot), the player profile and its progress
+  // (written when a level starts and ends), the settings. It is restored before the engine starts (a run
+  // dependency). No IndexedDB, or the browser blocks storage (some private modes, "block all site data"): /save
+  // stays in memory and the game plays as before, without saves; the note says so.
+  const storage = acweb.storage;
+  function saveDirStats(m) {
+    let files = 0, bytes = 0;
+    (function walk(dir) {
+      for (const name of m.FS.readdir(dir)) {
+        if (name === '.' || name === '..') continue;
+        const p = dir + '/' + name, st = m.FS.stat(p);
+        if (m.FS.isDir(st.mode)) walk(p); else { files++; bytes += st.size; }
+      }
+    })('/save');
+    storage.files = files;
+    storage.bytes = bytes;
+  }
+  function restoreSaves(m, done) {
+    storage.state = 'restoring';
+    const t0 = performance.now();
+    let finished = false, timer = null;
+    function finish(err) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      storage.restoreMs = Math.round(performance.now() - t0);
+      if (err) {
+        storage.state = 'unavailable';
+        storage.error = String((err && (err.name || err.message)) ? (err.name || '') + (err.message ? ': ' + err.message : '') : err);
+        try { m.FS.unmount('/save'); } catch (e) { /* not mounted */ }
+        addLog('saves: browser storage unavailable (' + storage.error + '); playing without saves');
+        document.getElementById('noteSave').textContent = 'This browser window blocks storage, so progress isn\'t saved. ';
+      } else {
+        storage.state = 'indexeddb';
+        m.IDBFS.onAutoPersistStateChanged = function (active) {
+          if (active) return;
+          storage.syncs = (storage.syncs || 0) + 1;
+          storage.lastSync = Math.round(performance.now());
+          try { saveDirStats(m); } catch (e) { /* stats only */ }
+        };
+      }
+      try { saveDirStats(m); } catch (e) { /* stats only */ }
+      storage.restoredFiles = storage.files;
+      done();
+    }
+    try {
+      m.FS.mkdir('/save');
+      m.FS.mount(m.IDBFS, { autoPersist: true }, '/save');
+    } catch (e) {
+      finish(e);
+      return;
+    }
+    // A blocked IndexedDB normally fails at once; never hold the game for long if it doesn't answer.
+    timer = setTimeout(function () { finish('no answer from IndexedDB in 5 s'); }, 5000);
+    m.FS.syncfs(true, function (err) { finish(err); });
+  }
 
   const logLines = [];
   let logTimer = null;
@@ -279,9 +392,41 @@
       fsBtn.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
       acweb.fullscreen = !!document.fullscreenElement;
       canvas.focus();
+      if (mode === 'play') fullscreenKeys(acweb.fullscreen);
     });
   }
   canvas.addEventListener('mousedown', function () { canvas.focus(); });
+
+  // play mode, fullscreen: the browser takes Esc to leave fullscreen, so the game's pause menu (Esc) is also on
+  // M (an engine binding on the web). Where the Keyboard Lock API exists (Chromium) the page asks for Esc too:
+  // a press then opens the menu, and holding it leaves fullscreen. A hint says which, for a few seconds.
+  const hintEl = document.getElementById('hint');
+  let hintTimer = null;
+  function showHint(text, ms) {
+    clearTimeout(hintTimer);
+    hintEl.textContent = text;
+    hintEl.classList.remove('fade');
+    hintEl.classList.add('shown');
+    hintTimer = setTimeout(function () {
+      hintEl.classList.add('fade');
+      hintTimer = setTimeout(function () { hintEl.classList.remove('shown', 'fade'); }, 700);
+    }, ms);
+  }
+  function fullscreenKeys(on) {
+    const kb = navigator.keyboard;
+    if (!on) {
+      if (acweb.escLocked && kb && kb.unlock) kb.unlock();
+      acweb.escLocked = false;
+      hintEl.classList.remove('shown', 'fade');
+      return;
+    }
+    const tell = function () {
+      showHint(acweb.escLocked ? 'Menu: Esc or M \u00b7 Pause: P \u00b7 hold Esc to leave fullscreen'
+                               : 'Menu: M \u00b7 Pause: P \u00b7 Esc leaves fullscreen', 5000);
+    };
+    if (kb && kb.lock) kb.lock(['Escape']).then(function () { acweb.escLocked = !!document.fullscreenElement; tell(); }, tell);
+    else tell();
+  }
 
   // Hidden tab: the browser stops animation frames, so the game pauses (one frame advances at most 0.1 s,
   // so it doesn't jump on return). Say so: "Paused" while hidden or frozen, "Resumed" briefly after.
@@ -345,29 +490,51 @@
         m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : '1';
         m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
       }
-      // Phase (c): simulation substeps + CBOT instructions scaled to game time (the browser's 60-fps
-      // frames would otherwise be 13x coarser simulation steps than a native headless run's). The stock
-      // game (play) keeps one update per frame unless asked.
+      // Battle stepping (phase e): the native fixed step. Every simulation step is exactly 0.0048828125 game-s (5/1024,
+      // about a native headless step) at any frame rate, with CBOT's 100 instructions per step, so every machine plays
+      // the same game as a native run with COLOBOT_FIXED_STEP=0.0048828125 (60 fps x speed 4: ~14 steps per frame).
+      // Not 0.005: a step that divides 0.05 s makes every fire(0.05) burst end before its first bullet (stock
+      // CTaskFire + float rounding), and v5-duo's tanks never fired. Steps get at
+      // most stepms of wall time per frame; the rest of the frame's game time is dropped, so a machine too slow
+      // for the speed runs the battle in slow motion (the status line says so) at a usable frame rate, instead
+      // of stepping coarser. step=auto: phase (c)'s auto substeps + IPF scaling (a weak machine then gets coarser
+      // steps, and speed 2 on the low preset). The stock game (play) keeps one update per frame unless asked.
+      acweb.step = mode !== 'battle' ? 'off' : (params.get('step') === 'auto' || params.get('step') === 'off') ? params.get('step')
+        : String(num('step', 0.0048828125, 0.001, 0.1));
       const sub = params.get('substeps') || '';
       if (/^(auto|[1-9]\d?)$/.test(sub)) m.ENV.COLOBOT_SUBSTEPS = sub;
-      else if (mode === 'battle') m.ENV.COLOBOT_SUBSTEPS = 'auto';
-      m.ENV.COLOBOT_IPF_SCALE = (params.has('ipf') ? params.get('ipf') !== '0' : mode === 'battle') ? '1' : '0';
-      // Battle speed: autocolobot mode's 4; 2 on the low preset (no GPU, ~15 fps), where the CPU left after
-      // the software renderer affords ~4 substeps per frame: 0.067 game-s each at speed 4, 0.033 at 2
-      // (Node, 15-fps frames: 10 W / 10 L at speed 4, 15 / 5 at speed 2). The battle takes twice as long.
+      else if (acweb.step === 'auto') m.ENV.COLOBOT_SUBSTEPS = 'auto';
+      if (!['auto', 'off'].includes(acweb.step)) {
+        m.ENV.COLOBOT_FIXED_STEP = acweb.step;
+        m.ENV.COLOBOT_FIXED_STEP_BUDGET_MS = String(num('stepms', 35, 1, 1000));
+      }
+      m.ENV.COLOBOT_IPF_SCALE = (params.has('ipf') ? params.get('ipf') !== '0' : acweb.step === 'auto') ? '1' : '0';
+      // Battle speed: autocolobot mode's 4. With step=auto, 2 on the low preset (no GPU, ~15 fps), where the CPU
+      // left after the software renderer affords ~4 substeps per frame: 0.067 game-s each at speed 4, 0.033 at 2.
+      // The fixed step needs no such rule: a slow machine runs speed 4 in slow motion, at the pace it can.
       if (mode === 'battle') {
-        acweb.speed = params.has('speed') ? num('speed', 4, 0.25, 16) : (low ? 2 : 4);
+        acweb.speed = params.has('speed') ? num('speed', 4, 0.25, 16) : (low && acweb.step === 'auto' ? 2 : 4);
         if (acweb.speed !== 4) m.ENV.COLOBOT_SPEED = String(acweb.speed);
       }
-      m.FS.mkdirTree('/save/savegame/Player');   // the player profile (.gam files) lives here
-      m.FS.writeFile('/save/colobot.ini', settings);
-      // Another variant: its files go into /save, which the engine searches before /data.
-      if (variantFiles) {
-        for (const [rel, text] of Object.entries(variantFiles)) {
-          const p = '/save/' + rel;
-          m.FS.mkdirTree(p.slice(0, p.lastIndexOf('/')));
-          m.FS.writeFile(p, Uint8Array.from(text, (c) => c.charCodeAt(0)));   // latin-1: one char per byte
+      function prepareSave() {
+        m.FS.mkdirTree('/save/savegame/Player');   // the player profile (.gam files) lives here
+        const ini = '/save/colobot.ini';
+        if (!m.FS.analyzePath(ini).exists) m.FS.writeFile(ini, settingsText(''));
+        else if (settingsAsked) m.FS.writeFile(ini, settingsText(m.FS.readFile(ini, { encoding: 'utf8' })));
+        // Another variant: its files go into /save, which the engine searches before /data.
+        if (variantFiles) {
+          for (const [rel, text] of Object.entries(variantFiles)) {
+            const p = '/save/' + rel;
+            m.FS.mkdirTree(p.slice(0, p.lastIndexOf('/')));
+            m.FS.writeFile(p, Uint8Array.from(text, (c) => c.charCodeAt(0)));   // latin-1: one char per byte
+          }
         }
+      }
+      if (mode === 'play' && m.IDBFS) {
+        m.addRunDependency('acweb-saves');
+        restoreSaves(m, function () { prepareSave(); m.removeRunDependency('acweb-saves'); });
+      } else {
+        prepareSave();
       }
       // Hold start-up until the data pack is in and the "Loading level…" overlay has been painted (startGate).
       m.addRunDependency('acweb-paint');
@@ -375,8 +542,8 @@
       startGate();
     }],
     postRun: [function () { if (mode === 'play' || acweb.levelLoaded) hideLoading(); }],
-    print: function (text) { console.log(text); addLog(text); },
-    printErr: function (text) { console.log(text); addLog(text); },
+    print: function (text) { console.log(text); addLog(text); trackPace(text); },
+    printErr: function (text) { console.log(text); addLog(text); trackPace(text); },
     setStatus: function (text) {
       // The pack loader reports "Downloading data... (loaded/total)": loaded is in decoded bytes, total is
       // the Content-Length (compressed when the server compresses), so completion is loaded >= the raw size.
@@ -394,8 +561,16 @@
           + (acweb.speed !== 4 ? ', speed ' + acweb.speed : ''));
       onResize();
     },
+    // Called by the engine when a level is about to load from the menu (play mode): show "Loading level…" and
+    // return true, and the engine loads it two frames later, once the browser has painted this (CRobotMain::
+    // ChangePhase). The battle page shows its overlay before start-up instead.
+    onLevelLoading: function () {
+      if (mode !== 'play') return false;
+      showLoading('Loading level…', '', true);
+      return true;
+    },
     // Called by the engine when a level has loaded (CRobotMain, PHASE_SIMUL).
-    onLevelLoaded: function () { acweb.levelLoaded = true; hideLoading(); },
+    onLevelLoaded: function () { acweb.levelLoaded = true; acweb.levelLoads++; hideLoading(); },
     // Called by the engine when the battle ends (CRobotMain, PHASE_WIN / PHASE_LOST; autocolobot mode only).
     onGameResult: function (result, gameSeconds) {
       acweb.result = result;

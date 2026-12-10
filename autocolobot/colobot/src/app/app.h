@@ -271,6 +271,12 @@ public:
     //! volcano save, and each level starts the autonomous battle (speed 4, no HUD, cheats, quit at the
     //! end). Off: the stock game (menus, --runscene loads the named level)
     bool        IsAutocolobotMode() const { return m_autocolobotMode; }
+    //! Autocolobot: COLOBOT_FIXED_STEP is on (every simulation step is exactly the same game time)
+    bool        IsFixedStep() const { return m_fixedStepNs > 0; }
+    //! Autocolobot: game seconds dropped so far by the fixed step's per-frame cap (slow motion)
+    float       GetFixedStepDropped() const { return m_fixedStepDropNs / 1e9f; }
+    //! Autocolobot: wall ms per simulation step (moving average; log only)
+    float       GetStepCostMs() const { return m_substepCostMs; }
 
     //! Renders the image in window
     void        Render();
@@ -401,6 +407,25 @@ protected:
     //! the clock's, e.g. 1/60 s: a headless run then steps exactly like a 60-fps browser, at full
     //! speed. 0 = the clock (stock)
     long long       m_fixedFrameNs = 0;
+    //! Autocolobot: fixed simulation step, COLOBOT_FIXED_STEP=<game-s> (e.g. 0.005); 0 = off, the stock variable
+    //! step (see CreateUpdateEvent and UpdateSimulation)
+    long long       m_fixedStepNs = 0;
+    //! COLOBOT_FIXED_STEP_MAX: most steps in one frame; game time beyond that is dropped (slow motion)
+    int             m_fixedStepMax = 60;
+    //! COLOBOT_FIXED_STEP_BUDGET_MS: wall ms of steps per frame; once over it, the frame's other steps are dropped
+    //! too (0 = no budget, the default; the web battle page sets one so a slow machine keeps a usable frame rate)
+    float           m_fixedStepBudgetMs = 0.0f;
+    //! Autocolobot: COLOBOT_MAX_FPS, frames per real second at most (native; 0 = no cap)
+    float           m_maxFps = 0.0f;
+    //! Autocolobot: the rand() seed (COLOBOT_SEED, or from the clock with the fixed step); -1 = never seeded (stock)
+    long long       m_seed = -1;
+    bool            m_seedFromClock = false;
+    //! Game ns not yet stepped (under one step; carried to the next frame)
+    long long       m_fixedStepAcc = 0;
+    //! Game ns dropped so far by the cap (logged)
+    long long       m_fixedStepDropNs = 0;
+    //! Steps in this frame (0 when the frame was shorter than the step's remainder)
+    int             m_fixedSteps = 0;
     //@}
 
     SystemTimeStamp* m_manualFrameLast;

@@ -454,12 +454,16 @@ bool CDebugMenu::HandleTeleport(Math::Point mousePos)
 
 void CDebugMenu::HandleFrameUpdate(const Event &event)
 {
-#ifdef __EMSCRIPTEN__
-    // Autocolobot web: look for the debug menu's label first. The terrain pick below runs on every
+    // Autocolobot (W4): look for the debug menu's label first. The terrain pick below runs on every
     // EVENT_FRAME, whether or not the menu is open; it is pure (no side effects) but costs about 40%
-    // of a headless simulation step, and the web's substeps run it once per substep. Native keeps
-    // the stock order, because a faster frame there would shorten its step and shift the baseline.
+    // of a headless simulation step, and substeps run it once per substep. On the web always; natively
+    // with the fixed step (COLOBOT_FIXED_STEP, 2026-12-10), where a cheaper step changes only the speed,
+    // not the game. Without it native keeps the stock order: a faster frame would shorten its step and
+    // shift the baselines. Original: the pick first, then the label.
+#ifdef __EMSCRIPTEN__
     if (m_interface->SearchControl(EVENT_LABEL19) == nullptr) return;
+#else
+    if (CApplication::GetInstancePointer()->IsFixedStep() && m_interface->SearchControl(EVENT_LABEL19) == nullptr) return;
 #endif
     std::string str = "-";
     Math::Vector pos;

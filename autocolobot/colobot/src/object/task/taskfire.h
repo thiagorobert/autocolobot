@@ -37,7 +37,14 @@ public:
     bool        Abort() override;
     bool        IsPilot() override;
 
+    //! Autocolobot (log only): fire() bursts ended normally so far, and those that ended with no bullet
+    static int  AcBursts() { return s_acBursts; }
+    static int  AcEmptyBursts() { return s_acEmpty; }
+
 protected:
+    static int  s_acBursts;
+    static int  s_acEmpty;
+    int         m_acBullets = 0;     // Autocolobot (log only): bullets of this burst
     float       m_delay = 0.0f;
     float       m_progress = 0.0f;
     bool        m_bError = false;

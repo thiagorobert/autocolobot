@@ -64,6 +64,8 @@
 #include <stdlib.h>
 #include <chrono>
 #include <cmath>
+#include <random>
+#include <thread>
 #include <libintl.h>
 #include <getopt.h>
 #include <localename.h>
@@ -186,12 +188,41 @@ CApplication::CApplication(CSystemUtils* systemUtils)
     // COLOBOT_FIXED_FRAME and a fixed COLOBOT_SUBSTEPS a seeded game replays exactly (since 2026-12-09: the pyro
     // effects are processed in creation order, not heap-address order). Original: never seeded.
     if (const char* v = getenv("COLOBOT_SEED"))
-        srand(static_cast<unsigned>(strtoul(v, nullptr, 10)));
+    {
+        m_seed = static_cast<long long>(strtoul(v, nullptr, 10));
+        srand(static_cast<unsigned>(m_seed));
+    }
     if (const char* v = getenv("COLOBOT_FIXED_FRAME"))   // seconds, or "1/<fps>"
     {
         std::string f = v;
         double sec = f.compare(0, 2, "1/") == 0 ? 1.0 / std::max(1.0, atof(f.c_str() + 2)) : atof(f.c_str());
         if (sec > 0.0) m_fixedFrameNs = static_cast<long long>(sec * 1e9 + 0.5);
+    }
+    // COLOBOT_FIXED_STEP=<game-s>: every simulation step is exactly that much game time (see CreateUpdateEvent),
+    // so the game doesn't depend on the frame rate. Off by default. Original: one step per frame, of the frame's time.
+    if (const char* v = getenv("COLOBOT_FIXED_STEP"))
+    {
+        double sec = atof(v);
+        if (sec > 0.0) m_fixedStepNs = static_cast<long long>(sec * 1e9 + 0.5);
+    }
+    if (const char* v = getenv("COLOBOT_FIXED_STEP_MAX"))
+        m_fixedStepMax = std::max(1, atoi(v));
+    if (const char* v = getenv("COLOBOT_FIXED_STEP_BUDGET_MS"))
+        m_fixedStepBudgetMs = std::max(0.0f, static_cast<float>(atof(v)));
+    // COLOBOT_MAX_FPS=<n> (native): at most n frames per real second, e.g. 60 to pace a headless game like a 60-Hz
+    // display. Original: none (vsync only).
+    if (const char* v = getenv("COLOBOT_MAX_FPS"))
+        m_maxFps = std::max(0.0f, static_cast<float>(atof(v)));
+    // With the fixed step nothing else varies between runs (the engine is deterministic since 2026-12-09, and rand()
+    // starts from the same seed when never seeded), so every unseeded headless game would be the same game. Seed from
+    // the clock then; the log names the seed, and COLOBOT_SEED=<it> replays the game. (Without the fixed step,
+    // frame-timing jitter varies the games, as stock.)
+    if (m_fixedStepNs > 0 && m_seed < 0)
+    {
+        m_seed = static_cast<long long>((static_cast<unsigned long long>(std::chrono::system_clock::now().time_since_epoch().count())
+                                         ^ (static_cast<unsigned long long>(std::random_device{}()) << 16)) % 2147483647ULL);
+        srand(static_cast<unsigned>(m_seed));
+        m_seedFromClock = true;
     }
 }
 
@@ -755,6 +786,29 @@ bool CApplication::Create()
     musicLoadThread.Start();
 
     GetLogger()->Info("Autocolobot mode: %s\n", m_autocolobotMode ? "on" : "off (stock game)");  // Autocolobot
+    if (m_fixedStepNs > 0)  // Autocolobot
+    {
+        GetLogger()->Info("Fixed simulation step: %.10g game-s, at most %d per frame, budget %.0f ms per frame (COLOBOT_FIXED_STEP)\n",
+                          m_fixedStepNs / 1e9, m_fixedStepMax, m_fixedStepBudgetMs);
+        // A step that divides a script duration exactly is a trap: the float sums of the steps land a hair below
+        // it. CTaskFire emits a burst's first bullet once its time reaches 0.05 s, but ends when its progress (the
+        // same time x 1/duration) reaches 1: with such a step every fire(0.05) burst ends with no bullet (v5-duo's
+        // tanks never fired at 0.005), longer bursts lose their last bullet, and wait(t) runs a step long.
+        // 0.0048828125 (5/1024) divides no decimal duration (0.05 / it = 10.24). Log only.
+        std::string divides;
+        for (double d : {0.05, 0.1, 0.2, 0.25, 0.3, 0.5, 1.0, 2.0})
+        {
+            const double n = d * 1e9 / m_fixedStepNs;
+            if (std::fabs(n - std::round(n)) < 1e-6 * n)
+                divides += StrUtils::Format(" %g", d);
+        }
+        if (!divides.empty())
+            GetLogger()->Warn("COLOBOT_FIXED_STEP=%.10g divides%s s exactly: fire(0.05) bursts fire no bullet, longer "
+                              "fire()/wait() lose a bullet or run a step long. Use 0.0048828125 (5/1024)\n",
+                              m_fixedStepNs / 1e9, divides.c_str());
+    }
+    if (m_seed >= 0)  // Autocolobot
+        GetLogger()->Info("Random seed: COLOBOT_SEED=%lld%s\n", m_seed, m_seedFromClock ? " (from the clock)" : "");
     if (m_runSceneCategory == LevelCategory::Max)
         m_controller->StartApp();
     else
@@ -1303,6 +1357,21 @@ bool CApplication::Frame()
 
         CProfiler::StopPerformanceCounter(PCNT_ALL);
 
+#ifndef __EMSCRIPTEN__
+        // Autocolobot: COLOBOT_MAX_FPS: sleep out the rest of the frame's 1/n s (the browser paces frames itself).
+        if (m_maxFps > 0.0f)
+        {
+            using Clock = std::chrono::steady_clock;
+            static Clock::time_point next = Clock::now();
+            next += std::chrono::nanoseconds(static_cast<long long>(1e9 / m_maxFps));
+            const Clock::time_point now = Clock::now();
+            if (next > now)
+                std::this_thread::sleep_for(next - now);
+            else if (now - next > std::chrono::milliseconds(100))
+                next = now;   // fell behind (a slow frame): don't run a burst of frames to catch up
+        }
+#endif
+
 #ifdef __EMSCRIPTEN__
         // Autocolobot web, log only: frame rate and game seconds per frame, every 2.5 real s
         // ("ACWEB fps=... step=..."), to compare with native ACSTATUS fps=/step=. Original: none.
@@ -1342,8 +1411,12 @@ bool CApplication::Frame()
 // instructions per frame. Original: one update per frame (n = 1, the default).
 void CApplication::UpdateSimulation(Event& event)
 {
-    const int n = SubstepCount(event.rTime);
+    // Fixed step (COLOBOT_FIXED_STEP): the frame's whole steps, each exactly the step's game time; none when the
+    // frame was too short (the time is carried). Otherwise the substeps (COLOBOT_SUBSTEPS) split the frame.
+    const int n = m_fixedStepNs > 0 ? m_fixedSteps : SubstepCount(event.rTime);
     m_lastSubsteps = n;
+    if (n <= 0)
+        return;
     float ctlMs = 0.0f, engMs = 0.0f;
 
     // One stock update: the controller (objects, physics, CBOT, camera, interface), then the engine
@@ -1372,6 +1445,8 @@ void CApplication::UpdateSimulation(Event& event)
         const long long exactRel = m_exactRelTime, realRel = m_realRelTime;
         const long long exactAbsEnd = m_exactAbsTime, realAbsEnd = m_realAbsTime;
         const float relTime = m_relTime, absTime = m_absTime;
+        const auto start = std::chrono::steady_clock::now();
+        int done = n;
         for (int i = 0; i < n; i++)
         {
             const long long e0 = exactRel * i / n, e1 = exactRel * (i + 1) / n;
@@ -1387,18 +1462,43 @@ void CApplication::UpdateSimulation(Event& event)
             sub.rTime = m_relTime;
             m_input->EventProcess(sub);
             update(sub);
+
+            // Fixed step over its wall-time budget (COLOBOT_FIXED_STEP_BUDGET_MS): drop the frame's other steps.
+            // Every step is still exactly the fixed step, so this changes only how fast the game runs, not the game.
+            if (m_fixedStepNs > 0 && m_fixedStepBudgetMs > 0.0f && i < n - 1 &&
+                std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count() > m_fixedStepBudgetMs)
+            {
+                done = i + 1;
+                break;
+            }
         }
-        m_exactRelTime = exactRel;
-        m_realRelTime = realRel;
-        m_relTime = relTime;
+        if (done < n)
+        {
+            // The game clock stays at the last step taken (m_exactAbsTime); real time is the frame's.
+            const long long kept = exactRel * done / n;
+            m_fixedStepDropNs += exactRel - kept;
+            m_exactRelTime = kept;
+            m_relTime = kept / 1e9f;
+            m_absTime = m_exactAbsTime / 1e9f;
+            m_realAbsTime = realAbsEnd;
+            m_realRelTime = realRel;
+            m_lastSubsteps = done;
+        }
+        else
+        {
+            m_exactRelTime = exactRel;
+            m_realRelTime = realRel;
+            m_relTime = relTime;
+        }
     }
 
     // Moving averages per substep, for the auto substep count and the ACWEB log
-    const float ms = (ctlMs + engMs) / n;
+    const int ran = m_lastSubsteps;
+    const float ms = (ctlMs + engMs) / ran;
     const float a = m_substepCostMs <= 0.0f ? 1.0f : 0.1f;
     m_substepCostMs += a * (ms - m_substepCostMs);
-    m_substepCtlMs += a * (ctlMs / n - m_substepCtlMs);
-    m_substepEngMs += a * (engMs / n - m_substepEngMs);
+    m_substepCtlMs += a * (ctlMs / ran - m_substepCtlMs);
+    m_substepEngMs += a * (engMs / ran - m_substepEngMs);
 }
 
 int CApplication::SubstepCount(float rTime) const
@@ -1817,13 +1917,38 @@ Event CApplication::CreateUpdateEvent()
     else
     {
         m_realAbsTime = newRealAbsTime;
-        // m_baseTimeStamp is updated on simulation speed change, so this is OK
-        m_exactAbsTime = m_absTimeBase + m_simulationSpeed * absDiff;
-        m_absTime = (m_absTimeBase + m_simulationSpeed * absDiff) / 1e9f;
-
         m_realRelTime = newRealRelTime;
-        m_exactRelTime = m_simulationSpeed * m_realRelTime;
-        m_relTime = (m_simulationSpeed * m_realRelTime) / 1e9f;
+        if (m_fixedStepNs > 0)
+        {
+            // Autocolobot: COLOBOT_FIXED_STEP. The frame's game time (real time x speed) goes into an accumulator,
+            // and the game advances by as many whole steps as fit (UpdateSimulation runs one stock update per
+            // step); the remainder waits for the next frame. So the game is the same at any frame rate: a fast
+            // frame may have no step, a slow one several. More than m_fixedStepMax steps in one frame: the rest
+            // is dropped, and a machine too slow for the speed runs in slow motion instead of stepping coarser.
+            // The game clock is the sum of the steps. Original: the else branch, one step of the frame's time.
+            m_fixedStepAcc += static_cast<long long>(static_cast<double>(m_simulationSpeed) * newRealRelTime + 0.5);
+            long long steps = m_fixedStepAcc / m_fixedStepNs;
+            m_fixedStepAcc -= steps * m_fixedStepNs;
+            if (steps > m_fixedStepMax)
+            {
+                m_fixedStepDropNs += (steps - m_fixedStepMax) * m_fixedStepNs;
+                steps = m_fixedStepMax;
+            }
+            m_fixedSteps = static_cast<int>(steps);
+            m_exactRelTime = steps * m_fixedStepNs;
+            m_exactAbsTime += m_exactRelTime;
+            m_absTime = m_exactAbsTime / 1e9f;
+            m_relTime = m_exactRelTime / 1e9f;
+        }
+        else
+        {
+            // m_baseTimeStamp is updated on simulation speed change, so this is OK
+            m_exactAbsTime = m_absTimeBase + m_simulationSpeed * absDiff;
+            m_absTime = (m_absTimeBase + m_simulationSpeed * absDiff) / 1e9f;
+
+            m_exactRelTime = m_simulationSpeed * m_realRelTime;
+            m_relTime = (m_simulationSpeed * m_realRelTime) / 1e9f;
+        }
     }
 
     Event frameEvent(EVENT_FRAME);

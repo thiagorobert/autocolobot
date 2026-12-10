@@ -269,6 +269,11 @@ void CInput::SetDefaultInputBindings()
     m_inputBindings[INPUT_SLOT_NEXT   ].primary   = KEY(TAB);
     m_inputBindings[INPUT_SLOT_HUMAN  ].primary   = KEY(HOME);
     m_inputBindings[INPUT_SLOT_QUIT   ].primary   = KEY(ESCAPE);
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: in fullscreen the browser takes Esc (it leaves fullscreen and the page never sees the key),
+    // so M ("menu") opens the pause menu too. Original: no secondary key.
+    m_inputBindings[INPUT_SLOT_QUIT   ].secondary = KEY(m);
+#endif
     m_inputBindings[INPUT_SLOT_HELP   ].primary   = KEY(F1);
     m_inputBindings[INPUT_SLOT_PROG   ].primary   = KEY(F2);
     m_inputBindings[INPUT_SLOT_VISIT  ].primary   = KEY(KP_PERIOD);

@@ -67,8 +67,26 @@ The page:
   level inside `main()`, which blocks the page for a few seconds, so start-up is held (a run
   dependency) until the pack is in and the overlay has been painted. The engine calls
   `Module.onLevelLoaded()` when a level has loaded.
+  - Levels started from the menu (play mode): the engine calls `Module.onLevelLoading()` first; the page
+    shows "Loading level…" and returns true, and the engine loads the level 3 frames later
+    (`CRobotMain::ChangePhase`), so the overlay is painted before the load blocks the page (~1 s for
+    mission 1-1 on a desktop). A world on screen (a restart, the next mission) is paused meanwhile.
 - **Fullscreen:** the button puts the stage (canvas + overlays) in fullscreen; an "Exit fullscreen"
   button sits in its corner (or Esc). The resize path does the rest.
+  - **Keys (play mode):** in fullscreen the browser takes Esc to leave fullscreen, so the game's pause
+    menu (Esc) is also on **M** (`INPUT_SLOT_QUIT`'s secondary key, web only; P still pauses without the
+    menu). Where the Keyboard Lock API exists (Chromium: Chrome, Edge, Opera) the page also asks for Esc
+    in fullscreen: a press opens the menu and holding it leaves fullscreen. A hint says which for 5 s
+    after entering fullscreen; the note above the stage lists the keys.
+- **Saves (play mode):** `/save` (saved games, the player profile and its progress, `colobot.ini`) is an
+  IndexedDB-backed file system (IDBFS, `-lidbfs.js`, `Module.IDBFS`), restored before the engine starts
+  (a run dependency; ~0.1 s) and mounted with `autoPersist`: every file written, directory made or file
+  deleted there is synced to IndexedDB right after (a saved game, the profile when a level starts or
+  ends, the settings). A save of mission 1-1 is ~0.6 MB, nearly all its screenshot (`screen.png` at
+  the canvas size). If the browser has no IndexedDB or blocks it (e.g. "block all cookies and site
+  data"), the open fails (or doesn't answer in 5 s), `/save` stays in memory and the game plays as
+  before without saves; the note says so. Private windows (Chrome incognito, Firefox private browsing)
+  have an IndexedDB that lasts until the window closes. The battle page keeps `/save` in memory.
 - **Hidden tab:** browsers stop animation frames in a hidden tab, so the game pauses (one frame
   advances at most 0.1 s, so it doesn't jump on return); the page shows "Paused" while hidden or frozen
   (`visibilitychange`, Page Lifecycle `freeze`/`resume`) and "Resumed" briefly after.
@@ -104,10 +122,14 @@ particles) when WebGL runs on a software renderer (SwiftShader, llvmpipe), i.e. 
   engine's viewport through `SDL_SetWindowSize` and the normal resolution-change path.
 - **Settings:** before start-up the page writes `/save/colobot.ini` (shadows on, shadow map 1024,
   MSAA 2, particle density 1, terrain shadows off; the rest are engine defaults) and creates
-  `/save/savegame/Player` (the player profile's `.gam` files).
+  `/save/savegame/Player` (the player profile's `.gam` files). In play mode a kept `colobot.ini` (the
+  player's own settings, from IndexedDB) is left as it is, except for the keys a URL parameter sets
+  (`quality`, `shadows`, `shadowres`, `msaa`, `particles`).
 - **Outcome:** at the end of the battle the engine calls `Module.onGameResult('WIN'|'LOSE',
   gameSeconds)` (game time since the level loaded); the page shows it over the canvas, then `Module.onExit(code)` fires (code 0 either
-  way). Test drivers can read `window.acweb` (`state`, `result`, `gameSeconds`, `exitCode`, `size`).
+  way). Test drivers can read `window.acweb` (`state`, `result`, `gameSeconds`, `exitCode`, `size`,
+  `levelLoads`, `storage` {state: indexeddb|unavailable|off, files, bytes, restoredFiles, syncs, error},
+  `fullscreen`, `escLocked`).
 - No COOP/COEP headers are needed: the build has no threads.
 
 Headless under Node (the simulation only, as fast as it goes):
@@ -122,11 +144,13 @@ It exits with the game's exit code. Engine environment switches (all off nativel
 
 | Variable | What | Page |
 |---|---|---|
-| `COLOBOT_SUBSTEPS=N\|auto` | split each frame's simulation update into N substeps (`CApplication::UpdateSimulation`): each is a whole stock update (EVENT_FRAME + `CEngine::FrameUpdate`) with 1/N of the time; render once. `auto`: ~`COLOBOT_SUBSTEP_TARGET` (0.0056, a native headless step) game-s each, at most `COLOBOT_SUBSTEPS_MAX` (12), within `COLOBOT_SUBSTEP_BUDGET_MS` (9) of wall time per frame (about 10 at 60 fps on a desktop CPU: ~0.9 ms each), but never a step coarser than `COLOBOT_SUBSTEP_MAXSTEP` (0.067, phase b's 60-fps step; 0 = off), even over the budget | `substeps=` (default auto) |
-| `COLOBOT_IPF_SCALE=1` | CBOT instructions per (sub)step × max(1, step / `COLOBOT_IPF_REF`), REF 0.005 game-s (v5-duo native headless: ~760 fps × speed 4) | `ipf=` (default 1) |
-| `COLOBOT_SPEED=<f>` | game speed of autocolobot mode (default 4) | `speed=` (default 4; 2 on the low preset, i.e. no GPU) |
+| `COLOBOT_SUBSTEPS=N\|auto` | split each frame's simulation update into N substeps (`CApplication::UpdateSimulation`): each is a whole stock update (EVENT_FRAME + `CEngine::FrameUpdate`) with 1/N of the time; render once. `auto`: ~`COLOBOT_SUBSTEP_TARGET` (0.0056, a native headless step) game-s each, at most `COLOBOT_SUBSTEPS_MAX` (12), within `COLOBOT_SUBSTEP_BUDGET_MS` (9) of wall time per frame (about 10 at 60 fps on a desktop CPU: ~0.9 ms each), but never a step coarser than `COLOBOT_SUBSTEP_MAXSTEP` (0.067, phase b's 60-fps step; 0 = off), even over the budget | `substeps=` (with `step=auto`: auto) |
+| `COLOBOT_IPF_SCALE=1` | CBOT instructions per (sub)step × max(1, step / `COLOBOT_IPF_REF`), REF 0.005 game-s (v5-duo native headless: ~760 fps × speed 4) | `ipf=` (with `step=auto`: 1) |
+| `COLOBOT_SPEED=<f>` | game speed of autocolobot mode (default 4) | `speed=` (default 4; with `step=auto` 2 on the low preset, i.e. no GPU) |
 | `COLOBOT_FIXED_FRAME=1/60` | every frame advances 1/60 s of real time instead of the clock's: Node then steps exactly like a 60-fps browser, at full speed | — |
 | `COLOBOT_SEED=<n>` | seed `rand()`. With `COLOBOT_FIXED_FRAME` and a fixed `COLOBOT_SUBSTEPS` (not `auto`, which follows the wall clock) a seeded game replays exactly, so batches can be seed-paired. Before 2026-12-09 the same seed diverged after ~4 game-min: the pyro effects were kept in a `std::set` of pointers, i.e. processed in heap-address order, and each draws `rand()` (now a list in creation order) | — |
+| `COLOBOT_FIXED_STEP=<game-s>` | **the fixed step** (2026-12-10): every simulation step is exactly that much game time, whatever the frame rate. **Use 0.0048828125** (5/1024, about a native headless step), **not 0.005**: a step that divides 0.05 s makes every `fire(0.05)` burst end before its first bullet (stock `CTaskFire` emits once its time reaches 0.05 but ends when its progress reaches 1, and ten float steps of 0.005 sum to 0.04999999), so v5-duo's tanks never fired (Node: 0 W / 6 L at 0.005, 5 W / 1 L at 0.0048828125, 6 W / 0 L variable); the log warns about such a step. Each frame adds real time × speed to an accumulator and runs as many whole steps as fit (one stock update each, CBOT's 100 instructions per step); the remainder waits for the next frame, so a fast frame may run none. More than `COLOBOT_FIXED_STEP_MAX` (60) steps in a frame, or more than `COLOBOT_FIXED_STEP_BUDGET_MS` of wall time (0 = no budget), and the rest of the frame's game time is dropped: a machine too slow for the speed runs in slow motion, the same game. Under it the game clock carries its float rounding (so `abstime()` stays exact), the autocam intro runs on game time, W4 (the debug menu's per-frame terrain pick skipped while the menu is closed) is on natively, and an unseeded game gets a seed from the clock (logged; `COLOBOT_SEED=<it>` replays it). Same seed and binary: the same game at any frame rate (Node: identical per-step traces at 1/60-s, 1/200-s and free-running frames). Off by default | default `step=0.0048828125`, `stepms=35` (battle) |
+| `COLOBOT_MAX_FPS=<n>` | native: at most n frames per real second (sleeps after the render), e.g. 60 to pace a headless game like a 60-Hz display | — |
 | `COLOBOT_DETTRACE=1` | log only: one `ACDET` line per simulation step (step, game time, `Math::Rand` calls so far, a hash of every object's state, a hash of the particles), to check that two runs are identical (`cmp`) and find the step where they part | — |
 
 Why: at 60 fps × speed 4 a frame is 0.067 game-s, against ~0.005 natively headless. Bullets then
@@ -169,6 +193,11 @@ autocolobot/web/deploy-thiago-pub.sh --site $BUILD_DIR/site --play $BUILD_DIR/pl
   `/autocolobot/` works with no CloudFront change; S3 redirects `/autocolobot` to `/autocolobot/`) and as
   `autocolobot/index.html`, `Cache-Control: no-cache`, uncompressed (CloudFront compresses HTML). Pages
   are uploaded last; old hashed files stay. The invalidation names only the pages and the redirects.
+- **A page-only change** (same engine and pack, so the hashed files are already published): give only the
+  site that changed (`--site` and `--play` are each optional) and `--pages-only`. Only that site's two
+  page keys are uploaded and invalidated; before uploading, `--apply` checks with a read-only listing that
+  every hashed file the page names is in the bucket with the staged size (`--check-remote` shows the same
+  check in a dry run).
 - `serve.py` serves a staged upload like the bucket would: each object's headers from
   `_headers.json`, the index document, the `/dir` → `/dir/` redirect, 404s. Use `--https` (a self-signed
   certificate): browsers only offer brotli over HTTPS.

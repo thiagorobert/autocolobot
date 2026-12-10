@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy the web build to thiago.pub/autocolobot (S3 static-website bucket behind CloudFront).
 #
-#   autocolobot/web/deploy-thiago-pub.sh --site <build>/site [--play <build>/play] [options]
+#   autocolobot/web/deploy-thiago-pub.sh [--site <build>/site] [--play <build>/play] [options]
 #
 # DRY RUN BY DEFAULT: it stages the exact bytes it would upload (in --stage, default <site>/../upload) and
 # prints every object with its headers, the exact `aws s3 cp` commands and the CloudFront invalidation. It
@@ -10,6 +10,11 @@
 # Options:
 #   --site DIR          the battle site (build.sh site): goes to s3://<bucket>/<prefix>/
 #   --play DIR          the full game (build.sh play): goes to s3://<bucket>/<prefix>/play/
+#                       (at least one of the two)
+#   --pages-only        upload only the pages (index.html, public-resume.html): for a page-only change whose
+#                       hashed files are already published. The hashed files are still staged and listed; with
+#                       --check-remote, and always with --apply, each one must already be in the bucket with
+#                       the same size, or nothing is uploaded.
 #   --bucket NAME       default thiago.pub
 #   --prefix PATH       default autocolobot
 #   --distribution ID   CloudFront distribution, default EJLT6FMDLT5 (thiago.pub, www.thiago.pub)
@@ -33,7 +38,7 @@
 # Needs: node (brotli), and for --apply/--check-remote the aws CLI with write access to the bucket.
 set -euo pipefail
 
-SITE= PLAY= BUCKET=thiago.pub PREFIX=autocolobot DIST=EJLT6FMDLT5 STAGE= APPLY=0 CHECK=0
+SITE= PLAY= BUCKET=thiago.pub PREFIX=autocolobot DIST=EJLT6FMDLT5 STAGE= APPLY=0 CHECK=0 PAGES_ONLY=0
 while [ $# -gt 0 ]; do
   case $1 in
     --site) SITE=$2; shift 2 ;;
@@ -43,28 +48,29 @@ while [ $# -gt 0 ]; do
     --distribution) DIST=$2; shift 2 ;;
     --stage) STAGE=$2; shift 2 ;;
     --check-remote) CHECK=1; shift ;;
+    --pages-only) PAGES_ONLY=1; shift ;;
     --apply) APPLY=1; shift ;;
     --dryrun|--dry-run) APPLY=0; shift ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
     *) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
   esac
 done
-[ -n "$SITE" ] || { echo "--site <dir> is required (see --help)" >&2; exit 2; }
-for d in "$SITE" ${PLAY:+"$PLAY"}; do
+[ -n "$SITE$PLAY" ] || { echo "--site <dir> and/or --play <dir> is required (see --help)" >&2; exit 2; }
+for d in ${SITE:+"$SITE"} ${PLAY:+"$PLAY"}; do
   [ -f "$d/index.html" ] && [ -f "$d/site.json" ] || { echo "$d is not a build.sh site (no index.html + site.json)" >&2; exit 2; }
 done
 NODE=${NODE:-$(command -v node || true)}
 [ -n "$NODE" ] || { echo "node not found (set NODE=)" >&2; exit 2; }
-STAGE=${STAGE:-$(cd "$SITE/.." && pwd)/upload}
+STAGE=${STAGE:-$(cd "${SITE:-$PLAY}/.." && pwd)/upload}
 
 echo "== stage: $STAGE"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 # Stage <site dir> under <key prefix>: brotli for hashed files, the page as public-resume.html + index.html.
 # Writes $STAGE/<key> and appends {key, file, raw, sent, type, encoding, cache} lines to $STAGE/_plan.jsonl.
-"$NODE" - "$STAGE" "$PREFIX" "$SITE" ${PLAY:+"$PLAY"} <<'JS'
+"$NODE" - "$STAGE" "$PREFIX" "$PAGES_ONLY" "$SITE" "$PLAY" <<'JS'
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
-const [stage, prefix, site, play] = process.argv.slice(2);
+const [stage, prefix, pagesOnly, site, play] = process.argv.slice(2);
 const TYPES = { '.wasm': 'application/wasm', '.js': 'text/javascript', '.json': 'application/json',
                 '.data': 'application/octet-stream', '.html': 'text/html; charset=utf-8' };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
@@ -81,7 +87,8 @@ function put(key, buf, raw, type, encoding, cache) {
   const file = path.join(stage, key);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, buf);
-  plan.push({ key, file, raw, sent: buf.length, type, encoding, cache, page: type.startsWith('text/html') });
+  const page = type.startsWith('text/html');
+  plan.push({ key, file, raw, sent: buf.length, type, encoding, cache, page, skip: pagesOnly === '1' && !page });
 }
 function stageSite(dir, keyPrefix) {
   for (const rel of walk(dir).sort()) {
@@ -101,7 +108,7 @@ function stageSite(dir, keyPrefix) {
     }
   }
 }
-stageSite(site, prefix + '/');
+if (site) stageSite(site, prefix + '/');
 if (play) stageSite(play, prefix + '/play/');
 plan.sort((a, b) => (a.page - b.page) || a.key.localeCompare(b.key));   // hashed files first, pages last
 fs.writeFileSync(path.join(stage, '_plan.jsonl'), plan.map((p) => JSON.stringify(p)).join('\n') + '\n');
@@ -116,13 +123,15 @@ echo "== objects (s3://$BUCKET/), in upload order"
 "$NODE" -e '
 const plan = require("fs").readFileSync(process.argv[1], "utf8").trim().split("\n").map(JSON.parse);
 let raw = 0, sent = 0;
+let n = 0, skipped = 0;
 console.log("%s  %s  %s  %s  %s", "key".padEnd(46), "raw B".padStart(9), "sent B".padStart(9), "Content-Type / Content-Encoding".padEnd(42), "Cache-Control");
 for (const p of plan) {
-  raw += p.raw; sent += p.sent;
-  console.log("%s  %s  %s  %s  %s", p.key.padEnd(46), String(p.raw).padStart(9), String(p.sent).padStart(9),
+  if (p.skip) skipped++; else { n++; raw += p.raw; sent += p.sent; }
+  console.log("%s  %s  %s  %s  %s", p.key.padEnd(46), String(p.raw).padStart(9), p.skip ? "(skip)".padStart(9) : String(p.sent).padStart(9),
               (p.type + (p.encoding ? " / " + p.encoding : "")).padEnd(42), p.cache);
 }
-console.log("%d objects, %s MB raw, %s MB uploaded", plan.length, (raw / 1e6).toFixed(2), (sent / 1e6).toFixed(2));
+console.log("%d objects, %s MB raw, %s MB uploaded", n, (raw / 1e6).toFixed(2), (sent / 1e6).toFixed(2));
+if (skipped) console.log("--pages-only: %d hashed objects not uploaded (they must already be in the bucket, same size)", skipped);
 ' "$STAGE/_plan.jsonl"
 
 # The commands, exactly as --apply runs them.
@@ -133,9 +142,10 @@ while IFS=$'\x1f' read -r file key type enc cache; do   # \x1f: empty fields (no
   CMDS+=("$(printf '%q ' "${c[@]}")")
 done < <("$NODE" -e '
 for (const l of require("fs").readFileSync(process.argv[1], "utf8").trim().split("\n")) {
-  const p = JSON.parse(l); console.log([p.file, p.key, p.type, p.encoding, p.cache].join("\x1f"));
+  const p = JSON.parse(l); if (!p.skip) console.log([p.file, p.key, p.type, p.encoding, p.cache].join("\x1f"));
 }' "$STAGE/_plan.jsonl")
-INVAL=("/$PREFIX" "/$PREFIX/" "/$PREFIX/index.html" "/$PREFIX/public-resume.html")
+INVAL=()
+[ -n "$SITE" ] && INVAL+=("/$PREFIX" "/$PREFIX/" "/$PREFIX/index.html" "/$PREFIX/public-resume.html")
 [ -n "$PLAY" ] && INVAL+=("/$PREFIX/play" "/$PREFIX/play/" "/$PREFIX/play/index.html" "/$PREFIX/play/public-resume.html")
 INV_CMD=(aws cloudfront create-invalidation --distribution-id "$DIST" --paths "${INVAL[@]}")
 
@@ -146,12 +156,39 @@ echo
 echo "== invalidation (the pages and the redirects only; hashed files are new names)"
 printf '%q ' "${INV_CMD[@]}"; echo
 echo
-echo "== then: https://thiago.pub/$PREFIX/${PLAY:+  and  https://thiago.pub/$PREFIX/play/}"
+echo "== then:${SITE:+ https://thiago.pub/$PREFIX/}${PLAY:+ https://thiago.pub/$PREFIX/play/}"
+
+# --pages-only: every hashed object the pages name must already be in the bucket, with the staged size.
+check_published() {
+  local listing
+  listing=$(aws s3 ls "s3://$BUCKET/$PREFIX/" --recursive) || { echo "aws s3 ls failed" >&2; return 1; }
+  "$NODE" -e '
+const fs = require("fs");
+const plan = fs.readFileSync(process.argv[1], "utf8").trim().split("\n").map(JSON.parse);
+const remote = {};
+for (const l of fs.readFileSync(0, "utf8").split("\n")) {
+  const m = /^\S+\s+\S+\s+(\d+)\s+(.+)$/.exec(l.trim());
+  if (m) remote[m[2]] = Number(m[1]);
+}
+let bad = 0;
+for (const p of plan.filter((p) => p.skip)) {
+  const ok = remote[p.key] === p.sent;
+  if (!ok) bad++;
+  console.log("%s %s (staged %d B, bucket %s)", ok ? "ok     " : "MISSING", p.key, p.sent, p.key in remote ? remote[p.key] + " B" : "none");
+}
+process.exit(bad ? 1 : 0);
+' "$STAGE/_plan.jsonl" <<< "$listing"
+}
 
 if [ "$CHECK" = 1 ]; then
   echo
   echo "== already under s3://$BUCKET/$PREFIX/ (read-only listing)"
   aws s3 ls "s3://$BUCKET/$PREFIX/" --recursive || true
+  if [ "$PAGES_ONLY" = 1 ]; then
+    echo
+    echo "== --pages-only: the skipped hashed objects in the bucket"
+    check_published || echo "NOT READY: --apply would refuse (hashed objects missing or of another size)"
+  fi
 fi
 
 if [ "$APPLY" != 1 ]; then
@@ -160,6 +197,11 @@ if [ "$APPLY" != 1 ]; then
   exit 0
 fi
 
+if [ "$PAGES_ONLY" = 1 ]; then
+  echo
+  echo "== --pages-only: checking that the skipped hashed objects are in the bucket"
+  check_published || { echo "refusing to upload the pages: hashed objects missing or of another size" >&2; exit 1; }
+fi
 echo
 echo "== APPLY: uploading ${#CMDS[@]} objects to s3://$BUCKET/ and invalidating $DIST"
 for c in "${CMDS[@]}"; do echo "+ $c"; eval "$c"; done
