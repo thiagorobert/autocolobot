@@ -145,7 +145,7 @@ can play either side.
 |---|---|---|
 | base | `cb_a_base.txt` (`CB_A_Base`) | `cb_b_base.txt` (`CB_B_Base`) |
 | build order | Converter → BotFactory → PowerPlant → [research Shooter if needed] → shooter → PowerStation → shooters | (12-09) Converter → BotFactory → PowerPlant → [research Shooter, Winged] → guard → PowerStation → flyers; RepairCenter after 3 units; keeps 2 guards. (Until 12-09 the PowerStation came second, so the first guard was finished ~55 s after Blitz's first shooter and was shot inside the factory.) |
-| units | WheeledShooter (`cb_a_shooter.txt`): attacks the moment it is powered; priority: armed enemies within 45 m > **enemy grabber** > BotFactory > power buildings > rest; anti-air back-off | guard (`cb_b_guard.txt`, Tracked or Wheeled): never leaves the base (70-m leash around its factory), kills raiders. (12-09) Its post is at the edge of our plateau, where the line-of-fire check sees the most of the river crossing (`hkPickPost`, logged `post= clear=n/18`); from the post it fires at targets up to 45 m away when the line is clear instead of driving down the bank. Flyer (`cb_b_flyer.txt`, WingedShooter): hovers 14 m up, rallies in pairs, then hunts (armed > grabber > factory > …) from 16–34 m |
+| units | WheeledShooter (`cb_a_shooter.txt`): attacks the moment it is powered; priority: armed enemies within 45 m > **enemy grabber** > BotFactory > power buildings > rest; anti-air back-off; (12-10) opens fire at armed ground enemies from up to 45 m on a clear line (shared opening range, below) | guard (`cb_b_guard.txt`, Tracked or Wheeled): never leaves the base (70-m leash around its factory), kills raiders. (12-09) Its post is at the edge of our plateau, where the line-of-fire check sees the most of the river crossing (`hkPickPost`, logged `post= clear=n/18`); from the post it fires at targets up to 45 m away when the line is clear instead of driving down the bank. Flyer (`cb_b_flyer.txt`, WingedShooter): hovers 14 m up, rallies in pairs, then hunts (armed > grabber > factory > …) from 16–34 m |
 | grabber | (since 12-10, brief-06 lever 1) Hawk's flee rule, the same code (until 12-10: always working) | runs to the back of the base while an armed enemy is within 30 m |
 
 What both do:
@@ -158,6 +158,15 @@ What both do:
   in range (B's guard: inside its leash); after 3 blocked tries on one target it is skipped for 20 s.
   `LOF=0 tools/run_cb.sh ...` = log only (fires as before; the "before" measurement). Logs: `CBLOF ...` for
   the first 6 blocked bursts per unit, `lof= rep= skip=` in the 30-s unit lines.
+- **Opening range (12-10, brief-07, the human: "equal opening range"; shared `ai/shared/cb_range.txt`, appended to
+  `cb_a_shooter.txt` and `cb_b_guard.txt` after `cb_lof.txt`).** A ground shooter stops to fire at a ground target
+  within 34 m (40 m for buildings); beyond that and closer than 45 m (`OpenRange()`) it stops and fires too when the
+  line of fire to the aim point is clear of terrain (`lofClearLine`), else it keeps closing. Hawk's guard applies it
+  only at its post (any ground target; its 12-09 rule, `HkPostRange()` = `OpenRange()`), Blitz's shooter against armed
+  enemies (`BzOpenRange()`; false = drive on to 34 m first, as before 12-10). While it holds, it fires burst after
+  burst, re-checking target, range and line before each. Log-only: `CBA unit <id> firstshot tid= cat= d= open=` and
+  `CBB guard <id> firstshot tid= cat= d= post= raid=` (first burst at an armed enemy), `open=` (Blitz bursts at armed
+  ground targets from beyond 34 m) in Blitz's 30-s unit lines.
 - **Rebuild anything destroyed**, in priority order.
 - (12-09) Serving a cell: after the drive to the factory the grabber checks again that the new unit is still
   there (a unit shot meanwhile burns, invisible to radar). Before, the grabber dropped the cell into the burning
@@ -275,6 +284,9 @@ Hawk's counterattack rules (`cb_b_guard.txt`; the human approved all three on 12
    (`HkRaidCover()` 1 = rules 5–7 as before). All 27 raids of the 12-09 late probe had started on "factory" cover.
    Measured (40 games, with lever 1): raids 30 → 11, raid kills of Blitz's grabber 21 → 1, Hawk 35/39 → 31/40. Hawk's
    flyer then kills the grabber outside raids (23 games). On the branch it is on (2); the human decides (brief-06 report).
+   **(12-10, brief-07) The human turned lever 2 off: `HkRaidCover()` is 1 again** (rules 5–7, as before lever 2). Why:
+   no significant gain (Blitz 4/39 → 9/40, p ≈ 0.23), longer stock games (median 436 → 529 game-s, two over 1,250), and
+   only Hawk south ever raided under it (11/0). Lever 1 (the shared flee rule) stays.
 
 ### 4c. Balance probes of 12-10 (brief-06), N = 10 per start type, LOF=1, decay 8 s
 | | 12-09 late (eddfefd) | lever 1: Blitz grabber flees (4b58490) | lever 1 + 2: raid cover = a powered unit (2fea2ce) |
@@ -290,6 +302,54 @@ Neither lever reaches "no strategy ≥ 30/40". The first fight decides the game:
 (`HkPostRange()`), Blitz's shooter only once within 34 m, so Blitz's first shooter dies a median 12.5 s after leaving its
 factory, having fired one burst (27 particles) against the guard's seven. Tools: `$RT/logs/cb6/tools/` (probe.py,
 firstfight.py, grabkill.py).
+
+### 4d. Equal opening range, 12-10 (brief-07), N = 10 per start type, lever 1 on, lever 2 off, LOF=1, decay 8 s
+Blitz's shooter fires at an armed ground enemy from up to 45 m on a clear line, by the guard's rule (shared `cb_range.txt`).
+Binary: the §7 build (facb456's engine, native variable step), as the 12-10 lever probes.
+
+| | lever 1 (4b58490) | lever 1 + 2 (2fea2ce) | **lever 1 + equal range, lever 2 off (6cb550d)** |
+|---|---|---|---|
+| Hawk / Blitz | 35 / 4 (N=39) | 31 / 9 | **19 / 21** (p = 0.88) |
+| south / north wins (p) | 19 / 20 (1.0) | 21 / 19 (0.88) | **37 / 3** (p < 0.0001) |
+| per start: quick-A1 / quick-B1 / stock-A1 / stock-B1 | H9 / H10 / H9 / H7 | H9 / H10 / H6 / H6 | **B9 / H9 / B10 / H9** |
+| Hawk's first guard wins the first fight: as south / as north | 16/19, 18/20 | 17/20, 16/20 | **15/20, 1/20** |
+| range at the first shot at an armed enemy, median: Blitz / guard | – / – | – / – | 41 / 39 m (Hawk north), 33.5 / 33 m (Hawk south) |
+| Blitz's first shooter never fired at an armed enemy | – | – | 0/20 (Hawk north), 10/20 (Hawk south) |
+| raids (Blitz grabber killed in them) | 30 (22) | 11 (5) | 13 (10) |
+
+**Strategies are even, but the side decides (each strategy wins 18–19 of 20 as south, 1–2 of 20 as north).** Two map effects:
+1. **Hawk north:** its guard reaches its post (x = -16, 24 m from its factory) before Blitz's first shooter arrives
+   (posted in 16/20). Blitz, crossing near x = -8, sees that post at ~41 m on a clear line, stops and fires first (14/20).
+   Firing **down** from the bank edge at a unit in the river bed, the guard puts 59–68 of a typical first 81 particles into
+   the river bed (13–22 hits; 65 % of its first-fight particles over the 20 games), while Blitz, firing **up**, loses 6 %
+   and lands 101 (= the kill). The posted north guard lost all 16 such fights.
+2. **Hawk south:** its post is at x = +4, 32 m from its factory behind the Converter detour (94 unsticks in 20 games, north
+   5). The guard meets Blitz before it is posted (12/20) and wins 10 of those 12. Blitz, low in the deeper river (topo -6 at
+   x = 4 vs -3 at x = -16), has no clear line up the south bank: in 10/20 games it never fired at the guard.
+The map itself is nearly mirror-symmetric (|dh| 0.5 m on average); the guards' posts (chosen by `hkPickPost`'s score) are not.
+Next steps proposed, not run (the human decides): a shared downhill aim point (aim higher at a target well below the gun,
+both teams), then symmetric guard posts. Tools: `$RT/logs/cb7/tools/` (probe.py, firstfight.py with ranges and posts).
+
+### 4e. The same scripts on the new binary (master 13b53de: fixed step 5/1024 s by default + CTaskFire fix), 12-10
+N = 10 per start type, same config as §4d (lever 1, equal range, lever 2 off, LOF=1, decay 8). Every game logs
+`Fixed simulation step ... source: default (autocolobot mode)` and its `COLOBOT_SEED` (replay: `COLOBOT_SEED=<n> tools/run_cb.sh ...`).
+
+| | §4d, old binary (variable step, ~4,800 fps headless) | **new binary (fixed step, 819 steps/s)** | Fisher p |
+|---|---|---|---|
+| Hawk / Blitz | 19 / 21 | **10 / 30** (binomial p = 0.002) | 0.06 |
+| south / north | 37 / 3 | **14 / 26** (p = 0.08) | < 0.0001 |
+| per start: quick-A1 / quick-B1 / stock-A1 / stock-B1 | B9 / H9 / B10 / H9 | **B10 / B10 / H8 / B8** | quick Blitz 10→20 of 20: 0.0004 |
+| median game-s quick / stock | 207 / 545 | 145 / 454 | |
+| Hawk's first guard wins the first fight, as south / as north | 15/20, 1/20 | 2/20, 8/20 | |
+| Blitz shooter out / Hawk guard out (quick, median game-s) | 90.4 / 93.2 | 90.3 / 95.2 | |
+| ACFIRE empty / late bursts | – | 0 / 0 | |
+
+**Why it moved:** headless code battles used to run ~5,000 frames per real s (step ~0.0008 game-s); under the fixed step they
+run 819 steps per real s (step 0.0049). The scripts run `ipf(1000)` instructions **per step**, so they now get ~6× fewer
+instructions per game-second. Hawk's guard picks its post (`hkPickPost`, thousands of `topo()` samples) before it leaves the
+factory and now comes out ~2 game-s later (median 93.2 → 95.2 game-s, Blitz's shooter 90.4 → 90.3); quick games go to Blitz every time, at
+~145 game-s, on both sides. Proposed, not run: raise the code battle's `ipf()` ~6× (both teams alike) to give the scripts their
+old instructions per game-second, then re-probe; balance work from now on on the new binary.
 
 ## 5. Run recipe (for the autocolobot agent)
 
@@ -544,7 +604,8 @@ base (N=2 per assignment).
 
 - `ai/cb_referee.txt`, `ai/cb_a_base.txt`, `ai/cb_a_shooter.txt`, `ai/cb_b_base.txt`, `ai/cb_b_guard.txt`,
   `ai/cb_b_flyer.txt`: the programs. `ai/shared/cb_lof.txt`: the line-of-fire block both ground shooters
-  get at install (not a program by itself).
+  get at install (not a program by itself); `ai/shared/cb_range.txt` (12-10): the opening range, the same way;
+  `ai/shared/cb_flee.txt` (12-10): the grabbers' flee rule, appended to both bases.
 - `level/levels/battles/chapter001/level004/{scene.txt,help/help.E.txt}`: the level.
 - `saves/*/data.sav` + `tools/make_saves.py`: the saves.
 - `tools/install_cb.sh`, `tools/run_cb.sh`, `tools/cbresult.py`: install, run, score.

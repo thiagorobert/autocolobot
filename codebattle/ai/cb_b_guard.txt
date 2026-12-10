@@ -42,7 +42,9 @@ float HkGunH() { return 1.6; }
 float HkBullet() { return 50.0; }
 float HkFireE() { return 0.11; }   // cell needed before a 0.5-s burst (engine minimum 0.10, + margin)
 float HkLeash() { return 70; }
-float HkPostRange() { return 45; }   // m: from its post the guard fires at targets this far if the line is clear
+float HkPostRange() { return OpenRange(); }   // m: from its post the guard fires at targets this far if the line is clear
+                                     // (since 12-10, brief-07: the shared opening range, cb_range.txt, 45 m; Blitz's
+                                     // shooter opens at armed enemies by the same rule)
 bool HkRaidOn() { return true; }      // 2b counterattack window on/off
 float HkRaidWindow() { return 600; } // game-s after a won fight in which a raid may start; the window also closes
                                      // as soon as the enemy has an armed unit that can fire again (12-09: a fixed
@@ -57,12 +59,13 @@ float HkRaidShield() { return 0.4; } // (12-09 eve, approved) shield needed to S
 float HkRaidHomeR() { return 50; }   // m: an armed enemy this close to our base (home) ends the raid (the river
                                      // axis is ~40 m from home: such an enemy has crossed to our side)
 bool HkRaidNoEco() { return true; }  // also raid when we have no grabber left (nothing to cover, nothing to build)
-int HkRaidCover() { return 2; }      // what covers the base during a raid: 1 = another armed unit of ours at home,
+int HkRaidCover() { return 1; }      // what covers the base during a raid: 1 = another armed unit of ours at home,
                                      // our factory producing, a finished unit waiting for its cell, or no grabber
                                      // (until 12-10); 2 = (12-10, brief-06 lever 2) only a POWERED armed unit of ours
                                      // at home (able to fire, within HkLeash() of home), or no grabber: the raid waits
                                      // until our next unit is powered (all 27 raids of the 12-09 late probe started on
-                                     // "factory" cover)
+                                     // "factory" cover). (12-10, brief-07) The human turned lever 2 OFF (1): no
+                                     // significant gain (Blitz 4 -> 9 of 40, n.s.), longer stock games, south-only raids
 int HkDetour() { return 2; }        // post trip past our own buildings: 1 = via the fixed corner (factory x, post y;
                                      // the 12-09 probe: the south guard then lost its first fight in 16/20 games),
                                      // 2 = around the blocking building on the side the straight line passes (default
@@ -123,6 +126,7 @@ extern void object::CB_B_Guard()
   int nstuck = 0;                                // unstick manoeuvres (drove but moved < 1.5 m in 4 s)
   bool posted = false;                           // reached the post once (logged "atpost")
   bool wpLogged = false;                         // first detour waypoint logged
+  bool firstArmed = false;                       // first burst at an armed enemy logged ("firstshot", log-only)
   while (true)
   {
     if (lastTid >= 0)
@@ -296,10 +300,9 @@ extern void object::CB_B_Guard()
     {
       float range = 34;
       if (hkIsBuilding(tc)) range = 40;
-      if (atPost and d > range and d < HkPostRange())
-      {   // at the post with a clear line: shoot from here instead of driving down the bank (12-09)
-        if (lofClearLine(position, position.z + LofGunH(), tp, tp.z + hkAimUp(tc))) range = HkPostRange();
-      }
+      // at the post with a clear line: shoot from here (up to 45 m) instead of driving down the bank (12-09);
+      // since 12-10 (brief-07) the shared opening-range rule (cb_range.txt), the same one Blitz's shooter uses
+      if (atPost) range = orRange(t, range, hkAimUp(tc));
       if (d > range) { hkGo(tp); drove = true; continue; }
     }
     motor(0, 0);
@@ -319,6 +322,12 @@ extern void object::CB_B_Guard()
       }
     }
     if (r == 1 or r == 5) { nfire = nfire + 1; lofRun = 0; lastTid = tid; lastTcat = tc; lastShot = abstime(); }
+    if ((r == 1 or r == 5) and !firstArmed and hkIsArmed(tc))
+    {   // log-only (12-10, brief-07): the range of our first burst at an armed enemy
+      firstArmed = true;
+      message("CBB guard " + id + " team=" + team + " firstshot tid=" + tid + " cat=" + tc + " d=" + round(d)
+              + " post=" + atPost + " raid=" + raid);
+    }
     else if (r == 6) { nnofire = nnofire + 1; motor(0, 0); wait(1); }
     else if (r == 0) { nblock = nblock + 1; hkSidestep(); drove = true; }
     else if (r == 4)
