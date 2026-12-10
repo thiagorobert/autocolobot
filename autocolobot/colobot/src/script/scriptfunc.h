@@ -137,6 +137,8 @@ private:
     static bool rMessage(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
     static bool rCmdline(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
     static bool rIsMovie(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
+    static CBot::CBotTypResult cIntroActive(CBot::CBotVar* &var, void* user);
+    static bool rIntroActive(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
     static bool rErrMode(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
     static bool rIPF(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);
     static bool rAbsTime(CBot::CBotVar* var, CBot::CBotVar* result, int& exception, void* user);

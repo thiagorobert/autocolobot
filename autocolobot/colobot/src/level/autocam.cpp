@@ -946,6 +946,7 @@ void CAutoCam::Frame(float rTime, float gameTime)
         Sample(gameTime);
     }
     if (!m_haveTarget) return;
+    if (m_introState != 0) return;   // 2026-12-09: a live intro (scene AutocamIntro live=1) owns the camera
     UpdateCamera(std::min(rTime, 0.5f), gameTime);
 }
 

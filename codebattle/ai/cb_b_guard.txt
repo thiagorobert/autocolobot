@@ -13,12 +13,48 @@
 // Shooting, anti-air and friendly-fire rules: as Team A's unit (see cb_a_shooter.txt) - same physics.
 // Line of fire (12-09): no burst while the terrain cuts the line to the target; reposition instead, within
 // the leash (shared block ai/shared/cb_lof.txt, appended at install).
-// Log: "CBUNIT ..." once; "CBB guard ... lof= rep= skip=" every 30 s; "CBLOF ..." for the first blocked bursts.
+// Energy (12-09): fire(0.5) needs a cell of 0.10 and fails silently under errmode(0). Below HkFireE() the guard
+// never shoots: it recharges if a PowerStation of ours exists, otherwise it holds still (logged "noenergy");
+// a fire() that still fails counts as nofire and waits.
+// Counterattack (12-09 2b, the human watched the guard sit at its post after winning a fight): after the guard
+// kills an armed enemy, it raids the enemy base when (after that kill, and until the enemy has an armed unit that
+// can fire again) no armed enemy that can fire is left on the map, its own cell is >= HkRaidE(), and the base is covered: another armed unit of ours
+// is home, or our BotFactory is producing, or (HkRaidNoEco()) we have no grabber left, so there is nothing to
+// cover and nothing more will be built. Targets in order: grabber > units at their BotFactory door (no cell yet)
+// > Converter > PowerStation (an armed enemy within 45 m of us first: self-defence), with the cb_lof line of fire.
+// It returns (to the post) when its cell drops below HkRaidBackE(), its shield below 0.4, an armed enemy that can
+// fire comes within HkRaidHomeR() m of our base, or no target is left. Log: "CBB guard <id> raid start|end".
+// Post trips (2b): when the straight line to the post passes within 7 m of one of our buildings, it first drives
+// to a detour point (the factory's x, the post's y: out toward the river, then along the bank), because on the
+// south side the straight motor drive from the factory ran into our own Converter and stayed stuck against it
+// (6/6 stock-B1 games at t=270; the Converter was then shot to ruins in 2, which ended our economy for good).
+// (goto() was tried first; guards then froze for good, which was first blamed on goto() but was the energyCell
+// read below. The detour stays: it keeps the guard in its reactive loop and doesn't depend on TaskGoto, whose
+// path search can return ERR_CONTINUE indefinitely with no CBOT time limit.)
+// Log: "CBUNIT ..." once; "CBB guard ... lof= rep= skip= nofire= hold= kills= raids=" every 30 s; "CBLOF ..." for
+// the first blocked bursts; "CBB guard <id> kill tid= cat= raid=" when an enemy it just fired at leaves the radar.
 
 float HkGunH() { return 1.6; }
 float HkBullet() { return 50.0; }
+float HkFireE() { return 0.11; }   // cell needed before a 0.5-s burst (engine minimum 0.10, + margin)
 float HkLeash() { return 70; }
 float HkPostRange() { return 45; }   // m: from its post the guard fires at targets this far if the line is clear
+bool HkRaidOn() { return true; }      // 2b counterattack window on/off
+float HkRaidWindow() { return 600; } // game-s after a won fight in which a raid may start; the window also closes
+                                     // as soon as the enemy has an armed unit that can fire again (12-09: a fixed
+                                     // 60 s missed the usual opening: our factory restarts ~100 s after a win)
+float HkRaidE() { return 0.5; }      // cell needed to start a raid
+float HkRaidBackE() { return 0.3; }  // below this the raid ends (back to the post / station)
+float HkRaidHomeR() { return 50; }   // m: an armed enemy this close to our base (home) ends the raid (the river
+                                     // axis is ~40 m from home: such an enemy has crossed to our side)
+bool HkRaidNoEco() { return true; }  // also raid when we have no grabber left (nothing to cover, nothing to build)
+int HkDetour() { return 1; }        // post trip past our own buildings: 1 = via the fixed corner (factory x, post y;
+                                     // the 12-09 probe: the south guard then lost its first fight in 16/20 games),
+                                     // 2 = around the blocking building on the side the straight line passes (proposed,
+                                     // untested: stock-south waypoint (-5,-31), quick-south (-6,-43))
+float HkRaidTopUp() { return 0.85; } // once the other gates hold: recharge at our PowerStation first if below this
+                                     // (12-09: raids that started at ~0.5 ended 'energy' at 0.3 after 2 s of fire,
+                                     // 0 kills in the first 3; a kill takes 100 hits = ~2 s of fire on target)
 
 extern void object::CB_B_Guard()
 {
@@ -33,6 +69,8 @@ extern void object::CB_B_Guard()
   bx = bx / bl;
   by = by / bl;
   point post = hkPickPost(home, bx, by);
+  point postWp = post;                           // 2b detour: the factory's line across, then along the bank
+  if (abs(bx) > abs(by)) postWp.y = home.y; else postWp.x = home.x;
   point front = home;
   front.x = home.x - bx * 200;
   front.y = home.y - by * 200;
@@ -51,15 +89,44 @@ extern void object::CB_B_Guard()
   int lofRun = 0;
   int skipId = -1;
   float skipUntil = 0;
+  int nnofire = 0;                               // fire() calls that failed (cell too weak)
+  int nhold = 0;                                 // waits for lack of energy with no station to go to
+  bool holding = false;
+  int lastTid = -1;                              // the enemy we last fired at, its category and when (kill log)
+  int lastTcat = 0;
+  float lastShot = -100;
+  int nkill = 0;
+  int raid = 0;                                  // 1 while on a counterattack (2b); 0 = at home
+  float wonT = -100000;                          // when we last killed an armed enemy (-100000 = never)
+  int nraid = 0;
+  int rkills = 0;                                // kills during the current raid
+  float raidT0 = 0;
+  bool topped = false;                           // one top-up per window
   while (true)
   {
+    if (lastTid >= 0)
+    {   // the enemy we fired at in the last 6 s left the radar (destroyed: radar skips dying objects)
+      if (abstime() - lastShot > 6) lastTid = -1;
+      else if (!hkEnemyAlive(lastTid))
+      {
+        nkill = nkill + 1;
+        float ek = 0;
+        if (energyCell != null) ek = energyCell.energyLevel;
+        message("CBB guard " + id + " team=" + team + " kill tid=" + lastTid + " cat=" + lastTcat + " raid=" + raid
+                + " e=" + round(ek * 100) + " at=" + round(position.x) + "," + round(position.y));
+        if (hkIsArmed(lastTcat)) wonT = abstime();
+        if (raid == 1) rkills = rkills + 1;
+        lastTid = -1;
+      }
+    }
     if (abstime() > tlog)
     {
       float e = 0;
       if (energyCell != null) e = energyCell.energyLevel;
       message("CBB guard " + id + " team=" + team + " fire=" + nfire + " blocked=" + nblock
               + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100)
-              + " lof=" + nlof + " rep=" + nrep + " skip=" + nskip);
+              + " lof=" + nlof + " rep=" + nrep + " skip=" + nskip + " nofire=" + nnofire + " hold=" + nhold
+              + " kills=" + nkill + " raids=" + nraid);
       tlog = abstime() + 30;
     }
     if (abstime() > tcheck)
@@ -75,15 +142,83 @@ extern void object::CB_B_Guard()
       tcheck = abstime() + 4;
     }
     if (energyCell == null) { motor(0, 0); wait(1); continue; }
+    if (raid == 1)
+    {   // 2b: end the raid?
+      string why = "";
+      float dth = hkLiveArmedNear(home, HkRaidHomeR());
+      if (energyCell.energyLevel < HkRaidBackE()) why = "energy";
+      else if (shieldLevel < 0.4) why = "shield";
+      else if (dth >= 0) why = "threat d=" + round(dth);
+      else if (hkRaidTarget() == null) why = "done";
+      if (why != "")
+      {
+        message("CBB guard " + id + " team=" + team + " raid end why=" + why + " kills=" + rkills + " dur="
+                + round(abstime() - raidT0) + " e=" + round(energyCell.energyLevel * 100) + " sh=" + round(shieldLevel * 100)
+                + " at=" + round(position.x) + "," + round(position.y));
+        raid = 0;
+        wonT = -100000;                            // a new raid needs a new won fight
+      }
+    }
+    else if (HkRaidOn() and abstime() - wonT < HkRaidWindow())
+    {   // 2b: start a raid? (the window closes when the enemy can fire again)
+      if (hkLiveArmedNear(position, 1000) >= 0) { wonT = -100000; topped = false; }
+      else
+      {
+        string cover = hkCover(home);
+        bool go = false;
+        if (cover != "" and hkRaidTarget() != null) go = true;
+        if (go and !topped and energyCell.energyLevel < HkRaidTopUp())
+        {
+          if (radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly) != null)
+          {   // top up first, then check the gates again
+            topped = true;
+            message("CBB guard " + id + " team=" + team + " raid topup e=" + round(energyCell.energyLevel * 100));
+            hkRecharge();
+            continue;
+          }
+        }
+        if (go and energyCell.energyLevel >= HkRaidE())
+        {
+          topped = false;
+          raid = 1; nraid = nraid + 1; rkills = 0; raidT0 = abstime();
+          message("CBB guard " + id + " team=" + team + " raid start cover=" + cover + " e="
+                  + round(energyCell.energyLevel * 100) + " since_win=" + round(abstime() - wonT)
+                  + " at=" + round(position.x) + "," + round(position.y));
+        }
+      }
+    }
     if (energyCell.energyLevel < 0.3) { if (hkRecharge() == 1) continue; }
+    if (energyCell.energyLevel < HkFireE())
+    {   // no station to go to: never spin on an empty gun; hold (at the post if we are near it)
+      if (!holding) message("CBB guard " + id + " team=" + team + " noenergy e=" + round(energyCell.energyLevel * 100));
+      holding = true;
+      nhold = nhold + 1;
+      motor(0, 0);
+      wait(2);
+      continue;
+    }
+    holding = false;
     if (shieldLevel < 0.4) { if (hkRepair() == 1) continue; }
 
     int skip = -1;
     if (abstime() < skipUntil) skip = skipId;
-    object t = hkThreat(home, skip);
+    object t = null;
+    if (raid == 1) t = hkRaidPick(skip);
+    else t = hkThreat(home, skip);
+    if (t == null and raid == 1) { motor(0, 0); wait(0.5); continue; }   // raid target skipped for a while (lof)
     if (t == null)
     {
-      if (distance2d(position, post) > 4) { hkDrive(post); drove = true; }
+      float dp = distance2d(position, post);
+      if (dp > 4)
+      {   // 2b: around our own buildings (a straight drive from the factory jammed us against our Converter)
+        if (hkOwnBuildingOnLine(position, post))
+        {
+          if (HkDetour() == 2) hkDrive(hkAroundWp(position, post));
+          else hkDrive(postWp);
+        }
+        else hkDrive(post);
+        drove = true;
+      }
       else
       {
         motor(0, 0);
@@ -134,7 +269,8 @@ extern void object::CB_B_Guard()
                 + " mode=" + LofMode());
       }
     }
-    if (r == 1 or r == 5) { nfire = nfire + 1; lofRun = 0; }
+    if (r == 1 or r == 5) { nfire = nfire + 1; lofRun = 0; lastTid = tid; lastTcat = tc; lastShot = abstime(); }
+    else if (r == 6) { nnofire = nnofire + 1; motor(0, 0); wait(1); }
     else if (r == 0) { nblock = nblock + 1; hkSidestep(); drove = true; }
     else if (r == 4)
     {
@@ -144,6 +280,7 @@ extern void object::CB_B_Guard()
         skipId = tid; skipUntil = abstime() + LofSkip(); lofRun = 0; nskip = nskip + 1;
         message("CBLOF id=" + id + " skip target=" + tid + " for=" + LofSkip());
       }
+      else if (raid == 1) { if (lofReposition(t, hkAimUp(tc), position, 100000) == 1) nrep = nrep + 1; }
       else if (lofReposition(t, hkAimUp(tc), home, HkLeash()) == 1) nrep = nrep + 1;
       drove = true;
     }
@@ -262,6 +399,206 @@ object object::hkThreat(point home, int skip)
   return best;
 }
 
+// ---------------------------------------------------------------- 2b counterattack helpers
+// (12-09) Read energyCell only on bots: on objects without a power slot (Converter, BotFactory, ...) it is never
+// set, and reading it is a CBOT runtime error, which under errmode(0) ends the program WITHOUT any log line (the
+// engine logs script errors only in ERM_STOP mode). The first version read it on every friendly object and froze
+// the guard for good after its first won fight.
+bool hkCanFire(object o)
+{
+  if (o == null) return false;
+  if (o.energyCell == null) return false;
+  return o.energyCell.energyLevel >= 0.10;
+}
+
+// distance from p to the nearest armed enemy that can fire within r m of p, -1 if none
+float object::hkLiveArmedNear(point p, float r)
+{
+  object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+  float best = -1;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    if (!hkIsArmed(o.category)) continue;
+    if (!hkCanFire(o)) continue;
+    float d = distance2d(o.position, p);
+    if (d > r) continue;
+    if (best < 0 or d < best) best = d;
+  }
+  return best;
+}
+
+// why the base is covered while we are away ("" = it is not): another armed unit of ours at home, our factory
+// producing (busy, or a finished unit waiting for its cell), or no grabber left (HkRaidNoEco)
+string object::hkCover(point home)
+{
+  object[] f = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(f); i = i + 1)
+  {
+    object o = f[i];
+    if (o == null) continue;
+    if (!hkIsArmed(o.category)) continue;
+    if (!hkCanFire(o)) continue;
+    if (distance2d(o.position, home) < HkLeash()) return "armed:" + o.id;
+  }
+  object fac = radar(BotFactory, 0, 360, 0, 1000, 1, FilterFriendly);
+  if (fac != null)
+  {
+    if (fac.busy()) return "factory";
+    for (int i = 0; i < sizeof(f); i = i + 1)
+    {
+      object o = f[i];
+      if (o == null) continue;
+      if (!hkIsArmed(o.category)) continue;      // first: energyCell is unset (a runtime error) on objects
+      if (o.energyCell != null) continue;        // without a power slot (Converter, ...)
+      if (distance2d(o.position, fac.position) < 8) return "waiting:" + o.id;
+    }
+  }
+  if (HkRaidNoEco())
+  {
+    int g[];
+    g[0] = WheeledGrabber; g[1] = TrackedGrabber; g[2] = WingedGrabber; g[3] = LeggedGrabber;
+    if (radar(g, 0, 360, 0, 1000, 1, FilterFriendly) == null) return "nograbber";
+  }
+  return "";
+}
+
+// raid rank of an enemy object: 4 grabber, 3 a bot at its BotFactory door (no cell yet), 2 Converter,
+// 1 PowerStation, 0 = not a raid target
+int object::hkRaidRank(object o, object[] facs)
+{
+  int c = o.category;
+  if (hkIsGrabber(c)) return 4;
+  if (hkIsArmed(c))
+  {
+    if (o.energyCell == null)
+    {
+      for (int k = 0; k < sizeof(facs); k = k + 1)
+      {
+        if (facs[k] == null) continue;
+        if (distance2d(o.position, facs[k].position) < 10) return 3;
+      }
+    }
+  }
+  if (c == Converter) return 2;
+  if (c == PowerStation) return 1;
+  return 0;
+}
+
+// the raid target: the nearest object of the best rank (or null)
+object object::hkRaidTarget()
+{
+  object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+  object[] facs = radarall(BotFactory, 0, 360, 0, 1000, 1, FilterEnemy);
+  object best = null;
+  int br = 0;
+  float bd = 100000;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    int rk = hkRaidRank(o, facs);
+    if (rk == 0) continue;
+    float d = distance2d(position, o.position);
+    if (rk > br or (rk == br and d < bd)) { br = rk; bd = d; best = o; }
+  }
+  return best;
+}
+
+// during a raid: an armed enemy that can fire within 45 m of us first (self-defence), else the raid target
+object object::hkRaidPick(int skip)
+{
+  object[] e = radarall(Any, 0, 360, 0, 45, 1, FilterEnemy);
+  object best = null;
+  float bd = 100000;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    if (o.id == skip) continue;
+    if (!hkIsArmed(o.category)) continue;
+    if (!hkCanFire(o)) continue;
+    float d = distance2d(position, o.position);
+    if (d < bd) { bd = d; best = o; }
+  }
+  if (best != null) return best;
+  object t = hkRaidTarget();
+  if (t != null) { if (t.id == skip) return null; }
+  return t;
+}
+
+// 2b: one of our buildings within 7 m of the segment a-b (not counting one within 3 m of b): a straight
+// drive from a to b would run into it.
+bool object::hkOwnBuildingOnLine(point a, point b)
+{
+  object[] l = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  float dx = b.x - a.x;
+  float dy = b.y - a.y;
+  float len2 = dx * dx + dy * dy;
+  if (len2 < 1) return false;
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (!hkIsBuilding(o.category)) continue;
+    point m = o.position;
+    if (distance2d(m, b) < 3) continue;
+    float u = ((m.x - a.x) * dx + (m.y - a.y) * dy) / len2;
+    if (u < 0 or u > 1) continue;
+    float px = a.x + u * dx - m.x;
+    float py = a.y + u * dy - m.y;
+    if (sqrt(px * px + py * py) < 7) return true;
+  }
+  return false;
+}
+
+// HkDetour() 2: a waypoint 9 m from the building that blocks the segment a-b (the one nearest to it, within 7 m),
+// on the side where the segment passes it; b if nothing blocks
+point object::hkAroundWp(point a, point b)
+{
+  object[] l = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  float dx = b.x - a.x;
+  float dy = b.y - a.y;
+  float len2 = dx * dx + dy * dy;
+  point wp = b;
+  if (len2 < 1) return wp;
+  float best = 7;
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (!hkIsBuilding(o.category)) continue;
+    point m = o.position;
+    if (distance2d(m, b) < 3) continue;
+    float u = ((m.x - a.x) * dx + (m.y - a.y) * dy) / len2;
+    if (u < 0 or u > 1) continue;
+    float cx = a.x + u * dx;
+    float cy = a.y + u * dy;
+    float dd = sqrt((cx - m.x) * (cx - m.x) + (cy - m.y) * (cy - m.y));
+    if (dd >= best) continue;
+    best = dd;
+    float nx = cx - m.x;
+    float ny = cy - m.y;
+    if (dd < 0.5) { nx = -dy; ny = dx; dd = sqrt(len2); }   // dead centre: either side
+    wp.x = m.x + nx / dd * 9;
+    wp.y = m.y + ny / dd * 9;
+  }
+  return wp;
+}
+
+// is the enemy object with this id still on the radar (alive, not dying)?
+bool object::hkEnemyAlive(int tid)
+{
+  object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    if (e[i] == null) continue;
+    if (e[i].id == tid) return true;
+  }
+  return false;
+}
+
 int object::hkRepair()
 {
   object rc = radar(RepairCenter, 0, 360, 0, 1000, 1, FilterFriendly);
@@ -338,7 +675,8 @@ object object::hkTarget()
 }
 
 // 1 = fired, 0 = a friend is in the line of fire, 2 = target outside the gun's elevation range,
-// 4 = the terrain cuts the line of fire (held fire), 5 = it does but LofMode() 0 fired anyway
+// 4 = the terrain cuts the line of fire (held fire), 5 = it does but LofMode() 0 fired anyway,
+// 6 = fire() failed (cell too weak; errmode(0) returns the error instead of stopping)
 int object::hkShoot(object t, float dur)
 {
   if (t == null) return 0;
@@ -366,7 +704,7 @@ int object::hkShoot(object t, float dur)
   bool lof = lofClearLine(position, position.z + HkGunH(), q, q.z + up);
   if (!lof and LofMode() == 1) return 4;
   aim(av, 0);
-  fire(dur);
+  if (fire(dur) != 0) return 6;
   if (!lof) return 5;
   return 1;
 }

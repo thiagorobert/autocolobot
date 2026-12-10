@@ -37,6 +37,32 @@
 // with 2 tanks (ids 150, 154 -> 0 and 1) the spread depended on which ids survived. Now a tank hunts
 // its r-th nearest ant, r = its rank by id among the LIVE tanks: the lowest-ranked survivor always
 // hunts its nearest ant, and the others spread over the next ones.
+// Smooth driving (2026-12-09, human after the browser build: "the way tanks zig zag at first is really jarring"):
+// the old approach probed topo() 40 m ahead at direction(target) +-45/+-90 as if direction() were an absolute
+// bearing (it is relative to our heading: state.md correction 3), so it probed the wrong spots, then turned IN
+// PLACE to a +-45/+-90 offset, drove 2 s, stopped, and repeated: the zig-zag. Now (SMOOTH() true) the tank
+// keeps driving: every STEP_T() game s it re-picks a heading with absolute bearings (atan2), probing offsets
+// 0, +-15, +-30, +-45, +-60, +-90 deg at LOOK() m for a climb under CLIMB_MAX() m (the old hill rule), the
+// smallest offset first with a hysteresis toward the last one (no left/right flip-flop), and steers to it
+// proportionally with motor(l, r) (no stop, no turn in place). The same for the cleanup hunt and the drive
+// after a forward-cone shot. Shooting is unchanged (it still faces its target). SMOOTH() false = the old loop.
+// Telemetry (log only, both modes): "TNKDRV <id> t= turns= stops= hdg= rev=" every 30 s (cumulative: in-place
+// turns and stops of the DRIVING code, sum of |heading change| in deg, heading reversals = the turning direction
+// flips, each swing > 5 deg/s) and once "TNKDRV <id> contact t= ..." at its first shot (the approach's numbers).
+// Intro (2026-12-09): with the scene line "AutocamIntro live=1" the world runs during the autocam intro flyover;
+// the tank holds still while introactive() is true (engine CBOT function), so the battle starts when it ends.
+bool SMOOTH() { return true; }
+float STEP_T() { return 0.3; }    // game s between steering updates while driving (smooth mode)
+float LOOK() { return 40; }       // m: hill probes this far ahead (as the old code)
+float CLIMB_MAX() { return 6; }   // m of climb over LOOK() m that the approach avoids (as the old code; cleanup 8)
+float STEER_K() { return 60; }    // deg of heading error for which the inner track stops (stock formula: 45)
+float LANE() { return 10; }       // m: on the approach each tank steers this far to its side of the target line
+                                  // (by rank among the live tanks), fading out from LANE_FAR() to LANE_NEAR() m
+                                  // from the target. 12-09: without it the smooth tanks reached the plateau 2-3 m
+                                  // apart (the zig-zag ones 13-20 m), and v5-duo went 7W/3L (N=10). 0 = off.
+float LANE_FAR() { return 210; }
+float LANE_NEAR() { return 60; }
+
 float GUNH() { return 1.6; }      // muzzle height above position.z (cannon part y=5.3 + muzzle 1, world/4)
 float BULLET() { return 50.0; }   // PARTIGUN1 200 world/s = 50 CBOT/s
 
@@ -60,9 +86,39 @@ extern void object::VolcanoTank()
   int nsh = 0;
   int nbl = 0;
   float tlog = abstime() + 30;
+  float tel[] = {0, 0, 0, 0, 0, 0};   // telemetry: turns, stops, |heading change| sum, reversals, last yaw sign, contact
+  float st[] = {0};                   // smooth steering: the current heading offset (hysteresis)
+  float osamp = orientation;
+  float tsamp = abstime() + 1;
+  float tdrv = abstime() + 30;
+  float t0 = abstime();
 
   while (true)
   {
+    if (introactive()) { motor(0, 0); moving = false; wait(0.5); osamp = orientation; t0 = abstime(); continue; }
+    // telemetry: heading change every game s
+    if (abstime() >= tsamp)
+    {
+      float dh = orientation - osamp;
+      if (dh > 180) dh = dh - 360;
+      if (dh < -180) dh = dh + 360;
+      tel[2] = tel[2] + abs(dh);
+      if (abs(dh) > 5)
+      {
+        float sg = 1;
+        if (dh < 0) sg = -1;
+        if (tel[4] != 0 and sg != tel[4]) tel[3] = tel[3] + 1;
+        tel[4] = sg;
+      }
+      osamp = orientation;
+      tsamp = abstime() + 1;
+    }
+    if (abstime() > tdrv)
+    {
+      message("TNKDRV " + id + " t=" + round(abstime() - t0) + " turns=" + tel[0] + " stops=" + tel[1]
+              + " hdg=" + round(tel[2]) + " rev=" + tel[3] + " smooth=" + SMOOTH());
+      tdrv = abstime() + 30;
+    }
     tick = tick + 1;
     // --- unstick watchdog (see header) ---
     if (!moving or distance2d(position, anchor) > 3)
@@ -161,6 +217,13 @@ extern void object::VolcanoTank()
       }
       if (pick < 0) { motor(0, 0); wait(1); continue; }   // only walk-off strays left (they don't count)
       point tp = ants[pick].position;
+      if (SMOOTH())
+      {
+        steer_to(tp, st, 8, false);
+        moving = true;
+        goal = tp;
+        continue;
+      }
 
       float b = atan2(tp.y - position.y, tp.x - position.x);
       float hh = topo(position);
@@ -197,7 +260,9 @@ extern void object::VolcanoTank()
       gp.x = position.x + 40 * cos(b + bestoff);
       gp.y = position.y + 40 * sin(b + bestoff);
       turn(direction(gp));
+      tel[0] = tel[0] + 1;
       motor(1, 1); wait(1.5); motor(0, 0);
+      tel[1] = tel[1] + 1;
       moving = true;
       goal = tp;
       continue;
@@ -209,6 +274,7 @@ extern void object::VolcanoTank()
     object qclose = radar(AlienQueen, 0, 360, 0, 80);
     if (qclose != null)
     {
+      contact_log(tel, t0);
       if (shoot(qclose, 0.05) == 1) nsh = nsh + 1;
       else { nbl = nbl + 1; sidestep(); }
       continue;
@@ -221,10 +287,20 @@ extern void object::VolcanoTank()
     object fwd_ant = radar(AlienAnt, qdir, 35, 0, 40);
     if (fwd_ant != null)
     {
+      contact_log(tel, t0);
       if (shoot(fwd_ant, 0.05) == 1) nsh = nsh + 1;
       else nbl = nbl + 1;
-      if (queen != null) turn(direction(queen.position));
-      motor(1, 1); wait(1.5); motor(0, 0);
+      if (SMOOTH() and queen != null)
+      {   // 1.5 s of smooth driving toward the queen (was: turn in place, 1.5-s burst, stop)
+        float tq = abstime() + 1.5;
+        while (abstime() < tq) steer_to(queen.position, st, CLIMB_MAX(), false);
+      }
+      else
+      {
+        if (queen != null) { turn(direction(queen.position)); tel[0] = tel[0] + 1; }
+        motor(1, 1); wait(1.5); motor(0, 0);
+        tel[1] = tel[1] + 1;
+      }
       moving = true;
       if (queen != null) goal = queen.position;
       continue;
@@ -234,6 +310,7 @@ extern void object::VolcanoTank()
     object ant = radar(AlienAnt, 0, 360, 0, 15);
     if (ant != null)
     {
+      contact_log(tel, t0);
       if (shoot(ant, 0.05) == 1) nsh = nsh + 1;
       else { nbl = nbl + 1; sidestep(); }
       continue;
@@ -243,6 +320,33 @@ extern void object::VolcanoTank()
     object target = radar(AlienQueen, 0, 360, 0, 1000);
     if (target == null) target = radar(AlienAnt, 0, 360, 0, 1000);
     if (target == null) { wait(1); continue; }
+
+    if (SMOOTH())
+    {   // smooth approach (see header); the crater rule: straight on when downhill near the queens
+      point tgp = target.position;
+      float bq = atan2(tgp.y - position.y, tgp.x - position.x);
+      if (LANE() > 0)
+      {   // spread the column (see LANE()): shift the aim point sideways by rank, less as we get closer
+        object[] mates = radarall(TrackedShooter, 0, 360, 0, 5000);
+        float nt = sizeof(mates) + 1;
+        float lane = (tank_rank() - (nt - 1) / 2) * 2 * LANE();
+        float dq = distance2d(position, tgp);
+        float fade = (dq - LANE_NEAR()) / (LANE_FAR() - LANE_NEAR());
+        if (fade > 1) fade = 1;
+        if (fade < 0) fade = 0;
+        tgp.x = tgp.x - sin(bq) * lane * fade;
+        tgp.y = tgp.y + cos(bq) * lane * fade;
+      }
+      point a0s;
+      a0s.x = position.x + LOOK() * cos(bq);
+      a0s.y = position.y + LOOK() * sin(bq);
+      bool straight = (topo(a0s) - topo(position) < -2 && qdist < 300);
+      steer_to(tgp, st, CLIMB_MAX(), straight);
+      moving = true;
+      goal = target.position;
+      if (tick % 50 == 0 && queen != null) message("qd=" + qdist + " hp=" + shieldLevel);
+      continue;
+    }
 
     float td = direction(target.position);
     float go = td;
@@ -284,15 +388,85 @@ extern void object::VolcanoTank()
     if (s0 < -2 && qdist < 300) go = td;
 
     turn(go);
+    tel[0] = tel[0] + 1;
     motor(1, 1);
     wait(2);
     motor(0, 0);
+    tel[1] = tel[1] + 1;
     moving = true;
     goal = target.position;
 
     if (tick % 15 == 0 && queen != null)
       message("qd=" + qdist + " hp=" + shieldLevel);
   }
+}
+
+// Smooth driving step toward tp (see header): pick the heading, steer proportionally, drive STEP_T() s.
+// st[0] = the heading offset in use (hysteresis); climbMax = the climb over LOOK() m to avoid.
+void object::steer_to(point tp, float[] st, float climbMax, bool straight)
+{
+  float b = atan2(tp.y - position.y, tp.x - position.x);
+  float off = 0;
+  if (!straight) off = hill_offset(b, st[0], climbMax);
+  st[0] = off;
+  point gp;
+  gp.x = position.x + LOOK() * cos(b + off);
+  gp.y = position.y + LOOK() * sin(b + off);
+  float dir = direction(gp);
+  float l = 1;
+  float r = 1;
+  if (dir > 0) l = 1 - dir / STEER_K(); else r = 1 + dir / STEER_K();
+  if (l < -1) l = -1;
+  if (r < -1) r = -1;
+  motor(l, r);
+  wait(STEP_T());
+}
+
+// heading offset (deg, from the absolute bearing b) whose point LOOK() m ahead climbs less than climbMax:
+// the cheapest of 0, +-15, +-30, +-45, +-60, +-90 (cost |off| + half the change from prev, so it keeps a
+// side once chosen); if every one climbs more, the one with the least climb
+float object::hill_offset(float b, float prev, float climbMax)
+{
+  float hh = topo(position);
+  float best = 0;
+  float bestCost = 99999;
+  float low = 0;
+  float lowClimb = 99999;
+  for (int j = 0; j < 11; j = j + 1)
+  {
+    float off = 0;
+    if (j == 1) off = 15;
+    if (j == 2) off = -15;
+    if (j == 3) off = 30;
+    if (j == 4) off = -30;
+    if (j == 5) off = 45;
+    if (j == 6) off = -45;
+    if (j == 7) off = 60;
+    if (j == 8) off = -60;
+    if (j == 9) off = 90;
+    if (j == 10) off = -90;
+    point p;
+    p.x = position.x + LOOK() * cos(b + off);
+    p.y = position.y + LOOK() * sin(b + off);
+    float c = topo(p) - hh;
+    if (c < lowClimb) { lowClimb = c; low = off; }
+    if (c < climbMax)
+    {
+      float cost = abs(off) + 0.5 * abs(off - prev);
+      if (cost < bestCost) { bestCost = cost; best = off; }
+    }
+  }
+  if (bestCost > 99998) return low;
+  return best;
+}
+
+// once, at the first contact (first shot or queen in range): the approach's driving numbers
+void object::contact_log(float[] tel, float t0)
+{
+  if (tel[5] != 0) return;
+  tel[5] = 1;
+  message("TNKDRV " + id + " contact t=" + round(abstime() - t0) + " turns=" + tel[0] + " stops=" + tel[1]
+          + " hdg=" + round(tel[2]) + " rev=" + tel[3] + " smooth=" + SMOOTH());
 }
 
 // Aimed shot at t (see header). Returns 1 if it fired, 0 if t is gone or a squadmate is in the line.

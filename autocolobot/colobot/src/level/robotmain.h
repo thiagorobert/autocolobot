@@ -490,6 +490,8 @@ public:
     // they form; 0 / no line = stock. ACWRECK log lines either way.
     void        AcWreckCreated(CObject* wreck, ObjectType was);  //!< CPyro::BurnTerminate: log + schedule decay
     void        AcWreckFrame();                                  //!< removes the wrecks whose decay time has come
+    //! Autocolobot: true while the autocam intro flyover runs (CBOT introactive())
+    bool        AcIntroActive();
     // Autocolobot: manual control of a unit with Tab while the autocam runs (2026-12-08; robotmain.cpp
     // "Manual control"). Original: Tab selects, but a running program blocks driving and firing.
     bool        AcManualKey(const Event& event);     //!< key-down hook; true = key consumed
@@ -652,6 +654,8 @@ protected:
     float           m_acNextStatusTime = 0.0f;     // Autocolobot: next ACSTATUS log (game time)
     int             m_acStatusCount = 0;           // Autocolobot: ACSTATUS lines written
     float           m_acWreckDecay = 0.0f;         // Autocolobot: scene WreckDecay delay (game-s; 0 = stock, wrecks stay)
+    bool            m_acIntroLive = false;         // Autocolobot: scene "AutocamIntro live=1": the world runs during the intro
+    bool            m_acIntroLiveLogged = false;
     std::map<int, float> m_acWreckDue;             // Autocolobot: wreck id -> game time it vanishes
     int             m_acFrames = 0;                // Autocolobot: frames since the last ACSTATUS (log only)
     float           m_acFramesReal = 0.0f;         // Autocolobot: real seconds over those frames

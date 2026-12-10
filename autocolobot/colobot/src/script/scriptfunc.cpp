@@ -2719,6 +2719,22 @@ bool CScriptFunctions::rIsMovie(CBotVar* var, CBotVar* result, int& exception, v
     return true;
 }
 
+// Autocolobot (2026-12-09): compilation of "introactive()" (original: no such function).
+CBotTypResult CScriptFunctions::cIntroActive(CBotVar* &var, void* user)
+{
+    if ( var != nullptr )  return CBotTypResult(CBotErrOverParam);
+    return CBotTypResult(CBotTypBoolean);
+}
+
+// Autocolobot (2026-12-09): instruction "introactive()": true while the autocam intro flyover is armed or
+// flying (COLOBOT_AUTOCAM=1, COLOBOT_AUTOCAM_INTRO > 0). With the scene line "AutocamIntro live=1" the world
+// runs meanwhile, so a level's scripts hold their units on it; false without an intro or once it has ended.
+bool CScriptFunctions::rIntroActive(CBotVar* var, CBotVar* result, int& exception, void* user)
+{
+    result->SetValInt(CRobotMain::GetInstancePointer()->AcIntroActive() ? 1 : 0);
+    return true;
+}
+
 // Instruction "errmode(mode)".
 
 bool CScriptFunctions::rErrMode(CBotVar* var, CBotVar* result, int& exception, void* user)
@@ -3387,6 +3403,7 @@ void CScriptFunctions::Init()
     CBotProgram::AddFunction("message",   rMessage,   cMessage);
     CBotProgram::AddFunction("cmdline",   rCmdline,   cOneFloat);
     CBotProgram::AddFunction("ismovie",   rIsMovie,   cNull);
+    CBotProgram::AddFunction("introactive", rIntroActive, cIntroActive);   // Autocolobot (original: none)
     CBotProgram::AddFunction("errmode",   rErrMode,   cOneFloat);
     CBotProgram::AddFunction("ipf",       rIPF,       cOneFloat);
     CBotProgram::AddFunction("abstime",   rAbsTime,   cNull);

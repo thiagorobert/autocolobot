@@ -2673,10 +2673,17 @@ bool CRobotMain::EventFrame(const Event &event)
 
         // Autocolobot: autocam intro flyover. The whole simulation is frozen (like photo mode:
         // no object updates, no game time) while the camera flies; released when it lands.
+        // 2026-12-09: unless the scene says "AutocamIntro live=1": then the world runs (ants wander) and
+        // the level's own scripts hold their units while the CBOT function introactive() is true.
         bool acIntro = m_autocam->IntroActive();
         if (acIntro)
         {
-            if (m_autocamIntroPause == nullptr)
+            if (m_acIntroLive && !m_acIntroLiveLogged)
+            {
+                GetLogger()->Info("ACINTRO live t=%.1f (scene AutocamIntro live=1: simulation runs, scripts see introactive())\n", m_gameTime);
+                m_acIntroLiveLogged = true;
+            }
+            if (m_autocamIntroPause == nullptr && !m_acIntroLive)
                 m_autocamIntroPause = m_pause->ActivatePause(PAUSE_ENGINE | PAUSE_OBJECT_UPDATES | PAUSE_HIDE_SHORTCUTS);
             m_autocam->IntroFrame(m_app->GetRealRelTime() / 1e9f, m_gameTime);
             acIntro = m_autocam->IntroActive();
@@ -3015,6 +3022,8 @@ void CRobotMain::CreateScene(bool soluce, bool fixScene, bool resetObject)
         m_scoreboard.reset();
         m_globalMagnifyDamage = 1.0f;
         m_acWreckDecay = 0.0f;   // Autocolobot: stock (wrecks stay) unless the scene says WreckDecay
+        m_acIntroLive = false;   // Autocolobot: stock intro = frozen world unless the scene says AutocamIntro live=1
+        m_acIntroLiveLogged = false;
         m_acWreckDue.clear();
         m_obligatoryTokens.clear();
         m_mapShow = true;
@@ -3419,6 +3428,16 @@ void CRobotMain::CreateScene(bool soluce, bool fixScene, bool resetObject)
                 m_acWreckDecay = line->GetParam("delay")->AsFloat(0.0f);
                 if (m_acWreckDecay < 0.0f) m_acWreckDecay = 0.0f;
                 GetLogger()->Info("ACWRECK decay=%.1f (scene WreckDecay)\n", m_acWreckDecay);
+                continue;
+            }
+
+            // Autocolobot (2026-12-09): "AutocamIntro live=1": the autocam intro flyover (COLOBOT_AUTOCAM_INTRO) no
+            // longer freezes the world; units hold through the CBOT function introactive(). Original: no such line
+            // (the autocam intro froze everything; live=0 = that).
+            if (line->GetCommand() == "AutocamIntro" && !resetObject)
+            {
+                m_acIntroLive = line->GetParam("live")->AsBool(false);
+                GetLogger()->Info("ACINTRO scene live=%d\n", m_acIntroLive ? 1 : 0);
                 continue;
             }
 
@@ -6434,6 +6453,16 @@ bool AcIsDying(CObject* obj)
 bool CRobotMain::AcManualKey(const Event& event)
 {
     auto data = event.GetData<KeyEventData>();
+    if (m_autocam->IntroActive())
+    {   // 2026-12-09: no manual control until the intro flyover ends (a live intro runs the world, and the
+        // units hold on introactive()); the keys of this hook are swallowed meanwhile
+        if ((!data->virt && data->key == KEY(BACKSPACE)) || data->slot == INPUT_SLOT_NEXT ||
+            data->slot == INPUT_SLOT_HUMAN || data->slot == INPUT_SLOT_DESEL || data->slot == INPUT_SLOT_UP ||
+            data->slot == INPUT_SLOT_DOWN || data->slot == INPUT_SLOT_LEFT || data->slot == INPUT_SLOT_RIGHT ||
+            data->slot == INPUT_SLOT_ACTION || data->slot == INPUT_SLOT_GUP || data->slot == INPUT_SLOT_GDOWN)
+            return true;
+        return false;
+    }
     if (!data->virt && data->key == KEY(BACKSPACE))
     {
         AcReturnToAuto("key");
@@ -6651,6 +6680,12 @@ void CRobotMain::AcTestKeysFrame()
                           k.name.c_str(), k.down ? "down" : "up");
         m_acTestNext++;
     }
+}
+
+// Autocolobot (2026-12-09): CBOT introactive(): the autocam intro flyover is armed or flying.
+bool CRobotMain::AcIntroActive()
+{
+    return m_autocam != nullptr && m_autocam->IntroActive();
 }
 
 void CRobotMain::ToggleAutocolobot()

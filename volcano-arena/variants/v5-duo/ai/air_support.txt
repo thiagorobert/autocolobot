@@ -50,6 +50,10 @@ extern void object::AirSupport()
 {
   errmode(0);
 
+  // Intro (2026-12-09): with the scene line "AutocamIntro live=1" the world runs during the autocam intro
+  // flyover; stay on the ground until it ends (introactive() is the engine's CBOT signal).
+  while (introactive()) wait(0.5);
+
   // Launch
   jet(1);
   wait(2);
@@ -71,6 +75,7 @@ extern void object::AirSupport()
 
   while (true)
   {
+    if (introactive()) { motor(0, 0); wait(0.5); continue; }
     hold_altitude(10);
     // --- unstick watchdog (see header) ---
     if (!moving or distance2d(position, anchor) > 3)

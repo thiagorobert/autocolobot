@@ -544,6 +544,12 @@ static CBotTypResult cMessage(CBotVar* &var, void* user)
     return CBotTypResult(CBotErrOverParam);
 }
 
+static CBotTypResult cIntroActive(CBotVar* &var, void* user)
+{
+    if ( var != nullptr )  return CBotTypResult(CBotErrOverParam);
+    return CBotTypResult(CBotTypBoolean);
+}
+
 static CBotTypResult cPenDown(CBotVar* &var, void* user)
 {
     if ( var == nullptr )  return CBotTypResult(CBotTypFloat);
@@ -815,6 +821,7 @@ static void RegisterAll()
     CBotProgram::AddFunction("message", rMessagePrint, cMessage);
     CBotProgram::AddFunction("cmdline", rDummy, cOneFloat);
     CBotProgram::AddFunction("ismovie", rDummy, cNull);
+    CBotProgram::AddFunction("introactive", rDummy, cIntroActive);
     CBotProgram::AddFunction("errmode", rDummy, cOneFloat);
     CBotProgram::AddFunction("ipf", rDummy, cOneFloat);
     CBotProgram::AddFunction("abstime", rDummy, cNull);

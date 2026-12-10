@@ -13,7 +13,9 @@
 //           up is out of their reach inside ~80 m while it shoots down at them (gun -70..+10 deg).
 //           Flyers rally in pairs before they attack (see cb_b_flyer.txt).
 //   grabber: flees to the back of the base while an armed enemy is within 30 m (max 30 s), so a
-//           raid does not end our economy; the guards deal with the raider.
+//           raid does not end our economy; the guards deal with the raider. (12-09 2b: checked also inside
+//           the long waits - ore, Converter, PowerPlant, factory - not only between jobs: in the 13:56 show
+//           the grabber was shot at home in the middle of a job, which ended Hawk's economy.)
 // Same robustness rules as Team A (time-limited waits, objects re-found after blocking calls,
 // errmode(0)); team-agnostic (FilterFriendly / FilterEnemy, home = start); no public functions; every
 // helper carries the prefix "hk".
@@ -94,6 +96,16 @@ int object::hkCount(int cat)
 int object::hkCountGround()
 {
   return hkCount(WheeledShooter) + hkCount(TrackedShooter) + hkCount(LeggedShooter);
+}
+
+// hkFlee from inside a job (the job's helpers only know home)
+void object::hkFleeHome(point home)
+{
+  float bx = home.x;
+  float by = home.y;
+  float bl = sqrt(bx * bx + by * by);
+  if (bl < 1) { bx = 0; by = -1; bl = 1; }
+  hkFlee(home, bx / bl, by / bl);
 }
 
 // an armed enemy close to the grabber: run to the back of the base for a while
@@ -207,7 +219,7 @@ int object::hkGetTitanium(point home)
   while (ore == null and abstime() < tq)
   {
     ore = hkFreeItem(TitaniumOre, home);
-    if (ore == null) wait(1);
+    if (ore == null) { hkFleeHome(home); wait(1); }
   }
   if (ore == null) return 0;
   if (hkTake(ore) == 0) return 0;
@@ -224,7 +236,7 @@ int object::hkGetTitanium(point home)
   {
     if (hkMine(Converter) == null) return 0;
     t = hkTiAt(cp, 3);
-    if (t == null) wait(0.5);
+    if (t == null) { hkFleeHome(home); wait(0.5); }
   }
   if (t == null) return 0;
   return hkTake(t);
@@ -291,7 +303,7 @@ int object::hkGetCell(point home)
       plant = hkMine(PowerPlant);
       if (plant == null) return 0;
       if (plant.energyCell != null) { if (plant.energyCell.category == PowerCell) ready = true; }
-      if (!ready) wait(0.5);
+      if (!ready) { hkFleeHome(home); wait(0.5); }
     }
     if (!ready) return 0;
   }
@@ -490,6 +502,7 @@ int object::hkProduce(int cat, string prog, point home)
     fac = hkMine(BotFactory);
     if (fac == null) return 0;
     if (!fac.busy()) break;
+    hkFleeHome(home);
     wait(0.5);
   }
   return hkServeCell(fp, home);

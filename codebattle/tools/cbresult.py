@@ -9,6 +9,9 @@ is mapped to a STRATEGY (A or B) whichever side it played. Fallbacks, in order: 
 no result (TIMEDOUT / crash / closed window). Only "time: ..., msg:" lines are read (message() is also
 echoed by the display-text logger without the time).
 
+reason (12-09 rule (a)): wipe | ko (the loser had no powered unit) | ko-energy (it still had armed units with a cell
+too weak to fire, < 0.10) | ko-eco (only grabbers with a cell, but no Converter: no Titanium ever again) | timeout.
+
 Factory columns (12-09, from the engine's ACFACT lines and the referee's CBLOST/CBRESULT):
   built1/2  units the team's BotFactory completed (ACFACT done; the referee's built= if no ACFACT lines)
   blk1/2    game-s the factory was blocked: from a failed start (370 no Titanium within 2 m of the centre,
@@ -149,6 +152,10 @@ def main(argv):
         n = sum(1 for g in valid if g['wside'] == '-' or g['wside'] == '?')
         print('N=%d (excluding %d concurrent): A wins %d, B wins %d, draws %d, no result %d'
               % (len(valid), len(games) - len(valid), a, b, d, n))
+        reasons = {}
+        for g in valid:
+            reasons[g['reason'] or '-'] = reasons.get(g['reason'] or '-', 0) + 1
+        print('  reasons: ' + ', '.join('%s %d' % kv for kv in sorted(reasons.items())))
         for s in ('A', 'B'):
             on1 = [g for g in valid if g['side'].get(1) == s]
             if on1:
