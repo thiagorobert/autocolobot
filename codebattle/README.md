@@ -330,6 +330,27 @@ The map itself is nearly mirror-symmetric (|dh| 0.5 m on average); the guards' p
 Next steps proposed, not run (the human decides): a shared downhill aim point (aim higher at a target well below the gun,
 both teams), then symmetric guard posts. Tools: `$RT/logs/cb7/tools/` (probe.py, firstfight.py with ranges and posts).
 
+### 4e. The same scripts on the new binary (master 13b53de: fixed step 5/1024 s by default + CTaskFire fix), 12-10
+N = 10 per start type, same config as §4d (lever 1, equal range, lever 2 off, LOF=1, decay 8). Every game logs
+`Fixed simulation step ... source: default (autocolobot mode)` and its `COLOBOT_SEED` (replay: `COLOBOT_SEED=<n> tools/run_cb.sh ...`).
+
+| | §4d, old binary (variable step, ~4,800 fps headless) | **new binary (fixed step, 819 steps/s)** | Fisher p |
+|---|---|---|---|
+| Hawk / Blitz | 19 / 21 | **10 / 30** (binomial p = 0.002) | 0.06 |
+| south / north | 37 / 3 | **14 / 26** (p = 0.08) | < 0.0001 |
+| per start: quick-A1 / quick-B1 / stock-A1 / stock-B1 | B9 / H9 / B10 / H9 | **B10 / B10 / H8 / B8** | quick Blitz 10→20 of 20: 0.0004 |
+| median game-s quick / stock | 207 / 545 | 145 / 454 | |
+| Hawk's first guard wins the first fight, as south / as north | 15/20, 1/20 | 2/20, 8/20 | |
+| Blitz shooter out / Hawk guard out (quick, median game-s) | 90.4 / 93.2 | 90.3 / 95.2 | |
+| ACFIRE empty / late bursts | – | 0 / 0 | |
+
+**Why it moved:** headless code battles used to run ~5,000 frames per real s (step ~0.0008 game-s); under the fixed step they
+run 819 steps per real s (step 0.0049). The scripts run `ipf(1000)` instructions **per step**, so they now get ~6× fewer
+instructions per game-second. Work that cost ~0.3 game-s now costs ~2: Hawk's guard picks its post (`hkPickPost`, thousands
+of `topo()` samples) before it leaves the factory and comes out ~2 s later; quick games then go to Blitz every time, at
+~145 game-s, on both sides. Proposed, not run: raise the code battle's `ipf()` ~6× (both teams alike) to give the scripts their
+old instructions per game-second, then re-probe; balance work from now on on the new binary.
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`
