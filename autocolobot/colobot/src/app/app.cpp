@@ -219,6 +219,18 @@ CApplication::CApplication(CSystemUtils* systemUtils)
     // display. Original: none (vsync only).
     if (const char* v = getenv("COLOBOT_MAX_FPS"))
         m_maxFps = std::max(0.0f, static_cast<float>(atof(v)));
+    // COLOBOT_CLOCK_CARRY (2026-12-10): the game clock CBOT's abstime() reads (CRobotMain::m_gameTime, a float) carries
+    // its float rounding from step to step, so it stays the exact sum of the steps (see CRobotMain::EventFrame). On by
+    // default everywhere, autocolobot mode and the stock game alike: it changes only abstime()'s value. 0 = off, the
+    // stock float sum. Original: the stock float sum.
+    if (const char* v = getenv("COLOBOT_CLOCK_CARRY"))
+    {
+        if (*v != '\0')
+        {
+            m_clockCarryEnv = v;
+            m_clockCarry = std::string(v) != "0";
+        }
+    }
 }
 
 // Autocolobot (2026-12-10): the fixed step's default and the clock seed, once the arguments are parsed (--autocolobot).
@@ -838,6 +850,9 @@ bool CApplication::Create()
                               "end), longer fire()/wait() lose a bullet or run a step long. Use 0.0048828125 (5/1024)\n",
                               m_fixedStepNs / 1e9, divides.c_str());
     }
+    // Autocolobot: the game clock (abstime()): carried (exact) or the stock float sum, and where that comes from
+    GetLogger()->Info("Game clock: %s; source: %s\n", m_clockCarry ? "carry on (exact sum of the steps)" : "carry off (stock float sum)",
+                      m_clockCarryEnv.empty() ? "default" : ("env (COLOBOT_CLOCK_CARRY=" + m_clockCarryEnv + ")").c_str());
     if (m_seed >= 0)  // Autocolobot
         GetLogger()->Info("Random seed: COLOBOT_SEED=%lld%s\n", m_seed, m_seedFromClock ? " (from the clock)" : "");
     if (m_runSceneCategory == LevelCategory::Max)

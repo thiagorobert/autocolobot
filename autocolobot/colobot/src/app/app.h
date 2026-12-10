@@ -273,6 +273,9 @@ public:
     bool        IsAutocolobotMode() const { return m_autocolobotMode; }
     //! Autocolobot: COLOBOT_FIXED_STEP is on (every simulation step is exactly the same game time)
     bool        IsFixedStep() const { return m_fixedStepNs > 0; }
+    //! Autocolobot: the game clock (abstime()) carries its float rounding (compensated sum); on unless
+    //! COLOBOT_CLOCK_CARRY=0 (CRobotMain::EventFrame)
+    bool        IsClockCarry() const { return m_clockCarry; }
     //! Autocolobot: game seconds dropped so far by the fixed step's per-frame cap (slow motion)
     float       GetFixedStepDropped() const { return m_fixedStepDropNs / 1e9f; }
     //! Autocolobot: wall ms per simulation step (moving average; log only)
@@ -422,6 +425,10 @@ protected:
     float           m_fixedStepBudgetMs = 0.0f;
     //! Autocolobot: COLOBOT_MAX_FPS, frames per real second at most (native; 0 = no cap)
     float           m_maxFps = 0.0f;
+    //! Autocolobot: COLOBOT_CLOCK_CARRY (default on, everywhere; 0 = off, the stock float sum)
+    bool            m_clockCarry = true;
+    //! COLOBOT_CLOCK_CARRY as set ("" = unset)
+    std::string     m_clockCarryEnv;
     //! Autocolobot: the rand() seed (COLOBOT_SEED, or from the clock with the fixed step); -1 = never seeded (stock)
     long long       m_seed = -1;
     bool            m_seedFromClock = false;

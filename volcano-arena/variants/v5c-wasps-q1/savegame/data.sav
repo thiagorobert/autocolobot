@@ -1,89 +1,89 @@
 Title text="Flat Arena"
 Version maj=0 min=1
-Mission base="missions" chap=3 gametime=4760.96973 rank=3
+Mission base="missions" chap=3 gametime=0 rank=3
 Map zoom=2
 DoneResearch bits=7
-CreateObject aBusy=0 aProgressTime=0 aProgressTotal=1 aTime=4763.18555 aType=SpaceShip angle=0;0 camera=4 energy=1 id=129 lifetime=4763.18555 option=0 pos=660;55.5;-660 range=30 run=0 trainer=0 type=SpaceShip zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=1 lifetime=4763.18555 motor=0;0 option=0 pos=685;54.25;-650 range=30 select=1 trainer=0 type=Me zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=800 lifetime=4763.18555 option=0 pos=690;55.5;-625 range=30 trainer=0 type=PowerStation zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=801 lifetime=4763.18555 option=0 pos=700;53.25;-580 range=30 trainer=0 type=RepairCenter zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=180 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-20;200;0 range=30 selectable=0 shield=1 script1="queen_volcano.txt" run=1 type=AlienQueen cmdline=-20;0;40 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=181 lifetime=4763.18555 motor=0.85;-0.3 option=0 pos=20;200;0 range=30 selectable=0 shield=1 script1="queen_volcano.txt" run=1 type=AlienQueen cmdline=20;0;40 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=182 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=180;200;180 range=30 selectable=0 shield=1 script1="queen_wasp.txt" run=1 type=AlienQueen cmdline=8 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=183 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-60;200;240 range=30 selectable=0 shield=1 script1="queen_wasp.txt" run=1 type=AlienQueen cmdline=8 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=186 lifetime=4763.18555 option=0 pos=200;22.5;195 range=30 selectable=0 type=AlienNest zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=187 lifetime=4763.18555 option=0 pos=-40;26;255 range=30 selectable=0 type=AlienNest zoom=1;1;1
-CreatePower angle=0;0 camera=4 energy=1 id=650 lifetime=4763.18555 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
-CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=150 lifetime=4763.18555 motor=0;0 option=0 pos=600;200;-630 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
-CreatePower angle=0;0 camera=4 energy=1 id=651 lifetime=4763.18555 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
-CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=151 lifetime=4763.18555 motor=0;0 option=0 pos=630;200;-630 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
-CreatePower angle=0;0 camera=4 energy=1 id=652 lifetime=4763.18555 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
-CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=152 lifetime=4763.18555 motor=0;0 option=0 pos=660;200;-630 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
-CreatePower angle=0;0 camera=4 energy=1 id=653 lifetime=4763.18555 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
-CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=153 lifetime=4763.18555 motor=0;0 option=0 pos=600;200;-600 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
-CreatePower angle=0;0 camera=4 energy=1 id=654 lifetime=4763.18555 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
-CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=154 lifetime=4763.18555 motor=0;0 option=0 pos=630;200;-600 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
-CreatePower angle=0;0 camera=4 energy=1 id=655 lifetime=4763.18555 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
-CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=155 lifetime=4763.18555 motor=0;0 option=0 pos=660;200;-600 range=30 run=1 script1="flyer.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=WingedShooter zoom=1;1;1
-CreatePower angle=0;0 camera=4 energy=1 id=660 lifetime=4763.18555 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
-CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=300 lifetime=4763.18555 motor=0;0 option=0 pos=640;200;-615 range=30 run=1 script1="flyer.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=WingedShooter zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=190 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-21;200;-25 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-21;-25;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=191 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-8;200;56 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-8;56;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=192 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-9;200;-110 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-9;-110;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=193 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=31;200;-25 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=31;-25;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=194 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-29;200;15 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-29;15;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=195 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=17;200;88 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=17;88;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=196 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=53;200;8 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=53;8;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=197 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-56;200;-77 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-56;-77;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=198 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=18;200;98 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=18;98;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=199 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=11;200;-28 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=11;-28;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=200 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=39;200;-106 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=39;-106;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=201 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-26;200;41 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-26;41;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=202 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=67;200;-18 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=67;-18;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=203 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=34;200;22 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=34;22;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=204 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=58;200;-83 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=58;-83;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=205 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=41;200;-110 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=41;-110;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=206 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-142;200;-33 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-142;-33;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=207 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-69;200;66 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-69;66;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=208 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=49;200;-91 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=49;-91;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=209 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=64;200;-75 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=64;-75;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=210 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-9;200;-34 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-9;-34;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=211 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=8;200;64 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=8;64;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=212 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=50;200;27 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=50;27;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=213 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=51;200;37 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=51;37;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=214 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-48;200;-55 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-48;-55;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=215 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-37;200;40 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-37;40;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=216 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-15;200;141 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-15;141;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=217 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-61;200;-82 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-61;-82;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=218 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=55;200;103 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=55;103;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=219 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=39;200;64 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=39;64;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=220 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=106;200;-7 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=106;-7;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=221 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-105;200;-39 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-105;-39;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=222 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=67;200;-102 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=67;-102;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=223 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=4;200;33 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=4;33;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=224 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-24;200;56 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-24;56;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=225 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=34;200;138 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=34;138;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=226 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=48;200;-47 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=48;-47;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=227 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-43;200;-64 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-43;-64;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=228 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=73;200;-43 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=73;-43;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=229 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-5;200;59 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-5;59;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=230 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-344;200;-140 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-344;-140;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=231 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-313;200;-184 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-313;-184;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=232 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-292;200;214 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-292;214;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=233 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=363;200;-6 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=363;-6;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=234 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=308;200;198 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=308;198;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=235 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=281;200;232 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=281;232;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=236 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=96;200;-355 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=96;-355;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=237 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=339;200;142 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=339;142;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=238 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=365;200;-9 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=365;-9;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=239 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=360;200;-66 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=360;-66;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=240 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=366;200;26 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=366;26;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=241 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-152;200;-334 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-152;-334;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=242 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-38;200;362 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-38;362;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=243 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=280;200;236 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=280;236;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=244 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-353;200;106 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-353;106;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=245 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=261;200;-257 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=261;-257;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=246 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-367;200;-1 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-367;-1;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=247 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=311;200;-190 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=311;-190;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=248 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-110;200;351 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-110;351;100 zoom=1;1;1
-CreateObject angle=0;0;0 camera=4 energy=1 id=249 lifetime=4763.18555 motor=0.85;0.3 option=0 pos=-312;200;-255 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-312;-255;100 zoom=1;1;1
+CreateObject aBusy=0 aProgressTime=0 aProgressTotal=1 aTime=0 aType=SpaceShip angle=0;0 camera=4 energy=1 id=129 lifetime=0 option=0 pos=660;55.5;-660 range=30 run=0 trainer=0 type=SpaceShip zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=1 lifetime=0 motor=0;0 option=0 pos=685;54.25;-650 range=30 select=1 trainer=0 type=Me zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=800 lifetime=0 option=0 pos=690;55.5;-625 range=30 trainer=0 type=PowerStation zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=801 lifetime=0 option=0 pos=700;53.25;-580 range=30 trainer=0 type=RepairCenter zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=180 lifetime=0 motor=0.85;0.3 option=0 pos=-20;200;0 range=30 selectable=0 shield=1 script1="queen_volcano.txt" run=1 type=AlienQueen cmdline=-20;0;40 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=181 lifetime=0 motor=0.85;-0.3 option=0 pos=20;200;0 range=30 selectable=0 shield=1 script1="queen_volcano.txt" run=1 type=AlienQueen cmdline=20;0;40 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=182 lifetime=0 motor=0.85;0.3 option=0 pos=180;200;180 range=30 selectable=0 shield=1 script1="queen_wasp.txt" run=1 type=AlienQueen cmdline=8 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=183 lifetime=0 motor=0.85;0.3 option=0 pos=-60;200;240 range=30 selectable=0 shield=1 script1="queen_wasp.txt" run=1 type=AlienQueen cmdline=8 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=186 lifetime=0 option=0 pos=200;22.5;195 range=30 selectable=0 type=AlienNest zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=187 lifetime=0 option=0 pos=-40;26;255 range=30 selectable=0 type=AlienNest zoom=1;1;1
+CreatePower angle=0;0 camera=4 energy=1 id=650 lifetime=0 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=150 lifetime=0 motor=0;0 option=0 pos=600;200;-630 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
+CreatePower angle=0;0 camera=4 energy=1 id=651 lifetime=0 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=151 lifetime=0 motor=0;0 option=0 pos=630;200;-630 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
+CreatePower angle=0;0 camera=4 energy=1 id=652 lifetime=0 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=152 lifetime=0 motor=0;0 option=0 pos=660;200;-630 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
+CreatePower angle=0;0 camera=4 energy=1 id=653 lifetime=0 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=153 lifetime=0 motor=0;0 option=0 pos=600;200;-600 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
+CreatePower angle=0;0 camera=4 energy=1 id=654 lifetime=0 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=154 lifetime=0 motor=0;0 option=0 pos=630;200;-600 range=30 run=1 script1="volcano_tank.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=TrackedShooter zoom=1;1;1
+CreatePower angle=0;0 camera=4 energy=1 id=655 lifetime=0 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=155 lifetime=0 motor=0;0 option=0 pos=660;200;-600 range=30 run=1 script1="flyer.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=WingedShooter zoom=1;1;1
+CreatePower angle=0;0 camera=4 energy=1 id=660 lifetime=0 option=0 pos=0;200;0 range=30 shield=0 type=NuclearCell zoom=1;1;1
+CreateObject angle=0;0;0 bVirusActive=0 camera=4 energy=1 id=300 lifetime=0 motor=0;0 option=0 pos=640;200;-615 range=30 run=1 script1="flyer.txt" scriptReadOnly1=0 scriptRunnable1=1 trainer=0 type=WingedShooter zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=190 lifetime=0 motor=0.85;0.3 option=0 pos=-21;200;-25 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-21;-25;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=191 lifetime=0 motor=0.85;0.3 option=0 pos=-8;200;56 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-8;56;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=192 lifetime=0 motor=0.85;0.3 option=0 pos=-9;200;-110 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-9;-110;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=193 lifetime=0 motor=0.85;0.3 option=0 pos=31;200;-25 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=31;-25;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=194 lifetime=0 motor=0.85;0.3 option=0 pos=-29;200;15 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-29;15;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=195 lifetime=0 motor=0.85;0.3 option=0 pos=17;200;88 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=17;88;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=196 lifetime=0 motor=0.85;0.3 option=0 pos=53;200;8 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=53;8;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=197 lifetime=0 motor=0.85;0.3 option=0 pos=-56;200;-77 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-56;-77;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=198 lifetime=0 motor=0.85;0.3 option=0 pos=18;200;98 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=18;98;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=199 lifetime=0 motor=0.85;0.3 option=0 pos=11;200;-28 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=11;-28;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=200 lifetime=0 motor=0.85;0.3 option=0 pos=39;200;-106 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=39;-106;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=201 lifetime=0 motor=0.85;0.3 option=0 pos=-26;200;41 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-26;41;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=202 lifetime=0 motor=0.85;0.3 option=0 pos=67;200;-18 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=67;-18;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=203 lifetime=0 motor=0.85;0.3 option=0 pos=34;200;22 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=34;22;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=204 lifetime=0 motor=0.85;0.3 option=0 pos=58;200;-83 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=58;-83;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=205 lifetime=0 motor=0.85;0.3 option=0 pos=41;200;-110 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=41;-110;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=206 lifetime=0 motor=0.85;0.3 option=0 pos=-142;200;-33 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-142;-33;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=207 lifetime=0 motor=0.85;0.3 option=0 pos=-69;200;66 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-69;66;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=208 lifetime=0 motor=0.85;0.3 option=0 pos=49;200;-91 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=49;-91;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=209 lifetime=0 motor=0.85;0.3 option=0 pos=64;200;-75 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=64;-75;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=210 lifetime=0 motor=0.85;0.3 option=0 pos=-9;200;-34 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-9;-34;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=211 lifetime=0 motor=0.85;0.3 option=0 pos=8;200;64 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=8;64;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=212 lifetime=0 motor=0.85;0.3 option=0 pos=50;200;27 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=50;27;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=213 lifetime=0 motor=0.85;0.3 option=0 pos=51;200;37 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=51;37;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=214 lifetime=0 motor=0.85;0.3 option=0 pos=-48;200;-55 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-48;-55;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=215 lifetime=0 motor=0.85;0.3 option=0 pos=-37;200;40 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-37;40;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=216 lifetime=0 motor=0.85;0.3 option=0 pos=-15;200;141 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-15;141;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=217 lifetime=0 motor=0.85;0.3 option=0 pos=-61;200;-82 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-61;-82;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=218 lifetime=0 motor=0.85;0.3 option=0 pos=55;200;103 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=55;103;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=219 lifetime=0 motor=0.85;0.3 option=0 pos=39;200;64 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=39;64;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=220 lifetime=0 motor=0.85;0.3 option=0 pos=106;200;-7 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=106;-7;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=221 lifetime=0 motor=0.85;0.3 option=0 pos=-105;200;-39 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-105;-39;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=222 lifetime=0 motor=0.85;0.3 option=0 pos=67;200;-102 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=67;-102;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=223 lifetime=0 motor=0.85;0.3 option=0 pos=4;200;33 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=4;33;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=224 lifetime=0 motor=0.85;0.3 option=0 pos=-24;200;56 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-24;56;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=225 lifetime=0 motor=0.85;0.3 option=0 pos=34;200;138 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=34;138;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=226 lifetime=0 motor=0.85;0.3 option=0 pos=48;200;-47 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=48;-47;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=227 lifetime=0 motor=0.85;0.3 option=0 pos=-43;200;-64 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-43;-64;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=228 lifetime=0 motor=0.85;0.3 option=0 pos=73;200;-43 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=73;-43;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=229 lifetime=0 motor=0.85;0.3 option=0 pos=-5;200;59 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-5;59;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=230 lifetime=0 motor=0.85;0.3 option=0 pos=-344;200;-140 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-344;-140;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=231 lifetime=0 motor=0.85;0.3 option=0 pos=-313;200;-184 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-313;-184;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=232 lifetime=0 motor=0.85;0.3 option=0 pos=-292;200;214 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-292;214;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=233 lifetime=0 motor=0.85;0.3 option=0 pos=363;200;-6 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=363;-6;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=234 lifetime=0 motor=0.85;0.3 option=0 pos=308;200;198 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=308;198;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=235 lifetime=0 motor=0.85;0.3 option=0 pos=281;200;232 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=281;232;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=236 lifetime=0 motor=0.85;0.3 option=0 pos=96;200;-355 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=96;-355;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=237 lifetime=0 motor=0.85;0.3 option=0 pos=339;200;142 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=339;142;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=238 lifetime=0 motor=0.85;0.3 option=0 pos=365;200;-9 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=365;-9;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=239 lifetime=0 motor=0.85;0.3 option=0 pos=360;200;-66 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=360;-66;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=240 lifetime=0 motor=0.85;0.3 option=0 pos=366;200;26 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=366;26;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=241 lifetime=0 motor=0.85;0.3 option=0 pos=-152;200;-334 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-152;-334;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=242 lifetime=0 motor=0.85;0.3 option=0 pos=-38;200;362 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-38;362;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=243 lifetime=0 motor=0.85;0.3 option=0 pos=280;200;236 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=280;236;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=244 lifetime=0 motor=0.85;0.3 option=0 pos=-353;200;106 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-353;106;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=245 lifetime=0 motor=0.85;0.3 option=0 pos=261;200;-257 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=261;-257;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=246 lifetime=0 motor=0.85;0.3 option=0 pos=-367;200;-1 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-367;-1;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=247 lifetime=0 motor=0.85;0.3 option=0 pos=311;200;-190 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=311;-190;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=248 lifetime=0 motor=0.85;0.3 option=0 pos=-110;200;351 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-110;351;100 zoom=1;1;1
+CreateObject angle=0;0;0 camera=4 energy=1 id=249 lifetime=0 motor=0.85;0.3 option=0 pos=-312;200;-255 range=30 selectable=0 script1="antict.txt" run=1 type=AlienAnt cmdline=-312;-255;100 zoom=1;1;1
