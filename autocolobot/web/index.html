@@ -10,12 +10,14 @@
                      variants/<name>.<hash>.json, written over /save before start-up)
     autocam=0|1      aerial follow camera (battle; default 1; engine env COLOBOT_AUTOCAM)
     intro=<s>        autocam intro flyover, real seconds (battle; default 15; 0 = off)
-    substeps=auto|N  simulation substeps per frame (battle default auto: toward a native step of ~0.0056 game-s,
-                     at most 12, within a 9-ms CPU budget, ~10 on a desktop at 60 fps; play default: off, the
-                     stock one update per frame; engine COLOBOT_SUBSTEPS)
-    ipf=0|1          CBOT instructions per frame scaled to game time (battle default 1, play 0; COLOBOT_IPF_SCALE)
-    speed=<f>        battle game speed (default 4, but 2 on the low preset: there auto affords only ~4 substeps
-                     per 15-fps frame, and speed 2 halves the step; COLOBOT_SPEED)
+    step=<s>|auto|off  battle stepping (default 0.005: the native fixed step, every simulation step 0.005 game-s at
+                     any frame rate, as a native run with COLOBOT_FIXED_STEP; at most stepms=<ms> (default 35) of
+                     steps per frame, the rest dropped, so a machine too slow for the speed runs in slow motion;
+                     auto = phase (c)'s auto substeps + IPF scaling; off = stock, one step per frame)
+    substeps=auto|N  simulation substeps per frame, without the fixed step (step=auto: auto; play default off,
+                     the stock one update per frame; engine COLOBOT_SUBSTEPS)
+    ipf=0|1          CBOT instructions per frame scaled to game time (step=auto: 1; else 0; COLOBOT_IPF_SCALE)
+    speed=<f>        battle game speed (default 4; with step=auto 2 on the low preset; COLOBOT_SPEED)
     quality=auto|low|high  settings preset (default auto: low on a software renderer such as
                      SwiftShader or llvmpipe, i.e. no GPU, where the high preset runs at ~3 fps)
     res=WxH          fixed game resolution in device pixels (default: the canvas size x devicePixelRatio)
@@ -33,7 +35,7 @@
   Lock API lets the page have it: Chromium), P = pause.
 
   For test drivers: window.acweb holds {state, result, gameSeconds, exitCode, size, quality, renderer, variant,
-  speed, mode, loaded, levelLoaded, levelLoads, paused, pauses, storage, fullscreen, escLocked}.
+  speed, step, rtf, mode, loaded, levelLoaded, levelLoads, paused, pauses, storage, fullscreen, escLocked}.
 -->
 <html lang="en">
 <head>
@@ -164,6 +166,18 @@
   }
 
   function setStatus(text) { statusEl.textContent = text; }
+  // Pace (battle, fixed step): the engine logs "ACWEB fps=<f> step=<game-s per frame>" every 2.5 s, so game-s per
+  // real s = fps x step, and rtf = that / speed (1 = the battle runs at its speed). Below 0.9 the machine can't keep
+  // up and the battle runs in slow motion (the same game, slower): say so in the status line.
+  let baseStatus = null;
+  function trackPace(text) {
+    if (acweb.state !== 'running' || mode !== 'battle' || acweb.result || acweb.paused) return;
+    const m = /ACWEB fps=([\d.]+) step=([\d.]+)/.exec(text);
+    if (!m) return;
+    acweb.rtf = Math.round(Number(m[1]) * Number(m[2]) / (acweb.speed || 4) * 100) / 100;
+    if (baseStatus === null) baseStatus = statusEl.textContent;
+    setStatus(baseStatus + (acweb.rtf < 0.9 ? ' \u2014 slow motion (' + Math.round(acweb.rtf * 100) + '% speed: this machine can\'t keep up)' : ''));
+  }
 
   // Loading overlay: a real progress bar over the engine (.wasm) and the data pack, both counted in
   // decoded bytes against their raw sizes (the server may send them compressed), then "Loading level…".
@@ -475,18 +489,28 @@
         m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : '1';
         m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
       }
-      // Phase (c): simulation substeps + CBOT instructions scaled to game time (the browser's 60-fps
-      // frames would otherwise be 13x coarser simulation steps than a native headless run's). The stock
-      // game (play) keeps one update per frame unless asked.
+      // Battle stepping (phase e): the native fixed step. Every simulation step is exactly 0.005 game-s (a native
+      // headless step) at any frame rate, with CBOT's 100 instructions per step, so every machine plays the same
+      // game as a native run with COLOBOT_FIXED_STEP=0.005 (60 fps x speed 4: ~13 steps per frame). Steps get at
+      // most stepms of wall time per frame; the rest of the frame's game time is dropped, so a machine too slow
+      // for the speed runs the battle in slow motion (the status line says so) at a usable frame rate, instead
+      // of stepping coarser. step=auto: phase (c)'s auto substeps + IPF scaling (a weak machine then gets coarser
+      // steps, and speed 2 on the low preset). The stock game (play) keeps one update per frame unless asked.
+      acweb.step = mode !== 'battle' ? 'off' : (params.get('step') === 'auto' || params.get('step') === 'off') ? params.get('step')
+        : String(num('step', 0.005, 0.001, 0.1));
       const sub = params.get('substeps') || '';
       if (/^(auto|[1-9]\d?)$/.test(sub)) m.ENV.COLOBOT_SUBSTEPS = sub;
-      else if (mode === 'battle') m.ENV.COLOBOT_SUBSTEPS = 'auto';
-      m.ENV.COLOBOT_IPF_SCALE = (params.has('ipf') ? params.get('ipf') !== '0' : mode === 'battle') ? '1' : '0';
-      // Battle speed: autocolobot mode's 4; 2 on the low preset (no GPU, ~15 fps), where the CPU left after
-      // the software renderer affords ~4 substeps per frame: 0.067 game-s each at speed 4, 0.033 at 2
-      // (Node, 15-fps frames: 10 W / 10 L at speed 4, 15 / 5 at speed 2). The battle takes twice as long.
+      else if (acweb.step === 'auto') m.ENV.COLOBOT_SUBSTEPS = 'auto';
+      if (!['auto', 'off'].includes(acweb.step)) {
+        m.ENV.COLOBOT_FIXED_STEP = acweb.step;
+        m.ENV.COLOBOT_FIXED_STEP_BUDGET_MS = String(num('stepms', 35, 1, 1000));
+      }
+      m.ENV.COLOBOT_IPF_SCALE = (params.has('ipf') ? params.get('ipf') !== '0' : acweb.step === 'auto') ? '1' : '0';
+      // Battle speed: autocolobot mode's 4. With step=auto, 2 on the low preset (no GPU, ~15 fps), where the CPU
+      // left after the software renderer affords ~4 substeps per frame: 0.067 game-s each at speed 4, 0.033 at 2.
+      // The fixed step needs no such rule: a slow machine runs speed 4 in slow motion, at the pace it can.
       if (mode === 'battle') {
-        acweb.speed = params.has('speed') ? num('speed', 4, 0.25, 16) : (low ? 2 : 4);
+        acweb.speed = params.has('speed') ? num('speed', 4, 0.25, 16) : (low && acweb.step === 'auto' ? 2 : 4);
         if (acweb.speed !== 4) m.ENV.COLOBOT_SPEED = String(acweb.speed);
       }
       function prepareSave() {
@@ -515,8 +539,8 @@
       startGate();
     }],
     postRun: [function () { if (mode === 'play' || acweb.levelLoaded) hideLoading(); }],
-    print: function (text) { console.log(text); addLog(text); },
-    printErr: function (text) { console.log(text); addLog(text); },
+    print: function (text) { console.log(text); addLog(text); trackPace(text); },
+    printErr: function (text) { console.log(text); addLog(text); trackPace(text); },
     setStatus: function (text) {
       // The pack loader reports "Downloading data... (loaded/total)": loaded is in decoded bytes, total is
       // the Content-Length (compressed when the server compresses), so completion is loaded >= the raw size.
