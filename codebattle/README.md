@@ -269,6 +269,27 @@ Hawk's counterattack rules (`cb_b_guard.txt`; the human approved all three on 12
    The other raid gates are unchanged: a raid needs a won fight (the guard killed an armed enemy), no armed enemy
    able to fire anywhere, a covered base, a cell ≥ 0.5 and a target; it ends below 0.3 energy, on an armed enemy
    within 50 m of our base, or when no target is left.
+8. **(12-10, brief-06 lever 2; measured, the human decides) Cover = a powered unit** (`HkRaidCover()` 2): a
+   raid starts only while another armed unit of ours that can fire (cell ≥ 0.10) is within 70 m of home, or we have no
+   grabber left (rule 6). "Our factory is producing" and "a finished unit waits for its cell" no longer count
+   (`HkRaidCover()` 1 = rules 5–7 as before). All 27 raids of the 12-09 late probe had started on "factory" cover.
+   Measured (40 games, with lever 1): raids 30 → 11, raid kills of Blitz's grabber 21 → 1, Hawk 35/39 → 31/40. Hawk's
+   flyer then kills the grabber outside raids (23 games). On the branch it is on (2); the human decides (brief-06 report).
+
+### 4c. Balance probes of 12-10 (brief-06), N = 10 per start type, LOF=1, decay 8 s
+| | 12-09 late (eddfefd) | lever 1: Blitz grabber flees (4b58490) | lever 1 + 2: raid cover = a powered unit (2fea2ce) |
+|---|---|---|---|
+| Hawk / Blitz | 32 / 8 | **35 / 4** (N=39) | **31 / 9** |
+| south / north wins (p) | 22 / 18 (0.64) | 19 / 20 (1.0) | 21 / 19 (0.88) |
+| Hawk's first guard wins the first fight | 31/40 | 34/39 | 33/40 |
+| raids (grabber kills in them) | 27 (17) | 30 (22) | 11 (5) |
+| Blitz's grabber killed by: raid guard / flyer outside raids / survived | 17 / 15 / 8 | 22 / 13 / 4 | 0 (5 in raids, all with the flyer) / 23 / 12 |
+| Blitz grabber flights (games) | 0 | 14 (14) | 27 (24) |
+
+Neither lever reaches "no strategy ≥ 30/40". The first fight decides the game: Hawk's guard fires from its post at up to 45 m
+(`HkPostRange()`), Blitz's shooter only once within 34 m, so Blitz's first shooter dies a median 12.5 s after leaving its
+factory, having fired one burst (27 particles) against the guard's seven. Tools: `$RT/logs/cb6/tools/` (probe.py,
+firstfight.py, grabkill.py).
 
 ## 5. Run recipe (for the autocolobot agent)
 
