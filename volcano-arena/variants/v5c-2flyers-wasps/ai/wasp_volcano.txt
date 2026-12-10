@@ -1,9 +1,12 @@
 // Volcano v5c wasp (2026-12-08): stock wasp01.txt (grab OrgaMatter from an AlienNest, drop it on a
 // LANDED bot or building; the falling ball kills on impact) + log-only "WASP <id> grab|drop" messages.
+// (2026-12-10, brief-07 §3, log only) "WASP <id> go tgt=<id> cat=<category> d=<m> at=<x>,<y>" when a loaded wasp heads
+// for a new target (the nearest landed bot or building within 1000 m), so the wasps' sorties can be placed in time.
 extern void object::Attack( )
 {
 	int		list[], i;
 	object	p;
+	int		lastTgt = -1;  // log only: the last target logged
 	float	dist;
 	point	dest;
 
@@ -101,6 +104,11 @@ extern void object::Attack( )
 				dist = distance(dest, position);
 				if ( dist > 1.25 )
 				{
+					if (p.id != lastTgt)
+					{
+						lastTgt = p.id;
+						message("WASP " + id + " go tgt=" + p.id + " cat=" + p.category + " d=" + round(dist) + " at=" + round(position.x) + "," + round(position.y));
+					}
 					goto(p.position);  // va sur la cible
 				}
 				else
