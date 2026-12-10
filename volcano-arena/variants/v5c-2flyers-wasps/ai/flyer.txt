@@ -22,6 +22,10 @@ float BULLET() { return 50.0; }   // PARTIGUN1 speed 200 world/s = 50 CBOT/s (2 
 // "tq=" queens / "ta=" ants / "tw=" wasps / "tt=" travelling; "wl=" wasp engagements on a wasp carrying an OrgaMatter
 // ball (a bomber), "wf=" wasp engagements that ended with a burst (the others climbed after it or were held).
 bool QLOG() { return true; }
+// Queen focus (2026-12-10, brief-07 §3, OFF by default = the behaviour since 12-08): QFOCUS() true = with a queen within
+// 60 m, engage it before any wasp or ant (they still come first everywhere else). The q1 hunt found the flyers alone kill
+// the queens and, with smooth driving, lose 14-44 game-s each to wasps (and ~50 s to ants) between their queen bursts.
+bool QFOCUS() { return false; }
 
 extern void object::Flyer()
 {
@@ -59,7 +63,9 @@ extern void object::Flyer()
       tlog = abstime() + 30;
     }
 
-    object t = radar(AlienWasp, 0, 360, 0, 50);
+    object t = null;
+    if (QFOCUS()) t = radar(AlienQueen, 0, 360, 0, 60);
+    if (t == null) t = radar(AlienWasp, 0, 360, 0, 50);
     if (t == null) t = radar(AlienAnt, 0, 360, 0, 45);
     if (t == null) t = radar(AlienQueen, 0, 360, 0, 60);
     if (t != null)
