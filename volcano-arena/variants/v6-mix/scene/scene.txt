@@ -20,6 +20,10 @@ TerrainCreate
 
 GroundSpot color=0.500;0.400;0.300 min=-10 max=60 smooth=10
 MaxFlyingHeight max=150
+// Autocolobot (2026-12-09 eve): the autocam intro flyover does not freeze the world; the tanks and the
+// flyers hold on the CBOT signal introactive() until it ends, the ants wander meanwhile (engine; stock: no
+// such line)
+AutocamIntro live=1
 MapColor floor=0.500;0.400;0.300 water=0.200;0.400;0.800
 MapZoom factor=4
 LevelController
