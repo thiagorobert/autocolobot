@@ -35,7 +35,7 @@ bool BzOpenRange() { return true; } // (12-10, brief-07, the human) equal openin
 extern void object::CB_A_Shooter()
 {
   errmode(0);
-  ipf(1000);
+  ipf(1000 * CbIpfFactor());   // shared cb_ipf.txt (12-10 eve, brief-08 §3); ipf(1000) per step before
   bzLeaveFactory();
   message("CBUNIT side=A team=" + team + " id=" + id + " cat=" + category);
   int nfire = 0;

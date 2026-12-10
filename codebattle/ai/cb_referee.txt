@@ -269,7 +269,7 @@ extern void object::CB_Referee()
 {
   if (RfStockResearch()) setresearchdone(0);
   errmode(0);
-  ipf(5000);
+  ipf(5000 * CbIpfFactor());   // shared cb_ipf.txt (12-10 eve, brief-08 §3); ipf(5000) per step before
   wait(2);
   float t0 = abstime();
   // arrays are passed by reference, but only once they exist: create them before passing them
@@ -278,7 +278,7 @@ extern void object::CB_Referee()
   string s1 = rfSummary(1, r1, 0);
   string s2 = rfSummary(2, r2, 0);
   message("CBSTART t=0 limit=" + RfLimit() + " ko=" + RfKoDelay() + " fire=" + RfFireE() + " ecograce=" + RfEcoGrace()
-          + " stockresearch=" + RfStockResearch()
+          + " stockresearch=" + RfStockResearch() + " ipfx=" + CbIpfFactor()
           + " " + s1 + " | " + s2);
 
   int ids1[] = {0}; int cats1[] = {0}; int ids2[] = {0}; int cats2[] = {0};

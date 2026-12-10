@@ -78,7 +78,7 @@ float HkRaidTopUp() { return 0.85; } // once the other gates hold: recharge at o
 extern void object::CB_B_Guard()
 {
   errmode(0);
-  ipf(1000);
+  ipf(1000 * CbIpfFactor());   // shared cb_ipf.txt (12-10 eve, brief-08 §3); ipf(1000) per step before
   point home = position;                         // born in our BotFactory
   hkLeaveFactory();
   float bx = home.x;

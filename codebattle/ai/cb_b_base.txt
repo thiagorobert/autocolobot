@@ -30,7 +30,7 @@ bool HkFlee() { return true; }                     // the grabber flees from arm
 extern void object::CB_B_Base()
 {
   errmode(0);
-  ipf(1000);
+  ipf(1000 * CbIpfFactor());   // shared cb_ipf.txt (12-10 eve, brief-08 §3); ipf(1000) per step before
   point home = position;
   float bx = home.x;
   float by = home.y;

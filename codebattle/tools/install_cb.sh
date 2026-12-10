@@ -5,10 +5,12 @@
 #   $CB_SAVEDIR/ai/cb_*.txt                                 <- ai/cb_*.txt   (script1= and factory() programs)
 #                                                              + ai/shared/cb_lof.txt + cb_range.txt appended to the ground shooters
 #                                                              + ai/shared/cb_flee.txt appended to both bases
+#                                                              + ai/shared/cb_ipf.txt appended to all six programs
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
-#   [LOF=0|1] [WRECK=<s>] install_cb.sh <stock-A1|stock-B1|quick-A1|quick-B1>
-#   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's)
+#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] install_cb.sh <stock-A1|stock-B1|quick-A1|quick-B1>
+#   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's;
+#    IPF: the scripts' instructions-per-step factor, unset = cb_ipf.txt's default)
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 VARIANT=${1:?variant: stock-A1 stock-B1 quick-A1 quick-B1}
@@ -36,6 +38,17 @@ done
 for f in cb_a_base.txt cb_b_base.txt; do
   cat "$HERE/ai/shared/cb_flee.txt" >> "$SAVEDIR/ai/$f"
 done
+# shared instructions per step (12-10 eve, brief-08 §3): appended to all six programs (every ipf() is its old value times
+# CbIpfFactor()); IPF=<factor> overrides the block's default (IPF=1 = ipf as on master 13b53de)
+IPF=${IPF:-}
+case "$IPF" in ''|[1-9]|[1-9][0-9]) ;; *) echo "IPF must be an integer factor 1-99" >&2; exit 1;; esac
+for f in "$HERE"/ai/cb_*.txt; do
+  if [ -n "$IPF" ]; then
+    sed "s/^int CbIpfFactor() { return [0-9]*; }/int CbIpfFactor() { return $IPF; }/" "$HERE/ai/shared/cb_ipf.txt" >> "$SAVEDIR/ai/$(basename "$f")"
+  else
+    cat "$HERE/ai/shared/cb_ipf.txt" >> "$SAVEDIR/ai/$(basename "$f")"
+  fi
+done
 cp -r "$HERE/level/levels/battles/chapter001/level004/." "$LV/"
 # wreck decay (12-09, engine scene line "WreckDecay delay=<game-s>"): WRECK=<s> overrides the scene's value,
 # WRECK=0 = stock (wrecks of destroyed bots stay for good); unset = whatever scene.txt says
@@ -44,4 +57,4 @@ if [ -n "${WRECK:-}" ]; then
   sed -i '/^WreckDecay /d' "$LV/scene.txt"
   sed -i "/^Level /a WreckDecay delay=$WRECK" "$LV/scene.txt"
 fi
-echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"
+echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"

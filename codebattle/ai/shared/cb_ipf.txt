@@ -1,0 +1,14 @@
+// ================================================================ shared: instructions per step (cb_ipf.txt)
+// tools/install_cb.sh appends this block to all six programs: both teams' bases and units, and the referee.
+// (12-10 eve, brief-08 §3, the human: "restore the scripts' instructions per game-second".)
+// CBOT runs ipf() instructions of a program per simulation step. Until 12-10 the headless code battle ran on the
+// variable step at ~1,400 (quick) to ~1,700 (stock) steps per game-s in the opening, where the first fight is decided
+// (median 1,488 over the 40 games of the 12-10 §2 probe; ~1,200 over whole games). Master 13b53de's fixed step
+// (5/1024 game-s) gives 204.8. With ipf(1000) per step the scripts thought ~7x less per game-s: Hawk's guard picked its
+// post (thousands of topo() samples) and left its factory ~2 s later (95.2 vs 93.2 game-s), and the balance moved
+// (Blitz 30 / Hawk 10; Blitz won every quick game).
+// Every program's ipf() is its value before 12-10 (1000; the referee 5000) times CbIpfFactor(): one factor for both
+// teams and the neutral referee. 7 = the opening's ratio, rounded (1,488 / 204.8 = 7.3; quick 6.8, stock 8.2; whole
+// games 5.9). 1 = ipf as on 13b53de. IPF=<factor> tools/install_cb.sh overrides it.
+
+int CbIpfFactor() { return 7; }
