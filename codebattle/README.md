@@ -145,7 +145,7 @@ can play either side.
 |---|---|---|
 | base | `cb_a_base.txt` (`CB_A_Base`) | `cb_b_base.txt` (`CB_B_Base`) |
 | build order | Converter → BotFactory → PowerPlant → [research Shooter if needed] → shooter → PowerStation → shooters | (12-09) Converter → BotFactory → PowerPlant → [research Shooter, Winged] → guard → PowerStation → flyers; RepairCenter after 3 units; keeps 2 guards. (Until 12-09 the PowerStation came second, so the first guard was finished ~55 s after Blitz's first shooter and was shot inside the factory.) |
-| units | WheeledShooter (`cb_a_shooter.txt`): attacks the moment it is powered; priority: armed enemies within 45 m > **enemy grabber** > BotFactory > power buildings > rest; anti-air back-off | guard (`cb_b_guard.txt`, Tracked or Wheeled): never leaves the base (70-m leash around its factory), kills raiders. (12-09) Its post is at the edge of our plateau, where the line-of-fire check sees the most of the river crossing (`hkPickPost`, logged `post= clear=n/18`); from the post it fires at targets up to 45 m away when the line is clear instead of driving down the bank. Flyer (`cb_b_flyer.txt`, WingedShooter): hovers 14 m up, rallies in pairs, then hunts (armed > grabber > factory > …) from 16–34 m |
+| units | WheeledShooter (`cb_a_shooter.txt`): attacks the moment it is powered; priority: armed enemies within 45 m > **enemy grabber** > BotFactory > power buildings > rest; anti-air back-off; (12-10) opens fire at armed ground enemies from up to 45 m on a clear line (shared opening range, below) | guard (`cb_b_guard.txt`, Tracked or Wheeled): never leaves the base (70-m leash around its factory), kills raiders. (12-09) Its post is at the edge of our plateau, where the line-of-fire check sees the most of the river crossing (`hkPickPost`, logged `post= clear=n/18`); from the post it fires at targets up to 45 m away when the line is clear instead of driving down the bank. Flyer (`cb_b_flyer.txt`, WingedShooter): hovers 14 m up, rallies in pairs, then hunts (armed > grabber > factory > …) from 16–34 m |
 | grabber | (since 12-10, brief-06 lever 1) Hawk's flee rule, the same code (until 12-10: always working) | runs to the back of the base while an armed enemy is within 30 m |
 
 What both do:
@@ -158,6 +158,15 @@ What both do:
   in range (B's guard: inside its leash); after 3 blocked tries on one target it is skipped for 20 s.
   `LOF=0 tools/run_cb.sh ...` = log only (fires as before; the "before" measurement). Logs: `CBLOF ...` for
   the first 6 blocked bursts per unit, `lof= rep= skip=` in the 30-s unit lines.
+- **Opening range (12-10, brief-07, the human: "equal opening range"; shared `ai/shared/cb_range.txt`, appended to
+  `cb_a_shooter.txt` and `cb_b_guard.txt` after `cb_lof.txt`).** A ground shooter stops to fire at a ground target
+  within 34 m (40 m for buildings); beyond that and closer than 45 m (`OpenRange()`) it stops and fires too when the
+  line of fire to the aim point is clear of terrain (`lofClearLine`), else it keeps closing. Hawk's guard applies it
+  only at its post (any ground target; its 12-09 rule, `HkPostRange()` = `OpenRange()`), Blitz's shooter against armed
+  enemies (`BzOpenRange()`; false = drive on to 34 m first, as before 12-10). While it holds, it fires burst after
+  burst, re-checking target, range and line before each. Log-only: `CBA unit <id> firstshot tid= cat= d= open=` and
+  `CBB guard <id> firstshot tid= cat= d= post= raid=` (first burst at an armed enemy), `open=` (Blitz bursts at armed
+  ground targets from beyond 34 m) in Blitz's 30-s unit lines.
 - **Rebuild anything destroyed**, in priority order.
 - (12-09) Serving a cell: after the drive to the factory the grabber checks again that the new unit is still
   there (a unit shot meanwhile burns, invisible to radar). Before, the grabber dropped the cell into the burning
@@ -547,7 +556,8 @@ base (N=2 per assignment).
 
 - `ai/cb_referee.txt`, `ai/cb_a_base.txt`, `ai/cb_a_shooter.txt`, `ai/cb_b_base.txt`, `ai/cb_b_guard.txt`,
   `ai/cb_b_flyer.txt`: the programs. `ai/shared/cb_lof.txt`: the line-of-fire block both ground shooters
-  get at install (not a program by itself).
+  get at install (not a program by itself); `ai/shared/cb_range.txt` (12-10): the opening range, the same way;
+  `ai/shared/cb_flee.txt` (12-10): the grabbers' flee rule, appended to both bases.
 - `level/levels/battles/chapter001/level004/{scene.txt,help/help.E.txt}`: the level.
 - `saves/*/data.sav` + `tools/make_saves.py`: the saves.
 - `tools/install_cb.sh`, `tools/run_cb.sh`, `tools/cbresult.py`: install, run, score.

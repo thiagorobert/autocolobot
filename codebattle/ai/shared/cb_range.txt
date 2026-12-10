@@ -1,0 +1,26 @@
+// ================================================================ shared: the opening range (cb_range.txt)
+// tools/install_cb.sh appends this block to the ground shooters' programs (cb_a_shooter.txt, cb_b_guard.txt), after
+// cb_lof.txt (it uses lofClearLine and LofGunH from there), so both strategies open fire by one rule.
+// (12-10, brief-07, the human: "equal opening range".) Until 12-10 only Hawk's guard had it (from its post,
+// HkPostRange() 45 m, the 12-09 rebalance); Blitz's shooter drove on until it was within 34 m of anything armed. In the
+// 12-09 late and 12-10 probes that decided the first fight: the guard won it ~85 % of the time, and Blitz's first
+// shooter died a median 12.5 s after leaving its factory, having fired one burst against the guard's seven.
+//
+// The rule: a ground shooter normally stops to fire at a ground target within its base range (34 m for units, 40 m
+// for buildings). Beyond that and closer than OpenRange() m it stops and fires too when the line of fire from its
+// muzzle to the aim point is clear of terrain (lofClearLine). Otherwise it keeps closing. Each caller decides when
+// the rule applies: Hawk's guard only at its post (any ground target), Blitz's shooter against armed enemies
+// (switch BzOpenRange() in cb_a_shooter.txt; false = the 34-m behaviour of before 12-10).
+
+float OpenRange() { return 45; }   // m: the opening range on a clear line
+
+// the range at which to stop and fire at ground target t (aim point up m above its base), given the base range
+float object::orRange(object t, float base, float up)
+{
+  if (t == null) return base;
+  point tp = t.position;
+  float d = distance2d(position, tp);
+  if (d <= base or d >= OpenRange()) return base;
+  if (lofClearLine(position, position.z + LofGunH(), tp, tp.z + up)) return OpenRange();
+  return base;
+}

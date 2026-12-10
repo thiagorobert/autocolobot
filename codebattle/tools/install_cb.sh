@@ -3,7 +3,7 @@
 # datadir), so nothing in the shared datadir or in ~/.local/share/colobot (the volcano save) changes:
 #   $CB_SAVEDIR/savegame/thiago/saveTropica3/data.sav      <- saves/<variant>/data.sav
 #   $CB_SAVEDIR/ai/cb_*.txt                                 <- ai/cb_*.txt   (script1= and factory() programs)
-#                                                              + ai/shared/cb_lof.txt appended to the ground shooters
+#                                                              + ai/shared/cb_lof.txt + cb_range.txt appended to the ground shooters
 #                                                              + ai/shared/cb_flee.txt appended to both bases
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
@@ -29,6 +29,8 @@ LOF=${LOF:-1}
 case "$LOF" in 0|1) ;; *) echo "LOF must be 0 or 1" >&2; exit 1;; esac
 for f in cb_a_shooter.txt cb_b_guard.txt; do
   sed "s/^int LofMode() { return [01]; }/int LofMode() { return $LOF; }/" "$HERE/ai/shared/cb_lof.txt" >> "$SAVEDIR/ai/$f"
+  # shared opening range (12-10, brief-07): the guard's 45-m rule, used by both ground shooters (needs cb_lof.txt)
+  cat "$HERE/ai/shared/cb_range.txt" >> "$SAVEDIR/ai/$f"
 done
 # shared grabber flee rule (12-10, brief-06): appended to both base programs (each has its own on/off switch)
 for f in cb_a_base.txt cb_b_base.txt; do
