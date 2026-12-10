@@ -441,6 +441,26 @@ base (N=2 per assignment).
     Converter at 755. Its grabber stayed alive.
 - Smoke game before the batch (stock-B1-20261209092435, the new Hawk): Hawk won by KO at 714.
 
+### 12-09 evening: stalemate rule (a), energy checks, Hawk 2b; 40 games (brief-04)
+- Scripts at f4760cc (branch ac/20261209-stalemate-energy), decay 8 s, LOF=1, N = 10 per start type, 15:03–16:27.
+  (3 earlier starts, 22 games, were discarded for guard bugs found in them: raid window open at t=0; the silent
+  energyCell runtime error; raids without energy.)
+
+  | start | team 1 (south) | team 2 (north) | winners | reasons | median game-s (range) |
+  |---|---|---|---|---|---|
+  | quick-A1 | Blitz | Hawk | Hawk 7, Blitz 3 | 8 ko, 2 ko-eco | 183 (143–249) |
+  | quick-B1 | Hawk | Blitz | Blitz 8, Hawk 2 | 10 ko | 143 (142–841) |
+  | stock-A1 | Blitz | Hawk | Hawk 6, Blitz 4 | 8 ko, 2 ko-eco | 563 (429–631) |
+  | stock-B1 | Hawk | Blitz | Blitz 7, Hawk 3 | 4 ko, 6 ko-eco | 448 (304–578) |
+
+- **Blitz 22, Hawk 18; 0 timeouts (was 2/20), 0 draws; ko 30, ko-eco 10 (all Hawk: Converter lost), ko-energy 0.**
+- **Team 2 (north) won 28/40 (p = 0.017)**: Hawk's north guard won its first fight in 18/20 games, the south one in 4/20,
+  because the fixed detour corner (−17,−30) makes it meet Blitz's first shooter while still driving. `HkDetour()` 2
+  (around the blocking building) is the proposed fix, not yet run.
+- Raids: 22 (all after a top-up); 16 killed Blitz's grabber, and Hawk won all 16 of those games. Ends: energy 17, shield 5.
+- Energy: 6 `noenergy` holds (Blitz shooters), `nofire=0`: no more empty-gun spin.
+- Guns: Blitz shooter ground 19% / hit 76%; Hawk guard 27% / 73% (was 48% / 50%); flyer 51% / 50%.
+
 ## Files
 
 - `ai/cb_referee.txt`, `ai/cb_a_base.txt`, `ai/cb_a_shooter.txt`, `ai/cb_b_base.txt`, `ai/cb_b_guard.txt`,
