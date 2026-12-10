@@ -20,6 +20,10 @@ float BULLET() { return 50.0; }   // PARTIGUN1 speed 200 world/s = 50 CBOT/s (2 
 extern void object::Flyer()
 {
   errmode(0);
+  // Intro (2026-12-09 eve, brief-05 s3): with the scene line "AutocamIntro live=1" the world runs during the autocam
+  // intro flyover; stay on the ground until it ends (introactive(), engine CBOT signal; never true without that line,
+  // with AUTOCAM off or INTRO=0, and inert in a frozen intro).
+  while (introactive()) wait(0.5);
   jet(1);
   wait(1.5);
   // log-only telemetry: ant bursts fired / ant bursts after which the ant was dead / queen bursts

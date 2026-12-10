@@ -1,0 +1,44 @@
+Title.E text="Volcano Arena — Big"
+Resume.E text="Storm the volcano island!"
+ScriptName.E text="VolcanoTank"
+Instructions name="%lvl%/help/help.%lng%.txt"
+Satellite name="%lvl%/help/report.%lng%.txt"
+HelpFile name="cbot.txt"
+EndingFile win=-1 lost=-1
+Audio filename="music003.ogg"
+
+#Include file="%chap%/planet.txt"
+
+// 4x bigger terrain: 641x641 heightmap, world=12800x12800, scene range ±1600
+TerrainGenerate mosaic=40 brick=4 size=20 vision=800 depth=1 hard=0.5
+
+TerrainRelief image="relief_volcano_big.png" factor=1.0
+TerrainWater image="water16.png" level=8.0 moveX=1.0 moveY=0.5 color=0.000;0.400;0.800;0.000
+
+#Include file="%chap%/terrain.txt"
+TerrainCreate
+
+GroundSpot color=0.500;0.400;0.300 min=-10 max=60 smooth=10
+MaxFlyingHeight max=150
+// Autocolobot (2026-12-09 eve, brief-05 s3; v5-dry-ants and v5-aim, which inherit it): the autocam intro flyover
+// does not freeze the world; the tanks and the flyer hold on the CBOT signal introactive() until it ends, the ants
+// wander meanwhile (engine; stock: no such line). Otherwise this is volcano-arena/scene/scene.txt.
+AutocamIntro live=1
+MapColor floor=0.500;0.400;0.300 water=0.200;0.400;0.800
+MapZoom factor=4
+LevelController
+
+BeginObject
+
+CreateLight dir=0.0;-1.0;0.0 color=0.63;0.63;0.63 type=Terrain
+CreateLight dir=1.0;0.0;-1.0 color=-0.70;-0.70;-0.70 type=Terrain
+CreateLight dir=-1.0;0.0;1.0 color=1.40;1.40;1.40 type=Terrain
+CreateLight dir=-1.0;-1.0;1.0 color=0.56;0.56;0.56 type=Object
+
+EndMissionTake pos=0.00;0.00 dist=25000.00 type=Me lost=0
+EndMissionTake pos=0.00;0.00 dist=25000.00 type=TrackedShooter lost=0
+EndMissionTake pos=0.00;0.00 dist=25000.00 type=AlienAnt min=0 max=0
+EndMissionTake pos=0.00;0.00 dist=25000.00 type=AlienQueen min=0 max=0
+EndMissionDelay win=2.0 lost=2.0
+
+Camera eye=-700.00;80.00;-700.00 lookat=0.00;40.00;0.00 delay=0
