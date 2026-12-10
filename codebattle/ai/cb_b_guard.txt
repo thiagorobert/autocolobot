@@ -57,6 +57,12 @@ float HkRaidShield() { return 0.4; } // (12-09 eve, approved) shield needed to S
 float HkRaidHomeR() { return 50; }   // m: an armed enemy this close to our base (home) ends the raid (the river
                                      // axis is ~40 m from home: such an enemy has crossed to our side)
 bool HkRaidNoEco() { return true; }  // also raid when we have no grabber left (nothing to cover, nothing to build)
+int HkRaidCover() { return 2; }      // what covers the base during a raid: 1 = another armed unit of ours at home,
+                                     // our factory producing, a finished unit waiting for its cell, or no grabber
+                                     // (until 12-10); 2 = (12-10, brief-06 lever 2) only a POWERED armed unit of ours
+                                     // at home (able to fire, within HkLeash() of home), or no grabber: the raid waits
+                                     // until our next unit is powered (all 27 raids of the 12-09 late probe started on
+                                     // "factory" cover)
 int HkDetour() { return 2; }        // post trip past our own buildings: 1 = via the fixed corner (factory x, post y;
                                      // the 12-09 probe: the south guard then lost its first fight in 16/20 games),
                                      // 2 = around the blocking building on the side the straight line passes (default
@@ -473,7 +479,7 @@ float object::hkLiveArmedNear(point p, float r)
 }
 
 // why the base is covered while we are away ("" = it is not): another armed unit of ours at home, our factory
-// producing (busy, or a finished unit waiting for its cell), or no grabber left (HkRaidNoEco)
+// producing (busy, or a finished unit waiting for its cell; HkRaidCover() 1 only), or no grabber left (HkRaidNoEco)
 string object::hkCover(point home)
 {
   object[] f = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
@@ -485,7 +491,8 @@ string object::hkCover(point home)
     if (!hkCanFire(o)) continue;
     if (distance2d(o.position, home) < HkLeash()) return "armed:" + o.id;
   }
-  object fac = radar(BotFactory, 0, 360, 0, 1000, 1, FilterFriendly);
+  object fac = null;
+  if (HkRaidCover() == 1) fac = radar(BotFactory, 0, 360, 0, 1000, 1, FilterFriendly);
   if (fac != null)
   {
     if (fac.busy()) return "factory";
