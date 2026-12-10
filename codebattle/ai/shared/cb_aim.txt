@@ -13,13 +13,23 @@
 // (the "65 % of the guard's particles into the river bed" of 12-10, which that day's range report misread as the gun's
 // downward spread ending short; aiming HIGHER, as proposed there, would have missed more).
 //
-// The rule: before a burst, lower the gun by the measured rise of the shooter's own chassis (AimRiseDeg; 0 for
-// wheels), so all emissions but the first leave on the aim point. AimRiseMode(): 0 = off (as before 12-10 eve);
-// 1 = only at a target below the shooter (aim point >= AimBelow() m under the muzzle; the approved scope, default);
-// 2 = every target. AIM=0|1|2 tools/install_cb.sh overrides it.
+// Second effect (measured the same evening, deterministic first fights of quick-A1/quick-B1): the gun hit test is generous
+// upwards but terrain kills low shots. A unit is hit when a 2.5-m particle step passes within 1.25 m of its crash sphere
+// (0.75 m up, radius 1.125: both shooters) or ends within 2.25 m of its base, i.e. anywhere up to ~3.1 m above its base;
+// but a step that ends 0.5 m under the terrain deletes the particle BEFORE the hit test (particle.cpp). A steep line down
+// aimed at +0.8 m ends its steps in the ground at the target: the south guard firing -16 deg from 31 m landed 62 of 81 with
+// its climbing (+4.1 deg, passing ~3.0 m up) emissions, 48 of 81 with them lowered onto +0.8. At 37 m and -10 deg (north)
+// the climb passes ~3.45 m up (over the unit: 35 of 81), on the aim 72 of 81.
+//
+// The rule: at a target below the shooter (aim point >= AimBelow() m under the muzzle) aim at AimBelowUp() m above its base
+// (the middle of the hit volume, above the terrain kill) instead of +0.8, AND before every such burst lower the gun by
+// the measured climb of the shooter's own chassis (AimRiseDeg; 0 for wheels), so all emissions but the first leave on
+// that aim point. AimRiseMode(): 0 = off (as before 12-10 eve); 1 = both at targets below (the approved scope, default);
+// 2 = 1 + the climb compensation at every target. AIM=0|1|2 tools/install_cb.sh overrides it.
 
 int AimRiseMode() { return 1; }
 float AimBelow() { return 2; }      // m: the aim point at least this far under the muzzle counts as "below"
+float AimBelowUp() { return 2.0; }  // m above the base of a target below: where to aim (was +0.8 for units)
 
 // the measured burst rise of a chassis, deg (TrackedShooter: median of 46 logged bursts; wheels re-set their tilt)
 float AimRiseDeg(int cat)
@@ -35,4 +45,12 @@ float object::aimRiseComp(float dz)
   if (AimRiseMode() == 0) return 0;
   if (AimRiseMode() == 1 and dz > -AimBelow()) return 0;
   return AimRiseDeg(category);
+}
+
+// the aim height (m above the target's base) for a target whose aim point at height up is dz m above our muzzle
+float aimUpBelow(float up, float dz)
+{
+  if (AimRiseMode() == 0) return up;
+  if (dz > -AimBelow() or up >= AimBelowUp()) return up;
+  return AimBelowUp();
 }

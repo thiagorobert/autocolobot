@@ -237,6 +237,9 @@ int object::bzShoot(object t, float dur)
   float up = bzAimUp(t.category);
   float dh = distance2d(position, p);
   float dz = (p.z + up) - (position.z + BzGunH());
+  float dzb = dz;                                // (12-10 eve) shared cb_aim.txt: a target below (by the old aim point)
+  up = aimUpBelow(up, dzb);                      // gets a higher aim point
+  dz = (p.z + up) - (position.z + BzGunH());
   float tf = sqrt(dh * dh + dz * dz) / BzBullet() + 0.15;
   point q = p;
   q.x = p.x + v.x * tf;
@@ -252,7 +255,7 @@ int object::bzShoot(object t, float dur)
   if (bzFriendInLine(q, av, qh)) return 0;
   bool lof = lofClearLine(position, position.z + BzGunH(), q, q.z + up);
   if (!lof and LofMode() == 1) return 4;
-  aim(av - aimRiseComp(dzq), 0);                 // (12-10 eve) shared cb_aim.txt: burst-rise compensation; aim(av, 0) before
+  aim(av - aimRiseComp(dzb), 0);                 // (12-10 eve) shared cb_aim.txt: chassis climb compensation; aim(av, 0) before
   if (fire(dur) != 0) return 6;
   if (!lof) return 5;
   return 1;
