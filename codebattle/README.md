@@ -303,6 +303,33 @@ Neither lever reaches "no strategy ≥ 30/40". The first fight decides the game:
 factory, having fired one burst (27 particles) against the guard's seven. Tools: `$RT/logs/cb6/tools/` (probe.py,
 firstfight.py, grabkill.py).
 
+### 4d. Equal opening range, 12-10 (brief-07), N = 10 per start type, lever 1 on, lever 2 off, LOF=1, decay 8 s
+Blitz's shooter fires at an armed ground enemy from up to 45 m on a clear line, by the guard's rule (shared `cb_range.txt`).
+Binary: the §7 build (facb456's engine, native variable step), as the 12-10 lever probes.
+
+| | lever 1 (4b58490) | lever 1 + 2 (2fea2ce) | **lever 1 + equal range, lever 2 off (6cb550d)** |
+|---|---|---|---|
+| Hawk / Blitz | 35 / 4 (N=39) | 31 / 9 | **19 / 21** (p = 0.88) |
+| south / north wins (p) | 19 / 20 (1.0) | 21 / 19 (0.88) | **37 / 3** (p < 0.0001) |
+| per start: quick-A1 / quick-B1 / stock-A1 / stock-B1 | H9 / H10 / H9 / H7 | H9 / H10 / H6 / H6 | **B9 / H9 / B10 / H9** |
+| Hawk's first guard wins the first fight: as south / as north | 16/19, 18/20 | 17/20, 16/20 | **15/20, 1/20** |
+| range at the first shot at an armed enemy, median: Blitz / guard | – / – | – / – | 41 / 39 m (Hawk north), 33.5 / 33 m (Hawk south) |
+| Blitz's first shooter never fired at an armed enemy | – | – | 0/20 (Hawk north), 10/20 (Hawk south) |
+| raids (Blitz grabber killed in them) | 30 (22) | 11 (5) | 13 (10) |
+
+**Strategies are even, but the side decides (each strategy wins 18–19 of 20 as south, 1–2 of 20 as north).** Two map effects:
+1. **Hawk north:** its guard reaches its post (x = -16, 24 m from its factory) before Blitz's first shooter arrives
+   (posted in 16/20). Blitz, crossing near x = -8, sees that post at ~41 m on a clear line, stops and fires first (14/20).
+   Firing **down** from the bank edge at a unit in the river bed, the guard puts 59–65 of its first 81 particles into the
+   river bed (16–22 hits), while Blitz, firing **up**, loses 2–6 and lands 101 (= the kill). The posted north guard lost
+   all 16 such fights.
+2. **Hawk south:** its post is at x = +4, 32 m from its factory behind the Converter detour (94 unsticks in 20 games, north
+   5). The guard meets Blitz before it is posted (12/20) and wins 10 of those 12. Blitz, low in the deeper river (topo -6 at
+   x = 4 vs -3 at x = -16), has no clear line up the south bank: in 10/20 games it never fired at the guard.
+The map itself is nearly mirror-symmetric (|dh| 0.5 m on average); the guards' posts (chosen by `hkPickPost`'s score) are not.
+Next steps proposed, not run (the human decides): a shared downhill aim point (aim higher at a target well below the gun,
+both teams), then symmetric guard posts. Tools: `$RT/logs/cb7/tools/` (probe.py, firstfight.py with ranges and posts).
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`
