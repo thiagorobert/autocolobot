@@ -90,9 +90,18 @@ bool CTaskFire::EventProcess(const Event &event)
         power->SetEnergy(energy);
     }
 
-    if ( m_lastParticle+0.05f <= m_time )
+    // Autocolobot (2026-12-10): a fire() always fires. Stock emits a burst's first bullet once its time reaches
+    // 0.05 s, but ends the burst once its progress (the same time x 1/duration) reaches 1. Both are float32 sums of
+    // the steps, so a fire(0.05) can reach progress 1.0 at time 0.0499999 and end with no bullet: every burst with a
+    // fixed step dividing 0.05 s (0.005), and ~half of them in Chrome at 60 Hz, whose quantized frame times often
+    // sum to exactly 50.0 ms. So the step that ends a burst with no bullet yet emits it. Bursts that already fired
+    // are unchanged. Original: if ( m_lastParticle+0.05f <= m_time )
+    const bool acLate = m_progress >= 1.0f && !m_bFired;
+    if ( m_lastParticle+0.05f <= m_time || acLate )
     {
+        if (m_lastParticle+0.05f > m_time) s_acLate++;  // Autocolobot (log only): emitted by the rule above
         m_lastParticle = m_time;
+        m_bFired = true;
         m_acBullets++;  // Autocolobot (log only)
 
         if ( m_bOrganic )
@@ -366,9 +375,9 @@ Error CTaskFire::IsEnded()
     if ( m_bError )  return ERR_STOP;
     if ( m_progress < 1.0f )  return ERR_CONTINUE;
 
-    // Autocolobot (log only, 2026-12-10): count the bursts that end with no bullet. The first bullet comes once the
-    // burst's time reaches 0.05 s, but it ends when its progress reaches 1; when the steps' float sums land on
-    // 0.0499999 vs 1.0 (a fixed step dividing 0.05 s, or quantized browser frame times) a fire(0.05) fires nothing.
+    // Autocolobot (log only, 2026-12-10): count the bursts that end with no bullet. Before the rule in EventProcess
+    // (a burst's last step emits its pending bullet) a fire(0.05) fired nothing when the steps' float sums landed on
+    // 0.0499999 vs 1.0 (a fixed step dividing 0.05 s, or quantized browser frame times); with it this stays 0.
     s_acBursts++;
     if (m_acBullets == 0) s_acEmpty++;
 
@@ -378,6 +387,7 @@ Error CTaskFire::IsEnded()
 
 int CTaskFire::s_acBursts = 0;
 int CTaskFire::s_acEmpty = 0;
+int CTaskFire::s_acLate = 0;
 
 // Suddenly ends the current action.
 
