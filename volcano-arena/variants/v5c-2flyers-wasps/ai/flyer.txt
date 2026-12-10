@@ -16,6 +16,11 @@
 //    the queens on a ring, each from its own bearing (id), so the squad does not stack up
 float GUNH() { return 1.6; }      // muzzle height above own position.z (cannon part y=5.3+1 world / 4)
 float BULLET() { return 50.0; }   // PARTIGUN1 speed 200 world/s = 50 CBOT/s (2 s life = 100 CBOT)
+// Queen log (2026-12-10, brief-07 §3, log only; QLOG() false = off): "QSHOT <id> q=<qid> d=<m> kind=W" when the queen it
+// engages changes; "FLYQ <id> q=<qid> dur=<s> b=<bursts> d=<m>" after each queen engagement; "FGOAL <id> q=<qid> d=<m>"
+// when the queen it travels to changes; the 30-s FLY line gains "wb=" (wasp engagements) and game-s spent on
+// "tq=" queens / "ta=" ants / "tw=" wasps / "tt=" travelling.
+bool QLOG() { return true; }
 
 extern void object::Flyer()
 {
@@ -31,13 +36,22 @@ extern void object::Flyer()
   int nak = 0;
   int nqb = 0;
   float tlog = abstime() + 30;
+  int nwb = 0;            // queen log (QLOG): wasp engagements, time split, last queen engaged / travelled to
+  float tq = 0;
+  float ta = 0;
+  float tw = 0;
+  float tt = 0;
+  int lastQ = -1;
+  int lastG = -1;
 
   while (true)
   {
     hold_altitude(10);
     if (abstime() > tlog)
     {
-      message("FLY " + id + " ab=" + nab + " ak=" + nak + " qb=" + nqb);
+      if (QLOG()) message("FLY " + id + " ab=" + nab + " ak=" + nak + " qb=" + nqb + " wb=" + nwb + " tq=" + round(tq)
+                          + " ta=" + round(ta) + " tw=" + round(tw) + " tt=" + round(tt));
+      else message("FLY " + id + " ab=" + nab + " ak=" + nak + " qb=" + nqb);
       tlog = abstime() + 30;
     }
 
@@ -46,10 +60,30 @@ extern void object::Flyer()
     if (t == null) t = radar(AlienQueen, 0, 360, 0, 60);
     if (t != null)
     {
+      int tcat = t.category;
+      int tid0 = t.id;
+      float te0 = abstime();
+      float tdist = distance2d(position, t.position);
+      if (QLOG() and tcat == AlienQueen and tid0 != lastQ)
+      {
+        lastQ = tid0;
+        message("QSHOT " + id + " q=" + tid0 + " d=" + round(tdist) + " kind=W");
+      }
       int r = engage(t);
       nqb = nqb + r / 1000;
       if (r % 1000 >= 1) nab = nab + 1;
       if (r % 1000 == 2) nak = nak + 1;
+      if (QLOG())
+      {
+        float te = abstime() - te0;
+        if (tcat == AlienQueen)
+        {
+          tq = tq + te;
+          message("FLYQ " + id + " q=" + tid0 + " dur=" + round(te * 10) / 10 + " b=" + r / 1000 + " d=" + round(tdist));
+        }
+        else if (tcat == AlienWasp) { tw = tw + te; nwb = nwb + 1; }
+        else ta = ta + te;
+      }
       continue;
     }
 
@@ -71,11 +105,18 @@ extern void object::Flyer()
     if (goal != null)
     {
       float gd = distance2d(position, gp);
+      float tv0 = abstime();
+      if (QLOG() and goal.category == AlienQueen and goal.id != lastG)
+      {
+        lastG = goal.id;
+        message("FGOAL " + id + " q=" + goal.id + " d=" + round(distance2d(position, goal.position)));
+      }
       turn(direction(gp));
       motor(1, 1);
       if (gd > 200) wait(3);
       else wait(1);
       motor(0, 0);
+      tt = tt + abstime() - tv0;
     }
     else
     {

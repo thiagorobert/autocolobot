@@ -18,6 +18,11 @@
 // reach the plateau side by side (12-09: 64 % and 18 % of the tanks' fire into own bots in 2 of 10 games).
 // LOF() false = the cone, as before 12-10.
 bool LOF() { return true; }
+// Queen log (2026-12-10, brief-07 §3, log only; QLOG() false = off): "TNKQ <id> plateau t= r= h=" once, when the tank
+// first comes within 160 m of the map centre (the summit plateau); "TNKQ <id> contact t= <qid>:<m> ..." once at its
+// first contact, with its distance to every live queen; "QSHOT <id> q=<qid> d=<m> kind=T" whenever the queen it fires
+// at changes; "qsh= qbl=" (queen shots fired / held by the line-of-fire check) appended to the 30-s TNK line.
+bool QLOG() { return true; }
 float GUNH() { return 1.6; }      // muzzle height above position.z (cannon part y=5.3 + muzzle 1, world/4)
 float BULLET() { return 50.0; }   // PARTIGUN1 200 world/s = 50 CBOT/s
 
@@ -59,6 +64,10 @@ extern void object::VolcanoTank()
   int stuck = 0;
   int nsh = 0;
   int nbl = 0;
+  int nqsh = 0;           // queen log: queen shots fired / blocked by a squadmate (QLOG)
+  int nqbl = 0;
+  int lastQ = -1;         // queen log: the queen we last fired at
+  bool onPlateau = false;
   float tlog = abstime() + 30;
 
   bool moving = false;    // smooth mode: the last step commanded driving (not shooting)
@@ -126,10 +135,22 @@ extern void object::VolcanoTank()
     }
     if (abstime() > tlog)
     {
-      message("TNK " + id + " sh=" + nsh + " bl=" + nbl);
+      if (QLOG()) message("TNK " + id + " sh=" + nsh + " bl=" + nbl + " qsh=" + nqsh + " qbl=" + nqbl);
+      else message("TNK " + id + " sh=" + nsh + " bl=" + nbl);
       tlog = abstime() + 30;
     }
 
+    if (QLOG() and !onPlateau)
+    {
+      point c0 = position;
+      c0.x = 0; c0.y = 0;
+      if (distance2d(position, c0) < 160)
+      {
+        onPlateau = true;
+        message("TNKQ " + id + " plateau t=" + round(abstime() - t0) + " r=" + round(distance2d(position, c0))
+                + " h=" + round(topo(position) + 8));
+      }
+    }
     object queen = radar(AlienQueen, 0, 360, 0, 5000);
     float qdist = 9999;
     float qdir = 0;
@@ -250,8 +271,13 @@ extern void object::VolcanoTank()
     if (qclose != null)
     {
       contact_log(tel, t0);
-      if (shoot(qclose, 0.05) == 1) nsh = nsh + 1;
-      else { nbl = nbl + 1; sidestep(); }
+      if (QLOG() and qclose.id != lastQ)
+      {
+        lastQ = qclose.id;
+        message("QSHOT " + id + " q=" + qclose.id + " d=" + round(distance2d(position, qclose.position)) + " kind=T");
+      }
+      if (shoot(qclose, 0.05) == 1) { nsh = nsh + 1; nqsh = nqsh + 1; }
+      else { nbl = nbl + 1; nqbl = nqbl + 1; sidestep(); }
       continue;
     }
 
@@ -533,6 +559,13 @@ void object::contact_log(float[] tel, float t0)
 {
   if (tel[5] != 0) return;
   tel[5] = 1;
+  if (QLOG())
+  {   // queen log: distance to every live queen at our first contact
+    object[] qs = radarall(AlienQueen, 0, 360, 0, 5000);
+    string qd = "";
+    for (int i = 0; i < sizeof(qs); i = i + 1) qd = qd + " " + qs[i].id + ":" + round(distance2d(position, qs[i].position));
+    message("TNKQ " + id + " contact t=" + round(abstime() - t0) + qd);
+  }
   message("TNKDRV " + id + " contact t=" + round(abstime() - t0) + " turns=" + tel[0] + " stops=" + tel[1]
           + " hdg=" + round(tel[2]) + " rev=" + tel[3] + " smooth=" + SMOOTH());
 }
