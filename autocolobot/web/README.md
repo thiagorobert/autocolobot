@@ -169,6 +169,11 @@ autocolobot/web/deploy-thiago-pub.sh --site $BUILD_DIR/site --play $BUILD_DIR/pl
   `/autocolobot/` works with no CloudFront change; S3 redirects `/autocolobot` to `/autocolobot/`) and as
   `autocolobot/index.html`, `Cache-Control: no-cache`, uncompressed (CloudFront compresses HTML). Pages
   are uploaded last; old hashed files stay. The invalidation names only the pages and the redirects.
+- **A page-only change** (same engine and pack, so the hashed files are already published): give only the
+  site that changed (`--site` and `--play` are each optional) and `--pages-only`. Only that site's two
+  page keys are uploaded and invalidated; before uploading, `--apply` checks with a read-only listing that
+  every hashed file the page names is in the bucket with the staged size (`--check-remote` shows the same
+  check in a dry run).
 - `serve.py` serves a staged upload like the bucket would: each object's headers from
   `_headers.json`, the index document, the `/dir` → `/dir/` redirect, 404s. Use `--https` (a self-signed
   certificate): browsers only offer brotli over HTTPS.
