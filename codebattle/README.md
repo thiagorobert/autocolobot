@@ -275,6 +275,9 @@ Hawk's counterattack rules (`cb_b_guard.txt`; the human approved all three on 12
    (`HkRaidCover()` 1 = rules 5–7 as before). All 27 raids of the 12-09 late probe had started on "factory" cover.
    Measured (40 games, with lever 1): raids 30 → 11, raid kills of Blitz's grabber 21 → 1, Hawk 35/39 → 31/40. Hawk's
    flyer then kills the grabber outside raids (23 games). On the branch it is on (2); the human decides (brief-06 report).
+   **(12-10, brief-07) The human turned lever 2 off: `HkRaidCover()` is 1 again** (rules 5–7, as before lever 2). Why:
+   no significant gain (Blitz 4/39 → 9/40, p ≈ 0.23), longer stock games (median 436 → 529 game-s, two over 1,250), and
+   only Hawk south ever raided under it (11/0). Lever 1 (the shared flee rule) stays.
 
 ### 4c. Balance probes of 12-10 (brief-06), N = 10 per start type, LOF=1, decay 8 s
 | | 12-09 late (eddfefd) | lever 1: Blitz grabber flees (4b58490) | lever 1 + 2: raid cover = a powered unit (2fea2ce) |
