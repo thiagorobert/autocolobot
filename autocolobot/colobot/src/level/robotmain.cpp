@@ -2030,9 +2030,13 @@ void CRobotMain::LogAutocolobotStatus()
     // simms = wall ms per simulation step (moving average), so 1000 / simms steps per real s is what this machine can
     // compute (speed 4 with the 0.005 fixed step needs 800).
     // (Since 2026-12-10; log only. With the fixed step, fps counts steps, not frames.)
-    // rtf uses the application's exact (integer ns) game clock: m_gameTime is a float, and near the volcano save's
-    // t=5000 s one 0.005-s step adds only 0.00488 to it (float32 rounding; stock), which the step= field shows.
+    // rtf uses the application's exact (integer ns) game clock: m_gameTime is a float, and near the old volcano save's
+    // t=5000 s one 0.005-s step added only 0.00488 to it (float32 rounding; stock), which the step= field showed
+    // (before 2026-12-10's clock carry and the volcano saves' start at t=0).
     // With the fixed step fps = steps per wall second (a frame may run no step, and its real time would be missed).
+    // clk = abstime() - the exact sum of the steps since the level loaded, in game ms (2026-12-10): how far the float
+    // clock CBOT reads has drifted. With the carry (COLOBOT_CLOCK_CARRY, the default) at most half the clock's
+    // resolution; without it the rounding errors pile up.
     const long long realNow = m_app->GetRealAbsTime(), gameNow = m_app->GetExactAbsTime();
     const float wall = (realNow - m_acStatusReal0) / 1e9f;
     float rtf = m_acStatusCount > 0 && wall > 0.0f ? (gameNow - m_acStatusGame0) / 1e9f / (wall * m_app->GetSimulationSpeed()) : 0.0f;
@@ -2040,9 +2044,9 @@ void CRobotMain::LogAutocolobotStatus()
     m_acStatusReal0 = realNow;
     m_acStatusGame0 = gameNow;
     m_acFrames = 0; m_acFramesReal = 0.0f; m_acFramesGame0 = m_gameTime;
-    GetLogger()->Info("ACSTATUS t=%.1f ts=%d ws=%d ants=%d queens=%d tsh=%.3f qsh=%.3f me=%d ten=%.3f wsh=%.3f wen=%.3f fps=%.0f step=%.4f rtf=%.2f drop=%.1f simms=%.3f\n",
+    GetLogger()->Info("ACSTATUS t=%.1f ts=%d ws=%d ants=%d queens=%d tsh=%.3f qsh=%.3f me=%d ten=%.3f wsh=%.3f wen=%.3f fps=%.0f step=%.4f rtf=%.2f drop=%.1f simms=%.3f clk=%.3f\n",
                       m_gameTime, ts, ws, ants, queens, tsh, qsh, me, ten, wsh, wen, fps, step, rtf, m_app->GetFixedStepDropped(),
-                      m_app->GetStepCostMs());
+                      m_app->GetStepCostMs(), (m_gameTime - m_acGameTimeExact) * 1000.0);
     LogAcGun();
 
     // Every 3rd status (~30 game-s): positions, for diagnosing stalls.
@@ -2807,12 +2811,15 @@ bool CRobotMain::EventFrame(const Event &event)
 
         if (!m_pause->IsPauseType(PAUSE_ENGINE) && !m_movieLock)
         {
-            // Autocolobot (2026-12-10): with the fixed step (COLOBOT_FIXED_STEP) the game clock carries its float
-            // rounding: m_gameTime is a float, and near the volcano save's t=4800 s it can only move in steps of
-            // 2^-11 s, so e.g. each 0.005-s step added 0.00488 and the clock CBOT reads (abstime()) ran 2.4% slow
-            // against the physics. With the carry it stays within one rounding step of the true sum. Variable steps
-            // keep the stock sum (their rounding errors vary, e.g. ~+3% at the native 0.0052). Original: the plain sum.
-            if (m_app->IsFixedStep())
+            // Autocolobot (2026-12-10): the game clock carries its float rounding (a compensated sum), on every path:
+            // the fixed step and the variable step, autocolobot mode and the stock game (COLOBOT_CLOCK_CARRY=0: off).
+            // m_gameTime (what CBOT's abstime() reads) is a float, so the stock sum rounds every step to the clock's
+            // resolution, and the errors pile up: near the old volcano save's t=4761 s (2^-11 s resolution) a
+            // constant 0.005-s step added 0.00488 (the clock ran 2.4% slow against the physics), 0.0052 added 0.00537
+            // (3.3% fast). With the carry m_gameTime is the float nearest the exact sum: off by at most half its
+            // resolution (0.24 ms at t=4761, 15 us at t=400), never more. Only abstime() changes. Original: the plain
+            // float sum.
+            if (m_app->IsClockCarry())
             {
                 const double t = static_cast<double>(m_gameTime) + event.rTime + m_gameTimeCarry;
                 m_gameTime = static_cast<float>(t);
@@ -2822,6 +2829,7 @@ bool CRobotMain::EventFrame(const Event &event)
             {
                 m_gameTime += event.rTime;
             }
+            m_acGameTimeExact += event.rTime;  // Autocolobot: the exact sum, for ACSTATUS clk= (log only)
             m_gameTimeAbsolute += m_app->GetRealRelTime() / 1e9f;
 
             if (m_missionTimerStarted)
@@ -4209,6 +4217,8 @@ void CRobotMain::CreateScene(bool soluce, bool fixScene, bool resetObject)
         m_input->ResetKeyStates();
         m_time = 0.0f;
         if (m_sceneReadPath.empty()) m_gameTime = 0.0f;
+        m_gameTimeCarry = 0.0;  // Autocolobot: a new clock (0, or the save's gametime) carries nothing
+        m_acGameTimeExact = m_gameTime;
         m_gameTimeAbsolute = 0.0f;
         m_autosaveLast = 0.0f;
         m_infoUsed = 0;
