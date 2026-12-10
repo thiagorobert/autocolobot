@@ -346,8 +346,8 @@ N = 10 per start type, same config as §4d (lever 1, equal range, lever 2 off, L
 
 **Why it moved:** headless code battles used to run ~5,000 frames per real s (step ~0.0008 game-s); under the fixed step they
 run 819 steps per real s (step 0.0049). The scripts run `ipf(1000)` instructions **per step**, so they now get ~6× fewer
-instructions per game-second. Work that cost ~0.3 game-s now costs ~2: Hawk's guard picks its post (`hkPickPost`, thousands
-of `topo()` samples) before it leaves the factory and comes out ~2 s later; quick games then go to Blitz every time, at
+instructions per game-second. Hawk's guard picks its post (`hkPickPost`, thousands of `topo()` samples) before it leaves the
+factory and now comes out ~2 game-s later (median 93.2 → 95.2 game-s, Blitz's shooter 90.4 → 90.3); quick games go to Blitz every time, at
 ~145 game-s, on both sides. Proposed, not run: raise the code battle's `ipf()` ~6× (both teams alike) to give the scripts their
 old instructions per game-second, then re-probe; balance work from now on on the new binary.
 
