@@ -11,7 +11,8 @@ savegame/data.sav derived from v6-all-flyers' save:
               Shield is capped at 1.0 by the engine, so values above 1 become shield=1 plus
               magnifyDamage=1/qshield (q2 = 2000 hits per queen).
 Mixed squads also get scene/scene.txt with the lose condition "no shooter left" (tool=Shooter
-counts WingedShooter + TrackedShooter) instead of "no WingedShooter left".
+counts WingedShooter + TrackedShooter) instead of "no WingedShooter left", and (2026-12-09 eve) the live
+autocam intro line "AutocamIntro live=1" (their tanks and flyers hold on introactive()).
 """
 import os
 import re
@@ -75,6 +76,13 @@ def make_save(keep, tanks, qshield):
     return s
 
 
+FLY_H = 'MaxFlyingHeight max=150\n'
+LIVE_INTRO = ('// Autocolobot (2026-12-09 eve): the autocam intro flyover does not freeze the world; the tanks and the\n'
+              '// flyers hold on the CBOT signal introactive() until it ends, the ants wander meanwhile (engine; stock: no\n'
+              '// such line)\n'
+              'AutocamIntro live=1\n')
+
+
 def main():
     scene = open(os.path.join(SRC, 'scene', 'scene.txt'), encoding='latin-1').read()
     lose_ws = 'EndMissionTake pos=0.00;0.00 dist=25000.00 type=WingedShooter lost=0'
@@ -90,6 +98,10 @@ def main():
             os.makedirs(os.path.join(d, 'scene'), exist_ok=True)
             mixed = scene.replace(lose_ws, '// Autocolobot mixed squad: lose when no shooter (WS or TS) is left\n'
                                   'EndMissionTake pos=0.00;0.00 dist=25000.00 tool=Shooter lost=0')
+            # live autocam intro (2026-12-09 eve, brief-05 s3): the v5-aim2 tanks and the v6 flyers hold on
+            # introactive() (CBOT) until the intro flyover ends; the ants wander meanwhile
+            assert mixed.count(FLY_H) == 1
+            mixed = mixed.replace(FLY_H, FLY_H + LIVE_INTRO)
             with open(os.path.join(d, 'scene', 'scene.txt'), 'w', encoding='latin-1') as f:
                 f.write(mixed)
         print(name, 'flyers', [b for b in keep if b not in tanks], 'tanks', tanks, 'qshield', qshield)

@@ -22,16 +22,20 @@
 // is home, or our BotFactory is producing, or (HkRaidNoEco()) we have no grabber left, so there is nothing to
 // cover and nothing more will be built. Targets in order: grabber > units at their BotFactory door (no cell yet)
 // > Converter > PowerStation (an armed enemy within 45 m of us first: self-defence), with the cb_lof line of fire.
-// It returns (to the post) when its cell drops below HkRaidBackE(), its shield below 0.4, an armed enemy that can
-// fire comes within HkRaidHomeR() m of our base, or no target is left. Log: "CBB guard <id> raid start|end".
+// It returns (to the post) when its cell drops below HkRaidBackE(), its shield below HkRaidShield() (0.4), an armed
+// enemy that can fire comes within HkRaidHomeR() m of our base, or no target is left. Log: "CBB guard <id> raid
+// start|end". (12-09 eve, brief-05) A raid does not START with the shield below HkRaidShield() either: it is skipped
+// (logged once per window, "raid skip why=shield"), before the top-up trip; the window stays open.
 // Post trips (2b): when the straight line to the post passes within 7 m of one of our buildings, it first drives
-// to a detour point (the factory's x, the post's y: out toward the river, then along the bank), because on the
+// to a detour point (HkDetour() 2, the default since 12-09 eve: 9 m from that building on the side the line passes,
+// recomputed every step; 1 = the 12-09 probe's fixed corner, the factory's x and the post's y), because on the
 // south side the straight motor drive from the factory ran into our own Converter and stayed stuck against it
 // (6/6 stock-B1 games at t=270; the Converter was then shot to ruins in 2, which ended our economy for good).
 // (goto() was tried first; guards then froze for good, which was first blamed on goto() but was the energyCell
 // read below. The detour stays: it keeps the guard in its reactive loop and doesn't depend on TaskGoto, whose
 // path search can return ERR_CONTINUE indefinitely with no CBOT time limit.)
-// Log: "CBUNIT ..." once; "CBB guard ... lof= rep= skip= nofire= hold= kills= raids=" every 30 s; "CBLOF ..." for
+// Log: "CBUNIT ..." once; "CBB guard ... lof= rep= skip= nofire= hold= kills= raids= rskip= stuck=" every 30 s;
+// once each: "detour mode= wp= from=", "atpost at= stuck="; "stuck at=" (first 6 unsticks); "CBLOF ..." for
 // the first blocked bursts; "CBB guard <id> kill tid= cat= raid=" when an enemy it just fired at leaves the radar.
 
 float HkGunH() { return 1.6; }
@@ -45,13 +49,19 @@ float HkRaidWindow() { return 600; } // game-s after a won fight in which a raid
                                      // 60 s missed the usual opening: our factory restarts ~100 s after a win)
 float HkRaidE() { return 0.5; }      // cell needed to start a raid
 float HkRaidBackE() { return 0.3; }  // below this the raid ends (back to the post / station)
+float HkRaidShield() { return 0.4; } // (12-09 eve, approved) shield needed to START a raid (below it the raid is
+                                     // skipped: logged once per window, "raid skip why=shield") and to stay on one
+                                     // (below it a raid ends why=shield, as since 2b). Shields only recover at a
+                                     // RepairCenter, so a guard below it would end the raid at once (5 of 22 raids
+                                     // in the 12-09 probe did, after a top-up trip that left the base uncovered)
 float HkRaidHomeR() { return 50; }   // m: an armed enemy this close to our base (home) ends the raid (the river
                                      // axis is ~40 m from home: such an enemy has crossed to our side)
 bool HkRaidNoEco() { return true; }  // also raid when we have no grabber left (nothing to cover, nothing to build)
-int HkDetour() { return 1; }        // post trip past our own buildings: 1 = via the fixed corner (factory x, post y;
+int HkDetour() { return 2; }        // post trip past our own buildings: 1 = via the fixed corner (factory x, post y;
                                      // the 12-09 probe: the south guard then lost its first fight in 16/20 games),
-                                     // 2 = around the blocking building on the side the straight line passes (proposed,
-                                     // untested: stock-south waypoint (-5,-31), quick-south (-6,-43))
+                                     // 2 = around the blocking building on the side the straight line passes (default
+                                     // since 12-09 eve, brief-05: stock-south waypoint ~(-5,-31), quick-south ~(-6,-43));
+                                     // with 2 the drives toward a target go around our buildings too (hkGo)
 float HkRaidTopUp() { return 0.85; } // once the other gates hold: recharge at our PowerStation first if below this
                                      // (12-09: raids that started at ~0.5 ended 'energy' at 0.3 after 2 s of fire,
                                      // 0 kills in the first 3; a kill takes 100 hits = ~2 s of fire on target)
@@ -102,6 +112,11 @@ extern void object::CB_B_Guard()
   int rkills = 0;                                // kills during the current raid
   float raidT0 = 0;
   bool topped = false;                           // one top-up per window
+  bool rskipped = false;                         // this window's raid was skipped on shield (logged once)
+  int nrskip = 0;                                // raid windows skipped on shield
+  int nstuck = 0;                                // unstick manoeuvres (drove but moved < 1.5 m in 4 s)
+  bool posted = false;                           // reached the post once (logged "atpost")
+  bool wpLogged = false;                         // first detour waypoint logged
   while (true)
   {
     if (lastTid >= 0)
@@ -126,13 +141,16 @@ extern void object::CB_B_Guard()
       message("CBB guard " + id + " team=" + team + " fire=" + nfire + " blocked=" + nblock
               + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100)
               + " lof=" + nlof + " rep=" + nrep + " skip=" + nskip + " nofire=" + nnofire + " hold=" + nhold
-              + " kills=" + nkill + " raids=" + nraid);
+              + " kills=" + nkill + " raids=" + nraid + " rskip=" + nrskip + " stuck=" + nstuck);
       tlog = abstime() + 30;
     }
     if (abstime() > tcheck)
     {
       if (drove and distance2d(position, last) < 1.5)
       {
+        nstuck = nstuck + 1;
+        if (nstuck <= 6) message("CBB guard " + id + " team=" + team + " stuck at=" + round(position.x) + ","
+                                 + round(position.y) + " raid=" + raid);
         motor(-1, -1); wait(1);
         turn(60 + rand() * 60);
         motor(0, 0);
@@ -147,7 +165,7 @@ extern void object::CB_B_Guard()
       string why = "";
       float dth = hkLiveArmedNear(home, HkRaidHomeR());
       if (energyCell.energyLevel < HkRaidBackE()) why = "energy";
-      else if (shieldLevel < 0.4) why = "shield";
+      else if (shieldLevel < HkRaidShield()) why = "shield";
       else if (dth >= 0) why = "threat d=" + round(dth);
       else if (hkRaidTarget() == null) why = "done";
       if (why != "")
@@ -161,12 +179,23 @@ extern void object::CB_B_Guard()
     }
     else if (HkRaidOn() and abstime() - wonT < HkRaidWindow())
     {   // 2b: start a raid? (the window closes when the enemy can fire again)
-      if (hkLiveArmedNear(position, 1000) >= 0) { wonT = -100000; topped = false; }
+      if (hkLiveArmedNear(position, 1000) >= 0) { wonT = -100000; topped = false; rskipped = false; }
       else
       {
         string cover = hkCover(home);
         bool go = false;
         if (cover != "" and hkRaidTarget() != null) go = true;
+        if (go and shieldLevel < HkRaidShield())
+        {   // (12-09 eve) skip: it would end at once on shield; the window stays open (a repair may still come)
+          go = false;
+          if (!rskipped)
+          {
+            rskipped = true;
+            nrskip = nrskip + 1;
+            message("CBB guard " + id + " team=" + team + " raid skip why=shield sh=" + round(shieldLevel * 100)
+                    + " e=" + round(energyCell.energyLevel * 100) + " cover=" + cover + " since_win=" + round(abstime() - wonT));
+          }
+        }
         if (go and !topped and energyCell.energyLevel < HkRaidTopUp())
         {
           if (radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly) != null)
@@ -180,6 +209,7 @@ extern void object::CB_B_Guard()
         if (go and energyCell.energyLevel >= HkRaidE())
         {
           topped = false;
+          rskipped = false;
           raid = 1; nraid = nraid + 1; rkills = 0; raidT0 = abstime();
           message("CBB guard " + id + " team=" + team + " raid start cover=" + cover + " e="
                   + round(energyCell.energyLevel * 100) + " since_win=" + round(abstime() - wonT)
@@ -213,14 +243,27 @@ extern void object::CB_B_Guard()
       {   // 2b: around our own buildings (a straight drive from the factory jammed us against our Converter)
         if (hkOwnBuildingOnLine(position, post))
         {
-          if (HkDetour() == 2) hkDrive(hkAroundWp(position, post));
-          else hkDrive(postWp);
+          point wp = postWp;
+          if (HkDetour() == 2) wp = hkAroundWp(position, post);
+          if (!wpLogged)
+          {
+            wpLogged = true;
+            message("CBB guard " + id + " team=" + team + " detour mode=" + HkDetour() + " wp=" + round(wp.x) + ","
+                    + round(wp.y) + " from=" + round(position.x) + "," + round(position.y));
+          }
+          hkDrive(wp);
         }
         else hkDrive(post);
         drove = true;
       }
       else
       {
+        if (!posted)
+        {
+          posted = true;
+          message("CBB guard " + id + " team=" + team + " atpost at=" + round(position.x) + "," + round(position.y)
+                  + " stuck=" + nstuck);
+        }
         motor(0, 0);
         float fd = direction(front);
         if (abs(fd) > 20) turn(fd);
@@ -241,7 +284,7 @@ extern void object::CB_B_Guard()
         if (distance2d(position, home) < HkLeash()) { hkBackOff(tp); drove = true; continue; }
         motor(0, 0); wait(0.5); continue;
       }
-      if (d > 90) { hkDrive(tp); drove = true; continue; }
+      if (d > 90) { hkGo(tp); drove = true; continue; }
     }
     else
     {
@@ -251,7 +294,7 @@ extern void object::CB_B_Guard()
       {   // at the post with a clear line: shoot from here instead of driving down the bank (12-09)
         if (lofClearLine(position, position.z + LofGunH(), tp, tp.z + hkAimUp(tc))) range = HkPostRange();
       }
-      if (d > range) { hkDrive(tp); drove = true; continue; }
+      if (d > range) { hkGo(tp); drove = true; continue; }
     }
     motor(0, 0);
     int tid = t.id;
@@ -585,6 +628,18 @@ point object::hkAroundWp(point a, point b)
     wp.y = m.y + ny / dd * 9;
   }
   return wp;
+}
+
+// (12-09 eve) a drive step toward p (a target): with HkDetour() 2 around our own building when the straight line
+// passes within 7 m of one (the quick-B1 smoke: chasing Blitz's first shooter straight from the factory, the south
+// guard ground along our Converter for ~45 s, 5 unsticks); otherwise straight (hkDrive), as before
+void object::hkGo(point p)
+{
+  if (HkDetour() == 2)
+  {
+    if (hkOwnBuildingOnLine(position, p)) { hkDrive(hkAroundWp(position, p)); return; }
+  }
+  hkDrive(p);
 }
 
 // is the enemy object with this id still on the radar (alive, not dying)?
