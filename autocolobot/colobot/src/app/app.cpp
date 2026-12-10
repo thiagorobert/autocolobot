@@ -787,8 +787,26 @@ bool CApplication::Create()
 
     GetLogger()->Info("Autocolobot mode: %s\n", m_autocolobotMode ? "on" : "off (stock game)");  // Autocolobot
     if (m_fixedStepNs > 0)  // Autocolobot
-        GetLogger()->Info("Fixed simulation step: %.4f game-s, at most %d per frame, budget %.0f ms per frame (COLOBOT_FIXED_STEP)\n",
+    {
+        GetLogger()->Info("Fixed simulation step: %.10g game-s, at most %d per frame, budget %.0f ms per frame (COLOBOT_FIXED_STEP)\n",
                           m_fixedStepNs / 1e9, m_fixedStepMax, m_fixedStepBudgetMs);
+        // A step that divides a script duration exactly is a trap: the float sums of the steps land a hair below
+        // it. CTaskFire emits a burst's first bullet once its time reaches 0.05 s, but ends when its progress (the
+        // same time x 1/duration) reaches 1: with such a step every fire(0.05) burst ends with no bullet (v5-duo's
+        // tanks never fired at 0.005), longer bursts lose their last bullet, and wait(t) runs a step long.
+        // 0.0048828125 (5/1024) divides no decimal duration (0.05 / it = 10.24). Log only.
+        std::string divides;
+        for (double d : {0.05, 0.1, 0.2, 0.25, 0.3, 0.5, 1.0, 2.0})
+        {
+            const double n = d * 1e9 / m_fixedStepNs;
+            if (std::fabs(n - std::round(n)) < 1e-6 * n)
+                divides += StrUtils::Format(" %g", d);
+        }
+        if (!divides.empty())
+            GetLogger()->Warn("COLOBOT_FIXED_STEP=%.10g divides%s s exactly: fire(0.05) bursts fire no bullet, longer "
+                              "fire()/wait() lose a bullet or run a step long. Use 0.0048828125 (5/1024)\n",
+                              m_fixedStepNs / 1e9, divides.c_str());
+    }
     if (m_seed >= 0)  // Autocolobot
         GetLogger()->Info("Random seed: COLOBOT_SEED=%lld%s\n", m_seed, m_seedFromClock ? " (from the clock)" : "");
     if (m_runSceneCategory == LevelCategory::Max)

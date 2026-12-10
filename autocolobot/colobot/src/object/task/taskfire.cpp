@@ -93,6 +93,7 @@ bool CTaskFire::EventProcess(const Event &event)
     if ( m_lastParticle+0.05f <= m_time )
     {
         m_lastParticle = m_time;
+        m_acBullets++;  // Autocolobot (log only)
 
         if ( m_bOrganic )
         {
@@ -365,9 +366,18 @@ Error CTaskFire::IsEnded()
     if ( m_bError )  return ERR_STOP;
     if ( m_progress < 1.0f )  return ERR_CONTINUE;
 
+    // Autocolobot (log only, 2026-12-10): count the bursts that end with no bullet. The first bullet comes once the
+    // burst's time reaches 0.05 s, but it ends when its progress reaches 1; when the steps' float sums land on
+    // 0.0499999 vs 1.0 (a fixed step dividing 0.05 s, or quantized browser frame times) a fire(0.05) fires nothing.
+    s_acBursts++;
+    if (m_acBullets == 0) s_acEmpty++;
+
     Abort();
     return ERR_STOP;
 }
+
+int CTaskFire::s_acBursts = 0;
+int CTaskFire::s_acEmpty = 0;
 
 // Suddenly ends the current action.
 

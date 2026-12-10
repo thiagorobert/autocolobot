@@ -10,8 +10,9 @@
                      variants/<name>.<hash>.json, written over /save before start-up)
     autocam=0|1      aerial follow camera (battle; default 1; engine env COLOBOT_AUTOCAM)
     intro=<s>        autocam intro flyover, real seconds (battle; default 15; 0 = off)
-    step=<s>|auto|off  battle stepping (default 0.005: the native fixed step, every simulation step 0.005 game-s at
-                     any frame rate, as a native run with COLOBOT_FIXED_STEP; at most stepms=<ms> (default 35) of
+    step=<s>|auto|off  battle stepping (default 0.0048828125: the native fixed step, every simulation step that many
+                     game-s at any frame rate, as a native run with COLOBOT_FIXED_STEP (not 0.005: a step dividing
+                     0.05 s makes every fire(0.05) burst fire no bullet); at most stepms=<ms> (default 35) of
                      steps per frame, the rest dropped, so a machine too slow for the speed runs in slow motion;
                      auto = phase (c)'s auto substeps + IPF scaling; off = stock, one step per frame)
     substeps=auto|N  simulation substeps per frame, without the fixed step (step=auto: auto; play default off,
@@ -489,15 +490,17 @@
         m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : '1';
         m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
       }
-      // Battle stepping (phase e): the native fixed step. Every simulation step is exactly 0.005 game-s (a native
-      // headless step) at any frame rate, with CBOT's 100 instructions per step, so every machine plays the same
-      // game as a native run with COLOBOT_FIXED_STEP=0.005 (60 fps x speed 4: ~13 steps per frame). Steps get at
+      // Battle stepping (phase e): the native fixed step. Every simulation step is exactly 0.0048828125 game-s (5/1024,
+      // about a native headless step) at any frame rate, with CBOT's 100 instructions per step, so every machine plays
+      // the same game as a native run with COLOBOT_FIXED_STEP=0.0048828125 (60 fps x speed 4: ~14 steps per frame).
+      // Not 0.005: a step that divides 0.05 s makes every fire(0.05) burst end before its first bullet (stock
+      // CTaskFire + float rounding), and v5-duo's tanks never fired. Steps get at
       // most stepms of wall time per frame; the rest of the frame's game time is dropped, so a machine too slow
       // for the speed runs the battle in slow motion (the status line says so) at a usable frame rate, instead
       // of stepping coarser. step=auto: phase (c)'s auto substeps + IPF scaling (a weak machine then gets coarser
       // steps, and speed 2 on the low preset). The stock game (play) keeps one update per frame unless asked.
       acweb.step = mode !== 'battle' ? 'off' : (params.get('step') === 'auto' || params.get('step') === 'off') ? params.get('step')
-        : String(num('step', 0.005, 0.001, 0.1));
+        : String(num('step', 0.0048828125, 0.001, 0.1));
       const sub = params.get('substeps') || '';
       if (/^(auto|[1-9]\d?)$/.test(sub)) m.ENV.COLOBOT_SUBSTEPS = sub;
       else if (acweb.step === 'auto') m.ENV.COLOBOT_SUBSTEPS = 'auto';

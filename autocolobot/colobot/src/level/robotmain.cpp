@@ -72,6 +72,7 @@
 #include "object/object.h"
 #include "object/object_create_exception.h"
 #include "object/object_manager.h"
+#include "object/task/taskfire.h"
 #include "object/interface/shielded_object.h"
 #include "object/interface/powered_object.h"
 
@@ -2083,6 +2084,8 @@ void CRobotMain::LogAcGun()
         line += buf;
     }
     GetLogger()->Info("ACGUN t=%.1f%s\n", m_gameTime, line.c_str());
+    // Autocolobot (2026-12-10, log only): fire() bursts so far, and those that fired no bullet (CTaskFire)
+    GetLogger()->Info("ACFIRE t=%.1f bursts=%d empty=%d\n", m_gameTime, CTaskFire::AcBursts(), CTaskFire::AcEmptyBursts());
 }
 
 // Autocolobot: a bot became a Wreck (CPyro::BurnTerminate) or a building a ruin. Log it, and schedule the
@@ -2802,7 +2805,21 @@ bool CRobotMain::EventFrame(const Event &event)
 
         if (!m_pause->IsPauseType(PAUSE_ENGINE) && !m_movieLock)
         {
-            m_gameTime += event.rTime;
+            // Autocolobot (2026-12-10): with the fixed step (COLOBOT_FIXED_STEP) the game clock carries its float
+            // rounding: m_gameTime is a float, and near the volcano save's t=4800 s it can only move in steps of
+            // 2^-11 s, so e.g. each 0.005-s step added 0.00488 and the clock CBOT reads (abstime()) ran 2.4% slow
+            // against the physics. With the carry it stays within one rounding step of the true sum. Variable steps
+            // keep the stock sum (their rounding errors vary, e.g. ~+3% at the native 0.0052). Original: the plain sum.
+            if (m_app->IsFixedStep())
+            {
+                const double t = static_cast<double>(m_gameTime) + event.rTime + m_gameTimeCarry;
+                m_gameTime = static_cast<float>(t);
+                m_gameTimeCarry = t - m_gameTime;
+            }
+            else
+            {
+                m_gameTime += event.rTime;
+            }
             m_gameTimeAbsolute += m_app->GetRealRelTime() / 1e9f;
 
             if (m_missionTimerStarted)
