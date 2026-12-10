@@ -298,6 +298,8 @@ protected:
     void        UpdateSimulation(Event& event);
     //! Autocolobot: substeps for a frame that advances rTime game seconds (COLOBOT_SUBSTEPS)
     int         SubstepCount(float rTime) const;
+    //! Autocolobot: the fixed step's default (on in autocolobot mode) and the clock seed; Create() calls it
+    void        ResolveFixedStep();
 #ifdef __EMSCRIPTEN__
     //! Autocolobot web: the emscripten_set_main_loop_arg() callback; ends the program after the last frame
     static void WebFrame(void* app);
@@ -407,9 +409,12 @@ protected:
     //! the clock's, e.g. 1/60 s: a headless run then steps exactly like a 60-fps browser, at full
     //! speed. 0 = the clock (stock)
     long long       m_fixedFrameNs = 0;
-    //! Autocolobot: fixed simulation step, COLOBOT_FIXED_STEP=<game-s> (e.g. 0.005); 0 = off, the stock variable
-    //! step (see CreateUpdateEvent and UpdateSimulation)
+    //! Autocolobot: fixed simulation step, COLOBOT_FIXED_STEP=<game-s> (0.0048828125, not 0.005); 0 = off, the
+    //! stock variable step (see CreateUpdateEvent and UpdateSimulation). Unset: 0.0048828125 in autocolobot mode,
+    //! else off (ResolveFixedStep)
     long long       m_fixedStepNs = 0;
+    //! COLOBOT_FIXED_STEP as set ("" = unset)
+    std::string     m_fixedStepEnv;
     //! COLOBOT_FIXED_STEP_MAX: most steps in one frame; game time beyond that is dropped (slow motion)
     int             m_fixedStepMax = 60;
     //! COLOBOT_FIXED_STEP_BUDGET_MS: wall ms of steps per frame; once over it, the frame's other steps are dropped

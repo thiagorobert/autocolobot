@@ -199,11 +199,17 @@ CApplication::CApplication(CSystemUtils* systemUtils)
         if (sec > 0.0) m_fixedFrameNs = static_cast<long long>(sec * 1e9 + 0.5);
     }
     // COLOBOT_FIXED_STEP=<game-s>: every simulation step is exactly that much game time (see CreateUpdateEvent),
-    // so the game doesn't depend on the frame rate. Off by default. Original: one step per frame, of the frame's time.
+    // so the game doesn't depend on the frame rate. 0 = off (the variable step). Unset: on at 0.0048828125 in
+    // autocolobot mode, off in the stock game (ResolveFixedStep, once --autocolobot is parsed). Original: one step
+    // per frame, of the frame's time.
     if (const char* v = getenv("COLOBOT_FIXED_STEP"))
     {
-        double sec = atof(v);
-        if (sec > 0.0) m_fixedStepNs = static_cast<long long>(sec * 1e9 + 0.5);
+        if (*v != '\0')
+        {
+            m_fixedStepEnv = v;
+            double sec = atof(v);
+            if (sec > 0.0) m_fixedStepNs = static_cast<long long>(sec * 1e9 + 0.5);
+        }
     }
     if (const char* v = getenv("COLOBOT_FIXED_STEP_MAX"))
         m_fixedStepMax = std::max(1, atoi(v));
@@ -213,6 +219,17 @@ CApplication::CApplication(CSystemUtils* systemUtils)
     // display. Original: none (vsync only).
     if (const char* v = getenv("COLOBOT_MAX_FPS"))
         m_maxFps = std::max(0.0f, static_cast<float>(atof(v)));
+}
+
+// Autocolobot (2026-12-10): the fixed step's default and the clock seed, once the arguments are parsed (--autocolobot).
+void CApplication::ResolveFixedStep()
+{
+    // In autocolobot mode the fixed step is on by default, at 0.0048828125 (5/1024) game-s: phase e's native
+    // baseline (v5-duo 10 W / 0 L, the same game at any frame rate). COLOBOT_FIXED_STEP=0 switches it off. Stock
+    // game: off unless set.
+    if (m_fixedStepEnv.empty() && m_autocolobotMode)
+        m_fixedStepNs = static_cast<long long>(0.0048828125 * 1e9 + 0.5);   // as COLOBOT_FIXED_STEP=0.0048828125
+
     // With the fixed step nothing else varies between runs (the engine is deterministic since 2026-12-09, and rand()
     // starts from the same seed when never seeded), so every unseeded headless game would be the same game. Seed from
     // the clock then; the log names the seed, and COLOBOT_SEED=<it> replays the game. (Without the fixed step,
@@ -558,6 +575,8 @@ bool CApplication::Create()
 
     GetLogger()->Info("Creating CApplication\n");
 
+    ResolveFixedStep();  // Autocolobot
+
     m_errorMessage = m_pathManager->VerifyPaths();
     if (!m_errorMessage.empty())
     {
@@ -786,15 +805,27 @@ bool CApplication::Create()
     musicLoadThread.Start();
 
     GetLogger()->Info("Autocolobot mode: %s\n", m_autocolobotMode ? "on" : "off (stock game)");  // Autocolobot
-    if (m_fixedStepNs > 0)  // Autocolobot
+    // Autocolobot: the step and where it comes from: "env" (COLOBOT_FIXED_STEP=<s>), "default (autocolobot mode)"
+    // (unset in autocolobot mode), "off" (COLOBOT_FIXED_STEP=0, or unset in the stock game: the variable step)
+    std::string stepSource;
+    if (!m_fixedStepEnv.empty())
+        stepSource = std::string(m_fixedStepNs > 0 ? "env" : "off") + " (COLOBOT_FIXED_STEP=" + m_fixedStepEnv + ")";
+    else
+        stepSource = m_fixedStepNs > 0 ? "default (autocolobot mode)" : "off (stock game)";
+    if (m_fixedStepNs <= 0)
+        GetLogger()->Info("Fixed simulation step: off, the variable step; source: %s\n", stepSource.c_str());
+    else
     {
-        GetLogger()->Info("Fixed simulation step: %.10g game-s, at most %d per frame, budget %.0f ms per frame (COLOBOT_FIXED_STEP)\n",
-                          m_fixedStepNs / 1e9, m_fixedStepMax, m_fixedStepBudgetMs);
+        GetLogger()->Info("Fixed simulation step: %.10g game-s, at most %d per frame, budget %.0f ms per frame; source: %s\n",
+                          m_fixedStepNs / 1e9, m_fixedStepMax, m_fixedStepBudgetMs, stepSource.c_str());
+        if (m_substeps != 1)
+            GetLogger()->Warn("COLOBOT_SUBSTEPS is ignored under the fixed step (COLOBOT_FIXED_STEP=0 for substeps)\n");
         // A step that divides a script duration exactly is a trap: the float sums of the steps land a hair below
-        // it. CTaskFire emits a burst's first bullet once its time reaches 0.05 s, but ends when its progress (the
-        // same time x 1/duration) reaches 1: with such a step every fire(0.05) burst ends with no bullet (v5-duo's
-        // tanks never fired at 0.005), longer bursts lose their last bullet, and wait(t) runs a step long.
-        // 0.0048828125 (5/1024) divides no decimal duration (0.05 / it = 10.24). Log only.
+        // it. CTaskFire emits a burst's bullets every 0.05 s of its time, but ends it when its progress (the same
+        // time x 1/duration) reaches 1: with such a step a fire(0.05) burst got its bullet only from the "a fire()
+        // always fires" rule (2026-12-10; before it, none: v5-duo's tanks never fired at 0.005), longer bursts
+        // lose their last bullet, and wait(t) runs a step long. 0.0048828125 (5/1024) divides no decimal duration
+        // (0.05 / it = 10.24). Log only.
         std::string divides;
         for (double d : {0.05, 0.1, 0.2, 0.25, 0.3, 0.5, 1.0, 2.0})
         {
@@ -803,8 +834,8 @@ bool CApplication::Create()
                 divides += StrUtils::Format(" %g", d);
         }
         if (!divides.empty())
-            GetLogger()->Warn("COLOBOT_FIXED_STEP=%.10g divides%s s exactly: fire(0.05) bursts fire no bullet, longer "
-                              "fire()/wait() lose a bullet or run a step long. Use 0.0048828125 (5/1024)\n",
+            GetLogger()->Warn("COLOBOT_FIXED_STEP=%.10g divides%s s exactly: fire(0.05) bursts fire late (at their "
+                              "end), longer fire()/wait() lose a bullet or run a step long. Use 0.0048828125 (5/1024)\n",
                               m_fixedStepNs / 1e9, divides.c_str());
     }
     if (m_seed >= 0)  // Autocolobot

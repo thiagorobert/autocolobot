@@ -11,10 +11,11 @@
     autocam=0|1      aerial follow camera (battle; default 1; engine env COLOBOT_AUTOCAM)
     intro=<s>        autocam intro flyover, real seconds (battle; default 15; 0 = off)
     step=<s>|auto|off  battle stepping (default 0.0048828125: the native fixed step, every simulation step that many
-                     game-s at any frame rate, as a native run with COLOBOT_FIXED_STEP (not 0.005: a step dividing
-                     0.05 s makes every fire(0.05) burst fire no bullet); at most stepms=<ms> (default 35) of
+                     game-s at any frame rate, as a native autocolobot run (its default since phase f; not 0.005: a
+                     step dividing 0.05 s cost longer bursts a bullet); at most stepms=<ms> (default 35) of
                      steps per frame, the rest dropped, so a machine too slow for the speed runs in slow motion;
-                     auto = phase (c)'s auto substeps + IPF scaling; off = stock, one step per frame)
+                     auto = phase (c)'s auto substeps + IPF scaling; off = stock, one step per frame; both pass
+                     COLOBOT_FIXED_STEP=0)
     substeps=auto|N  simulation substeps per frame, without the fixed step (step=auto: auto; play default off,
                      the stock one update per frame; engine COLOBOT_SUBSTEPS)
     ipf=0|1          CBOT instructions per frame scaled to game time (step=auto: 1; else 0; COLOBOT_IPF_SCALE)
@@ -507,6 +508,8 @@
       if (!['auto', 'off'].includes(acweb.step)) {
         m.ENV.COLOBOT_FIXED_STEP = acweb.step;
         m.ENV.COLOBOT_FIXED_STEP_BUDGET_MS = String(num('stepms', 35, 1, 1000));
+      } else if (mode === 'battle') {
+        m.ENV.COLOBOT_FIXED_STEP = '0';   // autocolobot mode's default is the fixed step (phase f): switch it off
       }
       m.ENV.COLOBOT_IPF_SCALE = (params.has('ipf') ? params.get('ipf') !== '0' : acweb.step === 'auto') ? '1' : '0';
       // Battle speed: autocolobot mode's 4. With step=auto, 2 on the low preset (no GPU, ~15 fps), where the CPU
