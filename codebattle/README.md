@@ -40,7 +40,7 @@ offline with the game's own CBOT library (`tools/cbotcheck`, below).
     and write or import its program. Those programs are stored as per-level user files,
     `savegame/<player>/b001003NNNMMM.txt` (`program_storage_impl.cpp:252`, `LoadAllProgramsForLevel`).
   - **Both sides can be ours** in either of two ways. One is scene `script1=` lines. The other, which is
-    what this harness needs because `--runscene` always loads `savegame/thiago/saveTropica3/data.sav`
+    what this harness needs because `--runscene` in autocolobot mode (`COLOBOT_AUTOCOLOBOT=1`, set by `run_cb.sh`) always loads `savegame/thiago/saveTropica3/data.sav`
     (`controller.cpp:58`), is **save** `script1="x.txt"` lines, which resolve to `ai/x.txt`
     (`LoadAllProgramsForSavedScene`).
   - `object.factory(cat, "ai/y.txt")` loads a unit's program from a file. A bare name instead wraps a

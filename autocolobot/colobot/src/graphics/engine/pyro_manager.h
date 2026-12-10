@@ -27,7 +27,7 @@
 #include "graphics/engine/pyro_type.h"
 
 #include <memory>
-#include <set>
+#include <list>
 
 struct Event;
 class CObject;
@@ -52,7 +52,10 @@ public:
     void EventProcess(const Event& event);
 
 private:
-    std::set<CPyroUPtr> m_pyros;
+    // Autocolobot (2026-12-09): a list in creation order. Original: std::set<CPyroUPtr>, i.e. ordered by the
+    // CPyro's heap address, and every pyro draws random numbers as it is processed, so which effect got which
+    // numbers depended on where the allocator put it: seeded fixed-frame replays diverged.
+    std::list<CPyroUPtr> m_pyros;
 };
 
 } // namespace Gfx

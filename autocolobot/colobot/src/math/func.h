@@ -134,9 +134,17 @@ inline float Mod(float a, float m)
     return a - ( static_cast<int>(a / m) ) * m;
 }
 
+//! Autocolobot: calls of Rand() so far (log only: COLOBOT_DETTRACE, see CRobotMain::EventFrame).
+inline unsigned long long& AcRandCalls()
+{
+    static unsigned long long calls = 0;
+    return calls;
+}
+
 //! Returns a random value between 0 and 1.
 inline float Rand()
 {
+    AcRandCalls()++;  // Autocolobot (log only)
     return static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
 }
 

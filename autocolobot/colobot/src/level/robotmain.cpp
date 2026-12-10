@@ -139,6 +139,16 @@ static void WebGameResult(bool win, float gameTime)
 #endif
 }
 
+// Autocolobot web: tell the page a level has finished loading (Module.onLevelLoaded(), e.g. to hide its
+// "Loading level..." overlay: loading blocks the browser's main thread, so the engine's own loading screen
+// is never shown). No-op natively.
+static void WebLevelLoaded()
+{
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ if (Module['onLevelLoaded']) Module['onLevelLoaded'](); });
+#endif
+}
+
 
 // Global variables.
 
@@ -599,14 +609,17 @@ void CRobotMain::ChangePhase(Phase phase)
         }
         m_autocam->Reset();  // Autocolobot
         m_acGameTime0 = m_gameTime;  // Autocolobot web: battle duration for the page
-        ToggleAutocolobot();
+        WebLevelLoaded();  // Autocolobot web
+        // Autocolobot: every level starts the autonomous battle, in autocolobot mode only
+        // (--autocolobot / COLOBOT_AUTOCOLOBOT=1; before 2026-12-09 always). Original: none.
+        if (m_app->IsAutocolobotMode()) ToggleAutocolobot();
     }
 
     if (m_phase == PHASE_WIN)
     {
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU WIN\n");
-        WebGameResult(true, m_gameTime - m_acGameTime0);  // Autocolobot web
+        if (m_app->IsAutocolobotMode()) WebGameResult(true, m_gameTime - m_acGameTime0);  // Autocolobot web
         m_sound->StopAll();
         if (m_endingWin.empty())
         {
@@ -654,9 +667,13 @@ void CRobotMain::ChangePhase(Phase phase)
         /** Autocolobot **/
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU LOSE\n");
-        WebGameResult(false, m_gameTime - m_acGameTime0);  // Autocolobot web
-        GetLogger()->Info("Autocolobot quitting game!\n");
-        m_eventQueue->AddEvent(Event(EVENT_QUIT));
+        // Autocolobot: in autocolobot mode a lost battle quits the game (stock: the lost screen).
+        if (m_app->IsAutocolobotMode())
+        {
+            WebGameResult(false, m_gameTime - m_acGameTime0);  // Autocolobot web
+            GetLogger()->Info("Autocolobot quitting game!\n");
+            m_eventQueue->AddEvent(Event(EVENT_QUIT));
+        }
 
 //        The idea was to take a screenshot here so I could see the last frame
 //        when the game is lost (crazy ant), but it didn't work here.. maybe figure out how to do it
@@ -2574,9 +2591,42 @@ void CRobotMain::InitEye()
 }
 
 //! Advances the entire scene
+// Autocolobot (2026-12-09): COLOBOT_DETTRACE=1 (log only; for checking that two runs of the same seeded
+// fixed-frame game are identical, and finding where they part): at every simulation step one "ACDET" line with
+// the step number, game time, the calls of Math::Rand so far, a hash of every object's id, type, position,
+// rotation, shield and energy, and a hash of the particles. Found the pyro-order divergence (pyro_manager.h).
+static void AcDetTrace(CObjectManager* objMan, Gfx::CParticle* particle, float gameTime)
+{
+    static const bool on = getenv("COLOBOT_DETTRACE") != nullptr && std::string(getenv("COLOBOT_DETTRACE")) == "1";
+    if (!on) return;
+    static long long step = 0;
+    step++;
+    unsigned long long h = 1469598103934665603ULL;   // FNV-1a
+    auto mix = [&h](const void* p, size_t n)
+    {
+        for (size_t i = 0; i < n; i++) { h ^= static_cast<const unsigned char*>(p)[i]; h *= 1099511628211ULL; }
+    };
+    int objects = 0;
+    for (CObject* obj : objMan->GetAllObjects())
+    {
+        int id = obj->GetID(), type = obj->GetType();
+        Math::Vector pos = obj->GetPosition(), rot = obj->GetRotation();
+        float shield = obj->Implements(ObjectInterfaceType::Shielded) ? dynamic_cast<CShieldedObject*>(obj)->GetShield() : -1.0f;
+        float energy = obj->Implements(ObjectInterfaceType::Powered) ? GetObjectEnergyLevel(obj) : -1.0f;
+        mix(&id, sizeof(id)); mix(&type, sizeof(type)); mix(&pos, sizeof(pos)); mix(&rot, sizeof(rot));
+        mix(&shield, sizeof(shield)); mix(&energy, sizeof(energy));
+        objects++;
+    }
+    int particles = 0;
+    unsigned long long ph = particle != nullptr ? particle->AcStateHash(particles) : 0;
+    GetLogger()->Info("ACDET n=%lld t=%.6f rand=%llu objs=%d h=%016llx parts=%d ph=%016llx\n", step, gameTime,
+                      Math::AcRandCalls(), objects, h, particles, ph);
+}
+
 bool CRobotMain::EventFrame(const Event &event)
 {
     m_time += event.rTime;
+    AcDetTrace(m_objMan.get(), m_particle, m_gameTime);   // Autocolobot (log only; off unless COLOBOT_DETTRACE=1)
 
     m_water->EventProcess(event);
     m_cloud->EventProcess(event);
@@ -3655,9 +3705,9 @@ void CRobotMain::CreateScene(bool soluce, bool fixScene, bool resetObject)
                 continue;
             }
 
-            // Autocolobot - I had to make this change for level controller to work.
-            //if (line->GetCommand() == "LevelController" && m_sceneReadPath.empty())
-            if (line->GetCommand() == "LevelController")
+            // Autocolobot - I had to make this change for level controller to work: in autocolobot mode
+            // the scene's LevelController is created even when loading a save (the volcano save).
+            if (line->GetCommand() == "LevelController" && (m_sceneReadPath.empty() || m_app->IsAutocolobotMode()))
             {
                 if (m_controller != nullptr)
                 {

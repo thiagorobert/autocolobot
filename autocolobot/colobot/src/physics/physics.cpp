@@ -878,7 +878,10 @@ void CPhysics::MotorUpdate(float aTime, float rTime)
             factor = 1.0f;
             if ( m_bObstacle )  factor = 3.0f;  // in order to leave!
             if ( m_bSwim )  factor = 3.0f;  // cools faster in water
-            //jetFlying->SetReactorRange(jetFlying->GetReactorRange() + rTime*(1.0f/5.0f)*factor);
+            // Autocolobot: no cooling either in autocolobot mode (there the range is 0, so this block is skipped
+            // unless a scene sets one). Original: always.
+            if (!CApplication::GetInstancePointer()->IsAutocolobotMode())
+                jetFlying->SetReactorRange(jetFlying->GetReactorRange() + rTime*(1.0f/5.0f)*factor);
             if ( jetFlying->GetReactorRange() == 1.0f )
             {
                 if ( m_bLowLevel && m_object->GetSelect() )  // beep cool?
@@ -891,8 +894,9 @@ void CPhysics::MotorUpdate(float aTime, float rTime)
         }
         else    // in flight?
         {
-            // Autocolobot: disable reactor range.
-            //jetFlying->SetReactorRange(jetFlying->GetReactorRange() - rTime*(1.0f/jetFlying->GetRange()));
+            // Autocolobot: disable reactor range (autocolobot mode only, since 2026-12-09).
+            if (!CApplication::GetInstancePointer()->IsAutocolobotMode())
+                jetFlying->SetReactorRange(jetFlying->GetReactorRange() - rTime*(1.0f/jetFlying->GetRange()));
             if ( jetFlying->GetReactorRange() < 0.5f )  m_bLowLevel = true;
         }
 
@@ -1848,8 +1852,10 @@ void CPhysics::WaterFrame(float aTime, float rTime)
     {
         if (m_object->Implements(ObjectInterfaceType::Destroyable))
         {
-           // Autocolobot: disable silly blowing up of objects if they are underwarter.
-           // dynamic_cast<CDestroyableObject*>(m_object)->DestroyObject(DestructionType::ExplosionWater);
+           // Autocolobot: disable silly blowing up of objects if they are underwarter (autocolobot mode
+           // only, since 2026-12-09).
+           if (!CApplication::GetInstancePointer()->IsAutocolobotMode())
+               dynamic_cast<CDestroyableObject*>(m_object)->DestroyObject(DestructionType::ExplosionWater);
         }
     }
 }

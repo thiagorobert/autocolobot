@@ -37,7 +37,7 @@ void Gfx::CPyroManager::Create(PyroType type, CObject* obj, float force)
 {
     auto pyroUPtr = MakeUnique<CPyro>();
     pyroUPtr->Create(type, obj, force);
-    m_pyros.insert(std::move(pyroUPtr));
+    m_pyros.push_back(std::move(pyroUPtr));   // Autocolobot: creation order (original: a set, by address)
 }
 
 void CPyroManager::DeleteAll()

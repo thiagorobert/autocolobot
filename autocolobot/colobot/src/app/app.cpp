@@ -165,6 +165,11 @@ CApplication::CApplication(CSystemUtils* systemUtils)
 
     m_language = LANGUAGE_ENV;
 
+    // Autocolobot: COLOBOT_AUTOCOLOBOT=1 (or --autocolobot) turns on autocolobot mode. Before
+    // 2026-12-09 it was always on; the harness scripts (run_volcano.sh, auto.py, run_cb.sh) set it.
+    if (const char* v = getenv("COLOBOT_AUTOCOLOBOT"))
+        m_autocolobotMode = std::string(v) == "1";
+
     // Autocolobot: simulation substeps and fixed frame time (see UpdateSimulation, CreateUpdateEvent).
     // Original: neither (one update per frame, the clock's time).
     if (const char* v = getenv("COLOBOT_SUBSTEPS"))
@@ -177,9 +182,9 @@ CApplication::CApplication(CSystemUtils* systemUtils)
         m_substepBudgetMs = std::max(0.0f, static_cast<float>(atof(v)));
     if (const char* v = getenv("COLOBOT_SUBSTEP_MAXSTEP"))
         m_substepMaxStep = std::max(0.0f, static_cast<float>(atof(v)));
-    // COLOBOT_SEED: seed rand() (Math::Rand, CBOT rand()), for varied headless batches: with
-    // COLOBOT_FIXED_FRAME an unseeded as-is game is the same every run (seeded ones still diverge after
-    // a few game-minutes, cause unknown). Original: never seeded.
+    // COLOBOT_SEED: seed rand() (Math::Rand, CBOT rand()), for varied headless batches. With
+    // COLOBOT_FIXED_FRAME and a fixed COLOBOT_SUBSTEPS a seeded game replays exactly (since 2026-12-09: the pyro
+    // effects are processed in creation order, not heap-address order). Original: never seeded.
     if (const char* v = getenv("COLOBOT_SEED"))
         srand(static_cast<unsigned>(strtoul(v, nullptr, 10)));
     if (const char* v = getenv("COLOBOT_FIXED_FRAME"))   // seconds, or "1/<fps>"
@@ -270,7 +275,8 @@ ParseArgsStatus CApplication::ParseArguments(int argc, char *argv[])
         OPT_DEVICE,
         OPT_OPENGL_VERSION,
         OPT_OPENGL_PROFILE,
-        OPT_WINDOWED  // Autocolobot: --windowed (original: none)
+        OPT_WINDOWED,  // Autocolobot: --windowed (original: none)
+        OPT_AUTOCOLOBOT  // Autocolobot: --autocolobot (original: none)
     };
 
     option options[] =
@@ -290,6 +296,7 @@ ParseArgsStatus CApplication::ParseArguments(int argc, char *argv[])
         { "glversion", required_argument, nullptr, OPT_OPENGL_VERSION },
         { "glprofile", required_argument, nullptr, OPT_OPENGL_PROFILE },
         { "windowed", no_argument, nullptr, OPT_WINDOWED },
+        { "autocolobot", no_argument, nullptr, OPT_AUTOCOLOBOT },
         { nullptr, 0, nullptr, 0}
     };
 
@@ -333,6 +340,7 @@ ParseArgsStatus CApplication::ParseArguments(int argc, char *argv[])
                 GetLogger()->Message("  -resolution WxH     set resolution\n");
                 GetLogger()->Message("  -headless           headless mode - disables graphics, sound and user interaction\n");
                 GetLogger()->Message("  -windowed           run in a window, never fullscreen (Autocolobot)\n");
+                GetLogger()->Message("  -autocolobot        autocolobot mode: -runscene loads the volcano save, levels play the autonomous battle (or COLOBOT_AUTOCOLOBOT=1)\n");
                 GetLogger()->Message("  -graphics           changes graphics device (one of: default, auto, opengl, gl14, gl21, gl33\n");
                 GetLogger()->Message("  -glversion          sets OpenGL context version to use (either default or version in format #.#)\n");
                 GetLogger()->Message("  -glprofile          sets OpenGL context profile to use (one of: default, core, compatibility, opengles)\n");
@@ -437,6 +445,11 @@ ParseArgsStatus CApplication::ParseArguments(int argc, char *argv[])
             {
                 // Autocolobot: force a window (never change the display mode).
                 m_forceWindowed = true;
+                break;
+            }
+            case OPT_AUTOCOLOBOT:
+            {
+                m_autocolobotMode = true;
                 break;
             }
             case OPT_DEVICE:
@@ -741,6 +754,7 @@ bool CApplication::Create()
     "Sound loading thread");
     musicLoadThread.Start();
 
+    GetLogger()->Info("Autocolobot mode: %s\n", m_autocolobotMode ? "on" : "off (stock game)");  // Autocolobot
     if (m_runSceneCategory == LevelCategory::Max)
         m_controller->StartApp();
     else

@@ -267,6 +267,11 @@ public:
 
     bool        GetSceneTestMode();
 
+    //! Autocolobot: autocolobot mode (--autocolobot or COLOBOT_AUTOCOLOBOT=1): --runscene loads the
+    //! volcano save, and each level starts the autonomous battle (speed 4, no HUD, cheats, quit at the
+    //! end). Off: the stock game (menus, --runscene loads the named level)
+    bool        IsAutocolobotMode() const { return m_autocolobotMode; }
+
     //! Renders the image in window
     void        Render();
 
@@ -443,6 +448,8 @@ protected:
     bool            m_headless;
     //! Autocolobot: --windowed given
     bool            m_forceWindowed;
+    //! Autocolobot: autocolobot mode (IsAutocolobotMode)
+    bool            m_autocolobotMode = false;
 
     //! Static buffer for putenv locale
     static char m_languageLocale[50];

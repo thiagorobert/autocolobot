@@ -54,7 +54,9 @@ for i in $(seq 1 "$N"); do
   echo "[$(date +%T)] $VARIANT game $i/$N -> $log"
   start=$(date +%s.%N)
   if [ "${UI:-0}" = 1 ]; then mode=(--resolution "$UIRES"); else mode=(--resolution 1368x768 -headless); fi
-  COLOBOT_AUTOCAM=${AUTOCAM:-0} COLOBOT_AUTOCAM_INTRO=${INTRO:-0} \
+  # COLOBOT_AUTOCOLOBOT=1: autocolobot mode (--runscene loads the battle save, quit at the end); without it
+  # the engine (since 2026-12-09) plays the stock game. Older binaries ignore it.
+  COLOBOT_AUTOCOLOBOT=1 COLOBOT_AUTOCAM=${AUTOCAM:-0} COLOBOT_AUTOCAM_INTRO=${INTRO:-0} \
   timeout "$TMO" nice -n 10 "$COLOBOT_INSTALL/games/colobot" --datadir "$DATADIR" --savedir "$SAVEDIR" \
     --loglevel info --runscene missions303 "${mode[@]}" 2> "$log" &
   tpid=$!

@@ -1,19 +1,20 @@
 <!doctype html>
 <!--
-  autocolobot web build, test page (phases a-c): loads the data pack and the engine, starts the
-  Volcano battle (--runscene missions303) on a WebGL 2 canvas that fills the window, and shows the
-  outcome when the battle ends. Not the final page (phase d). Based on Colobot: Gold Edition (GPLv3).
+  autocolobot in the browser: Colobot: Gold Edition (GPLv3) + the autocolobot patches, compiled to
+  WebAssembly, rendering through WebGL 2. One page, two modes (build.sh writes the build manifest below):
+    battle  thiago.pub/autocolobot/       the autonomous Volcano battle (--runscene missions303 --autocolobot)
+    play    thiago.pub/autocolobot/play/  the stock game: menus first, the full stock data pack
 
   URL parameters (all optional):
-    variant=<name>   volcano variant (default: the pack's, see variants/index.json; others are
-                     variants/<name>.json, written over /save before start-up)
-    autocam=0|1      aerial follow camera (default 1; engine env COLOBOT_AUTOCAM)
-    intro=<s>        autocam intro flyover, real seconds (default 15; 0 = off)
-    substeps=auto|N  simulation substeps per frame (default auto: toward a native step of ~0.0056 game-s,
-                     at most 12, within a 9-ms CPU budget, ~10 on a desktop at 60 fps; 1 = one update per
-                     frame as in phase b; engine COLOBOT_SUBSTEPS)
-    ipf=0|1          CBOT instructions per frame scaled to game time (default 1; COLOBOT_IPF_SCALE)
-    speed=<f>        game speed (default 4, but 2 on the low preset: there auto affords only ~4 substeps
+    variant=<name>   battle variant (default: the pack's, v5-duo; the picker lists the others, whose files are
+                     variants/<name>.<hash>.json, written over /save before start-up)
+    autocam=0|1      aerial follow camera (battle; default 1; engine env COLOBOT_AUTOCAM)
+    intro=<s>        autocam intro flyover, real seconds (battle; default 15; 0 = off)
+    substeps=auto|N  simulation substeps per frame (battle default auto: toward a native step of ~0.0056 game-s,
+                     at most 12, within a 9-ms CPU budget, ~10 on a desktop at 60 fps; play default: off, the
+                     stock one update per frame; engine COLOBOT_SUBSTEPS)
+    ipf=0|1          CBOT instructions per frame scaled to game time (battle default 1, play 0; COLOBOT_IPF_SCALE)
+    speed=<f>        battle game speed (default 4, but 2 on the low preset: there auto affords only ~4 substeps
                      per 15-fps frame, and speed 2 halves the step; COLOBOT_SPEED)
     quality=auto|low|high  settings preset (default auto: low on a software renderer such as
                      SwiftShader or llvmpipe, i.e. no GPU, where the high preset runs at ~3 fps)
@@ -23,54 +24,166 @@
     shadowres=<n>    shadow map size (default 1024)
     msaa=<n>         multisample anti-aliasing samples, 1 = off (default 2; low: 1)
     particles=<f>    particle density, 0..2 (default 1; low: 0.5)
-    log=0|1          show the engine log panel (default 1)
+    log=0|1          show the engine log panel (default 0)
     loglevel=...     trace|debug|info|warn|error|none (default info)
 
   For test drivers: window.acweb holds {state, result, gameSeconds, exitCode, size, quality, renderer, variant,
-  speed}.
+  speed, mode, loaded, levelLoaded, paused, pauses}.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>autocolobot (web)</title>
+<title>autocolobot</title>
+<script>window.ACWEB_BUILD = null; /* ACWEB_BUILD: build.sh writes the build manifest here */</script>
 <style>
-  html, body { margin: 0; height: 100%; background: #111; color: #ccc; font: 13px/1.35 monospace; }
+  html, body { margin: 0; height: 100%; background: #111; color: #ccc; font: 13px/1.35 sans-serif; }
   body { display: flex; flex-direction: column; overflow: hidden; }
-  #status { flex: none; text-align: center; padding: 3px; color: #8c8; }
-  #stage { flex: 1 1 auto; position: relative; min-height: 0; }
+  a { color: #8bd; }
+  #bar { flex: none; display: flex; align-items: center; gap: 12px; padding: 3px 10px; background: #1a1a1a;
+         border-bottom: 1px solid #2a2a2a; white-space: nowrap; }
+  #title { font-weight: bold; color: #ddd; }
+  #status { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; color: #8c8; font-family: monospace; }
+  #bar select, #bar button { font: inherit; color: #ddd; background: #2a2a2a; border: 1px solid #444;
+                             border-radius: 3px; padding: 1px 6px; }
+  #bar button:hover, #bar select:hover { border-color: #777; }
+  #bar label.hidden, #bar button.hidden { display: none; }
+  #stage { flex: 1 1 auto; position: relative; min-height: 0; background: #000; }
   /* The canvas's CSS size is the page's; its backing store (canvas.width/height) is set by the
      engine to CSS size x devicePixelRatio. */
-  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: #000; }
+  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: #000; outline: none; }
   #canvas.fixed { position: static; margin: 0 auto; }
-  #result { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: none;
-            padding: 18px 36px; border-radius: 8px; background: rgba(0, 0, 0, 0.7);
-            font: bold 40px/1.2 sans-serif; text-align: center; pointer-events: none; }
+  .overlay { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: none;
+             padding: 18px 30px; border-radius: 8px; background: rgba(0, 0, 0, 0.75); text-align: center;
+             pointer-events: none; }
+  .overlay.shown { display: block; }
+  #loading { width: min(440px, 80%); }
+  #loading .msg { font-size: 18px; color: #eee; margin-bottom: 10px; }
+  #loading .track { height: 8px; border-radius: 4px; background: #333; overflow: hidden; }
+  #loading .fill { height: 100%; width: 0%; background: #6b6; transition: width 0.2s; }
+  #loading .fill.busy { width: 100% !important; background: repeating-linear-gradient(45deg, #6b6 0 10px, #4a4 10px 20px);
+                        background-size: 28px 28px; animation: busy 0.8s linear infinite; }
+  @keyframes busy { from { background-position: 0 0; } to { background-position: 28px 0; } }
+  #loading .sub { margin-top: 8px; color: #999; font-size: 12px; }
+  #loading .about { margin-top: 12px; color: #888; font-size: 11px; line-height: 1.4; }
+  #paused { font: bold 30px/1.2 sans-serif; color: #eee; transition: opacity 0.6s; }
+  #paused small { display: block; font: 14px/1.4 sans-serif; color: #bbb; }
+  #paused.fade { opacity: 0; }
+  #result { font: bold 40px/1.2 sans-serif; pointer-events: auto; }
   #result small { display: block; font: 15px/1.4 sans-serif; color: #ccc; }
+  #result button { margin-top: 12px; font: 15px sans-serif; padding: 4px 14px; color: #eee; background: #2a2a2a;
+                   border: 1px solid #666; border-radius: 4px; cursor: pointer; }
   #result.win { color: #7e7; } #result.lose { color: #f77; }
-  #log { flex: none; height: 18vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333; }
+  #fsExit { position: absolute; top: 8px; right: 8px; display: none; font: 13px sans-serif; color: #eee;
+            background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 4px;
+            padding: 3px 9px; cursor: pointer; opacity: 0.55; }
+  #fsExit:hover { opacity: 1; }
+  #stage:fullscreen #fsExit { display: block; }
+  #log { flex: none; height: 18vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333;
+         font: 12px/1.35 monospace; }
   #log.hidden { display: none; }
 </style>
 </head>
 <body>
-<div id="status">Loading…</div>
+<div id="bar">
+  <span id="title">autocolobot</span>
+  <span id="status">Loading…</span>
+  <label id="variantBox" class="hidden" title="Which battle to watch (reloads the page)">Battle
+    <select id="variant"></select></label>
+  <button id="fs" class="hidden" title="Fullscreen (Esc leaves it)">Fullscreen</button>
+  <a id="src" href="https://github.com/thiagorobert/autocolobot" target="_blank" rel="noopener"
+     title="The source code of this page and its engine (GPLv3)">Source (GPLv3)</a>
+  <a id="lic" href="https://github.com/thiagorobert/autocolobot" target="_blank" rel="noopener"
+     title="Licenses of the engine, the game data and the libraries">Licenses</a>
+</div>
 <div id="stage">
   <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
-  <div id="result"></div>
+  <div id="loading" class="overlay shown">
+    <div class="msg">Loading…</div>
+    <div class="track"><div class="fill"></div></div>
+    <div class="sub"></div>
+    <div class="about">Colobot: Gold Edition (GPLv3), compiled to WebAssembly.<br>
+      Not affiliated with Epsitec or TerranovaTeam.</div>
+  </div>
+  <div id="paused" class="overlay"></div>
+  <div id="result" class="overlay"></div>
+  <button id="fsExit" title="Leave fullscreen (Esc)">Exit fullscreen</button>
 </div>
-<div id="log"></div>
+<div id="log" class="hidden"></div>
 <script>
   const params = new URLSearchParams(location.search);
   const num = (name, def, min, max) => {
     const v = Number(params.get(name));
     return params.has(name) && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
   };
+  // The build manifest (build.sh): mode, commit, hashed file names, raw sizes, variants. Without it (a page
+  // served from the source tree) the plain names are used and variants/index.json lists the variants.
+  const BUILD = window.ACWEB_BUILD || { mode: 'battle', commit: null, files: {}, sizes: {}, variants: null };
+  const mode = BUILD.mode === 'play' ? 'play' : 'battle';
+  const fileName = (name) => (BUILD.files && BUILD.files[name]) || name;
   const canvas = document.getElementById('canvas');
+  const stage = document.getElementById('stage');
   const logEl = document.getElementById('log');
   const statusEl = document.getElementById('status');
   const resultEl = document.getElementById('result');
-  const acweb = window.acweb = { state: 'loading', result: null, gameSeconds: null, exitCode: null, size: null };
-  if (params.get('log') === '0') logEl.classList.add('hidden');
+  const loadingEl = document.getElementById('loading');
+  const pausedEl = document.getElementById('paused');
+  const acweb = window.acweb = { state: 'loading', result: null, gameSeconds: null, exitCode: null, size: null, mode,
+                                 loaded: 0, levelLoaded: false, paused: false, pauses: [] };
+  if (params.get('log') === '1') logEl.classList.remove('hidden');
+  if (mode === 'play') {
+    document.title = 'Colobot (autocolobot web build)';
+    document.getElementById('title').textContent = 'Colobot';
+  }
+
+  // Source and licenses (GPLv3 §6(d)): the repository at the exact commit this page was built from.
+  if (BUILD.commit) {
+    const repo = BUILD.repo || 'https://github.com/thiagorobert/autocolobot';
+    document.getElementById('src').href = repo + '/tree/' + BUILD.commit;
+    document.getElementById('src').title += ', commit ' + BUILD.commit.slice(0, 7);
+    document.getElementById('lic').href = repo + '/blob/' + BUILD.commit + '/autocolobot/web/README.md#licenses';
+  }
+
+  function setStatus(text) { statusEl.textContent = text; }
+
+  // Loading overlay: a real progress bar over the engine (.wasm) and the data pack, both counted in
+  // decoded bytes against their raw sizes (the server may send them compressed), then "Loading level…".
+  const fillEl = loadingEl.querySelector('.fill');
+  const loadMsgEl = loadingEl.querySelector('.msg');
+  const loadSubEl = loadingEl.querySelector('.sub');
+  const progress = { wasm: 0, data: 0 };
+  const rawWasm = (BUILD.sizes && BUILD.sizes['colobot.wasm']) || 4.2e6;
+  const rawData = (BUILD.sizes && BUILD.sizes['colobot.data']) || 0;
+  function updateBar() {
+    const total = rawWasm + (rawData || Math.max(progress.data, 1));
+    const f = Math.min(1, (Math.min(progress.wasm, rawWasm) + Math.min(progress.data, rawData || progress.data)) / total);
+    acweb.loaded = Math.round(f * 1000) / 1000;
+    fillEl.style.width = (f * 100).toFixed(1) + '%';
+    loadSubEl.textContent = 'Downloading the engine and the game data: ' + Math.floor(f * 100) + '%'
+      + (BUILD.wireMB ? ' of ' + BUILD.wireMB + ' MB' : '');
+  }
+  function showLoading(msg, sub, busy) {
+    loadMsgEl.textContent = msg;
+    loadSubEl.textContent = sub || '';
+    fillEl.classList.toggle('busy', !!busy);
+    loadingEl.classList.add('shown');
+  }
+  function hideLoading() { loadingEl.classList.remove('shown'); }
+
+  // "Loading level…": the engine loads the level inside main(), blocking the page for a few seconds, so the
+  // browser must paint the overlay before main() starts. preRun holds a run dependency; once the data pack is
+  // in (the pack loader registers its own dependency only in preRun, so the download may still be running
+  // then), show the overlay and release the hold two animation frames later.
+  const gate = { preRun: false, data: false, started: false };
+  function startGate() {
+    if (!gate.preRun || !gate.data || gate.started) return;
+    gate.started = true;
+    progress.wasm = rawWasm; progress.data = Math.max(progress.data, rawData); updateBar();
+    showLoading(mode === 'battle' ? 'Loading level…' : 'Starting…',
+                mode === 'battle' ? 'Volcano, ' + (VARIANT_LABELS[acweb.variant] || acweb.variant || '') : '', true);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { Module.removeRunDependency('acweb-paint'); }); });
+  }
+  showLoading(mode === 'play' ? 'Loading Colobot…' : 'Loading the battle…', 'Downloading…');
 
   // Quality preset. Without a GPU the browser rasterizes on the CPU (SwiftShader, llvmpipe): the
   // high preset ran at ~3 fps there, so pick the low one (fewer pixels, no shadows, no MSAA).
@@ -137,7 +250,6 @@
       }, 250);
     }
   }
-  function setStatus(text) { statusEl.textContent = text; }
 
   // Resize: tell the engine the new size in device pixels (it sets the backing store and its viewport).
   let resizeTimer = null;
@@ -154,25 +266,99 @@
   new ResizeObserver(onResize).observe(canvas);
   window.addEventListener('resize', onResize);   // also fires when devicePixelRatio changes (zoom)
 
+  // Fullscreen: the stage (canvas + overlays) on a click; the resize path does the rest. Esc leaves it.
+  const fsBtn = document.getElementById('fs');
+  if (document.fullscreenEnabled && stage.requestFullscreen) {
+    fsBtn.classList.remove('hidden');
+    fsBtn.addEventListener('click', function () {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else stage.requestFullscreen().then(function () { canvas.focus(); }).catch(function (e) { setStatus('Fullscreen: ' + e.message); });
+    });
+    document.getElementById('fsExit').addEventListener('click', function () { document.exitFullscreen(); });
+    document.addEventListener('fullscreenchange', function () {
+      fsBtn.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+      acweb.fullscreen = !!document.fullscreenElement;
+      canvas.focus();
+    });
+  }
+  canvas.addEventListener('mousedown', function () { canvas.focus(); });
+
+  // Hidden tab: the browser stops animation frames, so the game pauses (one frame advances at most 0.1 s,
+  // so it doesn't jump on return). Say so: "Paused" while hidden or frozen, "Resumed" briefly after.
+  let fadeTimer = null;
+  function pageHidden() {
+    if (acweb.state !== 'running' || acweb.paused) return;
+    acweb.paused = true;
+    clearTimeout(fadeTimer);
+    pausedEl.classList.remove('fade');
+    pausedEl.innerHTML = 'Paused<small>The ' + (mode === 'play' ? 'game' : 'battle') + ' waits while this tab is hidden</small>';
+    pausedEl.classList.add('shown');
+  }
+  function pageShown() {
+    if (!acweb.paused) return;
+    acweb.paused = false;
+    pausedEl.innerHTML = 'Resumed<small>Nothing happened while the tab was hidden</small>';
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(function () {
+      pausedEl.classList.add('fade');
+      fadeTimer = setTimeout(function () { pausedEl.classList.remove('shown', 'fade'); }, 700);
+    }, 1500);
+  }
+  // A frozen page (Page Lifecycle API: freeze/resume) is normally a hidden one too; it resumes while still
+  // hidden, so only a visible page counts as shown again.
+  function lifecycle(e) {
+    acweb.pauses.push({ event: e.type, visibility: document.visibilityState, t: Math.round(performance.now()) });
+    if (e.type === 'freeze' || document.visibilityState === 'hidden') pageHidden(); else pageShown();
+  }
+  for (const type of ['visibilitychange', 'freeze', 'resume']) document.addEventListener(type, lifecycle);
+
   var Module = {
     canvas: canvas,
     // The engine's command line (CApplication::ParseArguments). /data is the preloaded pack
     // (colobot-data.js); /save starts empty and is writable (in memory).
-    arguments: ['--runscene', 'missions303', '--datadir', '/data', '--savedir', '/save',
-                '--windowed', '--resolution', startSize.join('x'), '-graphics', 'gl33',
-                '--loglevel', params.get('loglevel') || 'info'],
+    arguments: (mode === 'battle' ? ['--runscene', 'missions303', '--autocolobot'] : []).concat(
+               ['--datadir', '/data', '--savedir', '/save', '--windowed', '--resolution', startSize.join('x'),
+                '-graphics', 'gl33', '--loglevel', params.get('loglevel') || 'info']),
+    // Hashed file names (build.sh): the engine asks for colobot.wasm, the pack loader for colobot.data.
+    locateFile: function (path, prefix) { return (prefix || '') + fileName(path); },
+    // Fetch the engine with progress, still compiling while it downloads (instantiateStreaming).
+    instantiateWasm: function (imports, receive) {
+      const url = fileName('colobot.wasm');
+      const fallback = function () {
+        return fetch(url).then(function (r) { return r.arrayBuffer(); })
+          .then(function (b) { progress.wasm = b.byteLength; updateBar(); return WebAssembly.instantiate(b, imports); });
+      };
+      fetch(url).then(function (resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status + ' for ' + url);
+        if (!resp.body || !window.TransformStream || !WebAssembly.instantiateStreaming) return fallback();
+        const counted = resp.body.pipeThrough(new TransformStream({
+          transform: function (chunk, ctl) { progress.wasm += chunk.byteLength; updateBar(); ctl.enqueue(chunk); },
+        }));
+        return WebAssembly.instantiateStreaming(new Response(counted, { headers: { 'Content-Type': 'application/wasm' } }), imports)
+          .catch(function (e) { addLog('instantiateStreaming failed (' + e + '); retrying'); progress.wasm = 0; return fallback(); });
+      }).then(function (r) { receive(r.instance, r.module); })
+        .catch(function (e) { acweb.state = 'aborted'; setStatus('Could not load the engine: ' + e.message); showLoading('Could not load the engine', e.message); });
+      return {};
+    },
     preRun: [function (m) {
-      m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : '1';
-      m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
+      if (mode === 'battle') {
+        m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : '1';
+        m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
+      }
       // Phase (c): simulation substeps + CBOT instructions scaled to game time (the browser's 60-fps
-      // frames would otherwise be 13x coarser simulation steps than a native run's).
-      m.ENV.COLOBOT_SUBSTEPS = /^(auto|[1-9]\d?)$/.test(params.get('substeps') || '') ? params.get('substeps') : 'auto';
-      m.ENV.COLOBOT_IPF_SCALE = params.get('ipf') === '0' ? '0' : '1';
-      // Game speed: autocolobot mode's 4; 2 on the low preset (no GPU, ~15 fps), where the CPU left after
+      // frames would otherwise be 13x coarser simulation steps than a native headless run's). The stock
+      // game (play) keeps one update per frame unless asked.
+      const sub = params.get('substeps') || '';
+      if (/^(auto|[1-9]\d?)$/.test(sub)) m.ENV.COLOBOT_SUBSTEPS = sub;
+      else if (mode === 'battle') m.ENV.COLOBOT_SUBSTEPS = 'auto';
+      m.ENV.COLOBOT_IPF_SCALE = (params.has('ipf') ? params.get('ipf') !== '0' : mode === 'battle') ? '1' : '0';
+      // Battle speed: autocolobot mode's 4; 2 on the low preset (no GPU, ~15 fps), where the CPU left after
       // the software renderer affords ~4 substeps per frame: 0.067 game-s each at speed 4, 0.033 at 2
       // (Node, 15-fps frames: 10 W / 10 L at speed 4, 15 / 5 at speed 2). The battle takes twice as long.
-      acweb.speed = params.has('speed') ? num('speed', 4, 0.25, 16) : (low ? 2 : 4);
-      if (acweb.speed !== 4) m.ENV.COLOBOT_SPEED = String(acweb.speed);
+      if (mode === 'battle') {
+        acweb.speed = params.has('speed') ? num('speed', 4, 0.25, 16) : (low ? 2 : 4);
+        if (acweb.speed !== 4) m.ENV.COLOBOT_SPEED = String(acweb.speed);
+      }
       m.FS.mkdirTree('/save/savegame/Player');   // the player profile (.gam files) lives here
       m.FS.writeFile('/save/colobot.ini', settings);
       // Another variant: its files go into /save, which the engine searches before /data.
@@ -183,27 +369,43 @@
           m.FS.writeFile(p, Uint8Array.from(text, (c) => c.charCodeAt(0)));   // latin-1: one char per byte
         }
       }
+      // Hold start-up until the data pack is in and the "Loading level…" overlay has been painted (startGate).
+      m.addRunDependency('acweb-paint');
+      gate.preRun = true;
+      startGate();
     }],
+    postRun: [function () { if (mode === 'play' || acweb.levelLoaded) hideLoading(); }],
     print: function (text) { console.log(text); addLog(text); },
     printErr: function (text) { console.log(text); addLog(text); },
-    setStatus: function (text) { if (text) setStatus(text); },
-    monitorRunDependencies: function (left) { setStatus(left ? 'Loading… (' + left + ')' : 'Starting engine…'); },
+    setStatus: function (text) {
+      // The pack loader reports "Downloading data... (loaded/total)": loaded is in decoded bytes, total is
+      // the Content-Length (compressed when the server compresses), so completion is loaded >= the raw size.
+      const m = /\((\d+)\/(\d+)\)/.exec(text || '');
+      if (m) {
+        progress.data = Number(m[1]);
+        updateBar();
+        if (progress.data >= (rawData || Number(m[2]))) { gate.data = true; startGate(); }
+      }
+    },
     onRuntimeInitialized: function () {
       acweb.state = 'running';
-      setStatus('Running' + (acweb.variant ? ' ' + acweb.variant : '') + (low ? ' (low quality: ' + (software ? 'no GPU' : 'quality=low') + ')' : '')
-                + (acweb.speed !== 4 ? ', speed ' + acweb.speed : ''));
+      setStatus(mode === 'play' ? 'Running' + (low ? ' (low quality: ' + (software ? 'no GPU' : 'quality=low') + ')' : '')
+        : 'Volcano battle' + (acweb.variant ? ', ' + acweb.variant : '') + (low ? ', low quality (' + (software ? 'no GPU' : 'quality=low') + ')' : '')
+          + (acweb.speed !== 4 ? ', speed ' + acweb.speed : ''));
       onResize();
     },
-    // Called by the engine when the battle ends (CRobotMain, PHASE_WIN / PHASE_LOST).
+    // Called by the engine when a level has loaded (CRobotMain, PHASE_SIMUL).
+    onLevelLoaded: function () { acweb.levelLoaded = true; hideLoading(); },
+    // Called by the engine when the battle ends (CRobotMain, PHASE_WIN / PHASE_LOST; autocolobot mode only).
     onGameResult: function (result, gameSeconds) {
       acweb.result = result;
       acweb.gameSeconds = gameSeconds;
       const min = (gameSeconds / 60).toFixed(1);
-      resultEl.className = result === 'WIN' ? 'win' : 'lose';
+      resultEl.className = 'overlay shown ' + (result === 'WIN' ? 'win' : 'lose');
       resultEl.innerHTML = (result === 'WIN' ? 'The bots win' : 'The ants win') +
         '<small>' + (result === 'WIN' ? 'Both queens destroyed' : 'The bots were defeated') +
-        ' after ' + min + ' game minutes</small>';
-      resultEl.style.display = 'block';
+        ' after ' + min + ' game minutes</small><button id="again">Watch another battle</button>';
+      document.getElementById('again').addEventListener('click', function () { location.reload(); });
       setStatus('Battle over: ' + (result === 'WIN' ? 'YOU WIN' : 'YOU LOSE') + ' (' + min + ' game-min)');
     },
     onExit: function (code) {
@@ -216,8 +418,8 @@
   };
   window.addEventListener('error', function (e) { setStatus('Error: ' + e.message); });
 
-  // ?variant=<name>: fetch its files (variants/<name>.json, from build.sh), then load the pack and the
-  // engine. The pack's own variant (variants/index.json "default") needs nothing.
+  // Variants: the picker (battle) and ?variant=<name>. The pack's own variant needs nothing; another one's
+  // files (a JSON of {path: content}) are fetched before the engine starts and written over /save.
   let variantFiles = null;
   function loadScript(src) {
     const e = document.createElement('script');
@@ -225,21 +427,51 @@
     e.async = false;   // in order: the pack loader before the engine
     document.body.appendChild(e);
   }
+  var VARIANT_LABELS = {
+    'v5-duo': 'Duo: 2 tanks + 1 flyer vs 44 ants',
+    'v5-dry-ants': 'V5: 6 tanks + 1 flyer vs 60 ants (heavier)',
+    'v5-aim2': 'V5, sharper flyer aim (heavier)',
+    'v5-pace': 'V5, flyer paced with the tanks (heavier)',
+  };
   (async function () {
     const want = params.get('variant');
-    try {
-      const index = await (await fetch('variants/index.json')).json();
-      acweb.variant = index.default;
-      if (want && want !== index.default) {
-        if (!index.variants.includes(want) || !/^[\w.-]+$/.test(want)) throw new Error('unknown variant "' + want + '" (have: ' + index.variants.join(', ') + ')');
-        variantFiles = (await (await fetch('variants/' + want + '.json')).json()).files;
-        acweb.variant = want;
+    if (mode === 'battle') {
+      try {
+        // {default, variants: [names], files: {name: url}}; without a manifest, variants/index.json.
+        const index = BUILD.variants || await (await fetch('variants/index.json')).json();
+        acweb.variant = index.default;
+        const names = [index.default].concat(index.variants.filter((v) => v !== index.default));
+        const sel = document.getElementById('variant');
+        for (const v of names) {
+          const o = document.createElement('option');
+          o.value = v;
+          o.textContent = VARIANT_LABELS[v] || v;
+          sel.appendChild(o);
+        }
+        document.getElementById('variantBox').classList.remove('hidden');
+        sel.addEventListener('change', function () {
+          const p = new URLSearchParams(location.search);
+          if (sel.value === index.default) p.delete('variant'); else p.set('variant', sel.value);
+          location.search = p.toString();
+        });
+        if (want && want !== index.default) {
+          if (!index.variants.includes(want) || !/^[\w.-]+$/.test(want)) throw new Error('unknown variant "' + want + '" (have: ' + names.join(', ') + ')');
+          const url = (index.files && index.files[want]) || ('variants/' + want + '.json');
+          variantFiles = (await (await fetch(url)).json()).files;
+          acweb.variant = want;
+        }
+        sel.value = acweb.variant;
+      } catch (e) {
+        if (want) { setStatus('Variant: ' + e.message + '; starting the default'); addLog('variant: ' + e.message); }
       }
-    } catch (e) {
-      if (want) { setStatus('Variant: ' + e.message + '; starting the default'); addLog('variant: ' + e.message); }
     }
-    loadScript('colobot-data.js');
-    loadScript('colobot.js');
+    if (!window.WebAssembly || !document.createElement('canvas').getContext('webgl2')) {
+      acweb.state = 'aborted';
+      showLoading('This browser can\'t run the game', 'It needs WebAssembly and WebGL 2 (a current Chrome, Firefox, Safari or Edge).');
+      return;
+    }
+    loadScript(fileName('colobot-data.js'));
+    loadScript(fileName('colobot.js'));
   })();
 </script>
 </body>

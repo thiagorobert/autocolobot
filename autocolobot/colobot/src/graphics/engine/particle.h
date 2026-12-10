@@ -306,6 +306,8 @@ public:
 
     //! Indicates that the object binds to the particle no longer exists, without deleting it
     void        CutObjectLink(CObject* obj);
+    //! Autocolobot (log only, COLOBOT_DETTRACE): hash of the used particles (slot, type, position, speed, age)
+    unsigned long long AcStateHash(int& count) const;
 
 protected:
     //! Removes a particle of given rank

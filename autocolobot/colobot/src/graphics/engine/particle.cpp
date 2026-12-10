@@ -3813,6 +3813,25 @@ Color CParticle::GetFogColor(Math::Vector pos)
     return result;
 }
 
+unsigned long long CParticle::AcStateHash(int& count) const
+{
+    unsigned long long h = 1469598103934665603ULL;   // FNV-1a
+    auto mix = [&h](const void* p, size_t n)
+    {
+        for (size_t i = 0; i < n; i++) { h ^= static_cast<const unsigned char*>(p)[i]; h *= 1099511628211ULL; }
+    };
+    count = 0;
+    for (int i = 0; i < MAXPARTICULE*MAXPARTITYPE; i++)
+    {
+        if (!m_particle[i].used) continue;
+        count++;
+        int type = m_particle[i].type;
+        mix(&i, sizeof(i)); mix(&type, sizeof(type)); mix(&m_particle[i].pos, sizeof(Math::Vector));
+        mix(&m_particle[i].speed, sizeof(Math::Vector)); mix(&m_particle[i].time, sizeof(float));
+    }
+    return h;
+}
+
 void CParticle::CutObjectLink(CObject* obj)
 {
     for (int i = 0; i < MAXPARTICULE*MAXPARTITYPE; i++)
