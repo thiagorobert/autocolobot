@@ -443,7 +443,7 @@ base (N=2 per assignment).
 
 ### 12-09 evening: stalemate rule (a), energy checks, Hawk 2b; 40 games (brief-04)
 - Scripts at f4760cc (branch ac/20261209-stalemate-energy), decay 8 s, LOF=1, N = 10 per start type, 15:03–16:27.
-  (3 earlier starts, 22 games, were discarded for guard bugs found in them: raid window open at t=0; the silent
+  (4 earlier starts, 23 games, were discarded for guard bugs found in them: raid window open at t=0; the silent
   energyCell runtime error; raids without energy.)
 
   | start | team 1 (south) | team 2 (north) | winners | reasons | median game-s (range) |
