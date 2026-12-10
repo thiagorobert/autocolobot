@@ -2024,9 +2024,24 @@ void CRobotMain::LogAutocolobotStatus()
     // The first status has no previous sample (level loading), so it logs 0 / 0.
     float fps = m_acStatusCount > 0 && m_acFramesReal > 0.0f ? m_acFrames / m_acFramesReal : 0.0f;
     float step = m_acStatusCount > 0 && m_acFrames > 0 ? (m_gameTime - m_acFramesGame0) / m_acFrames : 0.0f;
+    // rtf = real-time factor since the last status: game-s advanced / (wall-s x speed); 1 = the game keeps up
+    // with its speed. drop = game-s the fixed step's cap has dropped so far (COLOBOT_FIXED_STEP; 0 otherwise).
+    // simms = wall ms per simulation step (moving average), so 1000 / simms steps per real s is what this machine can
+    // compute (speed 4 with the 0.005 fixed step needs 800).
+    // (Since 2026-12-10; log only. With the fixed step, fps counts steps, not frames.)
+    // rtf uses the application's exact (integer ns) game clock: m_gameTime is a float, and near the volcano save's
+    // t=5000 s one 0.005-s step adds only 0.00488 to it (float32 rounding; stock), which the step= field shows.
+    // With the fixed step fps = steps per wall second (a frame may run no step, and its real time would be missed).
+    const long long realNow = m_app->GetRealAbsTime(), gameNow = m_app->GetExactAbsTime();
+    const float wall = (realNow - m_acStatusReal0) / 1e9f;
+    float rtf = m_acStatusCount > 0 && wall > 0.0f ? (gameNow - m_acStatusGame0) / 1e9f / (wall * m_app->GetSimulationSpeed()) : 0.0f;
+    if (m_app->IsFixedStep() && m_acStatusCount > 0 && wall > 0.0f) fps = m_acFrames / wall;
+    m_acStatusReal0 = realNow;
+    m_acStatusGame0 = gameNow;
     m_acFrames = 0; m_acFramesReal = 0.0f; m_acFramesGame0 = m_gameTime;
-    GetLogger()->Info("ACSTATUS t=%.1f ts=%d ws=%d ants=%d queens=%d tsh=%.3f qsh=%.3f me=%d ten=%.3f wsh=%.3f wen=%.3f fps=%.0f step=%.4f\n",
-                      m_gameTime, ts, ws, ants, queens, tsh, qsh, me, ten, wsh, wen, fps, step);
+    GetLogger()->Info("ACSTATUS t=%.1f ts=%d ws=%d ants=%d queens=%d tsh=%.3f qsh=%.3f me=%d ten=%.3f wsh=%.3f wen=%.3f fps=%.0f step=%.4f rtf=%.2f drop=%.1f simms=%.3f\n",
+                      m_gameTime, ts, ws, ants, queens, tsh, qsh, me, ten, wsh, wen, fps, step, rtf, m_app->GetFixedStepDropped(),
+                      m_app->GetStepCostMs());
     LogAcGun();
 
     // Every 3rd status (~30 game-s): positions, for diagnosing stalls.
@@ -2771,7 +2786,12 @@ bool CRobotMain::EventFrame(const Event &event)
             }
             if (m_autocamIntroPause == nullptr && !m_acIntroLive)
                 m_autocamIntroPause = m_pause->ActivatePause(PAUSE_ENGINE | PAUSE_OBJECT_UPDATES | PAUSE_HIDE_SHORTCUTS);
-            m_autocam->IntroFrame(m_app->GetRealRelTime() / 1e9f, m_gameTime);
+            // Fixed step (COLOBOT_FIXED_STEP, 2026-12-10): the intro runs on game time (its length in real seconds at
+            // the game's speed), so it ends at the same step at any frame rate and a seeded game replays exactly; a
+            // slow machine flies it in slow motion. Otherwise real time, as before.
+            const float introDt = m_app->IsFixedStep() ? event.rTime / std::max(0.01f, m_app->GetSimulationSpeed())
+                                                       : m_app->GetRealRelTime() / 1e9f;
+            m_autocam->IntroFrame(introDt, m_gameTime);
             acIntro = m_autocam->IntroActive();
         }
         if (!acIntro && m_autocamIntroPause != nullptr)

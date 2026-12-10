@@ -3008,6 +3008,16 @@ void CParticle::DrawParticleFog(int i)
     m_engine->AddStatisticTriangle(2);
 }
 
+// Autocolobot (2026-12-10): the jitter of ray particles (lightning, the flyer's beams) is drawn per rendered frame, so
+// it uses its own generator, not rand(): a game with a UI then draws the same game random numbers as a headless one,
+// and with the fixed step (COLOBOT_FIXED_STEP) a seeded game replays exactly at any frame rate. Original: Math::Rand().
+static float RenderRand()
+{
+    static unsigned int state = 0x2545F491u;
+    state = state * 1664525u + 1013904223u;   // LCG (Numerical Recipes)
+    return (state >> 8) / 16777216.0f;        // [0, 1)
+}
+
 void CParticle::DrawParticleRay(int i)
 {
     if (m_particle[i].zoom == 0.0f)  return;
@@ -3120,10 +3130,10 @@ void CParticle::DrawParticleRay(int i)
     corner[2].x = adv;
     corner[0].y =  dim.y;
     corner[2].y = -dim.y;
-    corner[0].z = (Math::Rand()-0.5f)*vario1;
-    corner[1].z = (Math::Rand()-0.5f)*vario1;
-    corner[2].z = (Math::Rand()-0.5f)*vario1;
-    corner[3].z = (Math::Rand()-0.5f)*vario1;
+    corner[0].z = (RenderRand()-0.5f)*vario1;
+    corner[1].z = (RenderRand()-0.5f)*vario1;
+    corner[2].z = (RenderRand()-0.5f)*vario1;
+    corner[3].z = (RenderRand()-0.5f)*vario1;
 
     Vertex vertex[4];
 
@@ -3131,13 +3141,13 @@ void CParticle::DrawParticleRay(int i)
     {
         corner[1].x = corner[0].x;
         corner[3].x = corner[2].x;
-        corner[0].x = adv+dim.x*2.0f+(Math::Rand()-0.5f)*vario2;
-        corner[2].x = adv+dim.x*2.0f+(Math::Rand()-0.5f)*vario2;
+        corner[0].x = adv+dim.x*2.0f+(RenderRand()-0.5f)*vario2;
+        corner[2].x = adv+dim.x*2.0f+(RenderRand()-0.5f)*vario2;
 
         corner[1].y = corner[0].y;
         corner[3].y = corner[2].y;
-        corner[0].y =  dim.y+(Math::Rand()-0.5f)*vario2;
-        corner[2].y = -dim.y+(Math::Rand()-0.5f)*vario2;
+        corner[0].y =  dim.y+(RenderRand()-0.5f)*vario2;
+        corner[2].y = -dim.y+(RenderRand()-0.5f)*vario2;
 
         if (rank >= first && rank <= last)
         {
