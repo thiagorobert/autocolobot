@@ -25,6 +25,8 @@ bool QLOG() { return true; }
 // Queen focus (2026-12-10, brief-07 §3, OFF by default = the behaviour since 12-08): QFOCUS() true = with a queen within
 // 60 m, engage it before any wasp or ant (they still come first everywhere else). The q1 hunt found the flyers alone kill
 // the queens and, with smooth driving, lose 14-44 game-s each to wasps (and ~50 s to ants) between their queen bursts.
+// Measured 12-10 (q1, smooth, 2 games, stopped early): REJECTED - both flyers died by 3.0 / 3.2 game-min (the ants they
+// no longer shot down killed them), the tanks had to finish the queens: last queen 6.5 / 6.5 (vs 4.1-5.0 without it).
 bool QFOCUS() { return false; }
 
 extern void object::Flyer()
