@@ -655,6 +655,8 @@ protected:
     int             m_acStatusCount = 0;           // Autocolobot: ACSTATUS lines written
     float           m_acWreckDecay = 0.0f;         // Autocolobot: scene WreckDecay delay (game-s; 0 = stock, wrecks stay)
     bool            m_acIntroLive = false;         // Autocolobot: scene "AutocamIntro live=1": the world runs during the intro
+    int             m_webLevelDefer = 0;           // Autocolobot web: frames until a deferred level load (ChangePhase)
+    bool            m_webLevelDeferred = false;    // Autocolobot web: this ChangePhase(PHASE_SIMUL) is the deferred one
     bool            m_acIntroLiveLogged = false;
     std::map<int, float> m_acWreckDue;             // Autocolobot: wreck id -> game time it vanishes
     int             m_acFrames = 0;                // Autocolobot: frames since the last ACSTATUS (log only)

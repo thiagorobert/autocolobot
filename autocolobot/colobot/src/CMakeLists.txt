@@ -663,7 +663,9 @@ target_link_libraries(colobot colobotbase ${LIBS})
 #  - colobot-node.js/.wasm: headless under Node (-headless), reading the host file system
 #    (NODERAWFS) and exiting with the game's exit code. Used to check the simulation.
 if(EMSCRIPTEN)
-    target_link_options(colobot PRIVATE "SHELL:-sENVIRONMENT=web -sFORCE_FILESYSTEM=1")
+    # IDBFS (IndexedDB-backed FS, exported as Module.IDBFS): the /play/ page keeps /save in it (saves and
+    # settings survive a reload; autocolobot/web/index.html). This EXPORTED_RUNTIME_METHODS overrides the shared one.
+    target_link_options(colobot PRIVATE "SHELL:-sENVIRONMENT=web -sFORCE_FILESYSTEM=1 -lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS,ENV,IDBFS")
     add_executable(colobot-node ${MAIN_SOURCES})
     target_link_libraries(colobot-node colobotbase ${LIBS})
     target_link_options(colobot-node PRIVATE "SHELL:-sENVIRONMENT=node -sNODERAWFS=1 -sEXIT_RUNTIME=1")

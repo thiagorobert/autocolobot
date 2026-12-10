@@ -149,6 +149,18 @@ static void WebLevelLoaded()
 #endif
 }
 
+// Autocolobot web: a level is about to load (see ChangePhase). Returns true if the page wants the load deferred
+// until it has painted its "Loading level..." overlay (Module.onLevelLoading() returns true: the /play/ page).
+// Always false natively.
+static bool WebLevelLoading()
+{
+#ifdef __EMSCRIPTEN__
+    return EM_ASM_INT({ return (Module['onLevelLoading'] && Module['onLevelLoading']()) ? 1 : 0; }) != 0;
+#else
+    return false;
+#endif
+}
+
 
 // Global variables.
 
@@ -412,6 +424,21 @@ void CRobotMain::ChangePhase(Phase phase)
         {
             GetLogger()->Info("Mission finished in single mission mode, exiting\n");
             m_eventQueue->AddEvent(Event(EVENT_QUIT));
+            return;
+        }
+
+        // Autocolobot web: loading a level blocks the browser for 1-2 s, and nothing the engine draws meanwhile is
+        // shown (the browser paints only between frames), so the menu froze with no feedback. If the page asks
+        // (WebLevelLoading: /play/), it shows its "Loading level..." overlay now and the level loads 3 frames
+        // later (ProcessEvent: this frame's EVENT_FRAME counts one), so the browser paints the overlay at least
+        // twice before the load blocks it. A world on screen (a restart, the next mission) is frozen meanwhile;
+        // the reset below flushes that pause. Original: always at once.
+        if (phase == PHASE_SIMUL && !m_webLevelDeferred && WebLevelLoading())
+        {
+            if (m_webLevelDefer == 0 && IsPhaseWithWorld(m_phase))
+                m_pause->ActivatePause(PAUSE_ENGINE | PAUSE_OBJECT_UPDATES | PAUSE_HIDE_SHORTCUTS);
+            m_webLevelDefer = 3;
+            GetLogger()->Info("Level load deferred (web: the page paints its loading overlay first)\n");
             return;
         }
 
@@ -733,6 +760,15 @@ Phase CRobotMain::GetPhase()
 //! Processes an event
 bool CRobotMain::ProcessEvent(Event &event)
 {
+    // Autocolobot web: a level load deferred by ChangePhase runs now, frames later. Never armed natively.
+    if (event.type == EVENT_FRAME && m_webLevelDefer > 0 && --m_webLevelDefer == 0)
+    {
+        m_webLevelDeferred = true;
+        ChangePhase(PHASE_SIMUL);
+        m_webLevelDeferred = false;
+        return false;
+    }
+
     if (!m_ui->EventProcess(event)) return false;
     if (m_phase == PHASE_SIMUL)
     {

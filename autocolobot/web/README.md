@@ -67,8 +67,26 @@ The page:
   level inside `main()`, which blocks the page for a few seconds, so start-up is held (a run
   dependency) until the pack is in and the overlay has been painted. The engine calls
   `Module.onLevelLoaded()` when a level has loaded.
+  - Levels started from the menu (play mode): the engine calls `Module.onLevelLoading()` first; the page
+    shows "Loading level…" and returns true, and the engine loads the level 3 frames later
+    (`CRobotMain::ChangePhase`), so the overlay is painted before the load blocks the page (~1 s for
+    mission 1-1 on a desktop). A world on screen (a restart, the next mission) is paused meanwhile.
 - **Fullscreen:** the button puts the stage (canvas + overlays) in fullscreen; an "Exit fullscreen"
   button sits in its corner (or Esc). The resize path does the rest.
+  - **Keys (play mode):** in fullscreen the browser takes Esc to leave fullscreen, so the game's pause
+    menu (Esc) is also on **M** (`INPUT_SLOT_QUIT`'s secondary key, web only; P still pauses without the
+    menu). Where the Keyboard Lock API exists (Chromium: Chrome, Edge, Opera) the page also asks for Esc
+    in fullscreen: a press opens the menu and holding it leaves fullscreen. A hint says which for 5 s
+    after entering fullscreen; the note above the stage lists the keys.
+- **Saves (play mode):** `/save` (saved games, the player profile and its progress, `colobot.ini`) is an
+  IndexedDB-backed file system (IDBFS, `-lidbfs.js`, `Module.IDBFS`), restored before the engine starts
+  (a run dependency; ~0.1 s) and mounted with `autoPersist`: every file written, directory made or file
+  deleted there is synced to IndexedDB right after (a saved game, the profile when a level starts or
+  ends, the settings). A save of mission 1-1 is ~0.6 MB, nearly all its screenshot (`screen.png` at
+  the canvas size). If the browser has no IndexedDB or blocks it (e.g. "block all cookies and site
+  data"), the open fails (or doesn't answer in 5 s), `/save` stays in memory and the game plays as
+  before without saves; the note says so. Private windows (Chrome incognito, Firefox private browsing)
+  have an IndexedDB that lasts until the window closes. The battle page keeps `/save` in memory.
 - **Hidden tab:** browsers stop animation frames in a hidden tab, so the game pauses (one frame
   advances at most 0.1 s, so it doesn't jump on return); the page shows "Paused" while hidden or frozen
   (`visibilitychange`, Page Lifecycle `freeze`/`resume`) and "Resumed" briefly after.
@@ -104,10 +122,14 @@ particles) when WebGL runs on a software renderer (SwiftShader, llvmpipe), i.e. 
   engine's viewport through `SDL_SetWindowSize` and the normal resolution-change path.
 - **Settings:** before start-up the page writes `/save/colobot.ini` (shadows on, shadow map 1024,
   MSAA 2, particle density 1, terrain shadows off; the rest are engine defaults) and creates
-  `/save/savegame/Player` (the player profile's `.gam` files).
+  `/save/savegame/Player` (the player profile's `.gam` files). In play mode a kept `colobot.ini` (the
+  player's own settings, from IndexedDB) is left as it is, except for the keys a URL parameter sets
+  (`quality`, `shadows`, `shadowres`, `msaa`, `particles`).
 - **Outcome:** at the end of the battle the engine calls `Module.onGameResult('WIN'|'LOSE',
   gameSeconds)` (game time since the level loaded); the page shows it over the canvas, then `Module.onExit(code)` fires (code 0 either
-  way). Test drivers can read `window.acweb` (`state`, `result`, `gameSeconds`, `exitCode`, `size`).
+  way). Test drivers can read `window.acweb` (`state`, `result`, `gameSeconds`, `exitCode`, `size`,
+  `levelLoads`, `storage` {state: indexeddb|unavailable|off, files, bytes, restoredFiles, syncs, error},
+  `fullscreen`, `escLocked`).
 - No COOP/COEP headers are needed: the build has no threads.
 
 Headless under Node (the simulation only, as fast as it goes):
