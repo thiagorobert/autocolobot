@@ -28,6 +28,16 @@ float LANE() { return 10; }       // m: half the lane spacing (v5-duo's value); 
 float LANE_FAR() { return 210; }
 float LANE_NEAR() { return 60; }
 float STUCK_T() { return 6.0; }   // smooth mode: game s without 3 m of progress while driving
+// Line of fire (2026-12-10, brief-06 §2: the human approved back-porting v5-aim2's check): before each burst, no shot
+// while a squadmate's hit sphere (TrackedShooter / WingedShooter) lies near the line of fire anywhere within the
+// bullet's 100-m range (v5-aim2's friend_in_line(), unchanged); a blocked tank sidesteps instead (v5-aim2's sidestep();
+// the forward-cone shot just drives on, as in v5-aim2). These tanks never call aim() (gun elevation 0, body-relative),
+// so the line checked is the flat one they fire along: av = 0. Why: with smooth driving + lanes the 6 tanks reach the
+// plateau side by side, and back tanks fired through squadmates (12-09: 31.6 % of the tanks' fire in 1 of 10 games).
+// LOF() false = the old behaviour (no check). Log-only telemetry every 30 s (v5-aim2's line): "TNK <id> sh=<bursts
+// fired> bl=<bursts blocked by a squadmate>".
+bool LOF() { return true; }
+float GUNH() { return 1.6; }      // muzzle height above position.z (v5-aim2's value)
 extern void object::VolcanoTank()
 {
   errmode(0);
@@ -47,6 +57,9 @@ extern void object::VolcanoTank()
   float tsamp = abstime() + 1;
   float tdrv = abstime() + 30;
   float t0 = abstime();
+  int nsh = 0;
+  int nbl = 0;
+  float tlog = abstime() + 30;
 
   while (true)
   {
@@ -98,6 +111,11 @@ extern void object::VolcanoTank()
       }
       moving = false;
     }
+    if (abstime() > tlog)
+    {
+      message("TNK " + id + " sh=" + nsh + " bl=" + nbl);
+      tlog = abstime() + 30;
+    }
 
     object queen = radar(AlienQueen, 0, 360, 0, 5000);
     float qdist = 9999;
@@ -124,7 +142,8 @@ extern void object::VolcanoTank()
       if (distance2d(position, np) < 45)
       {
         turn(direction(np));
-        fire(0.2);
+        if (ffire(np, 0.2) == 1) nsh = nsh + 1;
+        else { nbl = nbl + 1; sidestep(); }
         prev = position;
         stuck = 0;
         continue;
@@ -203,8 +222,10 @@ extern void object::VolcanoTank()
     if (qclose != null)
     {
       contact_log(tel, t0);
-      turn(direction(qclose.position));
-      fire(0.05);
+      point qp = qclose.position;
+      turn(direction(qp));
+      if (ffire(qp, 0.05) == 1) nsh = nsh + 1;
+      else { nbl = nbl + 1; sidestep(); }
       continue;
     }
 
@@ -216,8 +237,10 @@ extern void object::VolcanoTank()
     if (fwd_ant != null)
     {
       contact_log(tel, t0);
-      turn(direction(fwd_ant.position));
-      fire(0.05);
+      point fp = fwd_ant.position;
+      turn(direction(fp));
+      if (ffire(fp, 0.05) == 1) nsh = nsh + 1;
+      else nbl = nbl + 1;
       if (SMOOTH() and queen != null)
       {   // 1.5 s of smooth driving toward the queen (was: turn in place, 1.5-s burst, stop)
         float tq = abstime() + 1.5;
@@ -241,8 +264,10 @@ extern void object::VolcanoTank()
     if (ant != null)
     {
       contact_log(tel, t0);
-      turn(direction(ant.position));
-      fire(0.05);
+      point ap = ant.position;
+      turn(direction(ap));
+      if (ffire(ap, 0.05) == 1) nsh = nsh + 1;
+      else { nbl = nbl + 1; sidestep(); }
       continue;
     }
 
@@ -436,4 +461,52 @@ void object::unstick(int n, point g)
   turn(direction(g) + side);
   motor(1, 1); wait(2.5); motor(0, 0);
   turn(direction(g));
+}
+
+// a flat burst toward p (the tank already faces it): 1 = fired, 0 = a squadmate is in the line (LOF()); 2026-12-10
+int object::ffire(point p, float dur)
+{
+  if (LOF()) { if (friend_in_line(p, 0)) return 0; }
+  fire(dur);
+  return 1;
+}
+
+// true if a squadmate's hit sphere lies near the line of fire towards q at body elevation av,
+// within the bullet's 100-CBOT range (lateral and vertical miss < 2.75 + spread)
+bool object::friend_in_line(point q, float av)
+{
+  int cats[];
+  cats[0] = TrackedShooter;
+  cats[1] = WingedShooter;
+  object[] f = radarall(cats, 0, 360, 0, 103);
+  float b = atan2(q.y - position.y, q.x - position.x);
+  float z0 = position.z + GUNH();
+  float sl = tan(av + pitch);              // world slope of the line of fire
+  int i = 0;
+  while (i < sizeof(f))
+  {
+    point m = f[i].position;
+    float dx = m.x - position.x;
+    float dy = m.y - position.y;
+    float along = dx * cos(b) + dy * sin(b);
+    float lat = -dx * sin(b) + dy * cos(b);
+    if (lat < 0) lat = -lat;
+    float vz = m.z - (z0 + along * sl);
+    if (vz < 0) vz = -vz;
+    float w = 2.75 + 0.015 * along;        // hit radius + particle spread (+-0.9 deg)
+    if (along > 0 and along < 100 and lat < w and vz < w) return true;
+    i = i + 1;
+  }
+  return false;
+}
+
+// get out of a squadmate's line of fire: turn +-70 deg (by id) and roll 0.8 s
+void object::sidestep()
+{
+  float s = 70;
+  if (id % 2 == 0) s = -70;
+  turn(s);
+  motor(1, 1);
+  wait(0.8);
+  motor(0, 0);
 }

@@ -103,6 +103,14 @@ offline with the game's own CBOT library (`tools/cbotcheck`, below).
     3.75 m/s, winged 12.5 m/s (motionvehicle.cpp).
   - Wheeled/Tracked/Winged/LeggedShooter all fire PARTIGUN1: 3 particles every 0.05 s, 50 m/s for 2 s
     (100 m range).
+  - **Bullets per burst (measured 12-10).** A `fire(d)` burst emits 3 particles each time 0.05 s have passed since
+    the last emission, counted from the frame that emitted it (`taskfire.cpp`: `m_lastParticle = m_time`), so the
+    frame overshoot accumulates and a burst gives fewer emissions than d / 0.05. Our scripts call only `fire(0.5)`
+    (Blitz's shooter, Hawk's guard) and `fire(0.4)` (Hawk's flyer). In the 12-09 late probe's 40 logs (native
+    variable step, 0.0007–0.0012 game-s per frame) every measurable `fire(0.5)` burst gave **9 emissions = 27
+    particles** (452 bursts) and `fire(0.4)` **7 = 21** (351 bursts; one burst in one game gave 8). So bursts do
+    not vary between games or teams here (`$RT/logs/cb6/tools/bursts.py`). Short bursts do: `fire(0.1)` gives 1 or
+    2 emissions depending on frame timing.
   - **Gun elevation is -70..+10 deg** (`old_object.cpp:2751`). So a flyer hovering H m up can't be hit by
     a ground shooter closer than ~5.7·H. **Flyers dominate ground units at close range.**
   - **DefenseTowers are useless here**: their ray damages only aliens (`particle.cpp:3697`).
@@ -138,7 +146,7 @@ can play either side.
 | base | `cb_a_base.txt` (`CB_A_Base`) | `cb_b_base.txt` (`CB_B_Base`) |
 | build order | Converter → BotFactory → PowerPlant → [research Shooter if needed] → shooter → PowerStation → shooters | (12-09) Converter → BotFactory → PowerPlant → [research Shooter, Winged] → guard → PowerStation → flyers; RepairCenter after 3 units; keeps 2 guards. (Until 12-09 the PowerStation came second, so the first guard was finished ~55 s after Blitz's first shooter and was shot inside the factory.) |
 | units | WheeledShooter (`cb_a_shooter.txt`): attacks the moment it is powered; priority: armed enemies within 45 m > **enemy grabber** > BotFactory > power buildings > rest; anti-air back-off | guard (`cb_b_guard.txt`, Tracked or Wheeled): never leaves the base (70-m leash around its factory), kills raiders. (12-09) Its post is at the edge of our plateau, where the line-of-fire check sees the most of the river crossing (`hkPickPost`, logged `post= clear=n/18`); from the post it fires at targets up to 45 m away when the line is clear instead of driving down the bank. Flyer (`cb_b_flyer.txt`, WingedShooter): hovers 14 m up, rallies in pairs, then hunts (armed > grabber > factory > …) from 16–34 m |
-| grabber | always working | runs to the back of the base while an armed enemy is within 30 m |
+| grabber | (since 12-10, brief-06 lever 1) Hawk's flee rule, the same code (until 12-10: always working) | runs to the back of the base while an armed enemy is within 30 m |
 
 What both do:
 - **Line of fire (12-09, shared `ai/shared/cb_lof.txt`, appended to `cb_a_shooter.txt` and `cb_b_guard.txt`
@@ -193,6 +201,13 @@ blue's tank"):
   guard after its first won fight. Symptom: a unit's 30-s status lines stop while it is alive.
 - **The grabber's flee check runs inside its long waits** (ore, Converter, PowerPlant, factory), not only between
   jobs: in the 13:56 show it was shot at home in the middle of a job, which ended Hawk's economy.
+- **(12-10, brief-06 lever 1) Both grabbers flee by one rule**, the shared block `ai/shared/cb_flee.txt` that
+  `tools/install_cb.sh` appends to both bases (Hawk's 12-09 code and constants, moved there unchanged): an armed enemy
+  (flyers included) within 30 m → `goto` the back of the base (20 m to the side, 48 m back from home) and wait there
+  while one is within 35 m, at most 30 s; checked between jobs and inside the long waits. Switches `BzFlee()` /
+  `HkFlee()` in the bases (false = Blitz before 12-10). Logs `CBA|CBB team= grabber flees d= cat= at=` and
+  `... grabber flee end why=clear|time dur= at=`. Note: a raiding guard stops to fire at 34 m (40 m for buildings),
+  outside the 30-m trigger.
 - Units recharge at their own PowerStation (and B's also repair at its RepairCenter).
 
 `cb_referee.txt` (`CB_Referee`) runs in the scene's LevelController (team 0). It is a neutral logger and
@@ -254,6 +269,27 @@ Hawk's counterattack rules (`cb_b_guard.txt`; the human approved all three on 12
    The other raid gates are unchanged: a raid needs a won fight (the guard killed an armed enemy), no armed enemy
    able to fire anywhere, a covered base, a cell ≥ 0.5 and a target; it ends below 0.3 energy, on an armed enemy
    within 50 m of our base, or when no target is left.
+8. **(12-10, brief-06 lever 2; measured, the human decides) Cover = a powered unit** (`HkRaidCover()` 2): a
+   raid starts only while another armed unit of ours that can fire (cell ≥ 0.10) is within 70 m of home, or we have no
+   grabber left (rule 6). "Our factory is producing" and "a finished unit waits for its cell" no longer count
+   (`HkRaidCover()` 1 = rules 5–7 as before). All 27 raids of the 12-09 late probe had started on "factory" cover.
+   Measured (40 games, with lever 1): raids 30 → 11, raid kills of Blitz's grabber 21 → 1, Hawk 35/39 → 31/40. Hawk's
+   flyer then kills the grabber outside raids (23 games). On the branch it is on (2); the human decides (brief-06 report).
+
+### 4c. Balance probes of 12-10 (brief-06), N = 10 per start type, LOF=1, decay 8 s
+| | 12-09 late (eddfefd) | lever 1: Blitz grabber flees (4b58490) | lever 1 + 2: raid cover = a powered unit (2fea2ce) |
+|---|---|---|---|
+| Hawk / Blitz | 32 / 8 | **35 / 4** (N=39) | **31 / 9** |
+| south / north wins (p) | 22 / 18 (0.64) | 19 / 20 (1.0) | 21 / 19 (0.88) |
+| Hawk's first guard wins the first fight | 31/40 | 34/39 | 33/40 |
+| raids (grabber kills in them) | 27 (17) | 30 (22) | 11 (5) |
+| Blitz's grabber killed by: raid guard / flyer outside raids / survived | 17 / 15 / 8 | 22 / 13 / 4 | 0 (5 in raids, all with the flyer) / 23 / 12 |
+| Blitz grabber flights (games) | 0 | 14 (14) | 27 (24) |
+
+Neither lever reaches "no strategy ≥ 30/40". The first fight decides the game: Hawk's guard fires from its post at up to 45 m
+(`HkPostRange()`), Blitz's shooter only once within 34 m, so Blitz's first shooter dies a median 12.5 s after leaving its
+factory, having fired one burst (27 particles) against the guard's seven. Tools: `$RT/logs/cb6/tools/` (probe.py,
+firstfight.py, grabkill.py).
 
 ## 5. Run recipe (for the autocolobot agent)
 

@@ -1,0 +1,55 @@
+
+// ================================================================ shared: the grabber's flee rule (cb_flee.txt)
+// tools/install_cb.sh appends this block to both base programs (cb_a_base.txt, cb_b_base.txt), so both
+// strategies' grabbers follow one rule. (12-10, brief-06 lever 1: the rule and its constants are Hawk's since
+// 12-09, moved here unchanged; Blitz's grabber never fled before, and in the 12-09 late probe Hawk won 32/40,
+// every win ending with Blitz's grabber dead - 17 of them in a Hawk raid.)
+//
+// The rule: when an armed enemy (any shooter, flyers included) is within FleeR() m of the grabber, it drives
+// (goto) to the back of its base - FleeLat() m to the side and FleeBack() m back from home, away from the river -
+// and waits there while an armed enemy is within FleeStay() m, for at most FleeMax() s. The bases call it
+// between jobs and inside their long waits (ore, Converter, PowerPlant, factory), not only between jobs.
+// Each base has its own on/off switch (BzFlee() / HkFlee()). Log-only: "<CBA|CBB> team=<n> grabber flees ..."
+// at the start (as Hawk's 12-09 line, + d= cat= at=) and "... grabber flee end why=clear|time dur= at=".
+
+float FleeR() { return 30; }       // m: an armed enemy this close starts a flight
+float FleeStay() { return 35; }    // m: stay at the back while an armed enemy is this close
+float FleeMax() { return 30; }     // game-s: the longest stay at the back
+float FleeLat() { return -20; }    // the back slot: lateral metres from home (world x on this map)
+float FleeBack() { return 48; }    // ... and metres back from home, away from the river
+
+void object::flFlee(point home, string who)
+{
+  int cats[];
+  cats[0] = WheeledShooter; cats[1] = TrackedShooter; cats[2] = WingedShooter; cats[3] = LeggedShooter;
+  cats[4] = PhazerShooter; cats[5] = WheeledOrgaShooter; cats[6] = TrackedOrgaShooter;
+  cats[7] = WingedOrgaShooter; cats[8] = LeggedOrgaShooter;
+  object en = radar(cats, 0, 360, 0, FleeR(), 1, FilterEnemy);
+  if (en == null) return;
+  message(who + " team=" + team + " grabber flees d=" + round(distance(position, en.position)) + " cat="
+          + en.category + " at=" + round(position.x) + "," + round(position.y));
+  // the back of the base: home + FleeLat() along the bank + FleeBack() away from the river
+  float bx = home.x;
+  float by = home.y;
+  float bl = sqrt(bx * bx + by * by);
+  if (bl < 1) { bx = 0; by = -1; bl = 1; }
+  bx = bx / bl;
+  by = by / bl;
+  float lx = 1;
+  float ly = 0;
+  if (abs(bx) > abs(by)) { lx = 0; ly = 1; }
+  point safe = home;
+  safe.x = home.x + FleeLat() * lx + FleeBack() * bx;
+  safe.y = home.y + FleeLat() * ly + FleeBack() * by;
+  float t0 = abstime();
+  float tq = t0 + FleeMax();
+  goto(safe);
+  string why = "time";
+  while (abstime() < tq)
+  {
+    if (radar(cats, 0, 360, 0, FleeStay(), 1, FilterEnemy) == null) { why = "clear"; break; }
+    wait(1);
+  }
+  message(who + " team=" + team + " grabber flee end why=" + why + " dur=" + round(abstime() - t0)
+          + " at=" + round(position.x) + "," + round(position.y));
+}

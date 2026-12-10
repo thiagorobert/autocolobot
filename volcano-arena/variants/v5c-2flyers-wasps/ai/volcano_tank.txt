@@ -11,6 +11,13 @@
 // v5c (2026-12-08): wasp self-defense: a wasp within 40 that the gun can reach (elevation <= +10 deg
 // body-relative) is shot first (aim point = the wasp itself); unreachable wasps are ignored.
 // Log-only telemetry every 30 s: "TNK <id> sh=<shots fired> bl=<shots blocked by a squadmate>".
+// Line of fire (2026-12-10, brief-06 §2: the human approved back-porting v5-aim2's check): LOF() true = v5-aim2's
+// friend_in_line() (unchanged): no shot while a squadmate's hit sphere lies near the line of fire anywhere within
+// the bullet's 100-m range. The +-8 deg cone above (friend_cone(), v5-aim's check) only looked closer than the
+// target, and tanks fire flat, so misses flew on into squadmates beyond it: with smooth driving + lanes the tanks
+// reach the plateau side by side (12-09: 64 % and 18 % of the tanks' fire into own bots in 2 of 10 games).
+// LOF() false = the cone, as before 12-10.
+bool LOF() { return true; }
 float GUNH() { return 1.6; }      // muzzle height above position.z (cannon part y=5.3 + muzzle 1, world/4)
 float BULLET() { return 50.0; }   // PARTIGUN1 200 world/s = 50 CBOT/s
 
@@ -405,20 +412,50 @@ int object::shoot(object t, float dur)
   float av = atan2(dz, qh) - pitch;         // gun elevation is relative to the (tilted) body
   if (av < -70) av = -70;
   if (av > 10) av = 10;
-  if (friend_in_line(sqrt(qh*qh + dz*dz))) return 0;
+  if (LOF()) { if (friend_in_line(q, av)) return 0; }
+  else { if (friend_cone(sqrt(qh*qh + dz*dz))) return 0; }
   aim(av, 0);
   fire(dur);
   return 1;
 }
 
-// true if a squadmate is inside the +-8 deg cone ahead, closer than dist + 3
-bool object::friend_in_line(float dist)
+// LOF() false (v5-aim's check, before 12-10): true if a squadmate is inside the +-8 deg cone ahead, closer than dist + 3
+bool object::friend_cone(float dist)
 {
   int cats[];
   cats[0] = TrackedShooter;
   cats[1] = WingedShooter;
   object f = radar(cats, 0, 16, 0, dist + 3);
   return f != null;
+}
+
+// true if a squadmate's hit sphere lies near the line of fire towards q at body elevation av,
+// within the bullet's 100-CBOT range (lateral and vertical miss < 2.75 + spread)
+bool object::friend_in_line(point q, float av)
+{
+  int cats[];
+  cats[0] = TrackedShooter;
+  cats[1] = WingedShooter;
+  object[] f = radarall(cats, 0, 360, 0, 103);
+  float b = atan2(q.y - position.y, q.x - position.x);
+  float z0 = position.z + GUNH();
+  float sl = tan(av + pitch);              // world slope of the line of fire
+  int i = 0;
+  while (i < sizeof(f))
+  {
+    point m = f[i].position;
+    float dx = m.x - position.x;
+    float dy = m.y - position.y;
+    float along = dx * cos(b) + dy * sin(b);
+    float lat = -dx * sin(b) + dy * cos(b);
+    if (lat < 0) lat = -lat;
+    float vz = m.z - (z0 + along * sl);
+    if (vz < 0) vz = -vz;
+    float w = 2.75 + 0.015 * along;        // hit radius + particle spread (+-0.9 deg)
+    if (along > 0 and along < 100 and lat < w and vz < w) return true;
+    i = i + 1;
+  }
+  return false;
 }
 
 // get out of a squadmate's line of fire: turn +-70 deg (by id) and roll 0.8 s
