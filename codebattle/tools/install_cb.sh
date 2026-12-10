@@ -3,14 +3,14 @@
 # datadir), so nothing in the shared datadir or in ~/.local/share/colobot (the volcano save) changes:
 #   $CB_SAVEDIR/savegame/thiago/saveTropica3/data.sav      <- saves/<variant>/data.sav
 #   $CB_SAVEDIR/ai/cb_*.txt                                 <- ai/cb_*.txt   (script1= and factory() programs)
-#                                                              + ai/shared/cb_lof.txt + cb_range.txt appended to the ground shooters
+#                                                              + ai/shared/cb_lof.txt + cb_range.txt + cb_aim.txt appended to the ground shooters
 #                                                              + ai/shared/cb_flee.txt appended to both bases
 #                                                              + ai/shared/cb_ipf.txt appended to all six programs
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
-#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] install_cb.sh <stock-A1|stock-B1|quick-A1|quick-B1>
+#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] install_cb.sh <stock-A1|stock-B1|quick-A1|quick-B1>
 #   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's;
-#    IPF: the scripts' instructions-per-step factor, unset = cb_ipf.txt's default)
+#    IPF: the scripts' instructions-per-step factor, unset = cb_ipf.txt's default; AIM: burst-rise aim mode, unset = cb_aim.txt's)
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 VARIANT=${1:?variant: stock-A1 stock-B1 quick-A1 quick-B1}
@@ -29,10 +29,18 @@ cp "$HERE"/ai/cb_*.txt "$SAVEDIR/ai/"
 # shared line-of-fire block (12-09): appended to the ground shooters' programs; LOF=0 = log only ("before")
 LOF=${LOF:-1}
 case "$LOF" in 0|1) ;; *) echo "LOF must be 0 or 1" >&2; exit 1;; esac
+AIM=${AIM:-}
+case "$AIM" in ''|0|1|2) ;; *) echo "AIM must be 0, 1 or 2" >&2; exit 1;; esac
 for f in cb_a_shooter.txt cb_b_guard.txt; do
   sed "s/^int LofMode() { return [01]; }/int LofMode() { return $LOF; }/" "$HERE/ai/shared/cb_lof.txt" >> "$SAVEDIR/ai/$f"
   # shared opening range (12-10, brief-07): the guard's 45-m rule, used by both ground shooters (needs cb_lof.txt)
   cat "$HERE/ai/shared/cb_range.txt" >> "$SAVEDIR/ai/$f"
+  # shared burst-rise aim compensation (12-10 eve, brief-08 §4): AIM=0 off, 1 targets below the muzzle, 2 every target
+  if [ -n "$AIM" ]; then
+    sed "s/^int AimRiseMode() { return [0-9]; }/int AimRiseMode() { return $AIM; }/" "$HERE/ai/shared/cb_aim.txt" >> "$SAVEDIR/ai/$f"
+  else
+    cat "$HERE/ai/shared/cb_aim.txt" >> "$SAVEDIR/ai/$f"
+  fi
 done
 # shared grabber flee rule (12-10, brief-06): appended to both base programs (each has its own on/off switch)
 for f in cb_a_base.txt cb_b_base.txt; do
@@ -57,4 +65,4 @@ if [ -n "${WRECK:-}" ]; then
   sed -i '/^WreckDecay /d' "$LV/scene.txt"
   sed -i "/^Level /a WreckDecay delay=$WRECK" "$LV/scene.txt"
 fi
-echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"
+echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, AIM=${AIM:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"

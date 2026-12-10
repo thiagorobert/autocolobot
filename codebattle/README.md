@@ -605,7 +605,9 @@ base (N=2 per assignment).
 - `ai/cb_referee.txt`, `ai/cb_a_base.txt`, `ai/cb_a_shooter.txt`, `ai/cb_b_base.txt`, `ai/cb_b_guard.txt`,
   `ai/cb_b_flyer.txt`: the programs. `ai/shared/cb_lof.txt`: the line-of-fire block both ground shooters
   get at install (not a program by itself); `ai/shared/cb_range.txt` (12-10): the opening range, the same way;
-  `ai/shared/cb_flee.txt` (12-10): the grabbers' flee rule, appended to both bases.
+  `ai/shared/cb_flee.txt` (12-10): the grabbers' flee rule, appended to both bases; `ai/shared/cb_ipf.txt` (12-10 eve):
+  the instructions-per-step factor (`CbIpfFactor()`), appended to all six programs (`IPF=<factor>` at install);
+  `ai/shared/cb_aim.txt` (12-10 eve): the burst-rise aim compensation, appended to both ground shooters (`AIM=0|1|2`).
 - `level/levels/battles/chapter001/level004/{scene.txt,help/help.E.txt}`: the level.
 - `saves/*/data.sav` + `tools/make_saves.py`: the saves.
 - `tools/install_cb.sh`, `tools/run_cb.sh`, `tools/cbresult.py`: install, run, score.

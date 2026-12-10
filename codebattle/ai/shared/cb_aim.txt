@@ -1,0 +1,38 @@
+// ================================================================ shared: burst-rise aim compensation (cb_aim.txt)
+// tools/install_cb.sh appends this block to the ground shooters' programs (cb_a_shooter.txt, cb_b_guard.txt), so both
+// strategies aim by one rule. (12-10 eve, brief-08 §4, the human: "a shared aim rule for firing at a target below the
+// shooter, one block, both teams, switch to revert".)
+//
+// Why (measured 12-10 eve from the engine's first-particle lines "GUN1: pos= spd=", 80 logs of 12-10 + smokes):
+// during a fire() burst CTaskFire tilts the shooter's body nose-up (stock recoil: SetTilt z up to PI*0.04 for 80 % of
+// the burst). A WheeledShooter's physics re-sets its tilt every step (physics.cpp, wheels block), so Blitz's shots stay
+// on its aim (rise 0 +- 1.3 deg, 41 bursts). A TrackedShooter keeps the recoil: the first emission of a burst leaves on
+// the aim, every later one higher (median +4.1 deg, 3.1-4.9, 46 of Hawk's guard's first bursts; e.g. -10.4 -> -6.0 deg;
+// 9 emissions per 0.5-s burst). At 37-41 m (Hawk's north guard firing down
+// from its post at Blitz in the river bed) that is ~3 m over the target: the particles fly over it into the far bank
+// (the "65 % of the guard's particles into the river bed" of 12-10, which that day's range report misread as the gun's
+// downward spread ending short; aiming HIGHER, as proposed there, would have missed more).
+//
+// The rule: before a burst, lower the gun by the measured rise of the shooter's own chassis (AimRiseDeg; 0 for
+// wheels), so all emissions but the first leave on the aim point. AimRiseMode(): 0 = off (as before 12-10 eve);
+// 1 = only at a target below the shooter (aim point >= AimBelow() m under the muzzle; the approved scope, default);
+// 2 = every target. AIM=0|1|2 tools/install_cb.sh overrides it.
+
+int AimRiseMode() { return 1; }
+float AimBelow() { return 2; }      // m: the aim point at least this far under the muzzle counts as "below"
+
+// the measured burst rise of a chassis, deg (TrackedShooter: median of 46 logged bursts; wheels re-set their tilt)
+float AimRiseDeg(int cat)
+{
+  if (cat == TrackedShooter) return 4.1;
+  return 0;
+}
+
+// the elevation correction (deg, subtracted from the gun elevation) for our next burst at an aim point dz m above our
+// muzzle (dz < 0: below)
+float object::aimRiseComp(float dz)
+{
+  if (AimRiseMode() == 0) return 0;
+  if (AimRiseMode() == 1 and dz > -AimBelow()) return 0;
+  return AimRiseDeg(category);
+}
