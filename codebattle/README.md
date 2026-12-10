@@ -320,9 +320,9 @@ Binary: the §7 build (facb456's engine, native variable step), as the 12-10 lev
 **Strategies are even, but the side decides (each strategy wins 18–19 of 20 as south, 1–2 of 20 as north).** Two map effects:
 1. **Hawk north:** its guard reaches its post (x = -16, 24 m from its factory) before Blitz's first shooter arrives
    (posted in 16/20). Blitz, crossing near x = -8, sees that post at ~41 m on a clear line, stops and fires first (14/20).
-   Firing **down** from the bank edge at a unit in the river bed, the guard puts 59–65 of its first 81 particles into the
-   river bed (16–22 hits), while Blitz, firing **up**, loses 2–6 and lands 101 (= the kill). The posted north guard lost
-   all 16 such fights.
+   Firing **down** from the bank edge at a unit in the river bed, the guard puts 59–68 of a typical first 81 particles into
+   the river bed (13–22 hits; 65 % of its first-fight particles over the 20 games), while Blitz, firing **up**, loses 6 %
+   and lands 101 (= the kill). The posted north guard lost all 16 such fights.
 2. **Hawk south:** its post is at x = +4, 32 m from its factory behind the Converter detour (94 unsticks in 20 games, north
    5). The guard meets Blitz before it is posted (12/20) and wins 10 of those 12. Blitz, low in the deeper river (topo -6 at
    x = 4 vs -3 at x = -16), has no clear line up the south bank: in 10/20 games it never fired at the guard.
