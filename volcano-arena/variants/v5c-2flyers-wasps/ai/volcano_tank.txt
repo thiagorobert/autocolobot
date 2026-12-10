@@ -22,7 +22,7 @@ bool LOF() { return true; }
 // first comes within 160 m of the map centre (the summit plateau); "TNKQ <id> contact t= <qid>:<m> ..." once at its
 // first contact, with its distance to every live queen; "QSHOT <id> q=<qid> d=<m> kind=T" whenever the queen it fires
 // at changes; "qsh= qbl=" (queen shots fired / held by the line-of-fire check) appended to the 30-s TNK line.
-bool QLOG() { return true; }
+bool QLOG() { return false; }   // OFF by default since 12-10 eve (human, brief-08); true = the brief-07 §3 queen log
 float GUNH() { return 1.6; }      // muzzle height above position.z (cannon part y=5.3 + muzzle 1, world/4)
 float BULLET() { return 50.0; }   // PARTIGUN1 200 world/s = 50 CBOT/s
 
