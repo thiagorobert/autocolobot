@@ -2084,8 +2084,10 @@ void CRobotMain::LogAcGun()
         line += buf;
     }
     GetLogger()->Info("ACGUN t=%.1f%s\n", m_gameTime, line.c_str());
-    // Autocolobot (2026-12-10, log only): fire() bursts so far, and those that fired no bullet (CTaskFire)
-    GetLogger()->Info("ACFIRE t=%.1f bursts=%d empty=%d\n", m_gameTime, CTaskFire::AcBursts(), CTaskFire::AcEmptyBursts());
+    // Autocolobot (2026-12-10, log only): fire() bursts so far, those that fired no bullet (0 since CTaskFire's "a
+    // fire() always fires" rule), and the bullets that rule emitted (bursts that would have fired none, stock)
+    GetLogger()->Info("ACFIRE t=%.1f bursts=%d empty=%d late=%d\n", m_gameTime, CTaskFire::AcBursts(),
+                      CTaskFire::AcEmptyBursts(), CTaskFire::AcLateBullets());
 }
 
 // Autocolobot: a bot became a Wreck (CPyro::BurnTerminate) or a building a ruin. Log it, and schedule the
