@@ -23,6 +23,9 @@
 // stock 15 world/s; measured 3.69-3.75 between +90 and +240 game-s in v5-aim2 ACPOS logs), the
 // WingedShooter's stock speed is 50 world/s = 12.5 CBOT m/s (motionvehicle.cpp MO_ADVSPEED).
 // Once the queens are dead the flyer goes back to full speed for the stray-ant cleanup.
+// Stray rule (2026-12-11, brief-09 s6, v5-duo's, ported): the cleanup flies only to the nearest ant within ARENA_R() of
+// the plateau centre (v5-pace's scene counts only those for the win); with only walk-off strays left it waits.
+float ARENA_R() { return 600.0; }  // ants farther than this from the plateau centre are walk-off strays
 float PACE() { return 0.30; }
 float GUNH() { return 1.6; }      // muzzle height above own position.z (cannon part y=5.3+1 world / 4)
 float BULLET() { return 50.0; }   // PARTIGUN1 speed 200 world/s = 50 CBOT/s (2 s life = 100 CBOT)
@@ -74,9 +77,11 @@ extern void object::AirSupport()
 
       if (queen == null)
       {
-        // Queens dead: cleanup — fly directly to ant, at full speed
+        // Queens dead: cleanup — fly directly to the nearest ant inside the arena (stray rule), at full speed
         speedfactor(1);
-        goto(far_ant.position);
+        object tgt = arena_ant();
+        if (tgt == null) { wait(0.5); continue; }   // only walk-off strays left (they don't count)
+        goto(tgt.position);
       }
       else
       {
@@ -185,4 +190,21 @@ bool object::friend_in_line(float dist)
   cats[1] = TrackedShooter;
   object f = radar(cats, 0, 16, 0, dist + 3);
   return f != null;
+}
+
+// nearest ant within ARENA_R() of the plateau centre, or null (v5-duo's, 12-11)
+object object::arena_ant()
+{
+  object[] ants = radarall(AlienAnt, 0, 360, 0, 5000);
+  point ctr;
+  ctr.x = 0;
+  ctr.y = 0;
+  ctr.z = 0;
+  int i = 0;
+  while (i < sizeof(ants))
+  {
+    if (distance2d(ants[i].position, ctr) < ARENA_R()) return ants[i];
+    i = i + 1;
+  }
+  return null;
 }
