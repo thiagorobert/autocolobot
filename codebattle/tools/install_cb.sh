@@ -6,13 +6,15 @@
 #                                                              + ai/shared/cb_lof.txt + cb_range.txt + cb_aim.txt + cb_btime.txt
 #                                                                appended to the ground shooters
 #                                                              + ai/shared/cb_flee.txt appended to both bases
+#                                                              + ai/shared/cb_fodelay.txt appended to both bases and the referee
 #                                                              + ai/shared/cb_ipf.txt appended to all six programs
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
-#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] install_cb.sh <stock-A1|stock-B1|quick-A1|quick-B1>
+#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] install_cb.sh <stock-A1|stock-B1|quick-A1|quick-B1>
 #   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's;
 #    IPF: the scripts' instructions-per-step factor, unset = cb_ipf.txt's default; AIM: burst-rise aim mode, unset = cb_aim.txt's;
-#    BTLOG: log-only burst timing, the first n shoot calls per ground shooter, 0/unset = off)
+#    BTLOG: log-only burst timing, the first n shoot calls per ground shooter, 0/unset = off;
+#    FODELAY: seeded random delay (0-3 s) before each team's first factory order, unset = cb_fodelay.txt's default (1 = on))
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 VARIANT=${1:?variant: stock-A1 stock-B1 quick-A1 quick-B1}
@@ -52,6 +54,16 @@ done
 for f in cb_a_base.txt cb_b_base.txt; do
   cat "$HERE/ai/shared/cb_flee.txt" >> "$SAVEDIR/ai/$f"
 done
+# shared first-order delay (12-11, brief-09 §4): both bases (the rule) and the referee (CBSTART fodelay=); FODELAY=0 = off
+FODELAY=${FODELAY:-}
+case "$FODELAY" in ''|0|1) ;; *) echo "FODELAY must be 0 or 1" >&2; exit 1;; esac
+for f in cb_a_base.txt cb_b_base.txt cb_referee.txt; do
+  if [ -n "$FODELAY" ]; then
+    sed "s/^int FoDelayOn() { return [01]; }/int FoDelayOn() { return $FODELAY; }/" "$HERE/ai/shared/cb_fodelay.txt" >> "$SAVEDIR/ai/$f"
+  else
+    cat "$HERE/ai/shared/cb_fodelay.txt" >> "$SAVEDIR/ai/$f"
+  fi
+done
 # shared instructions per step (12-10 eve, brief-08 §3): appended to all six programs (every ipf() is its old value times
 # CbIpfFactor()); IPF=<factor> overrides the block's default (IPF=1 = ipf as on master 13b53de)
 IPF=${IPF:-}
@@ -71,4 +83,4 @@ if [ -n "${WRECK:-}" ]; then
   sed -i '/^WreckDecay /d' "$LV/scene.txt"
   sed -i "/^Level /a WreckDecay delay=$WRECK" "$LV/scene.txt"
 fi
-echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, AIM=${AIM:-default}, BTLOG=$BTLOG, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"
+echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, AIM=${AIM:-default}, BTLOG=$BTLOG, FODELAY=${FODELAY:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"
