@@ -244,26 +244,34 @@ void CApplication::ResolveFixedStep()
     if (m_fixedStepEnv.empty() && m_autocolobotMode)
         m_fixedStepNs = static_cast<long long>(0.0048828125 * 1e9 + 0.5);   // as COLOBOT_FIXED_STEP=0.0048828125
 
-    // An unseeded game takes its seed from OS entropy (2026-12-11; was the clock): std::random_device, i.e.
-    // libstdc++'s default source natively (RDRAND/getrandom()//dev/urandom), crypto.getRandomValues() in wasm
-    // (Emscripten's getentropy()). With the fixed step nothing else varies between runs (the engine is deterministic
-    // since 2026-12-09, and rand() starts from the same seed when never seeded), so every unseeded game would be
-    // the same game; the log names the seed, and COLOBOT_SEED=<it> replays the game. In autocolobot mode the
-    // variable step (COLOBOT_FIXED_STEP=0) is seeded too (before 2026-12-11 it wasn't: frame-timing jitter varied
-    // its games, and still does, so there a seed doesn't replay). The stock game on the variable step stays
-    // unseeded, as stock. The seed is in [1, 2^31 - 1], which COLOBOT_SEED takes on every build.
+    // An unseeded game takes its seed from OS entropy (2026-12-11; was the clock): std::random_device("/dev/urandom"),
+    // the one token both standard libraries take for the OS's source - libstdc++ reads /dev/urandom (its default
+    // would read the CPU's RDSEED/RDRAND on x86), Emscripten's libc++ calls getentropy(), i.e. crypto.getRandomValues().
+    // Then the library's default source, then the clock. With the fixed step nothing else varies between runs (the
+    // engine is deterministic since 2026-12-09, and rand() starts from the same seed when never seeded), so every
+    // unseeded game would be the same game; the log names the seed, and COLOBOT_SEED=<it> replays the game. In
+    // autocolobot mode the variable step (COLOBOT_FIXED_STEP=0) is seeded too (before 2026-12-11 it wasn't: frame-timing
+    // jitter varied its games, and still does, so there a seed doesn't replay). The stock game on the variable step
+    // stays unseeded, as stock. The seed is in [1, 2^31 - 1], which COLOBOT_SEED takes on every build.
     if (m_seed < 0 && (m_fixedStepNs > 0 || m_autocolobotMode))
     {
         unsigned long long r = 0;
-        try
+        for (const char* token : {"/dev/urandom", "default"})
         {
-            std::random_device rd;
-            r = (static_cast<unsigned long long>(rd()) << 32) ^ rd();
-            m_seedSource = "entropy";
+            try
+            {
+                std::random_device rd(token);
+                r = (static_cast<unsigned long long>(rd()) << 32) ^ rd();
+                m_seedSource = "entropy";
+                break;
+            }
+            catch (const std::exception& e)
+            {
+                GetLogger()->Warn("Random seed: std::random_device(\"%s\") failed (%s)\n", token, e.what());
+            }
         }
-        catch (const std::exception& e)   // no entropy source: the clock, as before 2026-12-11
+        if (m_seedSource.empty())   // no entropy source: the clock, as before 2026-12-11
         {
-            GetLogger()->Warn("Random seed: no OS entropy (%s); seeding from the clock\n", e.what());
             r = static_cast<unsigned long long>(std::chrono::system_clock::now().time_since_epoch().count());
             m_seedSource = "the clock";
         }
