@@ -29,7 +29,8 @@
 
 int AimRiseMode() { return 1; }
 float AimBelow() { return 2; }      // m: the aim point at least this far under the muzzle counts as "below"
-float AimBelowUp() { return 2.0; }  // m above the base of a target below: where to aim (was +0.8 for units)
+float AimBelowUp() { return 2.6; }  // m above the base of a target below: where to aim (was +0.8 for units); deterministic
+                                    // quick first fights, guard hits of 81: +0.8 72/48, +2.0 75/54, +2.6 78/57 (A1 north / B1 south)
 
 // the measured burst rise of a chassis, deg (TrackedShooter: median of 46 logged bursts; wheels re-set their tilt)
 float AimRiseDeg(int cat)
