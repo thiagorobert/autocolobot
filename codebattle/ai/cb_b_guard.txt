@@ -78,7 +78,7 @@ float HkRaidTopUp() { return 0.85; } // once the other gates hold: recharge at o
 extern void object::CB_B_Guard()
 {
   errmode(0);
-  ipf(1000);
+  ipf(1000 * CbIpfFactor());   // shared cb_ipf.txt (12-10 eve, brief-08 §3); ipf(1000) per step before
   point home = position;                         // born in our BotFactory
   hkLeaveFactory();
   float bx = home.x;
@@ -759,6 +759,9 @@ int object::hkShoot(object t, float dur)
   float up = hkAimUp(t.category);
   float dh = distance2d(position, p);
   float dz = (p.z + up) - (position.z + HkGunH());
+  float dzb = dz;                                // (12-10 eve) shared cb_aim.txt: a target below (by the old aim point)
+  up = aimUpBelow(up, dzb);                      // gets a higher aim point
+  dz = (p.z + up) - (position.z + HkGunH());
   float tf = sqrt(dh * dh + dz * dz) / HkBullet() + 0.15;
   point q = p;
   q.x = p.x + v.x * tf;
@@ -774,7 +777,7 @@ int object::hkShoot(object t, float dur)
   if (hkFriendInLine(q, av, qh)) return 0;
   bool lof = lofClearLine(position, position.z + HkGunH(), q, q.z + up);
   if (!lof and LofMode() == 1) return 4;
-  aim(av, 0);
+  aim(av - aimRiseComp(dzb), 0);                 // (12-10 eve) shared cb_aim.txt: chassis climb compensation; aim(av, 0) before
   if (fire(dur) != 0) return 6;
   if (!lof) return 5;
   return 1;

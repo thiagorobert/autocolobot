@@ -1,0 +1,57 @@
+// ================================================================ shared: burst-rise aim compensation (cb_aim.txt)
+// tools/install_cb.sh appends this block to the ground shooters' programs (cb_a_shooter.txt, cb_b_guard.txt), so both
+// strategies aim by one rule. (12-10 eve, brief-08 §4, the human: "a shared aim rule for firing at a target below the
+// shooter, one block, both teams, switch to revert".)
+//
+// Why (measured 12-10 eve from the engine's first-particle lines "GUN1: pos= spd=", 80 logs of 12-10 + smokes):
+// during a fire() burst CTaskFire tilts the shooter's body nose-up (stock recoil: SetTilt z up to PI*0.04 for 80 % of
+// the burst). A WheeledShooter's physics re-sets its tilt every step (physics.cpp, wheels block), so Blitz's shots stay
+// on its aim (rise 0 +- 1.3 deg, 41 bursts). A TrackedShooter keeps the recoil: the first emission of a burst leaves on
+// the aim, every later one higher (median +4.1 deg, 3.1-4.9, 46 of Hawk's guard's first bursts; e.g. -10.4 -> -6.0 deg;
+// 9 emissions per 0.5-s burst). At 37-41 m (Hawk's north guard firing down
+// from its post at Blitz in the river bed) that is ~3 m over the target: the particles fly over it into the far bank
+// (part of the "65 % of the guard's particles into the river bed" of 12-10, which that day's range report read as the
+// gun's downward spread ending short). The climb is the same on the old variable-step binary (+4.2 deg) and 13b53de (+4.0).
+//
+// Second effect (measured the same evening, deterministic first fights of quick-A1/quick-B1): the gun hit test is generous
+// upwards but terrain kills low shots. A unit is hit when a 2.5-m particle step passes within 1.25 m of its crash sphere
+// (0.75 m up, radius 1.125: both shooters) or ends within 2.25 m of its base, i.e. anywhere up to ~3.1 m above its base;
+// but a step that ends 0.5 m under the terrain deletes the particle BEFORE the hit test (particle.cpp). A steep line down
+// aimed at +0.8 m ends its steps in the ground at the target: the south guard firing -16 deg from 31 m landed 62 of 81 with
+// its climbing (+4.1 deg, passing ~3.0 m up) emissions, 48 of 81 with them lowered onto +0.8. At 37 m and -10 deg (north)
+// the climb passes ~3.45 m up (over the unit: 35 of 81), on the aim 72 of 81.
+//
+// The rule: at a target below the shooter (aim point >= AimBelow() m under the muzzle) aim at AimBelowUp() m above its base
+// (the middle of the hit volume, above the terrain kill) instead of +0.8, AND before every such burst lower the gun by
+// the measured climb of the shooter's own chassis (AimRiseDeg; 0 for wheels), so all emissions but the first leave on
+// that aim point. AimRiseMode(): 0 = off (as before 12-10 eve); 1 = both at targets below (the approved scope, default);
+// 2 = 1 + the climb compensation at every target. AIM=0|1|2 tools/install_cb.sh overrides it.
+
+int AimRiseMode() { return 1; }
+float AimBelow() { return 2; }      // m: the aim point at least this far under the muzzle counts as "below"
+float AimBelowUp() { return 2.6; }  // m above the base of a target below: where to aim (was +0.8 for units); deterministic
+                                    // quick first fights, guard hits of 81: +0.8 72/48, +2.0 75/54, +2.6 78/57 (A1 north / B1 south)
+
+// the measured burst rise of a chassis, deg (TrackedShooter: median of 46 logged bursts; wheels re-set their tilt)
+float AimRiseDeg(int cat)
+{
+  if (cat == TrackedShooter) return 4.1;
+  return 0;
+}
+
+// the elevation correction (deg, subtracted from the gun elevation) for our next burst at an aim point dz m above our
+// muzzle (dz < 0: below)
+float object::aimRiseComp(float dz)
+{
+  if (AimRiseMode() == 0) return 0;
+  if (AimRiseMode() == 1 and dz > -AimBelow()) return 0;
+  return AimRiseDeg(category);
+}
+
+// the aim height (m above the target's base) for a target whose aim point at height up is dz m above our muzzle
+float aimUpBelow(float up, float dz)
+{
+  if (AimRiseMode() == 0) return up;
+  if (dz > -AimBelow() or up >= AimBelowUp()) return up;
+  return AimBelowUp();
+}

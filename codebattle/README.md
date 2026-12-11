@@ -351,6 +351,79 @@ factory and now comes out ~2 game-s later (median 93.2 → 95.2 game-s, Blitz's 
 ~145 game-s, on both sides. Proposed, not run: raise the code battle's `ipf()` ~6× (both teams alike) to give the scripts their
 old instructions per game-second, then re-probe; balance work from now on on the new binary.
 
+### 4f. The scripts' old instructions per game-second on the fixed step: `ipf() × 7` (brief-08 §3), 12-10
+Binary: master d0d7d1a (fixed step + exact game clock). All six programs get the shared `ai/shared/cb_ipf.txt`
+(`int CbIpfFactor() { return 7; }`, appended by `install_cb.sh`; `IPF=<factor>` overrides it at install), and every
+`ipf(n)` became `ipf(n * CbIpfFactor())` - the same factor for both teams and the referee. **How 7 was chosen:** the §4d
+logs (old binary) give the frame count per game-second (`stepsps.py`): 1,488 steps per game-s in the opening (until the
+first units leave the factories) = 7.3× the fixed step's 204.8; over whole games 5.9× (quick 6.8, stock 8.2 in the opening).
+The opening is where the guard's `hkPickPost` runs, so the opening ratio, rounded down, was used. Config as §4d/§4e.
+
+| | §4d, old binary | §4e, 13b53de, `ipf(1000)` | **d0d7d1a, `ipf(1000 × 7)` (87b6726)** | Fisher p vs §4e / vs §4d |
+|---|---|---|---|---|
+| Hawk / Blitz | 19 / 21 | 10 / 30 | **7 / 33** (binomial p < 0.0001) | 0.59 / 0.008 |
+| south / north | 37 / 3 | 14 / 26 | **17 / 23** (p = 0.43) | 0.65 / < 0.0001 |
+| per start: quick-A1 / quick-B1 / stock-A1 / stock-B1 | B9 / H9 / B10 / H9 | B10 / B10 / H8 / B8 | **B9 / B10 / B6 / B8** | |
+| Hawk's guard leaves the factory (quick, median game-s; Blitz's shooter) | 93.20 (90.40) | 95.15 (90.27) | **92.44** (90.26) | |
+| Hawk's first guard wins the first fight, as south / as north | 15/20, 1/20 | 2/20, 8/20 | **2/20, 4/20** | |
+| ... when at its post at its first shot / when not | 5/24, 11/16 | 0/10, 10/30 | **0/24, 6/16** | |
+| guard's burst climb after its first particle, median (`rise.py`, bank shooters) | +4.2° (n=33) | +4.0° (n=20) | +4.1° (n=39) | |
+| median game-s quick / stock | 207 / 545 | 145 / 454 | 144 / 444 | |
+| reasons | | | ko 29, ko-eco 10, ko-energy 1; 0 script errors; 819 steps/s | |
+
+**Timing is back, the balance is not.** The guard now leaves 0.8 game-s *earlier* than on the old binary, and the side bias is
+gone (17 / 23), but Blitz wins 33 of 40, all quick games but one. Blitz fired first in only 1 of 35 first fights and still
+wins them. The guard won only when it met Blitz before reaching its post (6/16). At its post it lost all 24 (all 34 on the
+fixed step), because from there it fires down at a unit in the river bed. In the deterministic quick first fights the guard
+puts **35 of its first 81** particles into Blitz from the north post (37 m) and 62 from the south post (31 m). It dies at
+101 Blitz hits after 3 bursts (81 particles; 27 per 0.5-s burst) to Blitz's 5–6 (135–162). Two causes of the misses:
+1. A **TrackedShooter's burst climbs ~4.1°** after its first particle (GUN1 lines, `$RT/logs/cb8/tools/rise.py`). Stock
+   `CTaskFire` tilts the gun 7.2° for 80 % of a burst. A WheeledShooter's wheels re-set its tilt every step (0 ± 1.3°, 41
+   bursts), so Blitz's shots stay where they were aimed. The climb is the same on all three binaries (table). It explains
+   the guard's misses, not the shift since §4d.
+2. **The aim point is too low for a target below.** Hits count up to ~3.1 m above the target's base (crash sphere 0.75 m
+   up, radius 1.125 m, plus the gun's 1.25 m). The ground kills a particle 0.5 m under the surface, *before* its hit test.
+   An aim point 0.8 m up, fired downhill, loses much of the burst into the river bed.
+§4g tests the shared aim rule for targets below.
+
+### 4g. Shared aim rule for a target below (brief-08 §4), 12-10
+`ai/shared/cb_aim.txt`, appended by `install_cb.sh` to both ground shooters (`bzShoot`, `hkShoot`), so both teams aim by one
+rule. `AIM=0` at install reverts it, `AIM=2` also applies the climb compensation at every target. **The rule:** when the aim
+point is ≥ 2 m under the muzzle, (1) aim 2.6 m above the target's base instead of 0.8 m (the middle of the hit volume, above
+the ground kill), and (2) lower the gun by the shooter's own burst climb (`AimRiseDeg`: TrackedShooter 4.1°, wheels 0), so
+every emission after the first leaves on the aim point. Blitz's shooter mostly fires up from the river bed, so the rule
+mostly changes the guard's shots (how often it fires per team is not logged). Versions, smoked on the deterministic quick
+first fights (guard hits of its first 81 particles, quick-A1 north post at 37 m / quick-B1 south at 31 m, −16°): none 35 / 62; (2) only (8b7a0a8) 72 / 48; (1)+(2) at +2.0 m
+(771b707) 75 / 54; **at +2.6 m (163946f) 78 / 57**. Smokes: v1 B3/H1, v2 B3/H1, +2.6 B2 (quick); 0 script errors.
+Probe: 163946f, same config as §4f, N = 10 per start type.
+
+| | §4d, old binary | §4f, `ipf × 7` | **§4f + aim rule (163946f)** | Fisher p vs §4f |
+|---|---|---|---|---|
+| Hawk / Blitz | 19 / 21 | 7 / 33 | **16 / 24** (binomial p = 0.27) | 0.047 |
+| south / north | 37 / 3 | 17 / 23 | **20 / 20** (p = 1.0) | |
+| per start: quick-A1 / quick-B1 / stock-A1 / stock-B1 | B9 / H9 / B10 / H9 | B9 / B10 / B6 / B8 | **B10 / B10 / H8 / H8** | stock Hawk 6 → 16 of 20: 0.004 |
+| Hawk's first guard wins the first fight, as south / as north | 15/20, 1/20 | 2/20, 4/20 | **9/20, 8/20** | 17 vs 6 of 40: 0.013 |
+| ... at its post, south / north | 5/8, 0/16 | 0/8, 0/16 | **6/7, 1/13** | south 0.001 |
+| guard's hits of its first 81, quick-A1 (north, posted) / quick-B1 (south) | | 27–42 / 59–63 | **76–81 / 57–59** | |
+| raids (Blitz grabber killed) | 13 (10) | 5 (3) | 10 (10) | |
+| reasons; median game-s quick / stock | | ko 29, ko-eco 10, ko-energy 1; 144 / 444 | ko 35, ko-eco 5; 144 / 447 | |
+
+**The aggregate is back near the old balance, with even sides, but by start type, not by play.**
+- **Quick games are Blitz's, 20 of 20, in both probes.** The quick first fight is deterministic and the guard loses it on
+  rate, not aim. North it now lands 76–81 of 81 (was 27–42), but in every quick first fight it gets **3 bursts off to Blitz's
+  6** (quick-B1: 5), and 81 particles can't make the 101 hits a kill takes. Both fire 0.5-s bursts with the same `xxShoot`
+  code, so the guard loses the time between bursts (turning a tracked chassis, aiming, its loop). Not measured yet.
+- **Stock games are Hawk's, 16 of 20** (was 6). The south post's fight at ~41 m now goes to the guard (6/7; was 0/8). In 10
+  Hawk wins, a raid then kills Blitz's grabber (Hawk won all 10 such games).
+- The rule costs the unposted south guard in quick-B1 ~2 hits (60 → 58; the target is below, at 31 m). The north post still
+  loses its fights (1/13): quick-A1 on rate, and stock-A1 after 2 bursts to Blitz's 4.
+- **Caveat: games within a start type are near-replicas** under the fixed step (openings identical whatever
+  `COLOBOT_SEED`): all 10 quick-B1 end at 143–144 game-s, 8 of 10 stock-A1 at 442–447. Counting games with the same start,
+  winner and end (±3 s) once, the 40 games are 13 distinct outcomes (§4f 19, §4e 15, the old binary's §4d 28). The p-values
+  above assume independent games, so they are optimistic.
+- Symmetric guard posts (brief-08: only if the side bias persists): not needed by the side count (20 / 20). The posts still
+  differ in their first fights (south posted 6/7, north 1/13).
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`
@@ -361,7 +434,9 @@ nice 10 plus a timeout.
 
 ```bash
 cd /workspace/autocolobot/codebattle     # on master since e16e68c
-tools/cbotcheck/build.sh && tools/cbotcheck/cbotcheck ai/*.txt     # offline compile, no game
+tools/cbotcheck/build.sh && tools/cbotcheck/cbotcheck ai/*.txt     # offline compile, no game (the six programs need
+#   the ai/shared/ blocks that install_cb.sh appends; installed copies: CB_SAVEDIR=/tmp/cbchk/codebattle/save tools/install_cb.sh
+#   quick-A1 && tools/cbotcheck/cbotcheck /tmp/cbchk/codebattle/save/ai/cb_*.txt; IPF=<factor> AIM=0|1|2 also apply here and to run_cb.sh)
 # smoke: 1 headless game per side assignment (~0.5-4 min real each)
 tools/run_cb.sh quick-A1 1 900; tools/run_cb.sh quick-B1 1 900
 grep -h "msg: CB\(TEAM\|UNIT\|RESULT\)\|script error\|CScript::" $RT/logs/codebattle/quick-*.log | head -40
@@ -605,7 +680,9 @@ base (N=2 per assignment).
 - `ai/cb_referee.txt`, `ai/cb_a_base.txt`, `ai/cb_a_shooter.txt`, `ai/cb_b_base.txt`, `ai/cb_b_guard.txt`,
   `ai/cb_b_flyer.txt`: the programs. `ai/shared/cb_lof.txt`: the line-of-fire block both ground shooters
   get at install (not a program by itself); `ai/shared/cb_range.txt` (12-10): the opening range, the same way;
-  `ai/shared/cb_flee.txt` (12-10): the grabbers' flee rule, appended to both bases.
+  `ai/shared/cb_flee.txt` (12-10): the grabbers' flee rule, appended to both bases; `ai/shared/cb_ipf.txt` (12-10 eve):
+  the instructions-per-step factor (`CbIpfFactor()`), appended to all six programs (`IPF=<factor>` at install);
+  `ai/shared/cb_aim.txt` (12-10 eve): the burst-rise aim compensation, appended to both ground shooters (`AIM=0|1|2`).
 - `level/levels/battles/chapter001/level004/{scene.txt,help/help.E.txt}`: the level.
 - `saves/*/data.sav` + `tools/make_saves.py`: the saves.
 - `tools/install_cb.sh`, `tools/run_cb.sh`, `tools/cbresult.py`: install, run, score.

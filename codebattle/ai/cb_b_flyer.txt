@@ -24,7 +24,7 @@ float HkFireE() { return 0.10; }   // cell needed before a 0.4-s burst (engine m
 extern void object::CB_B_Flyer()
 {
   errmode(0);
-  ipf(1000);
+  ipf(1000 * CbIpfFactor());   // shared cb_ipf.txt (12-10 eve, brief-08 §3); ipf(1000) per step before
   point home = position;
   hkLeaveFactory();
   float bx = home.x;
