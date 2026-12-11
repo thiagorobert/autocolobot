@@ -56,6 +56,10 @@ extern void object::CB_A_Shooter()
   bool holding = false;
   int nopen = 0;                                 // bursts at armed ground enemies from beyond 34 m (log-only)
   bool firstArmed = false;                       // first burst at an armed enemy logged ("firstshot", log-only)
+  float bts[];                                   // burst timing stamps (log-only, shared cb_btime.txt). CBOT: fill it
+  for (int i = 0; i < 11; i = i + 1) bts[i] = -1; // here so it is passed by reference (a sized float bts[11] fails
+                                                 // as an argument: index out of array; an empty one is null there)
+  int nbt = 0;                                   // shoot calls so far (cb_btime.txt logs the first BtLogN())
 
   while (true)
   {
@@ -118,7 +122,10 @@ extern void object::CB_A_Shooter()
     }
     motor(0, 0);
     int tid = t.id;
-    int r = bzShoot(t, 0.5);
+    btInit(bts);
+    int r = bzShoot(t, 0.5, bts);
+    nbt = nbt + 1;
+    btLog("CBA", nbt, r, tid, tc, d, bts);       // log-only (12-11): shared cb_btime.txt, off unless BTLOG=<n>
     if (r == 4 or r == 5)
     {   // the terrain cuts the line of fire (4: held fire, 5: LofMode 0, fired anyway)
       nlof = nlof + 1;
@@ -226,11 +233,15 @@ object object::bzTarget(int skip)
 // 1 = fired, 0 = a friend is in the line of fire, 2 = target outside the gun's elevation range,
 // 4 = the terrain cuts the line of fire (held fire), 5 = it does but LofMode() 0 fired anyway,
 // 6 = fire() failed (cell too weak; errmode(0) returns the error instead of stopping)
-int object::bzShoot(object t, float dur)
+// b[]: log-only timing stamps (12-11, shared cb_btime.txt)
+int object::bzShoot(object t, float dur, float[] b)
 {
   if (t == null) return 0;
+  b[0] = abstime(); b[6] = pitch;
   point p = t.position;
-  turn(direction(p));                            // coarse: face it
+  b[7] = direction(p);
+  turn(b[7]);                                    // coarse: face it
+  b[1] = abstime();
   if (t == null) return 0;
   p = t.position;                                // fresh position/velocity after the turn
   point v = t.velocity;
@@ -251,12 +262,18 @@ int object::bzShoot(object t, float dur)
   if (av > 10) return 2;
   if (av < -70) av = -70;
   float qd = direction(q);
-  if (abs(qd) > 2) turn(qd);                     // fine: face the lead point
+  if (abs(qd) > 2) { b[8] = qd; turn(qd); }      // fine: face the lead point
+  b[2] = abstime();
   if (bzFriendInLine(q, av, qh)) return 0;
   bool lof = lofClearLine(position, position.z + BzGunH(), q, q.z + up);
+  b[3] = abstime();
   if (!lof and LofMode() == 1) return 4;
-  aim(av - aimRiseComp(dzb), 0);                 // (12-10 eve) shared cb_aim.txt: chassis climb compensation; aim(av, 0) before
-  if (fire(dur) != 0) return 6;
+  b[9] = av - aimRiseComp(dzb);
+  aim(b[9], 0);                                  // (12-10 eve) shared cb_aim.txt: chassis climb compensation; aim(av, 0) before
+  b[4] = abstime();
+  int fe = fire(dur);
+  b[5] = abstime(); b[10] = pitch;
+  if (fe != 0) return 6;
   if (!lof) return 5;
   return 1;
 }

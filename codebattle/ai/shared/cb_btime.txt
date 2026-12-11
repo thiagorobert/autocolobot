@@ -1,0 +1,45 @@
+// ================================================================ shared: burst timing, log only (cb_btime.txt)
+// tools/install_cb.sh appends this block to the ground shooters' programs (cb_a_shooter.txt, cb_b_guard.txt).
+// (12-11, brief-09 §3, the human: "measure the guard's time between bursts", log-only.) In the deterministic quick
+// first fight (12-10 eve) Hawk's guard fired 3 bursts before dying to Blitz's 5-6, with the same 0.5-s bursts and the
+// same shoot code. This block logs where each shoot call's game time goes, so the gap can be attributed.
+//
+// Each shooter's shoot function (bzShoot / hkShoot) stamps abstime() into b[] at its steps:
+//   b[0] entry, b[1] after the coarse turn (turn(direction(target))), b[2] after the lead computation and the fine turn
+//   (turn(qd) when |qd| > 2), b[3] after the friend-in-line and terrain line-of-fire checks, b[4] after aim(),
+//   b[5] after fire(); -1 = not reached (an early return). b[6] pitch at entry, b[7] the coarse turn angle,
+//   b[8] the fine turn angle (0 if skipped), b[9] the gun elevation asked of aim(), b[10] pitch after fire().
+// The caller logs one line per shoot call, for its first BtLogN() calls:
+//   "CBBT <CBA|CBB> id= team= n= r= tid= tc= d= t0= turn1= turn2= chk= aim= fire= a1= a2= av= p0= p1="
+// durations in game-s (the step is 5/1024 = 0.0049 s), angles in deg, r = the shoot function's return code (1 fired,
+// 0 friend in line, 2 target too high, 4 terrain blocks the line, 5 blocked but fired (LofMode 0), 6 fire() failed).
+// The time between two calls (next t0 minus this call's last stamp) is the main loop: target choice, checks, and any
+// drive / sidestep / back-off / reposition / wait it chose. BtLogN() 0 = off (the default; no stamps logged, the
+// stamping itself is a handful of instructions). BTLOG=<n> tools/install_cb.sh overrides it.
+
+int BtLogN() { return 0; }
+
+float bt3(float x) { return round(x * 1000) / 1000; }
+float bt1(float x) { return round(x * 10) / 10; }
+
+// duration from stamp a to stamp b (-1 when b was not reached)
+float btDur(float a, float b)
+{
+  if (a < 0 or b < 0) return -1;
+  return bt3(b - a);
+}
+
+void btInit(float[] b)
+{
+  for (int i = 0; i < 11; i = i + 1) b[i] = -1;
+  b[7] = 0; b[8] = 0; b[9] = 0;
+}
+
+void object::btLog(string who, int n, int r, int tid, int tc, float d, float[] b)
+{
+  if (n > BtLogN()) return;
+  message("CBBT " + who + " id=" + id + " team=" + team + " n=" + n + " r=" + r + " tid=" + tid + " tc=" + tc
+          + " d=" + bt1(d) + " t0=" + bt3(b[0]) + " turn1=" + btDur(b[0], b[1]) + " turn2=" + btDur(b[1], b[2])
+          + " chk=" + btDur(b[2], b[3]) + " aim=" + btDur(b[3], b[4]) + " fire=" + btDur(b[4], b[5])
+          + " a1=" + bt1(b[7]) + " a2=" + bt1(b[8]) + " av=" + bt1(b[9]) + " p0=" + bt1(b[6]) + " p1=" + bt1(b[10]));
+}
