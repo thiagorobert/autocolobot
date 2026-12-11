@@ -186,11 +186,13 @@ CApplication::CApplication(CSystemUtils* systemUtils)
         m_substepMaxStep = std::max(0.0f, static_cast<float>(atof(v)));
     // COLOBOT_SEED: seed rand() (Math::Rand, CBOT rand()), for varied headless batches. With
     // COLOBOT_FIXED_FRAME and a fixed COLOBOT_SUBSTEPS a seeded game replays exactly (since 2026-12-09: the pyro
-    // effects are processed in creation order, not heap-address order). Original: never seeded.
+    // effects are processed in creation order, not heap-address order). Unset: seeded from OS entropy in
+    // ResolveFixedStep. Original: never seeded.
     if (const char* v = getenv("COLOBOT_SEED"))
     {
         m_seed = static_cast<long long>(strtoul(v, nullptr, 10));
         srand(static_cast<unsigned>(m_seed));
+        m_seedSource = "COLOBOT_SEED";
     }
     if (const char* v = getenv("COLOBOT_FIXED_FRAME"))   // seconds, or "1/<fps>"
     {
@@ -233,7 +235,7 @@ CApplication::CApplication(CSystemUtils* systemUtils)
     }
 }
 
-// Autocolobot (2026-12-10): the fixed step's default and the clock seed, once the arguments are parsed (--autocolobot).
+// Autocolobot (2026-12-10): the fixed step's default and the entropy seed, once the arguments are parsed (--autocolobot).
 void CApplication::ResolveFixedStep()
 {
     // In autocolobot mode the fixed step is on by default, at 0.0048828125 (5/1024) game-s: phase e's native
@@ -242,16 +244,39 @@ void CApplication::ResolveFixedStep()
     if (m_fixedStepEnv.empty() && m_autocolobotMode)
         m_fixedStepNs = static_cast<long long>(0.0048828125 * 1e9 + 0.5);   // as COLOBOT_FIXED_STEP=0.0048828125
 
-    // With the fixed step nothing else varies between runs (the engine is deterministic since 2026-12-09, and rand()
-    // starts from the same seed when never seeded), so every unseeded headless game would be the same game. Seed from
-    // the clock then; the log names the seed, and COLOBOT_SEED=<it> replays the game. (Without the fixed step,
-    // frame-timing jitter varies the games, as stock.)
-    if (m_fixedStepNs > 0 && m_seed < 0)
+    // An unseeded game takes its seed from OS entropy (2026-12-11; was the clock): std::random_device("/dev/urandom"),
+    // the one token both standard libraries take for the OS's source - libstdc++ reads /dev/urandom (its default
+    // would read the CPU's RDSEED/RDRAND on x86), Emscripten's libc++ calls getentropy(), i.e. crypto.getRandomValues().
+    // Then the library's default source, then the clock. With the fixed step nothing else varies between runs (the
+    // engine is deterministic since 2026-12-09, and rand() starts from the same seed when never seeded), so every
+    // unseeded game would be the same game; the log names the seed, and COLOBOT_SEED=<it> replays the game. In
+    // autocolobot mode the variable step (COLOBOT_FIXED_STEP=0) is seeded too (before 2026-12-11 it wasn't: frame-timing
+    // jitter varied its games, and still does, so there a seed doesn't replay). The stock game on the variable step
+    // stays unseeded, as stock. The seed is in [1, 2^31 - 1], which COLOBOT_SEED takes on every build.
+    if (m_seed < 0 && (m_fixedStepNs > 0 || m_autocolobotMode))
     {
-        m_seed = static_cast<long long>((static_cast<unsigned long long>(std::chrono::system_clock::now().time_since_epoch().count())
-                                         ^ (static_cast<unsigned long long>(std::random_device{}()) << 16)) % 2147483647ULL);
+        unsigned long long r = 0;
+        for (const char* token : {"/dev/urandom", "default"})
+        {
+            try
+            {
+                std::random_device rd(token);
+                r = (static_cast<unsigned long long>(rd()) << 32) ^ rd();
+                m_seedSource = "entropy";
+                break;
+            }
+            catch (const std::exception& e)
+            {
+                GetLogger()->Warn("Random seed: std::random_device(\"%s\") failed (%s)\n", token, e.what());
+            }
+        }
+        if (m_seedSource.empty())   // no entropy source: the clock, as before 2026-12-11
+        {
+            r = static_cast<unsigned long long>(std::chrono::system_clock::now().time_since_epoch().count());
+            m_seedSource = "the clock";
+        }
+        m_seed = static_cast<long long>(1 + r % 2147483647ULL);
         srand(static_cast<unsigned>(m_seed));
-        m_seedFromClock = true;
     }
 }
 
@@ -854,7 +879,7 @@ bool CApplication::Create()
     GetLogger()->Info("Game clock: %s; source: %s\n", m_clockCarry ? "carry on (exact sum of the steps)" : "carry off (stock float sum)",
                       m_clockCarryEnv.empty() ? "default" : ("env (COLOBOT_CLOCK_CARRY=" + m_clockCarryEnv + ")").c_str());
     if (m_seed >= 0)  // Autocolobot
-        GetLogger()->Info("Random seed: COLOBOT_SEED=%lld%s\n", m_seed, m_seedFromClock ? " (from the clock)" : "");
+        GetLogger()->Info("Random seed: COLOBOT_SEED=%lld (from %s)\n", m_seed, m_seedSource.c_str());
     if (m_runSceneCategory == LevelCategory::Max)
         m_controller->StartApp();
     else

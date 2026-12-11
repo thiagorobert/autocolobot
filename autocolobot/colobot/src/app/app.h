@@ -301,7 +301,7 @@ protected:
     void        UpdateSimulation(Event& event);
     //! Autocolobot: substeps for a frame that advances rTime game seconds (COLOBOT_SUBSTEPS)
     int         SubstepCount(float rTime) const;
-    //! Autocolobot: the fixed step's default (on in autocolobot mode) and the clock seed; Create() calls it
+    //! Autocolobot: the fixed step's default (on in autocolobot mode) and the entropy seed; Create() calls it
     void        ResolveFixedStep();
 #ifdef __EMSCRIPTEN__
     //! Autocolobot web: the emscripten_set_main_loop_arg() callback; ends the program after the last frame
@@ -429,9 +429,11 @@ protected:
     bool            m_clockCarry = true;
     //! COLOBOT_CLOCK_CARRY as set ("" = unset)
     std::string     m_clockCarryEnv;
-    //! Autocolobot: the rand() seed (COLOBOT_SEED, or from the clock with the fixed step); -1 = never seeded (stock)
+    //! Autocolobot: the rand() seed (COLOBOT_SEED, or from OS entropy in autocolobot mode or with the fixed step);
+    //! -1 = never seeded (stock)
     long long       m_seed = -1;
-    bool            m_seedFromClock = false;
+    //! Where m_seed came from: "COLOBOT_SEED", "entropy" or "the clock" (no entropy source)
+    std::string     m_seedSource;
     //! Game ns not yet stepped (under one step; carried to the next frame)
     long long       m_fixedStepAcc = 0;
     //! Game ns dropped so far by the cap (logged)
