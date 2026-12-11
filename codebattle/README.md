@@ -466,6 +466,38 @@ before 6cb550d). Measured in a scratch copy (not in git), FODELAY=0, the same tw
 - Expected: quick games go to Hawk, stock games were already Hawk 16/20 (§4g), so the balance moves back toward Hawk (§4c's
   pre-bug probes: Hawk 31–35 of 40). A 40-game probe with the fix (+ the first-order delay) measures it (~75 min).
 
+### 4i. Seeded first-order delay (level rule 9, brief-09 §4): 40 games, 12-11
+Scripts eba75d4 (= §4g's + rule 9 + the log-only burst timing, off), **with the guard bug of §4h still in**. Binary master
+154dc1c (unseeded games seed from OS entropy: all 40 logs `Random seed: COLOBOT_SEED=<n> (from entropy)`, 40 different seeds).
+LOF=1, decay 8 s, `ipf × 7`, AIM=1, FODELAY on, N = 10 per start type; 0 CONCURRENT, 0 script errors. The 80 delays: 0.03–2.97 s,
+mean 1.41. Each game replays with `COLOBOT_SEED=<its seed>` (checked on one game, even on the d0d7d1a binary).
+
+| | §4g (12-10, no delay) | **§4i (rule 9)** | p |
+|---|---|---|---|
+| Hawk / Blitz | 16 / 24 | **21 / 19** (binomial p = 0.87) | Fisher vs §4g 0.37 |
+| south / north | 20 / 20 | **25 / 15** (p = 0.15) | |
+| per start: quick-A1 / quick-B1 / stock-A1 / stock-B1 | B10 / B10 / H8 / H8 | **B7 / B5·H5 / B5·H5 / H8** | quick Blitz 20 → 12 of 20: 0.003 |
+| distinct outcomes (start, winner, end ± 3 s; single linkage) | 13 | **20** | |
+| ... with end ± 0.5 s (the referee's tick) | 22 | **35** | |
+| largest groups of near-replicas | 10, 8, 7 | 5, 5, 5, 4 | |
+| Hawk's first guard wins the first fight | 17 / 40 | 23 / 40 | 0.26 |
+| reasons; median game-s quick / stock | ko 35, ko-eco 5; 144 / 447 | ko 38, ko-eco 2; 171 / 454 | |
+| raids (Blitz grabber killed) | 10 (10) | 18 (16; Hawk won all 16) | |
+
+**The delay decides the first fight where the openings used to be identical, through whether the guard is on its post:**
+- **A1 starts (Hawk's guard posts north):** in 8 of the 11 games where Hawk's first order came later than Blitz's, its guard
+  met Blitz's shooter before reaching its post (its first burst at 29–34 m) and won the first fight and the game (8/8). In the other 12 games (all 9
+  where Hawk's order came first, and 3 with Hawk later by only 0.30–0.99 s) the guard was on the north post and Blitz won
+  all 12. Hawk wins, Hawk later vs earlier: 8/11 vs 0/9, Fisher p = 0.001. This matches §4g's "north post loses" (1/13 there).
+- **quick-B1 (south guard, never on its post in a quick game):** Hawk won the 5 games where the two orders came within
+  −0.36…+0.92 s of each other, Blitz the 5 with a larger gap. A post-hoc split of 10 games, so a hypothesis only.
+- **stock-B1:** Hawk 8/10, no pattern with the delay.
+- Pooled, the team whose first order came later won 26 of 40 (A1 17/20, B1 9/20).
+
+Games are no longer replicas, but outcomes still come in a few modes: 20 distinct of 40 at ± 3 s, with ends clustered at
+141–149, 193–198, 315–318 and 444–458 game-s. The p-values treat games as independent, which still holds only loosely. All of
+this ran with the guard bug of §4h. With the fix, posted guards fire every 0.5 s, which may change the north post's results (not tested).
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`
