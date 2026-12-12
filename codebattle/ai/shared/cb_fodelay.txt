@@ -1,0 +1,29 @@
+// ================================================================ shared: first-order delay (cb_fodelay.txt)
+// tools/install_cb.sh appends this block to both base programs (cb_a_base.txt, cb_b_base.txt) and to the referee (its
+// CBSTART line names the setting). (12-11, brief-09 §4, the human: "a seeded random delay (0-3 s) on each team's first
+// factory order, same rule for both", with a real random seed, not the clock, so a game can still be replayed exactly.)
+//
+// Why: on the fixed step (master 13b53de on) the code battle's openings are deterministic per start type, whatever
+// COLOBOT_SEED: the seed only feeds rand(), and nothing in the openings called it. The 12-10 probes' 40 games were
+// 13-19 distinct outcomes (all 10 quick-B1 games ended at 143-144 game-s).
+//
+// The rule: right before a team's FIRST factory() order its grabber waits FoDelayMax() x rand() game-s (uniform in
+// 0..3 s; on the 5/1024-s step that is ~615 distinct delays per team). Each team draws its own delay, by the same rule.
+// rand() is the engine's generator (Math::Rand), seeded at start-up from COLOBOT_SEED (logged: "Random seed:
+// COLOBOT_SEED=<n> ..."; COLOBOT_SEED=<n> replays that game). Later orders are not delayed.
+// FoDelayOn() 0 = off: no rand() call, the opening of before 12-11. FODELAY=0|1 tools/install_cb.sh overrides it.
+// Log: "<CBA|CBB> team=<n> firstorder delay=<game-s> t=<abstime at the draw>".
+
+int FoDelayOn() { return 1; }
+float FoDelayMax() { return 3; }   // game-s: the largest delay
+
+// done[0] is the caller's flag (arrays are passed by reference): 0 until this team's first order
+void object::foFirstOrder(string who, int[] done)
+{
+  if (done[0] != 0) return;
+  done[0] = 1;
+  if (FoDelayOn() == 0) return;
+  float dl = rand() * FoDelayMax();
+  message(who + " team=" + team + " firstorder delay=" + round(dl * 1000) / 1000 + " t=" + round(abstime() * 100) / 100);
+  wait(dl);
+}

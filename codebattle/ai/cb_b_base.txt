@@ -45,6 +45,8 @@ extern void object::CB_B_Base()
   if (hkMine(Converter) == null and radar(Titanium, 0, 60, 0, 6) != null) hkBuildHere(Converter);
 
   int made = 0;
+  int fo[];                                      // (12-11) shared cb_fodelay.txt: 1 once our first factory order was
+  fo[0] = 0;                                     // delayed (filled here, so passed by reference; not int fo[1])
   float tlog = abstime() + 30;
   while (true)
   {
@@ -84,7 +86,7 @@ extern void object::CB_B_Base()
       if (researched(ResearchTracked)) cat = TrackedShooter;
       prog = HkGuardProg();
     }
-    if (hkProduce(cat, prog, home) == 1) made = made + 1;
+    if (hkProduce(cat, prog, home, fo) == 1) made = made + 1;
     wait(0.1);
   }
 }
@@ -442,7 +444,7 @@ int object::hkServeCell(point fp, point home)
 
 // one unit (cat running program file prog): Titanium into the factory, order it, fetch its cell while it is built, power it.
 // Returns 1 when a unit got its cell.
-int object::hkProduce(int cat, string prog, point home)
+int object::hkProduce(int cat, string prog, point home, int[] fo)
 {
   object fac = hkMine(BotFactory);
   if (fac == null) return 0;
@@ -461,6 +463,7 @@ int object::hkProduce(int cat, string prog, point home)
     hkDeliver("ti", eg, ed, fac);
     move(-6);
   }
+  foFirstOrder("CBB", fo);                        // (12-11) shared cb_fodelay.txt: seeded random delay before our FIRST order
   int err = 1;
   for (int k = 0; k < 10 and err != 0; k = k + 1)
   {

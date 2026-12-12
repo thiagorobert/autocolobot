@@ -24,6 +24,8 @@
 // WingedShooter's stock speed is 50 world/s = 12.5 CBOT m/s (motionvehicle.cpp MO_ADVSPEED).
 // Once the queens are dead the flyer goes back to full speed for the stray-ant cleanup.
 //
+// (12-11: parent v5-aim2, not v5-pace: v5-pace got its own scene + tank with the 600-m stray rule; this record keeps
+// v5-aim2's scene and tank, as it was run.)
 // v5-pace-cruise (2026-12-09, human via the Chief, brief-04 §6: v5-pace lost 3/6 headless games to late
 // overruns, its escort made a third of v5-aim2's kills): the pace applies only while CRUISING. Once an ant
 // is within CONTACT() m (the same contact radius as v5-duo) the flyer goes to full speed (speedfactor 1)

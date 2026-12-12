@@ -278,7 +278,7 @@ extern void object::CB_Referee()
   string s1 = rfSummary(1, r1, 0);
   string s2 = rfSummary(2, r2, 0);
   message("CBSTART t=0 limit=" + RfLimit() + " ko=" + RfKoDelay() + " fire=" + RfFireE() + " ecograce=" + RfEcoGrace()
-          + " stockresearch=" + RfStockResearch() + " ipfx=" + CbIpfFactor()
+          + " stockresearch=" + RfStockResearch() + " ipfx=" + CbIpfFactor() + " fodelay=" + FoDelayOn() + " fomax=" + FoDelayMax()
           + " " + s1 + " | " + s2);
 
   int ids1[] = {0}; int cats1[] = {0}; int ids2[] = {0}; int cats2[] = {0};

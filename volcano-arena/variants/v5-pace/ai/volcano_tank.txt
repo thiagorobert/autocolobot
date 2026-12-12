@@ -1,0 +1,555 @@
+// V5 tank (v5-dry-ants hunt + converge) with the flyer-aim back-port (2026-12-08), v5-aim2:
+//  - every shot goes through shoot(): face the target, recompute with fresh position/velocity,
+//    lead it by its velocity x (bullet flight time + 0.15 s), and set the gun elevation from the
+//    geometry: muzzle 1.6 above position.z, aim point ant +0.5 / queen +1.0 above position.z
+//    (each 2.5-CBOT particle step is terrain-tested BEFORE the hit test, so a line aimed at an
+//    ant's centre dies in the ground). The gun is body-relative, so the body pitch (slope) is
+//    subtracted. Before this the tanks never called aim(): flat fire on a hilly map.
+//  - friendly-fire check (v5-aim2): no shot while a squadmate's hit sphere is near the line of fire
+//    anywhere within the bullet's 100-CBOT range: tanks fire flat, so misses fly on past the target
+//    (v5-aim's flyer-style cone, closer than the target only, left tank FF at ~11-19%).
+//    particle.cpp SearchObjectGun: a particle hits an object whose base position is within 2.25
+//    CBOT (distance - 4 < 5 world). A blocked tank sidesteps instead.
+//  - burst lengths unchanged (0.05 s; 0.2 s in the cleanup).
+// Log-only telemetry every 30 s: "TNK <id> sh=<shots fired> bl=<shots blocked by a squadmate>".
+// Smooth driving (2026-12-09 eve, ported from v5-duo, brief-05 §3; the human: "the way tanks zig zag at first is
+// really jarring"): the old approach probed topo() 40 m ahead at direction(target) +-45/+-90 as if direction() were
+// an absolute bearing (it is relative to our heading: state.md correction 3), so it probed the wrong spots, then
+// turned IN PLACE, drove 2 s, stopped, and repeated: the zig-zag. Now (SMOOTH() true) the tank keeps driving: every
+// STEP_T() game s it re-picks a heading with absolute bearings (atan2), probing offsets 0, +-15, +-30, +-45, +-60,
+// +-90 deg at LOOK() m for a climb under CLIMB_MAX() m (the old hill rule), the smallest offset first with a
+// hysteresis toward the last one, and steers to it proportionally with motor(l, r) (no stop, no turn in place).
+// The same for the cleanup hunt (its target choice, ants[id % 3], is unchanged) and the drive after a forward-cone
+// shot. Shooting is unchanged (it still faces its target). In smooth mode the old per-branch stuck counters
+// (after each 2-s burst) are replaced by v5-duo's time-based watchdog: not 3 m of progress in STUCK_T() game s
+// while driving -> back up 2 s, drive 2.5 s at 60-90 deg off the goal, face it again (log "UNSTK <id> ...").
+// Lanes (LANE()): on the approach each tank steers to its own side of the target line, by its rank among the
+// live tanks, fading out from LANE_FAR() to LANE_NEAR() m from the target (smooth tanks steering to the same
+// point merge; v5-duo went 7W/3L without lanes). SMOOTH() false = the old loop exactly (+ log-only telemetry).
+// Telemetry (log only, both modes): "TNKDRV <id> t= turns= stops= hdg= rev=" every 30 s (in-place turns and stops
+// of the DRIVING code, sum of |heading change| in deg, heading reversals) and once "TNKDRV <id> contact ..." at
+// its first shot.
+// Intro (2026-12-09 eve): with the scene line "AutocamIntro live=1" (variants/v5-aim2/scene) the world runs during
+// the autocam intro flyover; the tank holds still while introactive() is true (engine CBOT function), so the
+// battle starts when it ends. Without that line (or with AUTOCAM off / INTRO=0) introactive() is never true here.
+// v5-pace (2026-12-11, brief-09 s6, the human: port v5-duo's 600-m stray-ant rule to v5-pace; this file was v5-aim2's,
+// inherited, until then): the cleanup hunt (queens dead) takes only ants within ARENA_R() of the plateau centre, and
+// v5-pace's scene counts only those for the win (EndMissionTake AlienAnt dist=600), so a walk-off stray can neither
+// pull the tanks to the map edge nor hold the game open (12-10: one 29.2-game-min tail, 5 tanks chasing an ant at
+// ~1,500 m). Target choice as v5-duo: the k-th nearest ant inside the arena, k = rank among the live tanks (was
+// ants[id % 3] of the whole map). Everything else is v5-aim2's tank.
+float ARENA_R() { return 600.0; } // ants farther than this from the plateau centre are walk-off strays
+bool SMOOTH() { return true; }
+float STEP_T() { return 0.3; }    // game s between steering updates while driving (smooth mode)
+float LOOK() { return 40; }       // m: hill probes this far ahead (as the old code)
+float CLIMB_MAX() { return 6; }   // m of climb over LOOK() m that the approach avoids (as the old code; cleanup 8)
+float STEER_K() { return 60; }    // deg of heading error for which the inner track stops (stock formula: 45)
+float LANE() { return 10; }       // m: half the lane spacing (v5-duo's value); tank r of n aims at
+                                  // (r - (n-1)/2) x 2 x LANE() m beside the target line. 0 = off.
+float LANE_FAR() { return 210; }
+float LANE_NEAR() { return 60; }
+float STUCK_T() { return 6.0; }   // smooth mode: game s without 3 m of progress while driving
+float GUNH() { return 1.6; }      // muzzle height above position.z (cannon part y=5.3 + muzzle 1, world/4)
+float BULLET() { return 50.0; }   // PARTIGUN1 200 world/s = 50 CBOT/s
+
+extern void object::VolcanoTank()
+{
+  errmode(0);
+  int tick = 0;
+  point prev = position;
+  int stuck = 0;
+  int nsh = 0;
+  int nbl = 0;
+  float tlog = abstime() + 30;
+  bool moving = false;    // smooth mode: the last step commanded driving (not shooting)
+  point goal = position;  // where that drive was heading
+  point anchor = position;
+  float tprog = abstime();
+  float tstk0 = 0;
+  int ustk = 0;           // unstick tries in the current episode
+  float tel[] = {0, 0, 0, 0, 0, 0};   // telemetry: turns, stops, |heading change| sum, reversals, last yaw sign, contact
+  float st[] = {0};                   // smooth steering: the current heading offset (hysteresis)
+  float osamp = orientation;
+  float tsamp = abstime() + 1;
+  float tdrv = abstime() + 30;
+  float t0 = abstime();
+
+  while (true)
+  {
+    if (introactive()) { motor(0, 0); moving = false; wait(0.5); osamp = orientation; t0 = abstime(); prev = position; anchor = position; tprog = abstime(); continue; }
+    // telemetry: heading change every game s
+    if (abstime() >= tsamp)
+    {
+      float dh = orientation - osamp;
+      if (dh > 180) dh = dh - 360;
+      if (dh < -180) dh = dh + 360;
+      tel[2] = tel[2] + abs(dh);
+      if (abs(dh) > 5)
+      {
+        float sg = 1;
+        if (dh < 0) sg = -1;
+        if (tel[4] != 0 and sg != tel[4]) tel[3] = tel[3] + 1;
+        tel[4] = sg;
+      }
+      osamp = orientation;
+      tsamp = abstime() + 1;
+    }
+    if (abstime() > tdrv)
+    {
+      message("TNKDRV " + id + " t=" + round(abstime() - t0) + " turns=" + tel[0] + " stops=" + tel[1]
+              + " hdg=" + round(tel[2]) + " rev=" + tel[3] + " smooth=" + SMOOTH());
+      tdrv = abstime() + 30;
+    }
+    tick = tick + 1;
+    if (SMOOTH())
+    {   // --- unstick watchdog (smooth mode; see header) ---
+      if (!moving or distance2d(position, anchor) > 3)
+      {
+        if (moving && ustk > 0)
+        {
+          message("UNSTK " + id + " done dur=" + round(abstime() - tstk0) + " tries=" + ustk);
+          ustk = 0;
+        }
+        anchor = position;
+        tprog = abstime();
+      }
+      else if (abstime() - tprog > STUCK_T())
+      {
+        if (ustk == 0) tstk0 = tprog;
+        ustk = ustk + 1;
+        message("UNSTK " + id + " try=" + ustk + " idle=" + round(abstime() - tprog) + " pos=" + round(position.x) + "," + round(position.y));
+        unstick(ustk, goal);
+        anchor = position;
+        tprog = abstime();
+      }
+      moving = false;
+    }
+    if (abstime() > tlog)
+    {
+      message("TNK " + id + " sh=" + nsh + " bl=" + nbl);
+      tlog = abstime() + 30;
+    }
+
+    object queen = radar(AlienQueen, 0, 360, 0, 5000);
+    float qdist = 9999;
+    float qdir = 0;
+    if (queen != null)
+    {
+      qdist = distance2d(position, queen.position);
+      qdir = direction(queen.position);
+    }
+
+    // =============================================
+    // CLEANUP (V1 dead-air fix): queens dead -> HUNT
+    // radarall over the whole map, spread the squad over the
+    // 3 nearest ants (by id), slope-aware motor bursts using
+    // absolute bearings from atan2 (no orientation mixing).
+    // =============================================
+    if (queen == null)
+    {
+      object[] ants = radarall(AlienAnt, 0, 360, 0, 5000);
+      int na = sizeof(ants);
+      if (na == 0) { wait(0.5); continue; }
+
+      point np = ants[0].position;
+      if (distance2d(position, np) < 45)
+      {
+        if (shoot(ants[0], 0.2) == 1) nsh = nsh + 1;
+        else { nbl = nbl + 1; sidestep(); }
+        prev = position;
+        stuck = 0;
+        continue;
+      }
+
+      // the k-th nearest ant INSIDE the arena, k = rank among the live tanks (v5-duo's stray rule, 12-11; was id % 3)
+      int k = tank_rank();
+      point ctr;
+      ctr.x = 0;
+      ctr.y = 0;
+      ctr.z = 0;
+      int pick = -1;
+      int seen = 0;
+      int ia = 0;
+      while (ia < na)
+      {
+        if (distance2d(ants[ia].position, ctr) < ARENA_R())
+        {
+          pick = ia;
+          if (seen == k) break;
+          seen = seen + 1;
+        }
+        ia = ia + 1;
+      }
+      if (pick < 0) { motor(0, 0); wait(1); continue; }   // only walk-off strays left (they don't count)
+      point tp = ants[pick].position;
+      if (SMOOTH())
+      {
+        steer_to(tp, st, 8, false);
+        moving = true;
+        goal = tp;
+        continue;
+      }
+
+      float b = atan2(tp.y - position.y, tp.x - position.x);
+      float hh = topo(position);
+      float bestoff = 0;
+      float bestclimb = 9999;
+      int j = 0;
+      while (j < 7)
+      {
+        float off = 0;
+        if (j == 1) off = 30;
+        if (j == 2) off = -30;
+        if (j == 3) off = 60;
+        if (j == 4) off = -60;
+        if (j == 5) off = 100;
+        if (j == 6) off = -100;
+        point pr;
+        pr.x = position.x + 40 * cos(b + off);
+        pr.y = position.y + 40 * sin(b + off);
+        float climb = topo(pr) - hh;
+        if (climb < 8)
+        {
+          bestoff = off;
+          bestclimb = climb;
+          break;
+        }
+        if (climb < bestclimb)
+        {
+          bestclimb = climb;
+          bestoff = off;
+        }
+        j = j + 1;
+      }
+      point gp;
+      gp.x = position.x + 40 * cos(b + bestoff);
+      gp.y = position.y + 40 * sin(b + bestoff);
+      turn(direction(gp));
+      tel[0] = tel[0] + 1;
+      motor(1, 1); wait(1.5); motor(0, 0);
+      tel[1] = tel[1] + 1;
+
+      if (distance2d(prev, position) < 2)
+      {
+        stuck = stuck + 1;
+        if (stuck > 2)
+        {
+          motor(-1, -1); wait(1.5);
+          turn(90 + rand() * 180);
+          motor(1, 1); wait(3); motor(0, 0);
+          stuck = 0;
+        }
+      }
+      else { stuck = 0; }
+      prev = position;
+      continue;
+    }
+
+    // =============================================
+    // QUEEN ASSAULT: within 80 units — fire!
+    // =============================================
+    object qclose = radar(AlienQueen, 0, 360, 0, 80);
+    if (qclose != null)
+    {
+      contact_log(tel, t0);
+      if (shoot(qclose, 0.05) == 1) nsh = nsh + 1;
+      else { nbl = nbl + 1; sidestep(); }
+      continue;
+    }
+
+    // =============================================
+    // APPROACH: forward cone clearing + self defense
+    // =============================================
+    // Forward cone: kill ants blocking path to queen
+    object fwd_ant = radar(AlienAnt, qdir, 35, 0, 40);
+    if (fwd_ant != null)
+    {
+      contact_log(tel, t0);
+      if (shoot(fwd_ant, 0.05) == 1) nsh = nsh + 1;
+      else nbl = nbl + 1;
+      if (SMOOTH() and queen != null)
+      {   // 1.5 s of smooth driving toward the queen (was: turn in place, 1.5-s burst, stop)
+        float tq = abstime() + 1.5;
+        while (abstime() < tq) steer_to(queen.position, st, CLIMB_MAX(), false);
+        moving = true;
+        goal = queen.position;
+      }
+      else
+      {
+        if (queen != null) { turn(direction(queen.position)); tel[0] = tel[0] + 1; }
+        motor(1, 1); wait(1.5); motor(0, 0);
+        tel[1] = tel[1] + 1;
+      }
+      prev = position;
+      continue;
+    }
+
+    // Self-defense: ant biting from any direction
+    object ant = radar(AlienAnt, 0, 360, 0, 15);
+    if (ant != null)
+    {
+      contact_log(tel, t0);
+      if (shoot(ant, 0.05) == 1) nsh = nsh + 1;
+      else { nbl = nbl + 1; sidestep(); }
+      continue;
+    }
+
+    // Find target: queen first, then ants
+    object target = radar(AlienQueen, 0, 360, 0, 1000);
+    if (target == null) target = radar(AlienAnt, 0, 360, 0, 1000);
+    if (target == null) { wait(1); continue; }
+
+    if (SMOOTH())
+    {   // smooth approach (see header); the crater rule: straight on when downhill near the queens
+      point tgp = target.position;
+      float bq = atan2(tgp.y - position.y, tgp.x - position.x);
+      if (LANE() > 0)
+      {   // spread the column (see LANE()): shift the aim point sideways by rank, less as we get closer
+        object[] mates = radarall(TrackedShooter, 0, 360, 0, 5000);
+        float nt = sizeof(mates) + 1;
+        float lane = (tank_rank() - (nt - 1) / 2) * 2 * LANE();
+        float dq = distance2d(position, tgp);
+        float fade = (dq - LANE_NEAR()) / (LANE_FAR() - LANE_NEAR());
+        if (fade > 1) fade = 1;
+        if (fade < 0) fade = 0;
+        tgp.x = tgp.x - sin(bq) * lane * fade;
+        tgp.y = tgp.y + cos(bq) * lane * fade;
+      }
+      point a0s;
+      a0s.x = position.x + LOOK() * cos(bq);
+      a0s.y = position.y + LOOK() * sin(bq);
+      bool straight = (topo(a0s) - topo(position) < -2 && qdist < 300);
+      steer_to(tgp, st, CLIMB_MAX(), straight);
+      moving = true;
+      goal = target.position;
+      if (tick % 50 == 0 && queen != null) message("qd=" + qdist + " hp=" + shieldLevel);
+      continue;
+    }
+
+    float td = direction(target.position);
+    float go = td;
+    float my_h = topo(position);
+
+    point a0;
+    a0.x = position.x + 40 * cos(td);
+    a0.y = position.y + 40 * sin(td);
+    float s0 = topo(a0) - my_h;
+
+    if (s0 > 6)
+    {
+      point a1;
+      a1.x = position.x + 40 * cos(td + 45);
+      a1.y = position.y + 40 * sin(td + 45);
+      float s1 = topo(a1) - my_h;
+      point a2;
+      a2.x = position.x + 40 * cos(td - 45);
+      a2.y = position.y + 40 * sin(td - 45);
+      float s2 = topo(a2) - my_h;
+      if (s1 < s2 && s1 < s0) go = td + 45;
+      if (s2 < s1 && s2 < s0) go = td - 45;
+      if (s1 > 6 && s2 > 6)
+      {
+        point a3;
+        a3.x = position.x + 40 * cos(td + 90);
+        a3.y = position.y + 40 * sin(td + 90);
+        float s3 = topo(a3) - my_h;
+        point a4;
+        a4.x = position.x + 40 * cos(td - 90);
+        a4.y = position.y + 40 * sin(td - 90);
+        float s4 = topo(a4) - my_h;
+        if (s3 < s4) go = td + 90;
+        else go = td - 90;
+      }
+    }
+
+    // Downhill into crater: go straight
+    if (s0 < -2 && qdist < 300) go = td;
+
+    turn(go);
+    tel[0] = tel[0] + 1;
+    motor(1, 1);
+    wait(2);
+    motor(0, 0);
+    tel[1] = tel[1] + 1;
+
+    if (distance(prev, position) < 3)
+    {
+      stuck = stuck + 1;
+      if (stuck > 3)
+      {
+        motor(-1, -1); wait(1);
+        turn(td + 90);
+        motor(1, 1); wait(2); motor(0, 0);
+        stuck = 0;
+      }
+    }
+    else { stuck = 0; }
+    prev = position;
+
+    if (tick % 15 == 0 && queen != null)
+      message("qd=" + qdist + " hp=" + shieldLevel);
+  }
+}
+
+// Smooth driving step toward tp (see header): pick the heading, steer proportionally, drive STEP_T() s.
+// st[0] = the heading offset in use (hysteresis); climbMax = the climb over LOOK() m to avoid. (from v5-duo)
+void object::steer_to(point tp, float[] st, float climbMax, bool straight)
+{
+  float b = atan2(tp.y - position.y, tp.x - position.x);
+  float off = 0;
+  if (!straight) off = hill_offset(b, st[0], climbMax);
+  st[0] = off;
+  point gp;
+  gp.x = position.x + LOOK() * cos(b + off);
+  gp.y = position.y + LOOK() * sin(b + off);
+  float dir = direction(gp);
+  float l = 1;
+  float r = 1;
+  if (dir > 0) l = 1 - dir / STEER_K(); else r = 1 + dir / STEER_K();
+  if (l < -1) l = -1;
+  if (r < -1) r = -1;
+  motor(l, r);
+  wait(STEP_T());
+}
+
+// heading offset (deg, from the absolute bearing b) whose point LOOK() m ahead climbs less than climbMax:
+// the cheapest of 0, +-15, +-30, +-45, +-60, +-90 (cost |off| + half the change from prev, so it keeps a
+// side once chosen); if every one climbs more, the one with the least climb (from v5-duo)
+float object::hill_offset(float b, float prev, float climbMax)
+{
+  float hh = topo(position);
+  float best = 0;
+  float bestCost = 99999;
+  float low = 0;
+  float lowClimb = 99999;
+  for (int j = 0; j < 11; j = j + 1)
+  {
+    float off = 0;
+    if (j == 1) off = 15;
+    if (j == 2) off = -15;
+    if (j == 3) off = 30;
+    if (j == 4) off = -30;
+    if (j == 5) off = 45;
+    if (j == 6) off = -45;
+    if (j == 7) off = 60;
+    if (j == 8) off = -60;
+    if (j == 9) off = 90;
+    if (j == 10) off = -90;
+    point p;
+    p.x = position.x + LOOK() * cos(b + off);
+    p.y = position.y + LOOK() * sin(b + off);
+    float c = topo(p) - hh;
+    if (c < lowClimb) { lowClimb = c; low = off; }
+    if (c < climbMax)
+    {
+      float cost = abs(off) + 0.5 * abs(off - prev);
+      if (cost < bestCost) { bestCost = cost; best = off; }
+    }
+  }
+  if (bestCost > 99998) return low;
+  return best;
+}
+
+// once, at the first contact (first shot or queen in range): the approach's driving numbers
+void object::contact_log(float[] tel, float t0)
+{
+  if (tel[5] != 0) return;
+  tel[5] = 1;
+  message("TNKDRV " + id + " contact t=" + round(abstime() - t0) + " turns=" + tel[0] + " stops=" + tel[1]
+          + " hdg=" + round(tel[2]) + " rev=" + tel[3] + " smooth=" + SMOOTH());
+}
+
+// this tank's rank by id among the live TrackedShooters (0 = lowest id alive)
+int object::tank_rank()
+{
+  object[] t = radarall(TrackedShooter, 0, 360, 0, 5000);
+  int r = 0;
+  int i = 0;
+  while (i < sizeof(t))
+  {
+    if (t[i].id < id) r = r + 1;
+    i = i + 1;
+  }
+  return r;
+}
+
+// smooth mode's unstick: back up, then drive around the obstacle at 60-90 deg off the goal (alternating sides),
+// then face the goal (from v5-duo)
+void object::unstick(int n, point g)
+{
+  motor(-1, -1); wait(2);
+  motor(0, 0);
+  float side = 60 + 30 * rand();
+  if (n % 2 == 0) side = -side;
+  turn(direction(g) + side);
+  motor(1, 1); wait(2.5); motor(0, 0);
+  turn(direction(g));
+}
+
+// Aimed shot at t (see header). Returns 1 if it fired, 0 if t is gone or a squadmate is in the line.
+int object::shoot(object t, float dur)
+{
+  if (t == null) return 0;
+  point p = t.position;
+  turn(direction(p));                       // coarse: face the target
+  if (t == null) return 0;
+  p = t.position;                           // fresh position/velocity after the turn
+  point v = t.velocity;
+  float up = 0.5;
+  if (t.category == AlienQueen) up = 1.0;
+  float dh = distance2d(position, p);
+  float dz = (p.z + up) - (position.z + GUNH());
+  float tf = sqrt(dh*dh + dz*dz) / BULLET() + 0.15;
+  point q = p;
+  q.x = p.x + v.x * tf;
+  q.y = p.y + v.y * tf;
+  float qh = distance2d(position, q);
+  turn(direction(q));                       // fine: face the lead point
+  float av = atan2(dz, qh) - pitch;         // gun elevation is relative to the (tilted) body
+  if (av < -70) av = -70;
+  if (av > 10) av = 10;
+  if (friend_in_line(q, av)) return 0;
+  aim(av, 0);
+  fire(dur);
+  return 1;
+}
+
+// true if a squadmate's hit sphere lies near the line of fire towards q at body elevation av,
+// within the bullet's 100-CBOT range (lateral and vertical miss < 2.75 + spread)
+bool object::friend_in_line(point q, float av)
+{
+  int cats[];
+  cats[0] = TrackedShooter;
+  cats[1] = WingedShooter;
+  object[] f = radarall(cats, 0, 360, 0, 103);
+  float b = atan2(q.y - position.y, q.x - position.x);
+  float z0 = position.z + GUNH();
+  float sl = tan(av + pitch);              // world slope of the line of fire
+  int i = 0;
+  while (i < sizeof(f))
+  {
+    point m = f[i].position;
+    float dx = m.x - position.x;
+    float dy = m.y - position.y;
+    float along = dx * cos(b) + dy * sin(b);
+    float lat = -dx * sin(b) + dy * cos(b);
+    if (lat < 0) lat = -lat;
+    float vz = m.z - (z0 + along * sl);
+    if (vz < 0) vz = -vz;
+    float w = 2.75 + 0.015 * along;        // hit radius + particle spread (+-0.9 deg)
+    if (along > 0 and along < 100 and lat < w and vz < w) return true;
+    i = i + 1;
+  }
+  return false;
+}
+
+// get out of a squadmate's line of fire: turn +-70 deg (by id) and roll 0.8 s
+void object::sidestep()
+{
+  float s = 70;
+  if (id % 2 == 0) s = -70;
+  turn(s);
+  motor(1, 1);
+  wait(0.8);
+  motor(0, 0);
+}

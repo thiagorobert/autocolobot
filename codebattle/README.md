@@ -288,6 +288,15 @@ Hawk's counterattack rules (`cb_b_guard.txt`; the human approved all three on 12
    no significant gain (Blitz 4/39 → 9/40, p ≈ 0.23), longer stock games (median 436 → 529 game-s, two over 1,250), and
    only Hawk south ever raided under it (11/0). Lever 1 (the shared flee rule) stays.
 
+Level rule since 12-11 (brief-09 §4, the human's option (b)):
+9. **First-order delay** (`ai/shared/cb_fodelay.txt`, appended to both bases and the referee): right before a team's
+   **first** `factory()` order its grabber waits `3 × rand()` game-s (uniform 0–3 s; each team draws its own delay; later
+   orders are not delayed). `rand()` is the engine's generator, seeded at start-up from `COLOBOT_SEED`: since master
+   154dc1c an unseeded game takes its seed from OS entropy and logs `Random seed: COLOBOT_SEED=<n> (from entropy)`, and
+   `COLOBOT_SEED=<n>` replays that game. Why: on the fixed step the openings were identical per start type whatever the seed
+   (40 games = 13–19 distinct outcomes, §4f/§4g). `FODELAY=0` at install = off (no `rand()` call, the opening of before).
+   Logs: `CBA|CBB team=<n> firstorder delay=<s> t=<s>`; CBSTART `fodelay= fomax=`.
+
 ### 4c. Balance probes of 12-10 (brief-06), N = 10 per start type, LOF=1, decay 8 s
 | | 12-09 late (eddfefd) | lever 1: Blitz grabber flees (4b58490) | lever 1 + 2: raid cover = a powered unit (2fea2ce) |
 |---|---|---|---|
@@ -424,6 +433,71 @@ Probe: 163946f, same config as §4f, N = 10 per start type.
 - Symmetric guard posts (brief-08: only if the side bias persists): not needed by the side count (20 / 20). The posts still
   differ in their first fights (south posted 6/7, north 1/13).
 
+### 4h. Burst timing (brief-09 §3, log-only), 12-11: the guard backs off after every burst but its first (a bug since 6cb550d)
+`ai/shared/cb_btime.txt` (both ground shooters; `BTLOG=<n>` at install logs the first n shoot calls per unit, default off):
+`bzShoot`/`hkShoot` stamp `abstime()` after each step, one line per call: `CBBT <CBA|CBB> id= n= r= tid= d= t0= turn1=
+turn2= chk= aim= fire= a1= a2= av= p0= p1=`. The time between two calls (next `t0` minus this call's end) is the main
+loop. Analysis: `$RT/logs/cb9/tools/btime.py -v <logs>` (not in git). Two deterministic smokes (FODELAY=0, master
+binary d0d7d1a, branch scripts; outcomes as on 12-10: quick-A1 Blitz 146, quick-B1 Blitz 144):
+
+| quick first fight | Blitz's shooter | Hawk's guard |
+|---|---|---|
+| quick-A1 (guard at the north post, 37 m) | 6 bursts, one every **0.52 s** (fire 0.503 + aim 0.015 + turn ~0.005; loop 0) | first emission at 99.28 game-s (Blitz 99.26); bursts at 99.06, 99.78, **1.00 s gap**, 101.30; dead before a 4th |
+| quick-B1 (south guard, off its post, 31 m) | 3 × target above its +10° gun → 1-s back-off each, then 5 bursts at 0.52 s | bursts at 100.00, 100.95, **2.80 s gap** (1-s back-off, then driving back into 34 m), 104.30; dead ~107 |
+
+The firing itself costs both units the same: fire 0.503 s, aim 0.015 s when the elevation holds (0.2–0.3 s for the first
+burst, 1 rad/s), turns ~0 when stationary. A tracked chassis is not slower here.
+
+**Cause (a debug game logging the guard loop's branches confirmed it was no threat/drive branch): a regression in
+`cb_b_guard.txt` since 6cb550d (12-10, brief-07, "log-only firstshot lines").** The shoot result is handled by one if/else
+chain, and the log-only block was put at its head:
+`if ((r == 1 or r == 5) and !firstArmed and hkIsArmed(tc)) {log} else if (r == 6) … else if (r == 4) … else { hkBackOff(tp); }`.
+After the first logged burst, every burst that fired (r = 1) falls through to the last `else`: **`hkBackOff`, 1 s reversing away
+from the target, after every burst but the guard's first**, in every game since 6cb550d. Blitz's shooter nests its firstshot
+log inside `if (r == 1 or r == 5)` and is fine. Before 6cb550d the guard's chain was `if (r == 1 or r == 5) {...} else if (r == 6)`.
+So the probes of §4d, §4e, §4f and §4g all ran with it; §4c and earlier did not.
+
+**Proposed fix (not applied; an AI change, the human decides):** nest the log as Blitz does (restores the guard's behaviour of
+before 6cb550d). Measured in a scratch copy (not in git), FODELAY=0, the same two deterministic games:
+- quick-A1: the guard fires 5 bursts, one every 0.50 s, against Blitz's 5; Blitz's shooter dies; **Hawk wins, ko at 293**
+  (all 20 quick-A1 games of §4f/§4g: Blitz at ~146).
+- quick-B1: the guard fires 5 bursts in a row and kills Blitz's shooter at 103.7 (Blitz fired none: three back-offs from a
+  target above its gun); **Hawk wins, ko at 601** (§4f/§4g: Blitz 20/20 at 143–144).
+- Expected: quick games go to Hawk, stock games were already Hawk 16/20 (§4g), so the balance moves back toward Hawk (§4c's
+  pre-bug probes: Hawk 31–35 of 40). A 40-game probe with the fix (+ the first-order delay) measures it (~75 min).
+
+### 4i. Seeded first-order delay (level rule 9, brief-09 §4): 40 games, 12-11
+Scripts eba75d4 (= §4g's + rule 9 + the log-only burst timing, off), **with the guard bug of §4h still in**. Binary master
+154dc1c (unseeded games seed from OS entropy: all 40 logs `Random seed: COLOBOT_SEED=<n> (from entropy)`, 40 different seeds).
+LOF=1, decay 8 s, `ipf × 7`, AIM=1, FODELAY on, N = 10 per start type; 0 CONCURRENT, 0 script errors. The 80 delays: 0.03–2.97 s,
+mean 1.41. Each game replays with `COLOBOT_SEED=<its seed>` (checked on one game, even on the d0d7d1a binary).
+
+| | §4g (12-10, no delay) | **§4i (rule 9)** | p |
+|---|---|---|---|
+| Hawk / Blitz | 16 / 24 | **21 / 19** (binomial p = 0.87) | Fisher vs §4g 0.37 |
+| south / north | 20 / 20 | **25 / 15** (p = 0.15) | |
+| per start: quick-A1 / quick-B1 / stock-A1 / stock-B1 | B10 / B10 / H8 / H8 | **B7 / B5·H5 / B5·H5 / H8** | quick Blitz 20 → 12 of 20: 0.003 |
+| distinct outcomes (start, winner, end ± 3 s; single linkage) | 13 | **20** | |
+| ... with end ± 0.5 s (the referee's tick) | 22 | **35** | |
+| largest groups of near-replicas | 10, 8, 7 | 5, 5, 5, 4 | |
+| Hawk's first guard wins the first fight | 17 / 40 | 23 / 40 | 0.26 |
+| reasons; median game-s quick / stock | ko 35, ko-eco 5; 144 / 447 | ko 38, ko-eco 2; 171 / 454 | |
+| raids (Blitz grabber killed) | 10 (10) | 18 (16; Hawk won all 16) | |
+
+**The delay decides the first fight where the openings used to be identical, through whether the guard is on its post:**
+- **A1 starts (Hawk's guard posts north):** in 8 of the 11 games where Hawk's first order came later than Blitz's, its guard
+  met Blitz's shooter before reaching its post (its first burst at 29–34 m) and won the first fight and the game (8/8). In the other 12 games (all 9
+  where Hawk's order came first, and 3 with Hawk later by only 0.30–0.99 s) the guard was on the north post and Blitz won
+  all 12. Hawk wins, Hawk later vs earlier: 8/11 vs 0/9, Fisher p = 0.001. This matches §4g's "north post loses" (1/13 there).
+- **quick-B1 (south guard, never on its post in a quick game):** Hawk won the 5 games where the two orders came within
+  −0.36…+0.92 s of each other, Blitz the 5 with a larger gap. A post-hoc split of 10 games, so a hypothesis only.
+- **stock-B1:** Hawk 8/10, no pattern with the delay.
+- Pooled, the team whose first order came later won 26 of 40 (A1 17/20, B1 9/20).
+
+Games are no longer replicas, but outcomes still come in a few modes: 20 distinct of 40 at ± 3 s, with ends clustered at
+141–149, 193–198, 315–318 and 444–458 game-s. The p-values treat games as independent, which still holds only loosely. All of
+this ran with the guard bug of §4h. With the fix, posted guards fire every 0.5 s, which may change the north post's results (not tested).
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`
@@ -436,7 +510,9 @@ nice 10 plus a timeout.
 cd /workspace/autocolobot/codebattle     # on master since e16e68c
 tools/cbotcheck/build.sh && tools/cbotcheck/cbotcheck ai/*.txt     # offline compile, no game (the six programs need
 #   the ai/shared/ blocks that install_cb.sh appends; installed copies: CB_SAVEDIR=/tmp/cbchk/codebattle/save tools/install_cb.sh
-#   quick-A1 && tools/cbotcheck/cbotcheck /tmp/cbchk/codebattle/save/ai/cb_*.txt; IPF=<factor> AIM=0|1|2 also apply here and to run_cb.sh)
+#   quick-A1 && tools/cbotcheck/cbotcheck /tmp/cbchk/codebattle/save/ai/cb_*.txt; IPF=<factor> AIM=0|1|2 also apply here and to run_cb.sh;
+#   12-11: FODELAY=0|1 (first-order delay, default on) and BTLOG=<n> (log-only burst timing, default 0 = off) too.
+#   Language questions: tools/cbotcheck/cbotcheck --run <file> runs every non-method extern void offline)
 # smoke: 1 headless game per side assignment (~0.5-4 min real each)
 tools/run_cb.sh quick-A1 1 900; tools/run_cb.sh quick-B1 1 900
 grep -h "msg: CB\(TEAM\|UNIT\|RESULT\)\|script error\|CScript::" $RT/logs/codebattle/quick-*.log | head -40
@@ -683,6 +759,9 @@ base (N=2 per assignment).
   `ai/shared/cb_flee.txt` (12-10): the grabbers' flee rule, appended to both bases; `ai/shared/cb_ipf.txt` (12-10 eve):
   the instructions-per-step factor (`CbIpfFactor()`), appended to all six programs (`IPF=<factor>` at install);
   `ai/shared/cb_aim.txt` (12-10 eve): the burst-rise aim compensation, appended to both ground shooters (`AIM=0|1|2`).
+  `ai/shared/cb_btime.txt` (12-11): log-only burst timing, appended to both ground shooters (`BTLOG=<n>`, default off);
+  `ai/shared/cb_fodelay.txt` (12-11): the first-order delay (level rule 9), appended to both bases and the referee
+  (`FODELAY=0|1`).
 - `level/levels/battles/chapter001/level004/{scene.txt,help/help.E.txt}`: the level.
 - `saves/*/data.sav` + `tools/make_saves.py`: the saves.
 - `tools/install_cb.sh`, `tools/run_cb.sh`, `tools/cbresult.py`: install, run, score.
