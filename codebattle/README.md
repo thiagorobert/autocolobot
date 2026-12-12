@@ -715,9 +715,10 @@ the probe's game: 2022900651 quick-B1 (probe: Hawk 731) → Blitz ko 187; 137141
 ### 4m. The Thieves (brief-12, 12-12): 20 games, Thieves 20 / 0 — the heist ends every game within 1 min 41 s
 The strategy and the engine facts are in §3. Binary 154dc1c (master), FODELAY=1, headless, entropy seeds.
 - **Development smokes** (1 game each):
-  - v1 (ThBehind 9.5 with `goto()`): quick, lost (Hawk 125, Hawk 263). Every `grab()` failed with ERR_MANIP_NIL, even
-    from "exactly behind": I had read the engine's units as metres; the slot is 0.8 m behind the centre and the reach ~1.5 m.
-  - v3 (4 m behind, own steering, geometry logged): quick 5/5 Thieves (thefts at 63–83 s after 4 tries).
+  - v1 (9.5 m behind, `goto()`) and v2 (the same distance, own steering): quick-CB, both lost (Hawk 125, Hawk 263). Every
+    `grab()` failed with ERR_MANIP_NIL, even from "exactly behind": I had read the engine's units as metres; the slot is
+    0.8 m behind the centre and the reach ~1.5 m.
+  - v3 (4 m behind, geometry logged): quick 5/5 Thieves (thefts at 63–83 s, after 4 tries in 4 of them).
   - Stock 0/3 (Hawk 271, Hawk 661, Blitz 271). Each failed 12 tries, for two reasons:
     - The victim's short stops, with the thief right behind, made it back into the thief; its factory builds failed with
       err 124/130.
