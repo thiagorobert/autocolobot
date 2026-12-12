@@ -683,6 +683,21 @@ the probe's game: 2022900651 quick-B1 (probe: Hawk 731) → Blitz ko 187; 137141
   particle path that differs (a per-particle DETTRACE on Xvfb vs headless, then a code fix), or move the particle system's own
   per-step draws (the wind jitter above) to their own generator, as for the ray particles since worker-08. Then a particle's
   lifetime no longer shifts the game's stream. (2) is the one that makes the UI and headless games the same.
+- **Fixed in the engine (12-12, branch `ac/20261212-particle-rng`, worker brief-10), with a corrected cause.** The split started
+  before step 1. A windowed game opens a real sound device, and PipeWire's audio converter (`libspa-audioconvert.so`, under
+  OpenAL) calls glibc's `random()` 32 times then, after `srand(seed)`. `random()` shares `rand()`'s state, so the windowed
+  game's stream ran 32 values ahead with the same counted draws (randscan's +12,799 vs DETTRACE's +12,767). The particles
+  created at step 11 then got other values (the hash from step 12), one lived a step longer at 1.9 s, and so on. Headless (stub
+  sound) makes no such call (`LD_PRELOAD` trace of every `rand()`/`random()` caller, both modes). The engine now re-seeds
+  `rand()` at the mission's first step (start-up draws no longer count), draws every visual effect (particles, glints, camera
+  shake, lava vapours) from its own generator (which particles live no longer moves the game's stream), and reaps finished
+  tasks on simulation steps only. **Verified on that engine** (`COLOBOT_DETTRACE`, headless vs private Xvfb 1920x1080, same
+  binary): seed 2022900651 quick-B1 identical at every step over the whole game (192 s, the same `CBRESULT`); volcano v5-duo
+  seed 918525549 identical over the whole game (402 s); quick-A1 972977902 identical to t = 271.5 s and stock-B1 1845497739 to
+  t = 509 s. Those two late splits happen between **two headless runs** too: they are run-to-run, not the display. They stay
+  with `COLOBOT_FIXED_FRAME`, with ASLR off and with zero-initialised stack variables (open; the worker's result-10 has the
+  repro). So on that engine the headless probe game of a seed is the game the screen shows, up to such a split.
+  Every seed is a new game there: tables recorded before it don't replay.
 
 ## 5. Run recipe (for the autocolobot agent)
 

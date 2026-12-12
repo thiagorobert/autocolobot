@@ -14,9 +14,9 @@
 # WATCH=1 (12-11, for UI=1 viewing): real time, i.e. game speed 1 (COLOBOT_SPEED=1; autocolobot mode runs at speed 4).
 # The fixed simulation step (5/1024 game-s) stays the same: speed only sets how many steps run per real second, so the
 # simulation is the same (12-11, COLOBOT_DETTRACE, every step: headless speed 1 at 60 frames/s = speed 4; UI on a private
-# Xvfb speed 1 = speed 4, 13,002 steps; README 4l). The default timeout becomes 3600 s real. NB a UI game is not the same
-# game as a headless one with the same seed (README 4l), but it is the same UI game on any display: pick seeds to watch
-# from a UI run.
+# Xvfb speed 1 = speed 4, 13,002 steps; README 4l). The default timeout becomes 3600 s real. NB before engine branch
+# ac/20261212-particle-rng a UI game is not the same game as a headless one with the same seed (README 4l; the same UI game
+# on any display, so pick seeds to watch from a UI run); on it, it is the same game (README 4l, "Fixed in the engine").
 # The other run switches (FODELAY, LOF, AIM, IPF, WRECK, BTLOG, SLOPE) go to install_cb.sh through the environment.
 set -u
 VARIANT=${1:?variant}; N=${2:?N}; TMO=${3:-900}
