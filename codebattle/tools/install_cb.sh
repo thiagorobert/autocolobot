@@ -12,7 +12,7 @@
 #                                                                with the Thieves' log tag (CBC) and entry CB_C_Shooter
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
-#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [CROSS=0|1] [HEIST=0|1] [THTARGET=1|2]
+#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [HEIST=0|1] [THTARGET=1|2]
 #   install_cb.sh <stock|quick>-<A1|B1|CA|AC|CB|BC>
 #   (A1/B1 = Blitz vs Hawk with Blitz / Hawk as team 1; 12-12: XY = team 1 strategy X vs team 2 strategy Y, C = Thieves)
 #   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's;
@@ -20,8 +20,6 @@
 #    BTLOG: log-only burst timing, the first n shoot calls per ground shooter, 0/unset = off;
 #    FODELAY: seeded random delay (0-3 s) before each team's first factory order, unset = cb_fodelay.txt's default (1 = on);
 #    SLOPE: Blitz's shooter on "target above the gun", 1 = drive to a firing spot, 0 = back off (before), unset = BzSlope()'s;
-#    CROSS: (12-12) Blitz's shooter as the south team crosses to the north bank at x = BzCrossX(), out of the north guard post's
-#           reach, 1 = on, 0 = straight at the target (before), unset = BzCross()'s;
 #    HEIST / THTARGET: (12-12) the Thieves' opening heist on/off (ThHeist()) and its target rule (ThTarget(): 1 = the enemy
 #           grabber's own cell first, 2 = loose cells and the PowerPlant's cell only), unset = the file's)
 set -eu
@@ -44,10 +42,6 @@ cp "$HERE"/ai/cb_*.txt "$SAVEDIR/ai/"
 SLOPE=${SLOPE:-}
 case "$SLOPE" in ''|0|1) ;; *) echo "SLOPE must be 0 or 1" >&2; exit 1;; esac
 [ -n "$SLOPE" ] && sed -i "s/^int BzSlope() { return [01]; }/int BzSlope() { return $SLOPE; }/" "$SAVEDIR/ai/cb_a_shooter.txt"
-# (12-12) Blitz's out-of-sight crossing as the south team (brief-11 option 1): CROSS=0|1, unset = cb_a_shooter.txt's BzCross()
-CROSS=${CROSS:-}
-case "$CROSS" in ''|0|1) ;; *) echo "CROSS must be 0 or 1" >&2; exit 1;; esac
-[ -n "$CROSS" ] && sed -i "s/^int BzCross() { return [01]; }/int BzCross() { return $CROSS; }/" "$SAVEDIR/ai/cb_a_shooter.txt"
 # (12-12, brief-12) the Thieves' heist: HEIST=0|1 (ThHeist()), THTARGET=1|2 (ThTarget()); unset = cb_c_base.txt's
 HEIST=${HEIST:-}; THTARGET=${THTARGET:-}
 case "$HEIST" in ''|0|1) ;; *) echo "HEIST must be 0 or 1" >&2; exit 1;; esac
@@ -111,4 +105,4 @@ if [ -n "${WRECK:-}" ]; then
   sed -i '/^WreckDecay /d' "$LV/scene.txt"
   sed -i "/^Level /a WreckDecay delay=$WRECK" "$LV/scene.txt"
 fi
-echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, AIM=${AIM:-default}, BTLOG=$BTLOG, FODELAY=${FODELAY:-default}, SLOPE=${SLOPE:-default}, CROSS=${CROSS:-default}, HEIST=${HEIST:-default}, THTARGET=${THTARGET:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"
+echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, AIM=${AIM:-default}, BTLOG=$BTLOG, FODELAY=${FODELAY:-default}, SLOPE=${SLOPE:-default}, HEIST=${HEIST:-default}, THTARGET=${THTARGET:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"

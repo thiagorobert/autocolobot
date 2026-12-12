@@ -17,7 +17,7 @@
 # Xvfb speed 1 = speed 4, 13,002 steps; README 4l). The default timeout becomes 3600 s real. NB a UI game is not the same
 # game as a headless one with the same seed (README 4l), but it is the same UI game on any display: pick seeds to watch
 # from a UI run.
-# The other run switches (FODELAY, LOF, AIM, IPF, WRECK, BTLOG, SLOPE, CROSS, HEIST, THTARGET) go to install_cb.sh through the
+# The other run switches (FODELAY, LOF, AIM, IPF, WRECK, BTLOG, SLOPE, HEIST, THTARGET) go to install_cb.sh through the
 # environment. Variants: <stock|quick>-<A1|B1> (Blitz vs Hawk) and (12-12) -<CA|AC|CB|BC> (Thieves = C vs Blitz = A / Hawk = B;
 # the first letter plays team 1, south).
 set -u

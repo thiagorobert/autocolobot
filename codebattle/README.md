@@ -136,9 +136,9 @@ offline with the game's own CBOT library (`tools/cbotcheck`, below).
     unit programs are self-contained files loaded by `factory(cat, "ai/…txt")`. A grabber's death never
     unloads a library that units depend on.
 
-## 3. The two strategies (in `ai/`)
+## 3. The strategies (in `ai/`)
 
-Both are team-agnostic: they use FilterFriendly/FilterEnemy, and "home" is the start position. So either
+Blitz and Hawk below, Thieves (12-12) after the table. All are team-agnostic: they use FilterFriendly/FilterEnemy, and "home" is the start position. So either
 can play either side.
 
 | | **A "Blitz"** (rush) | **B "Hawk"** (economy, then air) |
@@ -147,6 +147,34 @@ can play either side.
 | build order | Converter → BotFactory → PowerPlant → [research Shooter if needed] → shooter → PowerStation → shooters | (12-09) Converter → BotFactory → PowerPlant → [research Shooter, Winged] → guard → PowerStation → flyers; RepairCenter after 3 units; keeps 2 guards. (Until 12-09 the PowerStation came second, so the first guard was finished ~55 s after Blitz's first shooter and was shot inside the factory.) |
 | units | WheeledShooter (`cb_a_shooter.txt`): attacks the moment it is powered; priority: armed enemies within 45 m > **enemy grabber** > BotFactory > power buildings > rest; anti-air back-off; (12-10) opens fire at armed ground enemies from up to 45 m on a clear line (shared opening range, below) | guard (`cb_b_guard.txt`, Tracked or Wheeled): never leaves the base (70-m leash around its factory), kills raiders. (12-09) Its post is at the edge of our plateau, where the line-of-fire check sees the most of the river crossing (`hkPickPost`, logged `post= clear=n/18`); from the post it fires at targets up to 45 m away when the line is clear instead of driving down the bank. Flyer (`cb_b_flyer.txt`, WingedShooter): hovers 14 m up, rallies in pairs, then hunts (armed > grabber > factory > …) from 16–34 m |
 | grabber | (since 12-10, brief-06 lever 1) Hawk's flee rule, the same code (until 12-10: always working) | runs to the back of the base while an armed enemy is within 30 m |
+
+**C "Thieves"** (12-12, brief-12; the human's idea of 12-11, "for fun, to watch"): `cb_c_base.txt` (`CB_C_Base`). The team's
+first robot (its grabber, the only one at the start) skips the build-up and drives straight to the enemy base to steal
+power cells, carries the loot home, then plays Blitz's economy with it (Converter → BotFactory → PowerPlant → shooter →
+PowerStation → shooters; units = Blitz's WheeledShooter program under the Thieves' log tag, `cb_c_shooter.txt`, which
+`install_cb.sh` makes from the installed `cb_a_shooter.txt` with every switch and shared block; the grabber's flee rule after
+the heist). Stock start: the Titanium in front first becomes the Converter (13 s), because after the referee's 60-s grace
+a grabber without one is not live (rule (a)).
+- **The heist** (`thHeist`): cross the river, shadow the enemy grabber 10 m behind it, and when it has stood still for 2.5 s
+  (building, waiting at its Converter, Derrick or factory; its own grab/drop stops are shorter) drive to 4 m behind it and
+  `grab()` the cell out of its back. If that grabber can't be robbed after 12 tries (or `ThTarget()` 2): a loose charged
+  cell in the enemy base, else the cell waiting in its PowerPlant. It ends when an armed enemy that can fire comes within
+  40 m, after 150 s, or below 0.3 of its own cell (0.6 while we have no PowerStation: the stock grabber's one cell must last
+  until it builds one). Knobs at the top of the file; `HEIST=0|1` and `THTARGET=1|2` at install.
+- **Why it can work (engine, `object/task/taskmanip.cpp`, `script/scriptfunc.cpp` rGrab):** `grab()` has no team check
+  (`busy()`/`factory()`/`research()` on an enemy object raise `ERR_ENEMY_OBJECT`; `grab()`/`drop()` don't). A grabber
+  takes (a) any loose Titanium, PowerCell or ore, and (b) the cell out of the slot of any **powered** object — vehicles,
+  PowerPlant, ResearchCenter (not the PowerStation, BotFactory or Converter, which have no slot) — when it stands within
+  45° of that object's rear axis (the PowerPlant: 90° in front), facing the slot within 60°, its centre 1.5 ± 1 m from the
+  slot (the task's own advance reaches from up to 5 m). A vehicle's slot is 0.8 m behind its centre (power position
+  (−3.2, 3, 0) engine units; **CBOT metres = engine units / 4**). The task takes ~3 s and fails (ERR_MANIP_NIL 103) if the
+  target is out of that window or moves meanwhile.
+- **What the victim loses:** a grabber without its cell can't move again (only a grabber can carry a cell), so the
+  team's economy stops for good, and the KO rule ends the game 20 s later unless it already has an armed unit with a cell
+  (a robbed shooter could still recharge at its own PowerStation). A stolen loose cell or plant cell only delays it.
+- Log: `CBTEAM … side=C strategy=thieves … heist= target=`, `CBC team= heist start|t=…|snatch n= victim= r=<0|1|2> <why>
+  off= ds= face= …|take loose|plant …|end why=stole|loot|armed …|time|energy`, `CBC team= stole cell from= e= t= at=`,
+  `CBC team= loot home e= t=`; units `CBC unit …` and `CBUNIT side=C`. `cbresult.py`'s `won` column names the winner.
 
 What both do:
 - **Line of fire (12-09, shared `ai/shared/cb_lof.txt`, appended to `cb_a_shooter.txt` and `cb_b_guard.txt`
@@ -684,6 +712,83 @@ the probe's game: 2022900651 quick-B1 (probe: Hawk 731) → Blitz ko 187; 137141
   per-step draws (the wind jitter above) to their own generator, as for the ray particles since worker-08. Then a particle's
   lifetime no longer shifts the game's stream. (2) is the one that makes the UI and headless games the same.
 
+### 4m. The Thieves (brief-12, 12-12): 20 games, Thieves 20 / 0 — the heist ends every game within 1 min 41 s
+The strategy and the engine facts are in §3. Binary 154dc1c (master), FODELAY=1, headless, entropy seeds.
+- **Development smokes** (1 game each):
+  - v1 (ThBehind 9.5 with `goto()`): quick, lost (Hawk 125, Hawk 263). Every `grab()` failed with ERR_MANIP_NIL, even
+    from "exactly behind": I had read the engine's units as metres; the slot is 0.8 m behind the centre and the reach ~1.5 m.
+  - v3 (4 m behind, own steering, geometry logged): quick 5/5 Thieves (thefts at 63–83 s after 4 tries).
+  - Stock 0/3 (Hawk 271, Hawk 661, Blitz 271). Each failed 12 tries, for two reasons:
+    - The victim's short stops, with the thief right behind, made it back into the thief; its factory builds failed with
+      err 124/130.
+    - With no PowerStation the thief's one cell ran down, and it stopped dead at t ≈ 259.
+  - v4 (= `cb_c_base.txt` as committed): wait for 2.5 s of standing still, shadow 10 m back, keep ≥ 0.6 of the cell while
+    there is no PowerStation. Stock 3/3 and quick 1/1.
+- **Probe** (`$RT/logs/cb12/probe.list`; the snapshot `cb12/tree-v4` = fec8497's `codebattle/`), N = 10 vs Hawk + 10 vs Blitz,
+  sides alternating:
+
+| start | opponent | Thieves play | N | Thieves won | theft at (game-s) | KO at (game-s) | snatch tries |
+|---|---|---|---|---|---|---|---|
+| quick-CB | Hawk | south | 3 | 3 | 80.7, 82.9, 81.4 | 99.1, 101.1, 99.1 | 2, 3, 2 |
+| quick-BC | Hawk | north | 2 | 2 | 64.8, 72.9 | 83.1, 91.1 | 2, 3 |
+| quick-CA | Blitz | south | 3 | 3 | 82.2, 81.4, 81.8 | 100.1 ×3 | 2 ×3 |
+| quick-AC | Blitz | north | 2 | 2 | 65.5 ×2 | 84.1 ×2 | 2 ×2 |
+| stock-CB | Hawk | south | 2 | 2 | 60.4 ×2 | 79.1 ×2 | 2 ×2 |
+| stock-BC | Hawk | north | 3 | 3 | 66.1 ×3 | 84.1 ×3 | 2 ×3 |
+| stock-CA | Blitz | south | 2 | 2 | 60.4 ×2 | 79.1 ×2 | 2 ×2 |
+| stock-AC | Blitz | north | 3 | 3 | 66.1 ×3 | 84.1 ×3 | 2 ×3 |
+
+- **Totals:**
+  - Thieves 20/20: vs Hawk 10/10, vs Blitz 10/10, south 10/10, north 10/10.
+  - Every game was a KO 20 s after the theft: the robbed team had no armed unit yet. No shot was fired, and no
+    `script error` or `CONCURRENT:`.
+- **How the games went:**
+  - Stock: the opponent doesn't matter. The game ends before either opponent's first factory order, and Blitz's and
+    Hawk's first 80 s are the same. So the 10 stock games are 2 games: Thieves south and Thieves north.
+  - Quick: the victim walks away from the first snatch ("moved"). In 2 of 10 games it walks away from the second too.
+  - Quick vs Hawk: the guard was on order (ordered at ~64 s) but never got its cell.
+- **Pickpocket variant** (`THTARGET=2`: loose cells and the PowerPlant's cell only, the enemy grabber left alone), 2 smokes, both
+  lost:
+  - quick-CB: stole the loose cell by the enemy base at 28.1 s and was home at 44.1. Its first shooter was powered at
+    147 s. After a real fight (north-post trades from 156 s) Hawk won by KO at 382.5.
+  - stock-CA: no cell to take within the 150-s limit. The heist ended at (1, 23), the Thieves' build-up started at
+    238 s, and Blitz won by KO at 314.3.
+- **For watching:** the heist is a short chase, then a checkmate, the same every time. The thief crosses the river,
+  tails the grabber around its base, misses once, then snatches. No shot is fired. The options to make it a longer show
+  change Blitz's or Hawk's AI or the Thieves' plan, so they are proposals for the human:
+  - the victims defend: keep their back away from an enemy grabber;
+  - a Thieves-vs-Thieves mirror;
+  - a heist only after the enemy's first armed unit is out, so the theft cripples rather than ends the game.
+- **Seeds to watch** (UI games screened on the private Xvfb, `$RT/logs/cb12/xshow.sh` → `cb12/xtrace/show-<start>-<seed>`;
+  4 screened, 4 won by the Thieves; as §4l says, each UI game differs from the headless game with the same seed):
+  - **quick-BC 1545470561**, Thieves (north) vs Hawk. The thief misses twice: the grabber drives off at 32 s, and again
+    at 59 s. The third try snatches the cell at its base (10, -47) at 72.9 s, and Hawk is KO'd at 91.1 s.
+  - **quick-AC 136422249**, Thieves (north) vs Blitz. The thief misses once at 32 s and snatches at 65.9 s. It gets home
+    with the cell at 83.1 s, one second before Blitz is KO'd at 84.1 s.
+  - Watch on `:0`: `cd codebattle && WATCH=1 DISPLAY=:0 UI=1 COLOBOT_SEED=1545470561 tools/run_cb.sh quick-BC 1` (or
+    `… COLOBOT_SEED=136422249 tools/run_cb.sh quick-AC 1`).
+  - Alternates, each one miss then the snatch: quick-CB 1947461493 (Thieves south vs Hawk, 81.3 s / KO 99.1) and
+    quick-CA 1683265117 (Thieves south vs Blitz, 82.2 s / KO 100.1).
+  - Headless replay of a probe game: `COLOBOT_SEED=<seed> WAIT=3600 tools/run_cb.sh <start> 1 900`, with the seed from
+    the log's `Random seed:` line.
+
+### 4n. The out-of-sight A1 crossing (brief-11 option 1, the human's "b", 12-12): 4 smokes, all lost — not adopted
+§4k proposed that Blitz's shooter, as the south team (A1), cross the river where Hawk's north guard post (-16, 30) can hit
+nothing within 45 m (x >= +30, `cb11/tools/sight.py`), to stop the north-post trades. Built as `bzRoute()` in
+`cb_a_shooter.txt` (drive along our plateau to (x, -27), across on the line to (x, 29), then at the target as before;
+`CROSS=0|1`; patch kept at `$RT/logs/cb12/cross-v2.patch`, **not committed**). Smokes on 154dc1c, FODELAY=1:
+| version | start | crossing x | winner | what happened |
+|---|---|---|---|---|
+| v1 | quick-A1 | 33 | Hawk 189 | Hawk's guard left its post (it engages anything within 70 m of its BotFactory, `HkLeash()`), drove to the bank edge (1, 25) and shot down at our shooter in the river at (33, 14), whose line was cut by the bank (CBLOF); our first shot (41 m) did not save it |
+| v1 | stock-A1 | 33 | Hawk 450 | the same: guard at (2, 25) off its post, shooter killed in the river at (33, 12) |
+| v2 | quick-A1 | 52 (75 m from the enemy factory) | Hawk 368 | out of the leash, but the north bank east of x ~ 45 is steep (topo 3.5-6.5 m at y = 30-34): each shooter took ~80 s to reach its foot at (54, 26), never climbed it, and Hawk's flyer killed both |
+| v2 | stock-A1 | 52 | Hawk 613 | the same (crossings of 81 and 80 s, both shooters killed at (60, 16-18)) |
+- **Why it can't work as stated:** "out of the post's sight" is not out of the guard's reach. The guard leaves its post for
+  any target within 70 m of its factory, which covers the river up to x ~ 47 (quick factory (-17, 55); the stock one stands about there too: v2's waypoint
+  came out at the same x = 52), and beyond that the north bank is too steep for a WheeledShooter. A shooter in the river is always
+  below the guard at the bank edge (the +10° gun limit and the bank cutting its line, §4j/§4k).
+- So the 40-game probe was not run (4/4 smokes lost, two clear mechanisms). Options left for A1 are in the run report.
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`
@@ -699,9 +804,12 @@ tools/cbotcheck/build.sh && tools/cbotcheck/cbotcheck ai/*.txt     # offline com
 #   quick-A1 && tools/cbotcheck/cbotcheck /tmp/cbchk/codebattle/save/ai/cb_*.txt; IPF=<factor> AIM=0|1|2 also apply here and to run_cb.sh;
 #   12-11: FODELAY=0|1 (first-order delay, default on) and BTLOG=<n> (log-only burst timing, default 0 = off) too.
 #   12-11 (brief-11): SLOPE=0|1 (Blitz's shooter drives to a firing spot on a target above its gun, §4k; default 1).
+#   12-12 (brief-12): the Thieves (C) play <start>-CA|AC|CB|BC (first letter = team 1, south); HEIST=0|1 (the opening heist,
+#   default 1) and THTARGET=1|2 (1 = the enemy grabber's cell first, default; 2 = loose/plant cells only), §3 and §4m.
 #   Language questions: tools/cbotcheck/cbotcheck --run <file> runs every non-method extern void offline)
 # smoke: 1 headless game per side assignment (~0.5-4 min real each)
 tools/run_cb.sh quick-A1 1 900; tools/run_cb.sh quick-B1 1 900
+tools/run_cb.sh quick-CB 1 900; tools/run_cb.sh quick-AC 1 900     # (12-12) Thieves vs Hawk / Blitz
 grep -h "msg: CB\(TEAM\|UNIT\|RESULT\)\|script error\|CScript::" $RT/logs/codebattle/quick-*.log | head -40
 # batch: alternate the sides game by game
 for i in 1 2 3 4 5; do tools/run_cb.sh quick-A1 1 900; tools/run_cb.sh quick-B1 1 900; done
@@ -944,7 +1052,8 @@ base (N=2 per assignment).
 ## Files
 
 - `ai/cb_referee.txt`, `ai/cb_a_base.txt`, `ai/cb_a_shooter.txt`, `ai/cb_b_base.txt`, `ai/cb_b_guard.txt`,
-  `ai/cb_b_flyer.txt`: the programs. `ai/shared/cb_lof.txt`: the line-of-fire block both ground shooters
+  `ai/cb_b_flyer.txt`, (12-12) `ai/cb_c_base.txt` (the Thieves; their shooter `cb_c_shooter.txt` is made at install from
+  `cb_a_shooter.txt`): the programs. `ai/shared/cb_lof.txt`: the line-of-fire block both ground shooters
   get at install (not a program by itself); `ai/shared/cb_range.txt` (12-10): the opening range, the same way;
   `ai/shared/cb_flee.txt` (12-10): the grabbers' flee rule, appended to both bases; `ai/shared/cb_ipf.txt` (12-10 eve):
   the instructions-per-step factor (`CbIpfFactor()`), appended to all six programs (`IPF=<factor>` at install);
@@ -953,7 +1062,7 @@ base (N=2 per assignment).
   `ai/shared/cb_fodelay.txt` (12-11): the first-order delay (level rule 9), appended to both bases and the referee
   (`FODELAY=0|1`).
 - `level/levels/battles/chapter001/level004/{scene.txt,help/help.E.txt}`: the level.
-- `saves/*/data.sav` + `tools/make_saves.py`: the saves.
+- `saves/*/data.sav` + `tools/make_saves.py`: the saves (`<quick|stock>-<A1|B1>`; 12-12 also `-<CA|AC|CB|BC>` with the Thieves).
 - `tools/install_cb.sh`, `tools/run_cb.sh`, `tools/cbresult.py`: install, run, score.
 - `tools/factoryblock.py`: flags games where a factory stopped producing after a unit died at it (new logs: by
   `dfac=` and `near=…Wreck`; older logs: by a heuristic, see its docstring).
