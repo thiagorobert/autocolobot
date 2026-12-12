@@ -328,12 +328,17 @@ extern void object::CB_B_Guard()
                 + " mode=" + LofMode());
       }
     }
-    if (r == 1 or r == 5) { nfire = nfire + 1; lofRun = 0; lastTid = tid; lastTcat = tc; lastShot = abstime(); }
-    if ((r == 1 or r == 5) and !firstArmed and hkIsArmed(tc))
-    {   // log-only (12-10, brief-07): the range of our first burst at an armed enemy
-      firstArmed = true;
-      message("CBB guard " + id + " team=" + team + " firstshot tid=" + tid + " cat=" + tc + " d=" + round(d)
-              + " post=" + atPost + " raid=" + raid);
+    // 12-11 (brief-10): the firstshot log is nested inside the fired branch, as in Blitz's shooter. From 6cb550d (12-10)
+    // to 12-11 it headed this if/else chain, so every burst after the first fell to the final else = hkBackOff (1 s).
+    if (r == 1 or r == 5)
+    {
+      nfire = nfire + 1; lofRun = 0; lastTid = tid; lastTcat = tc; lastShot = abstime();
+      if (!firstArmed and hkIsArmed(tc))
+      {   // log-only (12-10, brief-07): the range of our first burst at an armed enemy
+        firstArmed = true;
+        message("CBB guard " + id + " team=" + team + " firstshot tid=" + tid + " cat=" + tc + " d=" + round(d)
+                + " post=" + atPost + " raid=" + raid);
+      }
     }
     else if (r == 6) { nnofire = nnofire + 1; motor(0, 0); wait(1); }
     else if (r == 0) { nblock = nblock + 1; hkSidestep(); drove = true; }
