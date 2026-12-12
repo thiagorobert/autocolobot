@@ -712,6 +712,7 @@ WRECK=0 tools/run_cb.sh stock-B1 1 900       # stock wrecks (they stay); WRECK=<
 DISPLAY=:0 UI=1 tools/run_cb.sh quick-A1 1 900       # AUTOCAM=1 also works but is tuned for the volcano
 # a seed replays exactly only in the same mode: headless = the probe's game, UI = another (fixed) game; pick seeds to
 #   show from a UI run (private Xvfb, §4l), never from a headless probe
+WATCH=1 DISPLAY=:0 UI=1 tools/run_cb.sh quick-A1 1   # real time (game speed 1, default timeout 3600 s): the same game as speed 4 (§4l)
 ```
 
 - **Headless** = `--resolution 1368x768 -headless`. **UI** = `--resolution <xrandr current mode>` without
