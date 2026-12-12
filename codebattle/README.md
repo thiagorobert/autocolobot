@@ -530,7 +530,7 @@ counted a trade as a guard loss):
   most trades too (9/13).
 - **Why the guard wins every off-post fight and the south post: the shooter's gun can't aim above +10° of its own body**
   (stock `SetGunGoalV`, old_object.cpp; down to −70° with this project's mod, but these fights use −11 to −16°). Seed replays with
-  `BTLOG=40` (all 4 ended exactly as the originals) show every one of Blitz's shoot calls returning 2 (target above the
+  `BTLOG=40` (all 4 with the original's winner and end to 0.1 s; 3 identical in every CB line, the quick-A1 one up to ~270 s) show every one of Blitz's shoot calls returning 2 (target above the
   gun → 1-s back-off), while the guard fires 5 bursts in a row downhill:
   - off-post (quick-B1 seed 1735260532, stock-A1 641226014): Blitz's shooter is nose-down on the slope (pitch −1.6 … −4.9°), the guard 30–33 m
     away and above it;
