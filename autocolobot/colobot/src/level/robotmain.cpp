@@ -770,6 +770,26 @@ bool CRobotMain::ProcessEvent(Event &event)
         return false;
     }
 
+    // Autocolobot (2026-12-12): the mission's first simulation step re-seeds rand() (Math::Rand, CBOT's rand()) with the
+    // game's seed, before anything in the step draws, and seeds the visual effects' own generators (Math::VisualRand)
+    // from it. What ran before (start-up, the menus, the loading) then no longer shifts the mission's random numbers:
+    // COLOBOT_SEED=<n> is rand()'s stream from the mission's first step. Nothing when the game was never seeded (the
+    // stock game on the variable step). Original: rand() seeded never (stock) or once at start-up.
+    if (event.type == EVENT_FRAME && m_acReseedPending && m_phase == PHASE_SIMUL)
+    {
+        m_acReseedPending = false;
+        const long long seed = m_app->GetSeed();
+        if (seed >= 0)
+        {
+            GetLogger()->Info("Random seed: rand() re-seeded with %lld at the mission's first step (t=%.3f; %llu draws before it)\n",
+                              seed, m_gameTime, Math::AcRandCalls());
+            srand(static_cast<unsigned>(seed));
+            Math::VisualRandSeed(static_cast<unsigned>(seed));
+            Math::AcRandCalls() = 0;          // COLOBOT_DETTRACE's rand= counts from here: the index into srand(seed)'s stream
+            Math::AcVisualRandCalls() = 0;
+        }
+    }
+
     if (!m_ui->EventProcess(event)) return false;
     if (m_phase == PHASE_SIMUL)
     {
@@ -2655,6 +2675,8 @@ void CRobotMain::InitEye()
 // fixed-frame game are identical, and finding where they part): at every simulation step one "ACDET" line with
 // the step number, game time, the calls of Math::Rand so far, a hash of every object's id, type, position,
 // rotation, shield and energy, and a hash of the particles. Found the pyro-order divergence (pyro_manager.h).
+// 2026-12-12: rand= counts from the mission's first step (the re-seed, ProcessEvent); vrand= = the visual effects'
+// draws (Math::VisualRand), which may differ between a game with a window and a headless one; rand= and h= may not.
 static void AcDetTrace(CObjectManager* objMan, Gfx::CParticle* particle, float gameTime)
 {
     static const bool on = getenv("COLOBOT_DETTRACE") != nullptr && std::string(getenv("COLOBOT_DETTRACE")) == "1";
@@ -2679,8 +2701,8 @@ static void AcDetTrace(CObjectManager* objMan, Gfx::CParticle* particle, float g
     }
     int particles = 0;
     unsigned long long ph = particle != nullptr ? particle->AcStateHash(particles) : 0;
-    GetLogger()->Info("ACDET n=%lld t=%.6f rand=%llu objs=%d h=%016llx parts=%d ph=%016llx\n", step, gameTime,
-                      Math::AcRandCalls(), objects, h, particles, ph);
+    GetLogger()->Info("ACDET n=%lld t=%.6f rand=%llu objs=%d h=%016llx parts=%d ph=%016llx vrand=%llu\n", step, gameTime,
+                      Math::AcRandCalls(), objects, h, particles, ph, Math::AcVisualRandCalls());
 }
 
 bool CRobotMain::EventFrame(const Event &event)
@@ -4218,6 +4240,7 @@ void CRobotMain::CreateScene(bool soluce, bool fixScene, bool resetObject)
         m_time = 0.0f;
         if (m_sceneReadPath.empty()) m_gameTime = 0.0f;
         m_gameTimeCarry = 0.0;  // Autocolobot: a new clock (0, or the save's gametime) carries nothing
+        m_acReseedPending = !m_fixScene;  // Autocolobot: the mission's first step re-seeds rand() (ProcessEvent)
         m_acGameTimeExact = m_gameTime;
         m_gameTimeAbsolute = 0.0f;
         m_autosaveLast = 0.0f;

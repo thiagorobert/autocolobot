@@ -427,13 +427,15 @@ void CControl::GlintFrame(const Event &event)
 
     m_glintProgress += event.rTime;
 
+    // Autocolobot (2026-12-12): the glint (only under the mouse) draws from its own generator, not rand(), so moving the
+    // mouse over a button doesn't change the game's and CBOT's random numbers. Original: Math::Rand().
     if ( m_glintProgress >= 2.0f && Detect(m_glintMouse) )
     {
-        pos.x = m_glintCorner1.x + (m_glintCorner2.x - m_glintCorner1.x) * Math::Rand();
-        pos.y = m_glintCorner1.y + (m_glintCorner2.y - m_glintCorner1.y) * Math::Rand();
+        pos.x = m_glintCorner1.x + (m_glintCorner2.x - m_glintCorner1.x) * Math::VisualRand(Math::VisualStream::Glint);
+        pos.y = m_glintCorner1.y + (m_glintCorner2.y - m_glintCorner1.y) * Math::VisualRand(Math::VisualStream::Glint);
         pos.z = 0.0f;
         speed = Math::Vector(0.0f, 0.0f, 0.0f);
-        dim.x = ((15.0f + Math::Rand() * 15.0f) / 640.0f);
+        dim.x = ((15.0f + Math::VisualRand(Math::VisualStream::Glint) * 15.0f) / 640.0f);
         dim.y = dim.x / 0.75f;
         m_particle->CreateParticle(pos, speed, dim, Gfx::PARTICONTROL,
                                      1.0f, 0.0f, 0.0f, Gfx::SH_INTERFACE );

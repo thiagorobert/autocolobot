@@ -276,6 +276,9 @@ public:
     //! Autocolobot: the game clock (abstime()) carries its float rounding (compensated sum); on unless
     //! COLOBOT_CLOCK_CARRY=0 (CRobotMain::EventFrame)
     bool        IsClockCarry() const { return m_clockCarry; }
+    //! Autocolobot: the game's rand() seed (COLOBOT_SEED, or from OS entropy), -1 if never seeded (the stock game on
+    //! the variable step); the mission's first step re-seeds with it (CRobotMain::ProcessEvent)
+    long long   GetSeed() const { return m_seed; }
     //! Autocolobot: game seconds dropped so far by the fixed step's per-frame cap (slow motion)
     float       GetFixedStepDropped() const { return m_fixedStepDropNs / 1e9f; }
     //! Autocolobot: wall ms per simulation step (moving average; log only)

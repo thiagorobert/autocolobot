@@ -82,6 +82,14 @@ bool CWater::EventFrame(const Event &event)
     return true;
 }
 
+// Autocolobot (2026-12-12): the lava's vapours draw from their own generator (Math::VisualRand), not rand(): they are
+// placed around the camera, so how many draws a step makes depends on where the camera looks. On rand() that shifted
+// the game's and CBOT's random numbers. Original: Math::Rand().
+static float LavaRand()
+{
+    return Math::VisualRand(Math::VisualStream::Lava);
+}
+
 void CWater::LavaFrame(float rTime)
 {
     if (m_particle == nullptr)
@@ -95,8 +103,8 @@ void CWater::LavaFrame(float rTime)
         Math::Vector eye    = m_engine->GetEyePt();
         Math::Vector lookat = m_engine->GetLookatPt();
 
-        float distance = Math::Rand()*200.0f;
-        float shift = (Math::Rand()-0.5f)*200.0f;
+        float distance = LavaRand()*200.0f;
+        float shift = (LavaRand()-0.5f)*200.0f;
 
         Math::Vector dir = Normalize(lookat-eye);
         Math::Vector pos = eye + dir*distance;
@@ -112,20 +120,20 @@ void CWater::LavaFrame(float rTime)
         {
             pos.y = m_level;
 
-            level = Math::Rand();
+            level = LavaRand();
             if (level < 0.8f)
             {
-                if ( VaporCreate(PARTIFIRE, pos, 0.02f+Math::Rand()*0.06f) )
+                if ( VaporCreate(PARTIFIRE, pos, 0.02f+LavaRand()*0.06f) )
                     m_lastLava = m_time;
             }
             else if (level < 0.9f)
             {
-                if ( VaporCreate(PARTIFLAME, pos, 0.5f+Math::Rand()*3.0f) )
+                if ( VaporCreate(PARTIFLAME, pos, 0.5f+LavaRand()*3.0f) )
                     m_lastLava = m_time;
             }
             else
             {
-                if ( VaporCreate(PARTIVAPOR, pos, 0.2f+Math::Rand()*2.0f) )
+                if ( VaporCreate(PARTIVAPOR, pos, 0.2f+LavaRand()*2.0f) )
                     m_lastLava = m_time;
             }
         }
@@ -154,7 +162,7 @@ bool CWater::VaporCreate(ParticleType type, Math::Vector pos, float delay)
             m_vapors[i].last  = 0.0f;
 
             if (m_vapors[i].type == PARTIFIRE)
-                m_sound->Play(SOUND_BLUP, pos, 1.0f, 1.0f-Math::Rand()*0.5f);
+                m_sound->Play(SOUND_BLUP, pos, 1.0f, 1.0f-LavaRand()*0.5f);
 
             if (m_vapors[i].type == PARTIVAPOR)
                 m_sound->Play(SOUND_PSHHH, pos, 0.3f, 2.0f);
@@ -184,15 +192,15 @@ void CWater::VaporFrame(int i, float rTime)
                 for (int j = 0; j < 10; j++)
                 {
                     Math::Vector pos = m_vapors[i].pos;
-                    pos.x += (Math::Rand()-0.5f)*2.0f;
-                    pos.z += (Math::Rand()-0.5f)*2.0f;
+                    pos.x += (LavaRand()-0.5f)*2.0f;
+                    pos.z += (LavaRand()-0.5f)*2.0f;
                     pos.y -= 1.0f;
                     Math::Vector speed;
-                    speed.x = (Math::Rand()-0.5f)*6.0f;
-                    speed.z = (Math::Rand()-0.5f)*6.0f;
-                    speed.y = 8.0f+Math::Rand()*5.0f;
+                    speed.x = (LavaRand()-0.5f)*6.0f;
+                    speed.z = (LavaRand()-0.5f)*6.0f;
+                    speed.y = 8.0f+LavaRand()*5.0f;
                     Math::Point dim;
-                    dim.x = Math::Rand()*1.5f+1.5f;
+                    dim.x = LavaRand()*1.5f+1.5f;
                     dim.y = dim.x;
                     m_particle->CreateParticle(pos, speed, dim, PARTIERROR, 2.0f, 10.0f);
                 }
@@ -200,30 +208,30 @@ void CWater::VaporFrame(int i, float rTime)
             else if (m_vapors[i].type == PARTIFLAME)
             {
                 Math::Vector pos = m_vapors[i].pos;
-                pos.x += (Math::Rand()-0.5f)*8.0f;
-                pos.z += (Math::Rand()-0.5f)*8.0f;
+                pos.x += (LavaRand()-0.5f)*8.0f;
+                pos.z += (LavaRand()-0.5f)*8.0f;
                 pos.y -= 2.0f;
                 Math::Vector speed;
-                speed.x = (Math::Rand()-0.5f)*2.0f;
-                speed.z = (Math::Rand()-0.5f)*2.0f;
-                speed.y = 4.0f+Math::Rand()*4.0f;
+                speed.x = (LavaRand()-0.5f)*2.0f;
+                speed.z = (LavaRand()-0.5f)*2.0f;
+                speed.y = 4.0f+LavaRand()*4.0f;
                 Math::Point dim;
-                dim.x = Math::Rand()*2.0f+2.0f;
+                dim.x = LavaRand()*2.0f+2.0f;
                 dim.y = dim.x;
                 m_particle->CreateParticle(pos, speed, dim, PARTIFLAME);
             }
             else
             {
                 Math::Vector pos = m_vapors[i].pos;
-                pos.x += (Math::Rand()-0.5f)*4.0f;
-                pos.z += (Math::Rand()-0.5f)*4.0f;
+                pos.x += (LavaRand()-0.5f)*4.0f;
+                pos.z += (LavaRand()-0.5f)*4.0f;
                 pos.y -= 2.0f;
                 Math::Vector speed;
-                speed.x = (Math::Rand()-0.5f)*2.0f;
-                speed.z = (Math::Rand()-0.5f)*2.0f;
-                speed.y = 8.0f+Math::Rand()*8.0f;
+                speed.x = (LavaRand()-0.5f)*2.0f;
+                speed.z = (LavaRand()-0.5f)*2.0f;
+                speed.y = 8.0f+LavaRand()*8.0f;
                 Math::Point dim;
-                dim.x = Math::Rand()*1.0f+1.0f;
+                dim.x = LavaRand()*1.0f+1.0f;
                 dim.y = dim.x;
                 m_particle->CreateParticle(pos, speed, dim, PARTIVAPOR);
             }

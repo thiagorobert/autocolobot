@@ -476,6 +476,14 @@ void CCamera::FlushEffect()
     CApplication::GetInstancePointer()->StopForceFeedbackEffect();
 }
 
+// Autocolobot (2026-12-12): the shake and the lightning flash draw from their own generator (Math::VisualRand), not
+// rand(): they only move the view, and they run only with the camera effects on (a setting), so on rand() the game's and
+// CBOT's random numbers depended on that setting. Original: Math::Rand() and rand().
+static float CameraRand()
+{
+    return Math::VisualRand(Math::VisualStream::Camera);
+}
+
 void CCamera::StartEffect(CameraEffect effect, Math::Vector pos, float force)
 {
     if ( !m_effect )  return;
@@ -501,9 +509,9 @@ void CCamera::EffectFrame(const Event &event)
     if ( m_effectType == CAM_EFFECT_TERRAFORM )
     {
         m_effectProgress += event.rTime * 0.7f;
-        m_effectOffset.x = (Math::Rand() - 0.5f) * 10.0f;
-        m_effectOffset.y = (Math::Rand() - 0.5f) * 10.0f;
-        m_effectOffset.z = (Math::Rand() - 0.5f) * 10.0f;
+        m_effectOffset.x = (CameraRand() - 0.5f) * 10.0f;
+        m_effectOffset.y = (CameraRand() - 0.5f) * 10.0f;
+        m_effectOffset.z = (CameraRand() - 0.5f) * 10.0f;
 
         force *= 1.0f-m_effectProgress;
     }
@@ -511,9 +519,9 @@ void CCamera::EffectFrame(const Event &event)
     if ( m_effectType == CAM_EFFECT_EXPLO )
     {
         m_effectProgress += event.rTime * 1.0f;
-        m_effectOffset.x = (Math::Rand() - 0.5f)  *5.0f;
-        m_effectOffset.y = (Math::Rand() - 0.5f) * 5.0f;
-        m_effectOffset.z = (Math::Rand() - 0.5f) * 5.0f;
+        m_effectOffset.x = (CameraRand() - 0.5f)  *5.0f;
+        m_effectOffset.y = (CameraRand() - 0.5f) * 5.0f;
+        m_effectOffset.z = (CameraRand() - 0.5f) * 5.0f;
 
         force *= 1.0f-m_effectProgress;
     }
@@ -521,9 +529,9 @@ void CCamera::EffectFrame(const Event &event)
     if ( m_effectType == CAM_EFFECT_SHOT )
     {
         m_effectProgress += event.rTime * 1.0f;
-        m_effectOffset.x = (Math::Rand() - 0.5f) * 2.0f;
-        m_effectOffset.y = (Math::Rand() - 0.5f) * 2.0f;
-        m_effectOffset.z = (Math::Rand() - 0.5f) * 2.0f;
+        m_effectOffset.x = (CameraRand() - 0.5f) * 2.0f;
+        m_effectOffset.y = (CameraRand() - 0.5f) * 2.0f;
+        m_effectOffset.z = (CameraRand() - 0.5f) * 2.0f;
 
         force *= 1.0f-m_effectProgress;
     }
@@ -532,24 +540,24 @@ void CCamera::EffectFrame(const Event &event)
     {
         m_effectProgress += event.rTime * 5.0f;
         m_effectOffset.y = sinf(m_effectProgress * Math::PI) * 1.5f;
-        m_effectOffset.x = (Math::Rand() - 0.5f) * 1.0f * (1.0f - m_effectProgress);
-        m_effectOffset.z = (Math::Rand() - 0.5f) * 1.0f * (1.0f - m_effectProgress);
+        m_effectOffset.x = (CameraRand() - 0.5f) * 1.0f * (1.0f - m_effectProgress);
+        m_effectOffset.z = (CameraRand() - 0.5f) * 1.0f * (1.0f - m_effectProgress);
     }
 
     if ( m_effectType == CAM_EFFECT_VIBRATION )
     {
         m_effectProgress += event.rTime * 0.1f;
-        m_effectOffset.y = (Math::Rand() - 0.5f) * 1.0f * (1.0f - m_effectProgress);
-        m_effectOffset.x = (Math::Rand() - 0.5f) * 1.0f * (1.0f - m_effectProgress);
-        m_effectOffset.z = (Math::Rand() - 0.5f) * 1.0f * (1.0f - m_effectProgress);
+        m_effectOffset.y = (CameraRand() - 0.5f) * 1.0f * (1.0f - m_effectProgress);
+        m_effectOffset.x = (CameraRand() - 0.5f) * 1.0f * (1.0f - m_effectProgress);
+        m_effectOffset.z = (CameraRand() - 0.5f) * 1.0f * (1.0f - m_effectProgress);
     }
 
     if ( m_effectType == CAM_EFFECT_PET )
     {
         m_effectProgress += event.rTime  *5.0f;
-        m_effectOffset.x = (Math::Rand() - 0.5f) * 0.2f;
-        m_effectOffset.y = (Math::Rand() - 0.5f) * 2.0f;
-        m_effectOffset.z = (Math::Rand() - 0.5f) * 0.2f;
+        m_effectOffset.x = (CameraRand() - 0.5f) * 0.2f;
+        m_effectOffset.y = (CameraRand() - 0.5f) * 2.0f;
+        m_effectOffset.z = (CameraRand() - 0.5f) * 0.2f;
     }
 
     float dist = Math::Distance(m_eyePt, m_effectPos);
@@ -674,7 +682,7 @@ void CCamera::OverFrame(const Event &event)
     if (m_overType == CAM_OVER_EFFECT_LIGHTNING)
     {
         Color color;
-        if (rand() % 2 == 0)
+        if (CameraRand() < 0.5f)   // Autocolobot: was rand() % 2 == 0
         {
             color.r = m_overColor.r * m_overForce;
             color.g = m_overColor.g * m_overForce;

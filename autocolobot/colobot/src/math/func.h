@@ -148,6 +148,54 @@ inline float Rand()
     return static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
 }
 
+/**
+ * Autocolobot (2026-12-12): random numbers for visual effects only, each kind on its own generator, never rand().
+ * How many of these draws a step makes depends on the display: a smoke particle that lives a step longer, the mouse
+ * over a button, the camera's place. On rand() (the original: Math::Rand()) they shifted the stream that the game
+ * and CBOT's rand() draw from, so a game with a window and a headless game with the same seed played differently
+ * (codebattle README §4l: one particle lived longer in the windowed game at t=1.9 s, one wind draw more per step).
+ * The streams are re-seeded from the game's seed at the mission's first step (CRobotMain::ProcessEvent).
+ */
+enum class VisualStream
+{
+    Particle = 0,   //!< CParticle: the particle simulation (wind, spin, sparks spawned by particles)
+    Glint,          //!< interface buttons' glints (under the mouse)
+    Camera,         //!< camera shake (an option in the settings)
+    Lava,           //!< lava vapours (around the camera)
+    Count
+};
+
+//! The generators' states (32-bit LCG, Numerical Recipes); log-only total of the draws in [Count]
+inline unsigned int* VisualRandState()
+{
+    static unsigned int state[static_cast<int>(VisualStream::Count) + 1] = {0x2545F491u, 0x9E3779B9u, 0x85EBCA6Bu, 0xC2B2AE35u, 0u};
+    return state;
+}
+
+//! Visual draws so far, all streams (log only: COLOBOT_DETTRACE)
+inline unsigned long long& AcVisualRandCalls()
+{
+    static unsigned long long calls = 0;
+    return calls;
+}
+
+//! Returns a random value between 0 and 1 from a visual effect's own generator
+inline float VisualRand(VisualStream stream)
+{
+    AcVisualRandCalls()++;
+    unsigned int& s = VisualRandState()[static_cast<int>(stream)];
+    s = s * 1664525u + 1013904223u;
+    return static_cast<float>(s >> 8) / 16777215.0f;   // the top 24 bits: [0, 1], as Rand()
+}
+
+//! Seeds every visual stream from \a seed (each differently)
+inline void VisualRandSeed(unsigned int seed)
+{
+    static const unsigned int salt[] = {0x2545F491u, 0x9E3779B9u, 0x85EBCA6Bu, 0xC2B2AE35u};
+    for (int i = 0; i < static_cast<int>(VisualStream::Count); i++)
+        VisualRandState()[i] = (seed * 2654435761u) ^ salt[i];
+}
+
 //! Returns whether \a x is an even power of 2
 inline bool IsPowerOfTwo(unsigned int x)
 {
