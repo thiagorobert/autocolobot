@@ -457,7 +457,7 @@ from the target, after every burst but the guard's first**, in every game since 
 log inside `if (r == 1 or r == 5)` and is fine. Before 6cb550d the guard's chain was `if (r == 1 or r == 5) {...} else if (r == 6)`.
 So the probes of §4d, §4e, §4f and §4g all ran with it; §4c and earlier did not.
 
-**Proposed fix (not applied; an AI change, the human decides):** nest the log as Blitz does (restores the guard's behaviour of
+**Fix (proposed here; applied 12-11 by brief-10 in 3da60a8, results in §4j):** nest the log as Blitz does (restores the guard's behaviour of
 before 6cb550d). Measured in a scratch copy (not in git), FODELAY=0, the same two deterministic games:
 - quick-A1: the guard fires 5 bursts, one every 0.50 s, against Blitz's 5; Blitz's shooter dies; **Hawk wins, ko at 293**
   (all 20 quick-A1 games of §4f/§4g: Blitz at ~146).
@@ -497,6 +497,70 @@ mean 1.41. Each game replays with `COLOBOT_SEED=<its seed>` (checked on one game
 Games are no longer replicas, but outcomes still come in a few modes: 20 distinct of 40 at ± 3 s, with ends clustered at
 141–149, 193–198, 315–318 and 444–458 game-s. The p-values treat games as independent, which still holds only loosely. All of
 this ran with the guard bug of §4h. With the fix, posted guards fire every 0.5 s, which may change the north post's results (not tested).
+
+### 4j. The guard fix (brief-10): 40 games, 12-11 — Hawk 35 / Blitz 5
+Scripts **3da60a8** (= §4i's + the guard fix of §4h), binary master 154dc1c (40 different entropy seeds), LOF=1, decay 8 s,
+`ipf × 7`, AIM=1, FODELAY=1 (rule 9 on), N = 10 per start type, rounds alternating starts; 0 CONCURRENT, 0 script errors.
+Smokes first (FODELAY=0): quick-A1 Hawk ko 288, quick-B1 Hawk ko 187. Both matched the scratch fix line for line through the first fight
+(64–66 CB lines), then split on the seed (12-11's scratch games ended 293 / 601); the guard fired 5 bursts back to back in both.
+
+| | §4i (bug, rule 9) | **§4j (fix, rule 9)** | p |
+|---|---|---|---|
+| Hawk / Blitz | 21 / 19 | **35 / 5** (binomial p < 0.0001) | Fisher vs §4i 0.001 |
+| south / north | 25 / 15 | **23 / 17** (p = 0.43) | |
+| per start: quick-A1 / quick-B1 / stock-A1 / stock-B1 | B7·H3 / B5·H5 / B5·H5 / H8·B2 | **H7·B3 / H9·B1 / H9·B1 / H10** | quick Hawk 8 → 16 of 20: 0.02; stock 13 → 19: 0.04 |
+| distinct outcomes (± 3 s) / (± 0.5 s) | 20 / 35 | **22 / 35** | |
+| reasons; median game-s quick / stock | ko 38, ko-eco 2; 171 / 454 | ko 39, ko-eco 1; 278 / 466 | |
+| raids (Blitz grabber killed) | 18 (16) | 24 (22; Hawk won 18 of the 18 games with a raid kill) | |
+
+Back to the pre-bug balance (§4c: Hawk 35/39 and 31/40), as §4h expected. The first fight, with **trades** (both first units
+lost within 1 s, the referee's tick: a mutual kill) split out (`$RT/logs/cb10/tools/ff2.py`, not in git; the old firstfight.py
+counted a trade as a guard loss):
+
+| Hawk's guard at its first burst | games | guard wins | trade | Blitz wins | game: Hawk / Blitz |
+|---|---|---|---|---|---|
+| off its post (meets Blitz's shooter at 30–34 m) | 16 | **16** | 0 | 0 | 16 / 0 |
+| on the north post (A1) | 13 | 1 | **12** | 0 | 9 / 4 |
+| on the south post (B1) | 7 | **6** | 1 | 0 | 7 / 0 |
+| never fired (Blitz opened at 44 m on an off-post guard; 3 stock-B1 with no first fight) | 4 | 3 | 0 | 1 | 3 / 1 |
+
+- **The north post no longer loses** (0/13 outright losses; with the bug 0/12 wins). It trades: both units fire every 0.5 s
+  from 35–43 m, their first bursts within 0.5 s of each other (−0.45 … +0.10 s), and both die on the same tick. The south post still wins outright (6/7;
+  Fisher vs north 1/13: p = 0.001), so the posts still differ, but the game-level sides are even (23/17) because Hawk wins
+  most trades too (9/13).
+- **Why the guard wins every off-post fight and the south post: the shooter's gun can't aim above +10° of its own body**
+  (stock `SetGunGoalV`, old_object.cpp; down to −70° with this project's mod, but these fights use −11 to −16°). Seed replays with
+  `BTLOG=40` (all 4 ended exactly as the originals) show every one of Blitz's shoot calls returning 2 (target above the
+  gun → 1-s back-off), while the guard fires 5 bursts in a row downhill:
+  - off-post (quick-B1 seed 1735260532, stock-A1 641226014): Blitz's shooter is nose-down on the slope (pitch −1.6 … −4.9°), the guard 30–33 m
+    away and above it;
+  - south post (stock-B1 935092256): Blitz's shooter is pitched −16 … −25°;
+  - north post (quick-A1 1371417871): both near level (Blitz +4°, guard −11°), both fire 5 bursts at 0.5 s: a trade.
+  Blitz's first shooter fired no burst at an armed enemy in 20 of 40 games.
+- **After a trade** Hawk's second unit fights at home: in stock games its second guard (out 7–9 s after Blitz's second shooter)
+  meets that shooter off post and wins (as above), then raids; in quick games its second unit is the flyer, which wins 4 of 7
+  quick-A1 trades. Blitz's 5 wins: 4 after trades (3 quick-A1, 1 stock-A1 ko-eco), where Blitz's next shooter killed Hawk's flyer and
+  then its grabber, plus 1 quick-B1 where Blitz's shooter opened at 44 m on an off-post guard, which engages only within 34 m.
+- Rule 9's delay no longer decides A1 games (§4i: Hawk 8/11 when its first order came later, 0/9 when earlier; now 7/9 and 9/11).
+  The fixed guard also wins off its post when it is caught early (d = −1.09 … +1.64 s). All starts: 15/17 vs 20/23 (p = 1.0).
+- Outliers (replay with `COLOBOT_SEED=<seed>`): Blitz wins quick-A1 108110307 (280), 1539384330 (275), 555486296 (286), quick-B1
+  1492330129 (143), stock-A1 1941043787 (643, ko-eco); long games quick-B1 2022900651 (731: Blitz kills Hawk's guard, flyer and
+  grabber, Hawk's second flyer then picks off four Blitz shooters) and stock-A1 1209345997 (676).
+
+Tables: `$RT/logs/cb10/probe-{tables,distinct,delay,firstfight,ff2}.txt`, list `cb10/probe.list`, replays `cb10/replay-bt.txt`.
+
+**Proposed re-tests (brief-10 §3: Hawk 35/40 is past the 30/40 mark of 12-10; not run, the human decides):**
+1. **AIM=0 with the fix** (40 games, ~70 min). The aim rule acts only on a target ≥ 2 m below the muzzle. In all 4 replayed
+   fights that is the guard firing down (−11 … −16°); Blitz fires level or up. So it now helps only Hawk, and it was adopted while the guard was
+   crippled (§4g). Expected: more of the guard's downhill particles miss (§4d, before the rule: 65 % of a posted guard's into the
+   river bed), mostly at the south post and off post. It leaves the +10° limit alone, so Blitz still can't answer from below.
+2. **The 45-m opening range** decided 1 game here (the quick-B1 above). A symmetric rule (the guard opens at 45 m off its post too)
+   would favour Hawk. 34 m for both brings Blitz's shooter closer and lower, likely more target-above-gun calls. Low expected
+   effect; second, if at all.
+The asymmetry that decides most games is the +10° limit for the unit below, which neither re-test touches. Strategy options
+(AI changes, human's call): Blitz's shooter (a) holds on its own bank and opens at 45 m when the guard comes over (Hawk-like:
+changes Blitz's character), (b) on a target above its gun drives to a flatter line instead of straight back, (c) crosses where
+the posts can't see it.
 
 ## 5. Run recipe (for the autocolobot agent)
 
