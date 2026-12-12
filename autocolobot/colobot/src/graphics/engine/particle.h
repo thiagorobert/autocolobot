@@ -308,6 +308,8 @@ public:
     void        CutObjectLink(CObject* obj);
     //! Autocolobot (log only, COLOBOT_DETTRACE): hash of the used particles (slot, type, position, speed, age)
     unsigned long long AcStateHash(int& count) const;
+    //! Autocolobot (log only, COLOBOT_DETTRACE_DUMP): one "ACDETP" line per used particle at step \a step
+    void        AcDumpState(long long step) const;
 
 protected:
     //! Removes a particle of given rank

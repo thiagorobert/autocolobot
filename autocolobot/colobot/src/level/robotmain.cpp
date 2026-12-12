@@ -58,6 +58,9 @@
 #include "object/interface/destroyable_object.h"
 #include "object/interface/program_storage_object.h"
 #include "object/interface/programmable_object.h"
+#include "object/interface/controllable_object.h"
+#include "object/interface/movable_object.h"
+#include "object/interface/task_executor_object.h"
 #include "level/mainmovie.h"
 #include "level/player_profile.h"
 #include "level/scene_conditions.h"
@@ -2677,12 +2680,32 @@ void CRobotMain::InitEye()
 // rotation, shield and energy, and a hash of the particles. Found the pyro-order divergence (pyro_manager.h).
 // 2026-12-12: rand= counts from the mission's first step (the re-seed, ProcessEvent); vrand= = the visual effects'
 // draws (Math::VisualRand), which may differ between a game with a window and a headless one; rand= and h= may not.
-static void AcDetTrace(CObjectManager* objMan, Gfx::CParticle* particle, float gameTime)
+// COLOBOT_DETTRACE_DUMP=<from>:<to> (2026-12-12, with COLOBOT_DETTRACE=1): at the steps from..to also the camera
+// ("ACDETC": eye, look-at), every object ("ACDETO": id, type, position, rotation, shield, energy) and every particle
+// ("ACDETP"), to see what differs at the step where two runs part.
+static void AcDetTrace(CObjectManager* objMan, Gfx::CParticle* particle, float gameTime, Gfx::CEngine* engine,
+                       const Event& event)
 {
     static const bool on = getenv("COLOBOT_DETTRACE") != nullptr && std::string(getenv("COLOBOT_DETTRACE")) == "1";
     if (!on) return;
+    static long long dumpFrom = -1, dumpTo = -1;
+    static bool dumpRead = false;
+    if (!dumpRead)
+    {
+        dumpRead = true;
+        if (const char* v = getenv("COLOBOT_DETTRACE_DUMP"))
+            if (sscanf(v, "%lld:%lld", &dumpFrom, &dumpTo) != 2) dumpFrom = dumpTo = -1;
+    }
     static long long step = 0;
     step++;
+    const bool dump = step >= dumpFrom && step <= dumpTo;
+    if (dump)
+    {
+        Math::Vector eye = engine->GetEyePt(), look = engine->GetLookatPt();
+        GetLogger()->Info("ACDETC n=%lld eye=%.6f,%.6f,%.6f look=%.6f,%.6f,%.6f mouse=%.6f,%.6f input=%.6f,%.6f,%.6f\n", step,
+                          eye.x, eye.y, eye.z, look.x, look.y, look.z, event.mousePos.x, event.mousePos.y,
+                          event.motionInput.x, event.motionInput.y, event.motionInput.z);
+    }
     unsigned long long h = 1469598103934665603ULL;   // FNV-1a
     auto mix = [&h](const void* p, size_t n)
     {
@@ -2698,9 +2721,30 @@ static void AcDetTrace(CObjectManager* objMan, Gfx::CParticle* particle, float g
         mix(&id, sizeof(id)); mix(&type, sizeof(type)); mix(&pos, sizeof(pos)); mix(&rot, sizeof(rot));
         mix(&shield, sizeof(shield)); mix(&energy, sizeof(energy));
         objects++;
+        if (dump)
+        {
+            Math::Vector mot, cir;
+            CPhysics* physics = obj->Implements(ObjectInterfaceType::Movable) ? dynamic_cast<CMovableObject*>(obj)->GetPhysics() : nullptr;
+            if (physics != nullptr) { mot = physics->GetMotorSpeed(); cir = physics->GetCirMotion(MO_REASPEED); }
+            int sel = obj->Implements(ObjectInterfaceType::Controllable) ? dynamic_cast<CControllableObject*>(obj)->GetSelect() : -1;
+            int prog = obj->Implements(ObjectInterfaceType::Programmable) ? dynamic_cast<CProgrammableObject*>(obj)->IsProgram() : -1;
+            int fg = -1, bg = -1;
+            if (obj->Implements(ObjectInterfaceType::TaskExecutor))
+            {
+                fg = dynamic_cast<CTaskExecutorObject*>(obj)->IsForegroundTask();
+                bg = dynamic_cast<CTaskExecutorObject*>(obj)->IsBackgroundTask();
+            }
+            COldObject* old = dynamic_cast<COldObject*>(obj);
+            GetLogger()->Info("ACDETO n=%lld id=%d type=%d pos=%.6f,%.6f,%.6f rot=%.6f,%.6f,%.6f shield=%.6f energy=%.6f "
+                              "mot=%.6f,%.6f,%.6f cir=%.6f,%.6f,%.6f sel=%d prog=%d fg=%d bg=%d gun=%.6f,%.6f\n", step,
+                              id, type, pos.x, pos.y, pos.z, rot.x, rot.y, rot.z, shield, energy, mot.x, mot.y, mot.z,
+                              cir.x, cir.y, cir.z, sel, prog, fg, bg, old != nullptr ? old->GetGunGoalV() : 0.0f,
+                              old != nullptr ? old->GetGunGoalH() : 0.0f);
+        }
     }
     int particles = 0;
     unsigned long long ph = particle != nullptr ? particle->AcStateHash(particles) : 0;
+    if (dump && particle != nullptr) particle->AcDumpState(step);
     GetLogger()->Info("ACDET n=%lld t=%.6f rand=%llu objs=%d h=%016llx parts=%d ph=%016llx vrand=%llu\n", step, gameTime,
                       Math::AcRandCalls(), objects, h, particles, ph, Math::AcVisualRandCalls());
 }
@@ -2708,7 +2752,7 @@ static void AcDetTrace(CObjectManager* objMan, Gfx::CParticle* particle, float g
 bool CRobotMain::EventFrame(const Event &event)
 {
     m_time += event.rTime;
-    AcDetTrace(m_objMan.get(), m_particle, m_gameTime);   // Autocolobot (log only; off unless COLOBOT_DETTRACE=1)
+    AcDetTrace(m_objMan.get(), m_particle, m_gameTime, m_engine, event);   // Autocolobot (log only; off unless COLOBOT_DETTRACE=1)
 
     m_water->EventProcess(event);
     m_cloud->EventProcess(event);

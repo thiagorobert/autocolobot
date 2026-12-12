@@ -3854,6 +3854,19 @@ unsigned long long CParticle::AcStateHash(int& count) const
     return h;
 }
 
+void CParticle::AcDumpState(long long step) const
+{
+    for (int i = 0; i < MAXPARTICULE*MAXPARTITYPE; i++)
+    {
+        if (!m_particle[i].used) continue;
+        const Particle& p = m_particle[i];
+        GetLogger()->Info("ACDETP n=%lld slot=%d type=%d sheet=%d pos=%.6f,%.6f,%.6f speed=%.6f,%.6f,%.6f time=%.6f dur=%.6f "
+                          "mass=%.3f link=%d father=%d\n", step, i, static_cast<int>(p.type), p.sheet,
+                          p.pos.x, p.pos.y, p.pos.z, p.speed.x, p.speed.y, p.speed.z, p.time, p.duration, p.mass,
+                          p.objLink != nullptr ? p.objLink->GetID() : -1, p.objFather != nullptr ? p.objFather->GetID() : -1);
+    }
+}
+
 void CParticle::CutObjectLink(CObject* obj)
 {
     for (int i = 0; i < MAXPARTICULE*MAXPARTITYPE; i++)
