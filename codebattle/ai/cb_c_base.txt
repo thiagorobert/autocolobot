@@ -1,0 +1,831 @@
+// cb_c_base.txt - Team C "THIEVES": base controller (runs in the team's WheeledGrabber).
+//
+// Strategy C = steal first (12-12, brief-12; the human's idea of 12-11). The team's FIRST robot - its only one at
+// the start, the grabber - skips the build-up and drives straight to the enemy base to steal power cells, then
+// carries the loot home and plays Blitz's economy with it.
+//   heist     : (thHeist below) the grabber crosses the river, shadows the enemy grabber 16 m behind it, and when
+//               that grabber stands still (building, waiting at its Converter / Derrick / factory) it drives to a
+//               spot right behind it and grab()s the power cell out of its back. Without its cell the enemy grabber
+//               can't move: the enemy economy stops for good, and the referee's KO rule ends the game 20 s later
+//               unless the enemy has another live unit. If no enemy grabber can be robbed it takes loose cells
+//               (and the cell waiting in an enemy PowerPlant) instead. It gives up when an armed enemy that can
+//               fire comes within 40 m, after 150 s, or when its own cell runs low.
+//   stock start: the Titanium in front of the grabber first becomes our Converter (13 s at home): after the
+//               referee's 60-s grace a grabber with no Converter is not live (KO rule (a)), so we need one.
+//   then      : Blitz's economy and units, unchanged (Converter -> BotFactory -> PowerPlant -> shooter ->
+//               PowerStation -> shooters forever; the units run Blitz's WheeledShooter program under the Thieves'
+//               log tag, cb_c_shooter.txt, which tools/install_cb.sh makes from the installed cb_a_shooter.txt).
+//   grabber   : after the heist it flees from armed enemies by the shared rule (cb_flee.txt), as Blitz and Hawk.
+// Engine facts the heist relies on (object/task/taskmanip.cpp, scriptfunc.cpp rGrab): grab() has NO team check
+// (busy/factory/research on an enemy object raise ERR_ENEMY_OBJECT; grab/drop don't); a grabber facing the back of
+// any POWERED object (vehicles, PowerPlant, ResearchCenter; not the PowerStation, BotFactory or Converter) takes the
+// cell out of its slot when it stands within 45 deg of that object's rear axis, facing the slot within 60 deg, its
+// centre 1.5 +- 1 m from the slot (TAKE_DIST 6 engine units = 1.5 CBOT m; the task's own advance reaches from up to
+// 5 m away and stops 1.9 m from it); a vehicle's slot is 0.8 m behind its centre and 0.75 m up (power position
+// (-3.2, 3, 0) engine units; CBOT metres = engine units / 4). The task takes ~3 s and fails if the target moves meanwhile.
+// Same robustness rules as Blitz and Hawk (time-limited waits, objects re-found after blocking calls, errmode(0));
+// team-agnostic (FilterFriendly / FilterEnemy, home = start, enemy home = home mirrored in y: the stock battle map's
+// bases mirror each other across the river); no public functions; every helper carries the prefix "th".
+// Log lines: "CBTEAM ..." once, "CBC heist ..." during the heist, "CBC ..." on builds/orders and every 30 s.
+
+float ThZoneR() { return 45; }                     // our resources lie within this radius of home
+string ThUnitProg() { return "ai/cb_c_shooter.txt"; }
+bool ThFlee() { return true; }                     // after the heist the grabber flees from armed enemies (cb_flee.txt)
+
+// ---------------------------------------------------------------- the heist's knobs
+int ThHeist() { return 1; }          // 1 = the opening heist; 0 = none (Blitz's economy from the start: a control)
+int ThTarget() { return 1; }         // 1 = the enemy grabber's own cell first, loose cells / plant cell if it can't be
+                                     // reached; 2 = loose cells and the plant cell only (never a unit's own cell)
+float ThHeistMax() { return 150; }   // game-s from the heist start: give up after this long
+float ThAbortR() { return 40; }      // m: an enemy armed unit that can fire this close ends the heist
+float ThBehind() { return 4.0; }     // m behind the victim's centre where we stop before the grab (its slot is 0.8 m
+                                     // behind its centre: 3.2 m away, inside the 5-m reach of the task's advance)
+float ThShadow() { return 10; }      // m behind the victim while we wait for it to stop (closer, it backs into us: it
+                                     // reverses 1-6 m after most drops, and its builds then fail, err 124/130)
+float ThStillV() { return 0.3; }     // m/s: below this the victim stands still
+float ThStillT() { return 2.5; }     // game-s it must stand still before we go in: its grab/drop stops last ~2-3 s, the
+                                     // long ones (Converter 14.5 s, building 13 s, factory and Derrick waits) much longer
+float ThMinE() { return 0.3; }       // our own cell: below this the heist ends (home) ...
+float ThMinENoSt() { return 0.6; }   // ... or below this while we have no PowerStation (stock start: the grabber's one
+                                     // cell has to last until it builds one; a 150-s heist left 0.40 and the grabber stopped
+                                     // dead at home at t = 271 in the first stock smokes)
+float ThTryMax() { return 12; }      // snatch attempts on the victim before we settle for loose cells
+float ThGoR() { return 30; }         // m: we go in when the victim has stood still and the spot behind it is this close
+
+extern void object::CB_C_Base()
+{
+  errmode(0);
+  ipf(1000 * CbIpfFactor());   // shared cb_ipf.txt (12-10 eve, brief-08 §3), as Blitz and Hawk
+  point home = position;
+  // "back" = away from the map centre (the river); slots are laid out in (lateral, back) metres
+  float bx = home.x;
+  float by = home.y;
+  float bl = sqrt(bx * bx + by * by);
+  if (bl < 1) { bx = 0; by = -1; bl = 1; }
+  bx = bx / bl;
+  by = by / bl;
+  message("CBTEAM team=" + team + " side=C strategy=thieves id=" + id
+          + " researched shooter=" + researched(ResearchShooter) + " tracked=" + researched(ResearchTracked)
+          + " winged=" + researched(ResearchWinged) + " heist=" + ThHeist() + " target=" + ThTarget());
+
+  // stock opening: the Titanium in front of the grabber becomes the Converter (needed for the KO rule after 60 s)
+  if (thMine(Converter) == null and radar(Titanium, 0, 60, 0, 6) != null) thBuildHere(Converter);
+
+  if (ThHeist() == 1) thHeist(home);
+
+  int made = 0;
+  int fo[];                                      // shared cb_fodelay.txt: 1 once our first factory order was delayed
+  fo[0] = 0;
+  float tlog = abstime() + 30;
+  while (true)
+  {
+    wait(0.1);                                   // every pass yields (no busy loop)
+    if (abstime() > tlog)
+    {
+      float e = 0;
+      if (energyCell != null) e = energyCell.energyLevel;
+      message("CBC team=" + team + " made=" + made + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100));
+      tlog = abstime() + 30;
+    }
+    thSelfCare(home);
+    thFleeHome(home);
+    if (thMine(Converter) == null)  { thBuild(Converter,  thSlot(home, bx, by,   0,  2), home); continue; }
+    if (thMine(BotFactory) == null) { thBuild(BotFactory, thSlot(home, bx, by, -17, 12), home); continue; }
+    if (thMine(PowerPlant) == null) { thBuild(PowerPlant, thSlot(home, bx, by,  17, 35), home); continue; }
+    if (!researched(ResearchShooter)) { thResearch(ResearchShooter, home, bx, by); continue; }
+    bool lowE = false;
+    if (energyCell != null) { if (energyCell.energyLevel < 0.45) lowE = true; }
+    if ((made >= 1 or lowE) and thMine(PowerStation) == null)
+    {
+      thBuild(PowerStation, thSlot(home, bx, by, 17, 12), home);
+      continue;
+    }
+    if (thProduce(WheeledShooter, home, fo) == 1) made = made + 1;
+    wait(0.1);
+  }
+}
+
+// ================================================================ the heist
+float thR1(float x) { return round(x * 10) / 10; }
+string thXY(point p) { return "" + round(p.x) + "," + round(p.y); }
+
+// signed difference a - b of two headings, in -180..180 deg
+float thAngD(float a, float b)
+{
+  float d = a - b;
+  while (d > 180) d = d - 360;
+  while (d < -180) d = d + 360;
+  return d;
+}
+
+// the point m metres behind object o (its rear axis)
+point object::thBehindOf(object o, float m)
+{
+  point p = o.position;
+  float a = o.orientation;
+  p.x = p.x - m * cos(a);
+  p.y = p.y - m * sin(a);
+  return p;
+}
+
+// an enemy armed unit that can fire (cell >= 0.10, the referee's live rule) within r m of us
+object object::thArmed(float r)
+{
+  int cats[];
+  cats[0] = WheeledShooter; cats[1] = TrackedShooter; cats[2] = WingedShooter; cats[3] = LeggedShooter;
+  cats[4] = PhazerShooter;
+  object[] l = radarall(cats, 0, 360, 0, r, 1, FilterEnemy);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (o.energyCell == null) continue;
+    if (o.energyCell.energyLevel >= 0.10) return o;
+  }
+  return null;
+}
+
+// the nearest enemy ground grabber that still has a cell
+object object::thVictim()
+{
+  int cats[];
+  cats[0] = WheeledGrabber; cats[1] = TrackedGrabber; cats[2] = LeggedGrabber;
+  object[] l = radarall(cats, 0, 360, 0, 1000, 1, FilterEnemy);
+  object best = null;
+  float bd = 100000;
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (o.energyCell == null) continue;
+    float d = distance2d(position, o.position);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+
+// a loose charged cell in the enemy base (within 40 m of its home; radar never returns carried cells)
+object object::thLooseCell(point eh)
+{
+  object[] l = radarall(PowerCell, 0, 360, 0, 1000);
+  object best = null;
+  float bd = 100000;
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (distance2d(o.position, eh) > 40) continue;
+    if (o.energyLevel < 0.5) continue;
+    float d = distance2d(position, o.position);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+
+// an enemy PowerPlant with a finished cell in its slot
+object object::thPlantCell()
+{
+  object pl = radar(PowerPlant, 0, 360, 0, 1000, 1, FilterEnemy);
+  if (pl == null) return null;
+  if (pl.energyCell == null) return null;
+  if (pl.energyCell.category != PowerCell) return null;
+  return pl;
+}
+
+// one steering step toward tp (Blitz's formula; turn in place first if it is far off to the side)
+void object::thStep(point tp)
+{
+  float dir = direction(tp);
+  if (abs(dir) > 70) { motor(0, 0); turn(dir); return; }
+  float l = 1;
+  float r = 1;
+  if (dir > 0) l = 1 - dir / 45; else r = 1 + dir / 45;
+  if (l < -1) l = -1;
+  if (r < -1) r = -1;
+  motor(l, r);
+  wait(0.3);
+}
+
+// unstick: back up and turn away
+void object::thUnstick(int n)
+{
+  motor(-1, -1);
+  wait(1);
+  motor(0, 0);
+  if (n % 2 == 0) turn(70); else turn(-70);
+  motor(1, 1);
+  wait(0.8);
+  motor(0, 0);
+}
+
+// drive to tp (within tol m) by steering; gives up after tmax game-s; returns 1 on arrival
+int object::thDriveTo(point tp, float tol, float tmax)
+{
+  float tq = abstime() + tmax;
+  point last = position;
+  float tl = abstime() + 2;
+  int nst = 0;
+  while (abstime() < tq)
+  {
+    if (energyCell == null) { motor(0, 0); return 0; }
+    if (distance2d(position, tp) < tol) { motor(0, 0); return 1; }
+    thStep(tp);
+    if (abstime() > tl)
+    {
+      if (distance2d(position, last) < 1) { nst = nst + 1; thUnstick(nst); }
+      last = position;
+      tl = abstime() + 2;
+    }
+  }
+  motor(0, 0);
+  return 0;
+}
+
+// where we stand relative to the victim's slot: r[0] = our bearing from its slot minus its rear axis (deg; the engine
+// takes the cell within 45), r[1] = our distance to the slot (2-D; the task reaches it from up to 5 m)
+void object::thGeom(object w, float[] r)
+{
+  point slot = thBehindOf(w, 0.8);
+  float ang = atan2(position.y - slot.y, position.x - slot.x);
+  r[0] = thAngD(ang, w.orientation + 180);
+  r[1] = distance2d(position, slot);
+}
+
+// go behind the standing victim v and take the cell out of its back.
+// Returns 1 = we hold a PowerCell taken from it, 2 = the claw took something else (put back down), 0 = no grab.
+int object::thSnatch(object v, string[] info)
+{
+  int vid = v.id;
+  point vp = v.position;
+  float vo = v.orientation;
+  point bp = thBehindOf(v, ThBehind());
+  int arr = thDriveTo(bp, 1.0, 8);
+  object w = thVictim();
+  if (w == null) { info[0] = "gone"; return 0; }
+  if (w.id != vid) { info[0] = "other"; return 0; }
+  if (distance2d(w.position, vp) > 1.5 or abs(thAngD(w.orientation, vo)) > 10)
+  {
+    info[0] = "moved arr=" + arr + " dv=" + thR1(distance2d(w.position, vp)) + " dvo=" + round(thAngD(w.orientation, vo));
+    return 0;
+  }
+  float g[];
+  g[0] = 0; g[1] = 0;
+  thGeom(w, g);
+  if (abs(g[0]) > 30 or g[1] > 4.6 or g[1] < 1.6)
+  {
+    // off the rear axis (it turned, or we came in at an angle): one more short drive to the spot behind it
+    bp = thBehindOf(w, ThBehind());
+    arr = thDriveTo(bp, 0.8, 5);
+    w = thVictim();
+    if (w == null) { info[0] = "gone2"; return 0; }
+    if (w.id != vid) { info[0] = "other2"; return 0; }
+    thGeom(w, g);
+  }
+  point slot = thBehindOf(w, 0.8);
+  turn(direction(slot));
+  thGeom(w, g);
+  string geo = "off=" + round(g[0]) + " ds=" + thR1(g[1]) + " face=" + round(direction(slot)) + " arr=" + arr;
+  int eg2 = grab();
+  if (load == null) { info[0] = "nograb err=" + eg2 + " " + geo; return 0; }
+  if (load.category == PowerCell)
+  {
+    info[0] = "err=" + eg2 + " " + geo;
+    return 1;
+  }
+  info[0] = "took cat=" + load.category + " " + geo;
+  drop();
+  return 2;
+}
+
+// take a loose item / the cell in a plant: drive close, then the stock goto + grab of the economy code
+int object::thTakeLoot(object o)
+{
+  if (o == null) return 0;
+  point p = o.position;
+  if (distance2d(position, p) > 14) thDriveTo(p, 12, 30);
+  if (goto(p) != 0)
+  {
+    move(-2);
+    if (goto(p) != 0) return 0;
+  }
+  grab();
+  if (load == null) return 0;
+  if (load.category == PowerCell) return 1;
+  drop();
+  return 0;
+}
+
+void object::thHeist(point home)
+{
+  point eh = home;                               // the enemy's home: ours mirrored across the river (y)
+  eh.y = -home.y;
+  float t0 = abstime();
+  float tq = t0 + ThHeistMax();
+  message("CBC team=" + team + " heist start t=" + thR1(t0) + " at=" + thXY(position) + " enemyhome=" + thXY(eh));
+  // first leave our own yard: the Titanium (quick start) or the Converter (stock) stands right in front of us
+  point gate = home;
+  gate.x = home.x + 9;
+  gate.y = home.y * 0.72;
+  goto(gate);
+  string why = "time";
+  int ntry = 0;
+  int nloot = 0;
+  float still = 0;
+  float lo = -999;
+  float tprev = abstime();
+  float tlog = abstime() + 10;
+  point last = position;
+  float tl = abstime() + 2;
+  int nst = 0;
+  string vinfo = "";
+  string info[];
+  info[0] = "";
+  while (abstime() < tq)
+  {
+    float now = abstime();
+    float dt = now - tprev;
+    tprev = now;
+    if (energyCell == null) { why = "nocell"; break; }
+    float emin = ThMinE();
+    if (thMine(PowerStation) == null) emin = ThMinENoSt();
+    if (energyCell.energyLevel < emin) { why = "energy"; break; }
+    if (load != null) { if (load.category == PowerCell) { why = "loot"; break; } }
+    object a = thArmed(ThAbortR());
+    if (a != null) { why = "armed cat=" + a.category + " d=" + round(distance2d(position, a.position)); break; }
+    object v = null;
+    if (ThTarget() == 1 and ntry < ThTryMax()) v = thVictim();
+    if (v == null)
+    {
+      // no grabber to rob: a loose cell in the enemy base, else the cell in its PowerPlant
+      object c = thLooseCell(eh);
+      object pl = null;
+      if (c == null) pl = thPlantCell();
+      if (c == null and pl == null)
+      {
+        if (distance2d(position, eh) > 20) thDriveTo(eh, 18, 5); else { motor(0, 0); wait(0.5); }
+        continue;
+      }
+      string kind = "loose";
+      int lid = -1;
+      if (c != null) lid = c.id;
+      if (c == null) { c = pl; kind = "plant"; lid = pl.id; }
+      int got = thTakeLoot(c);
+      message("CBC team=" + team + " heist take " + kind + " id=" + lid + " got=" + got + " t=" + thR1(abstime())
+              + " at=" + thXY(position));
+      if (got == 1) { nloot = nloot + 1; why = "loot"; break; }
+      wait(0.5);
+      continue;
+    }
+    point vp = v.position;
+    float vo = v.orientation;
+    point vv = v.velocity;
+    float sp = sqrt(vv.x * vv.x + vv.y * vv.y);
+    if (sp < ThStillV() and abs(thAngD(vo, lo)) < 3) still = still + dt; else still = 0;
+    lo = vo;
+    point bp = thBehindOf(v, ThBehind());
+    point sh = thBehindOf(v, ThShadow());
+    if (abstime() > tlog)
+    {
+      message("CBC team=" + team + " heist t=" + thR1(abstime()) + " at=" + thXY(position) + " victim=" + v.id
+              + " vat=" + thXY(vp) + " d=" + round(distance2d(position, vp)) + " sp=" + thR1(sp) + " still=" + thR1(still)
+              + " e=" + round(energyCell.energyLevel * 100));
+      tlog = abstime() + 10;
+    }
+    if (still >= ThStillT() and distance2d(position, bp) < ThGoR())
+    {
+      ntry = ntry + 1;
+      float ts = abstime();
+      float ve = round(v.energyCell.energyLevel * 100);
+      int vid = v.id;
+      float st0 = still;
+      int r = thSnatch(v, info);
+      message("CBC team=" + team + " heist snatch n=" + ntry + " victim=" + vid + " r=" + r + " " + info[0] + " still=" + thR1(st0)
+              + " vat=" + thXY(vp) + " ve=" + ve + " dur=" + thR1(abstime() - ts) + " t=" + thR1(abstime()));
+      if (r == 1)
+      {
+        nloot = nloot + 1;
+        message("CBC team=" + team + " stole cell from=" + vid + " e=" + round(load.energyLevel * 100) + " t="
+                + thR1(abstime()) + " at=" + thXY(position));
+        why = "stole";
+        break;
+      }
+      still = 0;
+      continue;
+    }
+    // shadow it: stay ThShadow() m behind it (out of its way) until it stops
+    if (distance2d(position, sh) > 4) thStep(sh); else { motor(0, 0); wait(0.2); }
+    if (abstime() > tl)
+    {
+      if (distance2d(position, last) < 1 and distance2d(position, sh) > 4) { nst = nst + 1; thUnstick(nst); }
+      last = position;
+      tl = abstime() + 2;
+    }
+  }
+  motor(0, 0);
+  message("CBC team=" + team + " heist end why=" + why + " tries=" + ntry + " loot=" + nloot + " dur="
+          + thR1(abstime() - t0) + " t=" + thR1(abstime()) + " at=" + thXY(position));
+  // home with the loot (it powers our first unit), or just home
+  point back = home;
+  back.x = home.x + 9;
+  back.y = home.y * 0.72;
+  thDriveTo(back, 6, 60);
+  if (load != null) { if (load.category == PowerCell) message("CBC team=" + team + " loot home e=" + round(load.energyLevel * 100) + " t=" + thR1(abstime())); }
+}
+
+// the grabber's flee rule (12-10): Hawk's, from the shared block ai/shared/cb_flee.txt (appended by install_cb.sh)
+void object::thFleeHome(point home)
+{
+  if (ThFlee()) flFlee(home, "CBC");
+}
+
+// ---------------------------------------------------------------- queries
+object object::thMine(int cat)
+{
+  return radar(cat, 0, 360, 0, 1000, 1, FilterFriendly);
+}
+
+// slot = home + lat * L + back * B (B = away from the river, L = world x; the stock map's bases
+// mirror each other in y, so both teams get mirrored layouts)
+point object::thSlot(point home, float bx, float by, float lat, float back)
+{
+  float lx = 1;
+  float ly = 0;
+  if (abs(bx) > abs(by)) { lx = 0; ly = 1; }
+  point p = home;
+  p.x = home.x + lat * lx + back * bx;
+  p.y = home.y + lat * ly + back * by;
+  return p;
+}
+
+bool object::thCarrying(int cat)
+{
+  if (load == null) return false;
+  return load.category == cat;
+}
+
+// an item of category cat that is ours to take: within ThZoneR of home, not the input of one of our
+// buildings (Titanium in the BotFactory / PowerPlant, ore in the Converter), not inside another bot
+object object::thFreeItem(int cat, point home)
+{
+  object[] l = radarall(cat, 0, 360, 0, 1000);
+  object best = null;
+  float bd = 100000;
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    point p = o.position;
+    if (distance2d(p, home) > ThZoneR()) continue;
+    if (thNearMine(BotFactory, p, 6)) continue;
+    if (thNearMine(PowerPlant, p, 5)) continue;
+    if (cat == TitaniumOre and thNearMine(Converter, p, 5)) continue;
+    if (cat == PowerCell) { if (o.energyLevel < 0.9) continue; }
+    float d = distance2d(position, p);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+
+bool object::thNearMine(int cat, point p, float r)
+{
+  object[] l = radarall(cat, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    if (l[i] == null) continue;
+    if (distance2d(l[i].position, p) < r) return true;
+  }
+  return false;
+}
+
+// a Titanium lying at p (within r), e.g. the Converter's output or a BotFactory's input
+object object::thTiAt(point p, float r)
+{
+  object t = search(Titanium, p);
+  if (t == null) return null;
+  if (distance2d(t.position, p) > r) return null;
+  return t;
+}
+
+// ---------------------------------------------------------------- economy
+// End holding a Titanium; returns 1 on success.
+int object::thGetTitanium(point home)
+{
+  thCharge(0.25);
+  if (thCarrying(Titanium)) return 1;
+  if (load != null) drop();                      // holding something else: put it down here
+
+  object conv = thMine(Converter);
+  if (conv != null)
+  {
+    object out = thTiAt(conv.position, 3);
+    if (out != null) { if (thTake(out) == 1) return 1; }
+  }
+  object ti = thFreeItem(Titanium, home);
+  if (ti != null) { if (thTake(ti) == 1) return 1; }
+  if (conv == null) return 0;                    // no Converter: only loose Titanium counts
+
+  // ore from our Derrick (one every ~20 s)
+  object ore = null;
+  float tq = abstime() + 40;
+  while (ore == null and abstime() < tq)
+  {
+    ore = thFreeItem(TitaniumOre, home);
+    if (ore == null) { thFleeHome(home); wait(1); }
+  }
+  if (ore == null) return 0;
+  if (thTake(ore) == 0) return 0;
+
+  conv = thMine(Converter);
+  if (conv == null) return 0;
+  point cp = conv.position;
+  goto(cp);
+  drop();
+  move(-2.5);
+  object t = null;
+  tq = abstime() + 35;
+  while (t == null and abstime() < tq)
+  {
+    if (thMine(Converter) == null) return 0;
+    t = thTiAt(cp, 3);
+    if (t == null) { thFleeHome(home); wait(0.5); }
+  }
+  if (t == null) return 0;
+  return thTake(t);
+}
+
+// go to an item and grab it; returns 1 if it is now in the claw
+int object::thTake(object o)
+{
+  thCharge(0.25);
+  if (o == null) return 0;
+  int cat = o.category;
+  point p = o.position;
+  if (goto(p) != 0)
+  {
+    move(-2);
+    if (goto(p) != 0) return 0;
+  }
+  grab();
+  if (load == null) return 0;
+  if (load.category == cat) return 1;
+  return 0;
+}
+
+// End holding a charged PowerCell; returns 1 on success.
+int object::thGetCell(point home)
+{
+  thCharge(0.25);
+  if (thCarrying(PowerCell)) { if (load.energyLevel > 0.9) return 1; }
+  object st = thMine(PowerStation);
+  if (thCarrying(PowerCell) and st != null)
+  {
+    goto(st.position);                           // a station also charges the cell in the claw
+    float tq = abstime() + 15;
+    while (abstime() < tq)
+    {
+      if (load == null) break;
+      if (load.energyLevel > 0.97) return 1;
+      wait(0.5);
+    }
+  }
+  if (load != null) drop();
+
+  object c = thFreeItem(PowerCell, home);
+  if (c != null) { if (thTake(c) == 1) return 1; }
+
+  object plant = thMine(PowerPlant);
+  if (plant == null) return 0;
+  bool ready = false;
+  if (plant.energyCell != null) { if (plant.energyCell.category == PowerCell) ready = true; }
+  if (!ready)
+  {
+    if (plant.energyCell == null)
+    {
+      if (thGetTitanium(home) == 0) return 0;
+      plant = thMine(PowerPlant);
+      if (plant == null) return 0;
+      goto(plant.position);
+      drop();
+      move(-2.5);
+    }
+    float tw = abstime() + 40;
+    while (!ready and abstime() < tw)
+    {
+      plant = thMine(PowerPlant);
+      if (plant == null) return 0;
+      if (plant.energyCell != null) { if (plant.energyCell.category == PowerCell) ready = true; }
+      if (!ready) { thFleeHome(home); wait(0.5); }
+    }
+    if (!ready) return 0;
+  }
+  plant = thMine(PowerPlant);
+  if (plant == null) return 0;
+  goto(plant.position);
+  grab();
+  if (thCarrying(PowerCell)) return 1;
+  return 0;
+}
+
+// build cat right here with the Titanium lying in front (the stock opening)
+int object::thBuildHere(int cat)
+{
+  int err = build(cat);
+  if (err == 0) { message("CBC team=" + team + " built cat=" + cat); return 1; }
+  message("CBC team=" + team + " build-here err=" + err);
+  return 0;
+}
+
+// fetch a Titanium, carry it near slot, drop it, build; up to 4 spots around the slot
+int object::thBuild(int cat, point slot, point home)
+{
+  thCharge(0.25);
+  for (int k = 0; k < 4; k = k + 1)
+  {
+    if (thGetTitanium(home) == 0) { wait(1); return 0; }
+    point s = slot;
+    if (k == 1) s.x = slot.x + 7;
+    if (k == 2) s.x = slot.x - 7;
+    if (k == 3) s.y = slot.y + 7;
+    point p = flatspace(s, 6, 0, 10, 5);
+    if (k == 3) p = flatspace(s, 5, 0, 18, 4);     // last try: smaller footprint, wider search
+    if (goto(p) != 0) goto(p);
+    if (drop() != 0) continue;
+    move(-1);
+    int err = build(cat);
+    if (err == 0)
+    {
+      message("CBC team=" + team + " built cat=" + cat + " at " + round(position.x) + "," + round(position.y));
+      return 1;
+    }
+    message("CBC team=" + team + " build cat=" + cat + " err=" + err + " try=" + k);
+    grab();                                      // take the Titanium back for the next spot
+  }
+  return 0;
+}
+
+// recharge the grabber itself at our PowerStation. A grabber drives a full cell flat in ~200 s, so one
+// job (ore -> Converter -> PowerPlant -> new bot) can drain it: 0.5 between jobs, and thCharge(0.25) before
+// every trip inside a job (12-08: a grabber at 0.36 started a job and stopped dead at 0, which ended its team).
+void object::thSelfCare(point home)
+{
+  thCharge(0.5);
+}
+
+void object::thCharge(float lim)
+{
+  if (energyCell == null) return;
+  if (energyCell.energyLevel > lim) return;
+  object st = thMine(PowerStation);
+  if (st == null) return;
+  float e0 = energyCell.energyLevel;
+  float t0 = abstime();
+  goto(st.position);
+  float tq = abstime() + 25;
+  while (abstime() < tq)
+  {
+    if (energyCell == null) return;
+    if (energyCell.energyLevel > 0.95) break;
+    if (thMine(PowerStation) == null) return;
+    wait(0.5);
+  }
+  if (energyCell == null) return;
+  message("CBC team=" + team + " recharge from=" + round(e0 * 100) + " to="
+          + round(energyCell.energyLevel * 100) + " dur=" + round(abstime() - t0));
+}
+
+// ---------------------------------------------------------------- research (only if not done:
+// under the autocolobot harness the "all" cheat has done every research already)
+void object::thResearch(int what, point home, float bx, float by)
+{
+  object rc = thMine(ResearchCenter);
+  if (rc == null) { thBuild(ResearchCenter, thSlot(home, bx, by, -17, 35), home); return; }
+  if (rc.busy()) { wait(1); return; }
+  if (thGetCell(home) == 0) return;
+  rc = thMine(ResearchCenter);
+  if (rc == null) return;
+  goto(rc.position);
+  if (rc.energyCell != null)
+  {
+    // swap the centre's used cell for ours (stock trick: park ours on the back)
+    drop(Behind);
+    grab();
+    turn(90);
+    drop();
+    turn(-90);
+    grab(Behind);
+  }
+  drop();
+  rc = thMine(ResearchCenter);
+  if (rc == null) return;
+  int err = rc.research(what);
+  message("CBC team=" + team + " research " + what + " err=" + err);
+  move(-3);
+  float tq = abstime() + 50;
+  while (!researched(what) and abstime() < tq)
+  {
+    if (thMine(ResearchCenter) == null) return;
+    wait(1);
+  }
+}
+
+// ---------------------------------------------------------------- production
+// a friendly bot standing at the factory without a power cell (a finished bot waiting for us)
+object object::thWaiting(point fp)
+{
+  object[] l = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (o.category != WheeledShooter and o.category != TrackedShooter and o.category != WingedShooter
+        and o.category != LeggedShooter and o.category != WheeledGrabber) continue;
+    if (distance2d(o.position, fp) > 8) continue;
+    if (o.energyCell == null) return o;
+  }
+  return null;
+}
+
+// give the waiting bot our charged cell, then get out of its way (it backs out of the factory)
+int object::thServeCell(point fp, point home)
+{
+  thCharge(0.25);
+  if (thWaiting(fp) == null) return 0;
+  if (thGetCell(home) == 0) return 0;
+  object w = thWaiting(fp);
+  if (w == null) return 0;
+  object fac = thMine(BotFactory);
+  if (fac == null) return 0;
+  if (fac.busy()) return 0;
+  int eg = goto(fac.position);
+  // 12-09: the unit may have been destroyed during the drive (it then burns, invisible to radar): keep the
+  // cell for the next unit instead of dropping it into the burning bot, which takes it down with it
+  if (thWaiting(fp) == null) { message("CBC team=" + team + " unit gone, cell kept"); move(-6); return 0; }
+  int ed = drop();
+  thDeliver("cell", eg, ed, fac);
+  move(-6);
+  turn(90);
+  move(8);
+  w = thWaiting(fp);
+  if (w == null) { message("CBC team=" + team + " unit powered"); return 1; }
+  return 0;
+}
+
+// one unit: Titanium into the factory, order it, fetch its cell while it is built, power it.
+// Returns 1 when a unit got its cell.
+int object::thProduce(int cat, point home, int[] fo)
+{
+  object fac = thMine(BotFactory);
+  if (fac == null) return 0;
+  point fp = fac.position;
+  // while a bot is being built it already exists (frozen, no cell): prepare its cell, do not serve yet
+  if (fac.busy()) { thGetCell(home); wait(0.5); return 0; }
+  if (thWaiting(fp) != null) return thServeCell(fp, home);
+
+  if (thTiAt(fp, 5) == null)
+  {
+    if (thGetTitanium(home) == 0) return 0;
+    fac = thMine(BotFactory);
+    if (fac == null) return 0;
+    int eg = goto(fac.position);
+    int ed = drop();
+    thDeliver("ti", eg, ed, fac);
+    move(-6);
+  }
+  foFirstOrder("CBC", fo);                        // (12-11) shared cb_fodelay.txt: seeded random delay before our FIRST order
+  int err = 1;
+  for (int k = 0; k < 10 and err != 0; k = k + 1)
+  {
+    fac = thMine(BotFactory);
+    if (fac == null) return 0;
+    err = fac.factory(cat, ThUnitProg());
+    if (err != 0)
+    {
+      if (k == 3) { turn(90); move(6); }        // maybe we stand in the door
+      wait(1.5);
+    }
+  }
+  if (err != 0) { message("CBC team=" + team + " factory err=" + err); return 0; }
+  message("CBC team=" + team + " order cat=" + cat);
+
+  thGetCell(home);
+  float tw = abstime() + 45;
+  while (abstime() < tw)
+  {
+    fac = thMine(BotFactory);
+    if (fac == null) return 0;
+    if (!fac.busy()) break;
+    thFleeHome(home);
+    wait(0.5);
+  }
+  return thServeCell(fp, home);
+}
+
+// 12-09 (factory wrecks): one line per delivery at the BotFactory: goto/drop error codes and how far from the
+// factory's centre we stood (the factory takes Titanium only within 2 m of its centre: err 370 otherwise)
+void object::thDeliver(string what, int eg, int ed, object fac)
+{
+  if (fac == null) return;
+  point fp = fac.position;
+  message("CBC team=" + team + " deliver " + what + " goto=" + eg + " drop=" + ed
+          + " d=" + round(distance2d(position, fp) * 10) / 10);
+}

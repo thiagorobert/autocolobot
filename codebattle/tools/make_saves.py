@@ -13,6 +13,9 @@ Variants (saves/<start>-<sides>/data.sav):
                  a spare PowerCell (first armed units after ~1 game-min instead of ~4)
   sides  A1    : team 1 (Blue, south) runs strategy A (cb_a_base.txt), team 2 (Red, north) strategy B
          B1    : swapped (for fairness: the map is only roughly mirror-symmetric)
+         XY    : (12-12, brief-12) any other pairing: team 1 runs strategy X, team 2 strategy Y, with
+                 A = Blitz (cb_a_base.txt), B = Hawk (cb_b_base.txt), C = Thieves (cb_c_base.txt); written:
+                 CA, AC (Thieves vs Blitz) and CB, BC (Thieves vs Hawk). A1 = AB and B1 = BA keep their names.
 
 Fixed objects keep the saved height (robotmain IOReadObject), so their y is the terrain height from the
 stock battle heightmap levels/battles/relief.png: 161 x 161 px, 5 CBOT m per px over -400..+400,
@@ -59,7 +62,7 @@ def fmt(v):
     return ('%.2f' % v).rstrip('0').rstrip('.')
 
 
-PROG = {'A': 'cb_a_base.txt', 'B': 'cb_b_base.txt'}
+PROG = {'A': 'cb_a_base.txt', 'B': 'cb_b_base.txt', 'C': 'cb_c_base.txt'}
 
 
 def team_objects(team, side, start, ids):
@@ -92,7 +95,10 @@ def team_objects(team, side, start, ids):
 def make(start, sides):
     ids1 = iter(range(1000, 1999))
     ids2 = iter(range(2000, 2999))
-    s1, s2 = ('A', 'B') if sides == 'A1' else ('B', 'A')
+    if sides in ('A1', 'B1'):
+        s1, s2 = ('A', 'B') if sides == 'A1' else ('B', 'A')
+    else:
+        s1, s2 = sides[0], sides[1]
     lines = [
         'Title text="Code battle %s %s team1 %s team2 %s"' % (start, sides, s1, s2),
         'Version maj=0 min=1',
@@ -110,7 +116,7 @@ def make(start, sides):
 
 
 for start in ('stock', 'quick'):
-    for sides in ('A1', 'B1'):
+    for sides in ('A1', 'B1', 'CA', 'AC', 'CB', 'BC'):
         print(make(start, sides))
 # sanity: ground heights used
 for x, y in ((0, -40), (0, 40), (0, -57.5), (0, 57.5), (-17, -55), (17, 52)):
