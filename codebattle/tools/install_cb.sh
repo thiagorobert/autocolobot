@@ -10,11 +10,12 @@
 #                                                              + ai/shared/cb_ipf.txt appended to all six programs
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
-#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] install_cb.sh <stock-A1|stock-B1|quick-A1|quick-B1>
+#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] install_cb.sh <stock-A1|stock-B1|quick-A1|quick-B1>
 #   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's;
 #    IPF: the scripts' instructions-per-step factor, unset = cb_ipf.txt's default; AIM: burst-rise aim mode, unset = cb_aim.txt's;
 #    BTLOG: log-only burst timing, the first n shoot calls per ground shooter, 0/unset = off;
-#    FODELAY: seeded random delay (0-3 s) before each team's first factory order, unset = cb_fodelay.txt's default (1 = on))
+#    FODELAY: seeded random delay (0-3 s) before each team's first factory order, unset = cb_fodelay.txt's default (1 = on);
+#    SLOPE: Blitz's shooter on "target above the gun", 1 = drive to a firing spot, 0 = back off (before), unset = BzSlope()'s)
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 VARIANT=${1:?variant: stock-A1 stock-B1 quick-A1 quick-B1}
@@ -30,6 +31,11 @@ mkdir -p "$SG" "$SAVEDIR/ai" "$LV"
 rm -f "$SG"/*
 cp "$HERE/saves/$VARIANT/data.sav" "$SG/data.sav"
 cp "$HERE"/ai/cb_*.txt "$SAVEDIR/ai/"
+# Blitz's slope rule (12-11, brief-11): SLOPE=0 = on "target above the gun" reverse straight away (before), 1 = drive to a
+# firing spot the gun reaches; unset = cb_a_shooter.txt's BzSlope()
+SLOPE=${SLOPE:-}
+case "$SLOPE" in ''|0|1) ;; *) echo "SLOPE must be 0 or 1" >&2; exit 1;; esac
+[ -n "$SLOPE" ] && sed -i "s/^int BzSlope() { return [01]; }/int BzSlope() { return $SLOPE; }/" "$SAVEDIR/ai/cb_a_shooter.txt"
 # shared line-of-fire block (12-09): appended to the ground shooters' programs; LOF=0 = log only ("before")
 LOF=${LOF:-1}
 case "$LOF" in 0|1) ;; *) echo "LOF must be 0 or 1" >&2; exit 1;; esac
@@ -83,4 +89,4 @@ if [ -n "${WRECK:-}" ]; then
   sed -i '/^WreckDecay /d' "$LV/scene.txt"
   sed -i "/^Level /a WreckDecay delay=$WRECK" "$LV/scene.txt"
 fi
-echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, AIM=${AIM:-default}, BTLOG=$BTLOG, FODELAY=${FODELAY:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"
+echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, AIM=${AIM:-default}, BTLOG=$BTLOG, FODELAY=${FODELAY:-default}, SLOPE=${SLOPE:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"

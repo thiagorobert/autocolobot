@@ -10,9 +10,20 @@
 # so the shared datadir and the user-dir volcano save are untouched; it is re-installed before every game.
 # Env: UI=1 (show it), AUTOCAM=1 (engine aerial camera; built for the volcano, untested here - the
 # referee's camerafocus director is the default camera), WAIT=<s> (queue behind another game),
-# COLOBOT_LOCK, LOGS_ROOT. Logs: $LOGS_ROOT/codebattle/<variant>[-ui]-<stamp>.log (+ .time). Never commit.
+# COLOBOT_LOCK, LOGS_ROOT. Logs: $LOGS_ROOT/codebattle/<variant>[-cam][-ui][-watch]-<stamp>.log (+ .time). Never commit.
+# WATCH=1 (12-11, for UI=1 viewing): real time, i.e. game speed 1 (COLOBOT_SPEED=1; autocolobot mode runs at speed 4).
+# The fixed simulation step (5/1024 game-s) stays the same: speed only sets how many steps run per real second, so the
+# simulation is the same (12-11, COLOBOT_DETTRACE, every step: headless speed 1 at 60 frames/s = speed 4; UI on a private
+# Xvfb speed 1 = speed 4, 13,002 steps; README 4l). The default timeout becomes 3600 s real. NB a UI game is not the same
+# game as a headless one with the same seed (README 4l), but it is the same UI game on any display: pick seeds to watch
+# from a UI run.
+# The other run switches (FODELAY, LOF, AIM, IPF, WRECK, BTLOG, SLOPE) go to install_cb.sh through the environment.
 set -u
 VARIANT=${1:?variant}; N=${2:?N}; TMO=${3:-900}
+if [ "${WATCH:-0}" = 1 ]; then
+  [ -z "${3:-}" ] && TMO=3600
+  export COLOBOT_SPEED=1
+fi
 HERE=$(cd "$(dirname "$0")" && pwd)
 RT=${RT:-/workspace/autocolobot-runtime}
 COLOBOT_INSTALL=${COLOBOT_INSTALL:-$RT/install}
@@ -49,7 +60,7 @@ for i in $(seq 1 "$N"); do
   require_no_colobot
   CB_SAVEDIR=$SAVEDIR "$HERE/install_cb.sh" "$VARIANT" >/dev/null || exit 1
   stamp=$(date +%Y%m%d%H%M%S)
-  tag=""; [ "${AUTOCAM:-0}" = 1 ] && tag="$tag-cam"; [ "${UI:-0}" = 1 ] && tag="$tag-ui"
+  tag=""; [ "${AUTOCAM:-0}" = 1 ] && tag="$tag-cam"; [ "${UI:-0}" = 1 ] && tag="$tag-ui"; [ "${WATCH:-0}" = 1 ] && tag="$tag-watch"
   log=$LOGS_ROOT/codebattle/$VARIANT$tag-$stamp.log
   echo "[$(date +%T)] $VARIANT game $i/$N -> $log"
   start=$(date +%s.%N)

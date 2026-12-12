@@ -562,6 +562,128 @@ The asymmetry that decides most games is the +10° limit for the unit below, whi
 changes Blitz's character), (b) on a target above its gun drives to a flatter line instead of straight back, (c) crosses where
 the posts can't see it.
 
+### 4k. Blitz handles the slope (brief-11, the human's option (c) of §4j): 40 games, 12-11 — Hawk 29 / Blitz 11
+**The change** (`ai/cb_a_shooter.txt`, one rule, `SLOPE=0|1` at install, default 1). When `bzShoot` returns 2 (target above
+the gun's +10° body-relative limit) at a ground target, the shooter no longer backs straight off for 1 s. It drives to the
+nearest-in-time firing spot instead (`bzSlopeSpot`). The search covers rings of 14, 20, … m around the target, up to the
+range − 3 m (34 m for buildings, 45 m for armed units with the open range), at 24 bearings. A spot qualifies when the gun can
+reach the target from it, with the elevation the gun needs ≤ +6° body-relative at the centre and at ±2 m on four sides. The body
+pitch for that check comes from the terrain (`bzPitchAt`, the engine's `FloorAngle`: wheels 0.75 m ahead and 1.0 m behind). The
+spot must also be ≥ 3 m from where the shooter stands, have no building within 7 m, and have a clear line of fire (`lofClearLine`).
+Spots are ranked by the estimated drive time (`bzGoTime`: 5 m/s forward plus the turns at 144°/s, 2.5 m/s in reverse for a spot
+within 10 m behind). `bzSlopeGo` drives there for at most 8 s. It stops early at any point within range where the gun can reach
+and the line is clear, and returns 1 = firing position, 2 = timeout, 3 = target gone. With no spot, the 1-s back-off runs as
+before. After 3 drives in a row at one target that still end in r = 2, one back-off runs. Flyers are unchanged. The log lines are `CBSLOPE id= n= tid= tc= d= me= p=
+spot= r= el= go= tt=` / `… none` / `… end= dur= at= p= d=` (12 per unit), plus `slope= sfound= snone= sreach=` on the 30-s line.
+`cbotcheck` passes all six programs with SLOPE=1 and SLOPE=0.
+
+Smokes (FODELAY=0, `BTLOG=40`, 1 game each): the first version ranked spots by distance, so it chose spots behind the shooter and reversed
+to them (quick-B1: its first shooter died 12 m into a reverse drive). With the drive-time ranking, quick-B1's first shooter (r = 2
+at 32 m, pitch −4°) drove 15 m forward in 3.6 s, arrived pitched +23° and fired at 20 m (before: 0 bursts); Hawk still won
+(ko 292). quick-A1: Blitz ko 272 (a north-post trade, no r = 2).
+
+**Probe:** scripts **5447dc8**, binary master 154dc1c, same settings as §4j (FODELAY=1, LOF=1, decay 8 s, `ipf × 7`, AIM=1,
+40 entropy seeds, N = 10 per start type, rounds alternating), 0 CONCURRENT, 0 script errors.
+
+| | §4j | **§4k (slope rule)** | p |
+|---|---|---|---|
+| Hawk / Blitz | 35 / 5 | **29 / 11** (binomial p = 0.006) | Fisher vs §4j 0.16 |
+| south / north | 23 / 17 | 15 / 25 (p = 0.15) | |
+| per start: quick-A1 / quick-B1 / stock-A1 / stock-B1 | H7·B3 / H9·B1 / H9·B1 / H10 | **H7·B3 / H6·B4 / H10 / H6·B4** | |
+| Blitz wins with Blitz north (B1 starts) / south (A1) | 1 / 20, 4 / 20 | **8 / 20**, 3 / 20 | B1: 0.02; A1: 1.0 |
+| Blitz's first shooter fires at an armed enemy | 20 / 40 | **30 / 40** | 0.037 |
+| … per start (qA1 / qB1 / sA1 / sB1) | 10 / 4 / 5 / 1 | 9 / 7 / 7 / 7 | B1 starts 5/20 → 14/20: 0.01 |
+| distinct outcomes (± 3 s) / (± 0.5 s) | 22 / 35 | 23 / 36 | |
+| reasons; median game-s quick / stock | ko 39, ko-eco 1; 278 / 466 | ko 37, ko-eco 3; 285 / 439 | |
+| raids (Blitz grabber killed) | 24 (22) | 20 (15; Hawk won all 15) | |
+
+First fight (trade = both first units lost within 1 s, `ff2.py` as in §4j):
+
+| Hawk's guard at its first burst | games | guard wins | trade | Blitz wins | game: Hawk / Blitz |
+|---|---|---|---|---|---|
+| north post (A1) | 15 | 1 | **14** | 0 | 12 / 3 |
+| north, off its post | 5 | **5** | 0 | 0 | 5 / 0 |
+| south post (B1) | 5 | 2 | 0 | **3** | 2 / 3 |
+| south, off its post | 14 | 9 | 1 | **4** | 10 / 4 |
+| south, never fired | 1 | 0 | 0 | 1 | 0 / 1 |
+
+- **The needle moved on one bank only.** With Blitz north and attacking down onto the south bank (B1), its first shooter now
+  wins 8 of 20 first fights (§4j: 1 of 20). The south post lost 3 of 5 (§4j 0 of 7, p = 0.045), and off-post guards
+  failed to win 5 of 19 first fights (4 lost, 1 trade; §4j 0 of 16, p = 0.049). A first fight won by Blitz decides the game: 7 of 8. A1 (Blitz south, attacking the
+  north bank) did not change: the north post still trades (14 of 15), and Hawk's second unit then wins at home (11 of 15 trades
+  overall). Hawk wins all 17 games whose first fight the guard won.
+- **Slope drives:** 37 searches (33 at armed units, 3 at grabbers, 1 at a building), a spot every time (0 none). 31 reached
+  a firing position, 0 timed out, 6 died on the way. Spots were a median 18 m away (6–27 m), with a median estimated drive of 3.9 s.
+  Reached / searched by start: quick-B1 10 / 10, stock-B1 10 / 11, stock-A1 8 / 12, quick-A1 3 / 4. On the north bank (A1) the
+  best spot was often 6–9 m *behind* the shooter (reversing at 2.5 m/s in the guard's fire): stock-A1 213614, 7 m back, died on arrival;
+  quick-A1 214210, 9 m back, died on the way. In B1 the shooter meets r = 2 in the river bed, nose down (pitch −5 … −17°).
+  Its spots are 11–27 m away: across the bed to the foot of the south bank, where it arrives pitched up +12 … +27° at 13–22 m
+  from the guard (15 drives), or west along the bed (4 stock-B1 drives: stopped early after 2.5 s, pitch +12°, 41 m). stock-B1 213959 stopped
+  early after 1.2 s at pitch +7.9°, fired and traded.
+- First-order delay (rule 9) still decides nothing: Hawk 13/17 when its first order came later, 16/23 when earlier (p = 0.73).
+- Outliers (replay headless with `COLOBOT_SEED=<seed>`, §4l): Blitz wins quick-A1 193665190 (272), 1944361959 (273), 635081631
+  (414); stock-B1 Blitz wins in 317–516 s; quick-A1 568618465 Hawk 185 (the off-post guard kills Blitz's first shooter on a
+  9-m reverse drive).
+
+Tables: `$RT/logs/cb11/probe-{cbresult,tables,distinct,delay,firstfight,ff2,slope}.txt`, list `cb11/probe.list`; tools
+`cb11/tools/slope.py` (searches, spots, drive ends, the first shooter's firstshot), `sight.py` (which crossing lines a post can
+hit), `spots2.py` (the spot model on the engine's floor triangles).
+
+**Next option (brief-11 §3: proposed, not run; the human decides).** Hawk still wins 29/40, and the A1 half is unchanged. That half
+is decided by the north post's trade, not by the slope: Blitz's first shooter already fires in 16 of 20 A1 games.
+1. **(Recommended) Attack the north bank from out of the post's sight**, in A1 only, and keep this rule. `sight.py` (crossing
+   lines at fixed x that a post can hit within 45 m along a clear line): the north post (−16, 30) sees 11 of 31 points at x = +20 and
+   none at x ≥ +30. The south post (4, −30) sees 5 of 31 at x = −40 and none at x ≤ −50; the map is not symmetric. A shooter that crosses at x ≈ +30
+   reaches the north plateau out of the guard's fire. It then meets the guard on level ground at a range it picks, or the guard
+   comes off its post to it. North off-post guards won all 5 of their first fights here, but in 4 of them Blitz's shooter had
+   the target above its gun; on level ground the duel is even (the north-post trades). Cost: a longer route (estimated, not
+   measured: ~25 m and ~5 s more). The B1 route would need x ≤ −50, further still, so A1 only.
+2. **Hold its own bank and fire at 45 m** when the guard comes over (Hawk-like, which changes Blitz's character). In A1 the north guard
+   stays on its post, so the game would wait for Hawk's flyers and raids. Second.
+3. Smaller, within this rule: no reverse drives to a spot in the guard's line of fire (A1: 5 of 16 drives died on the way, short
+   reverses among them). This might save a few A1 first shooters but leaves the trade.
+
+### 4l. Seeded replays on screen (12-11, Chief request after the human's watch): a UI game is a different game, but a fixed one
+The human watched the three "worth watching" seeds of §4j with `DISPLAY=:0 UI=1` on §4j's scripts (3da60a8). None replayed
+the probe's game: 2022900651 quick-B1 (probe: Hawk 731) → Blitz ko 187; 1371417871 quick-A1 (Hawk 287.4) → Hawk 286;
+1735260532 quick-B1 (Hawk 188.2) → Blitz ko 147. Headless replays of the same seeds are exact (§4j, 4 of 4).
+- **Not the environment.** The UI logs' CBSTART matches the probe's (`ipfx=7 fodelay=1 fomax=3`; LOF, decay and AIM are the defaults
+  in both), and the seed line reads `(from COLOBOT_SEED)` with the right seed. Not `colobot.ini` either: the shared savedir's ini
+  (audio 0, shadow mapping off) and a fresh default one (audio 100, shadow mapping on) give the same game in both modes.
+- **The random stream differs before t = 48.** The first-order delays (rule 9: CBOT `rand()` at t = 48.44, the scripts' first
+  `rand()`) differ: 2.966 / 0.302 s headless vs 2.248 / 0.520 s on screen. CBOT `rand()` and the engine's `Math::Rand()` both
+  read the C library's `rand()`. Regenerating glibc's stream for the seed (`cb11/tools/randscan`) puts the headless delays at
+  call 1,722,787, which matches the engine's own count (`COLOBOT_DETTRACE=1`: 1,722,767 `Math::Rand` calls before that step,
+  then 20 in it). The UI game's delays are at call 1,735,586. The other two seeds: +2,362 and −116 calls.
+- **Where it parts** (`COLOBOT_DETTRACE=1`, one UI game on a private Xvfb `:93` against the headless game; `cb11/xtrace.sh`,
+  `cb11/tools/detcmp.py`):
+  - Start-up is identical: the same `rand()` count (4,976 calls by step 11), objects and particles.
+  - From **step 12** (t = 0.054 s) the particle state hash differs (positions, speeds or ages), with the same particle count and
+    the same `rand()` count.
+  - At **step 393** (t = 1.91 s) one particle lives on in the UI game (506 vs 505). From step 394 the UI game draws one extra
+    `Math::Rand` per step (the wind jitter that every world particle draws each step). More follow: +9,162 calls by t = 4.9 s
+    and +12,767 at t = 48.44.
+  - The objects stay identical until **t = 48.75**, the first step after the two different first-order delays.
+  So it is the headless mode itself (null graphics device, stub sound that returns channel 0, no window/input), acting through
+  the particle simulation. The exact particle path is not pinned yet: that needs a per-particle trace, i.e. an engine change.
+- **A UI game is reproducible.** The human's run on `:0` (real GPU, fullscreen 2560x1440) and the Xvfb run (software, 1920x1080)
+  give **the same game**: the same delays (2.248 / 0.520), the same losses at 104.1 and 167.2 s, the same `CBRESULT … t=187.2`
+  line. Xvfb at 1920x1080 and at 1368x768 match at every step (19,244 steps, 94 game-s: `rand()` count, object and particle hashes).
+  The game speed doesn't matter either, headless or UI: headless with `COLOBOT_MAX_FPS=60` (13.7 steps per frame) and with
+  `COLOBOT_SPEED=1 COLOBOT_MAX_FPS=60` (3.4 steps per frame) match plain headless at every step (19,533 steps), and UI at speed 1
+  matches UI at speed 4 at every step (13,002 steps, 63 game-s).
+- **Exact rule until the engine is fixed:**
+  - `COLOBOT_SEED=<n> tools/run_cb.sh <start> 1 900` replays a **headless** probe game exactly, on the same binary (154dc1c),
+    from the same scripts (the probe's snapshot tree or commit), with the same switches.
+  - With `UI=1` the same seed gives a different but fixed game, the same on any display, resolution or speed. So a seed "worth
+    watching" must be picked from a **UI** run. The agent can screen seeds with `UI=1` on a private Xvfb (`cb11/xtrace.sh xvfb
+    <name> <timeout>`, one game ~1 min); what it sees there is what `:0` shows.
+- **Proposed engine fix (not applied; the Chief takes it to the human).** (1) Re-seed `rand()` with the game's seed at the
+  mission's first simulation step. That removes start-up differences, but not this one, which happens in-game. (2) Find the
+  particle path that differs (a per-particle DETTRACE on Xvfb vs headless, then a code fix), or move the particle system's own
+  per-step draws (the wind jitter above) to their own generator, as for the ray particles since worker-08. Then a particle's
+  lifetime no longer shifts the game's stream. (2) is the one that makes the UI and headless games the same.
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`
@@ -576,6 +698,7 @@ tools/cbotcheck/build.sh && tools/cbotcheck/cbotcheck ai/*.txt     # offline com
 #   the ai/shared/ blocks that install_cb.sh appends; installed copies: CB_SAVEDIR=/tmp/cbchk/codebattle/save tools/install_cb.sh
 #   quick-A1 && tools/cbotcheck/cbotcheck /tmp/cbchk/codebattle/save/ai/cb_*.txt; IPF=<factor> AIM=0|1|2 also apply here and to run_cb.sh;
 #   12-11: FODELAY=0|1 (first-order delay, default on) and BTLOG=<n> (log-only burst timing, default 0 = off) too.
+#   12-11 (brief-11): SLOPE=0|1 (Blitz's shooter drives to a firing spot on a target above its gun, §4k; default 1).
 #   Language questions: tools/cbotcheck/cbotcheck --run <file> runs every non-method extern void offline)
 # smoke: 1 headless game per side assignment (~0.5-4 min real each)
 tools/run_cb.sh quick-A1 1 900; tools/run_cb.sh quick-B1 1 900
@@ -587,6 +710,9 @@ python3 -I tools/factoryblock.py $RT/logs/codebattle/*.log         # factories t
 WRECK=0 tools/run_cb.sh stock-B1 1 900       # stock wrecks (they stay); WRECK=<s> = another decay delay
 # show it: FULLSCREEN at the native mode (AGENT.md rule); the referee directs the camera
 DISPLAY=:0 UI=1 tools/run_cb.sh quick-A1 1 900       # AUTOCAM=1 also works but is tuned for the volcano
+# a seed replays exactly only in the same mode: headless = the probe's game, UI = another (fixed) game; pick seeds to
+#   show from a UI run (private Xvfb, §4l), never from a headless probe
+WATCH=1 DISPLAY=:0 UI=1 tools/run_cb.sh quick-A1 1   # real time (game speed 1, default timeout 3600 s): the same game as speed 4 (§4l)
 ```
 
 - **Headless** = `--resolution 1368x768 -headless`. **UI** = `--resolution <xrandr current mode>` without
