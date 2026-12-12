@@ -3,8 +3,9 @@
 
 The referee (ai/cb_referee.txt) writes one line per game:
   [INFO]: time: <gt>, msg: CBRESULT winner=<1|2|0> reason=<wipe|ko|timeout> t=<game s> T1 ... | T2 ... score1= score2=
-and each base program writes "CBTEAM team=<n> side=<A|B> strategy=..." at its start, so a game's winner
-is mapped to a STRATEGY (A or B) whichever side it played. Fallbacks, in order: "YOU WIN" = team 1 won,
+and each base program writes "CBTEAM team=<n> side=<A|B|C> strategy=..." at its start, so a game's winner
+is mapped to a STRATEGY (A = Blitz, B = Hawk, C = Thieves) whichever side it played. The T1/T2/winner columns
+show the strategy LETTER; (12-12) the "won" column and the summary name the winning strategy in words. Fallbacks, in order: "YOU WIN" = team 1 won,
 "YOU LOSE" = team 2 won (the scene's backup EndMissionTake; only if the referee did not report); else
 no result (TIMEDOUT / crash / closed window). Only "time: ..., msg:" lines are read (message() is also
 echoed by the display-text logger without the time).
@@ -34,7 +35,7 @@ def kv(s):
 
 
 def parse(path):
-    g = {'file': path, 'side': {}, 'winner': None, 'reason': None, 't': None, 'units': {1: 0, 2: 0},
+    g = {'file': path, 'side': {}, 'strat': {}, 'winner': None, 'reason': None, 't': None, 'units': {1: 0, 2: 0},
          'lost': {1: 0, 2: 0}, 'serr': 0, 'serr_txt': [], 'real': None, 'conc': False, 'end': '',
          'fps': [], 'stat': None, 'research': {}, 'built': {1: 0, 2: 0}, 'rbuilt': {}, 'blk': {1: 0.0, 2: 0.0},
          'blk0': {}, 'err': {1: 0, 2: 0}, 'fdead': {1: 0, 2: 0}, 'wf': {}, 'acfact': False, 'tlast': 0.0}
@@ -46,6 +47,7 @@ def parse(path):
                 d = kv(rest)
                 if tag == 'CBTEAM':
                     g['side'][int(d['team'])] = d.get('side', '?')
+                    g['strat'][int(d['team'])] = d.get('strategy', '?').capitalize()
                     g['research'][int(d['team'])] = 'sh%s tr%s wi%s' % (d.get('shooter', '?'), d.get('tracked', '?'), d.get('winged', '?'))
                 elif tag == 'CBUNIT':
                     g['units'][int(d.get('team', 0)) or 0] = g['units'].get(int(d.get('team', 0)), 0) + 1
@@ -110,6 +112,7 @@ def parse(path):
         g['wside'] = 'draw'
     else:
         g['wside'] = g['side'].get(w, '?')
+    g['won'] = {'-': '-', 'draw': 'draw'}.get(g['wside'], g['strat'].get(w, '?'))
     return g
 
 
@@ -120,7 +123,7 @@ def main(argv):
     games = [parse(p) for p in argv]
     cols = ['game', 'T1', 'T2', 'winner', 'reason', 'game_s', 'real_s', 'units1', 'units2', 'lost1', 'lost2',
             'built1', 'built2', 'blk1', 'blk2', 'err1', 'err2', 'fdead1', 'fdead2', 'wf1', 'wf2',
-            'serr', 'fps', 'conc', 'research']
+            'serr', 'fps', 'conc', 'research', 'won']
 
     def opt(v, fmt='%s'):
         return '-' if v is None else fmt % v
@@ -136,7 +139,7 @@ def main(argv):
                      opt(g['err'].get(1) if g['acfact'] else None), opt(g['err'].get(2) if g['acfact'] else None),
                      g['fdead'][1], g['fdead'][2], opt(g['wf'].get(1)), opt(g['wf'].get(2)),
                      g['serr'], '%.0f' % statistics.median(g['fps']) if g['fps'] else '-',
-                     '!' if g['conc'] else '', ' / '.join(g['research'].get(t, '?') for t in (1, 2))])
+                     '!' if g['conc'] else '', ' / '.join(g['research'].get(t, '?') for t in (1, 2)), g['won']])
     sep = '\t' if tsv else '  '
     print(sep.join(cols))
     for r in rows:
@@ -160,6 +163,15 @@ def main(argv):
             on1 = [g for g in valid if g['side'].get(1) == s]
             if on1:
                 print('  %s as team 1 (Blue, south): %d games, %s won %d' % (s, len(on1), s, sum(1 for g in on1 if g['wside'] == s)))
+        # (12-12) by name, any pairing: wins per strategy, and per strategy as team 1 (south) / team 2 (north)
+        names = sorted({n for g in valid for n in g['strat'].values()})
+        print('  by name: ' + ', '.join('%s %d' % (n, sum(1 for g in valid if g['won'] == n)) for n in names)
+              + ', draws %d, no result %d' % (d, n))
+        for nm in names:
+            for t, where in ((1, 'south'), (2, 'north')):
+                on = [g for g in valid if g['strat'].get(t) == nm]
+                if on:
+                    print('  %s as team %d (%s): %d games, won %d' % (nm, t, where, len(on), sum(1 for g in on if g['won'] == nm)))
 
 
 if __name__ == '__main__':

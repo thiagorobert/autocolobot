@@ -5,20 +5,26 @@
 #   $CB_SAVEDIR/ai/cb_*.txt                                 <- ai/cb_*.txt   (script1= and factory() programs)
 #                                                              + ai/shared/cb_lof.txt + cb_range.txt + cb_aim.txt + cb_btime.txt
 #                                                                appended to the ground shooters
-#                                                              + ai/shared/cb_flee.txt appended to both bases
-#                                                              + ai/shared/cb_fodelay.txt appended to both bases and the referee
-#                                                              + ai/shared/cb_ipf.txt appended to all six programs
+#                                                              + ai/shared/cb_flee.txt appended to the bases
+#                                                              + ai/shared/cb_fodelay.txt appended to the bases and the referee
+#                                                              + ai/shared/cb_ipf.txt appended to every program
+#                                                              + (12-12) cb_c_shooter.txt = the installed cb_a_shooter.txt
+#                                                                with the Thieves' log tag (CBC) and entry CB_C_Shooter
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
-#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] install_cb.sh <stock-A1|stock-B1|quick-A1|quick-B1>
+#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [HEIST=0|1] [THTARGET=1|2]
+#   install_cb.sh <stock|quick>-<A1|B1|CA|AC|CB|BC>
+#   (A1/B1 = Blitz vs Hawk with Blitz / Hawk as team 1; 12-12: XY = team 1 strategy X vs team 2 strategy Y, C = Thieves)
 #   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's;
 #    IPF: the scripts' instructions-per-step factor, unset = cb_ipf.txt's default; AIM: burst-rise aim mode, unset = cb_aim.txt's;
 #    BTLOG: log-only burst timing, the first n shoot calls per ground shooter, 0/unset = off;
 #    FODELAY: seeded random delay (0-3 s) before each team's first factory order, unset = cb_fodelay.txt's default (1 = on);
-#    SLOPE: Blitz's shooter on "target above the gun", 1 = drive to a firing spot, 0 = back off (before), unset = BzSlope()'s)
+#    SLOPE: Blitz's shooter on "target above the gun", 1 = drive to a firing spot, 0 = back off (before), unset = BzSlope()'s;
+#    HEIST / THTARGET: (12-12) the Thieves' opening heist on/off (ThHeist()) and its target rule (ThTarget(): 1 = the enemy
+#           grabber's own cell first, 2 = loose cells and the PowerPlant's cell only), unset = the file's)
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-VARIANT=${1:?variant: stock-A1 stock-B1 quick-A1 quick-B1}
+VARIANT=${1:?variant: <stock|quick>-<A1|B1|CA|AC|CB|BC>}
 RT=${RT:-/workspace/autocolobot-runtime}
 SAVEDIR=${CB_SAVEDIR:-$RT/codebattle/save}
 [ -f "$HERE/saves/$VARIANT/data.sav" ] || { echo "no save $HERE/saves/$VARIANT/data.sav" >&2; exit 1; }
@@ -36,6 +42,12 @@ cp "$HERE"/ai/cb_*.txt "$SAVEDIR/ai/"
 SLOPE=${SLOPE:-}
 case "$SLOPE" in ''|0|1) ;; *) echo "SLOPE must be 0 or 1" >&2; exit 1;; esac
 [ -n "$SLOPE" ] && sed -i "s/^int BzSlope() { return [01]; }/int BzSlope() { return $SLOPE; }/" "$SAVEDIR/ai/cb_a_shooter.txt"
+# (12-12, brief-12) the Thieves' heist: HEIST=0|1 (ThHeist()), THTARGET=1|2 (ThTarget()); unset = cb_c_base.txt's
+HEIST=${HEIST:-}; THTARGET=${THTARGET:-}
+case "$HEIST" in ''|0|1) ;; *) echo "HEIST must be 0 or 1" >&2; exit 1;; esac
+case "$THTARGET" in ''|1|2) ;; *) echo "THTARGET must be 1 or 2" >&2; exit 1;; esac
+[ -n "$HEIST" ] && sed -i "s/^int ThHeist() { return [01]; }/int ThHeist() { return $HEIST; }/" "$SAVEDIR/ai/cb_c_base.txt"
+[ -n "$THTARGET" ] && sed -i "s/^int ThTarget() { return [12]; }/int ThTarget() { return $THTARGET; }/" "$SAVEDIR/ai/cb_c_base.txt"
 # shared line-of-fire block (12-09): appended to the ground shooters' programs; LOF=0 = log only ("before")
 LOF=${LOF:-1}
 case "$LOF" in 0|1) ;; *) echo "LOF must be 0 or 1" >&2; exit 1;; esac
@@ -56,14 +68,14 @@ for f in cb_a_shooter.txt cb_b_guard.txt; do
   # shared burst timing, log only (12-11, brief-09 §3): BTLOG=<n> logs the first n shoot calls per unit (0/unset = off)
   sed "s/^int BtLogN() { return [0-9]*; }/int BtLogN() { return $BTLOG; }/" "$HERE/ai/shared/cb_btime.txt" >> "$SAVEDIR/ai/$f"
 done
-# shared grabber flee rule (12-10, brief-06): appended to both base programs (each has its own on/off switch)
-for f in cb_a_base.txt cb_b_base.txt; do
+# shared grabber flee rule (12-10, brief-06): appended to the base programs (each has its own on/off switch; 12-12 + Thieves)
+for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
   cat "$HERE/ai/shared/cb_flee.txt" >> "$SAVEDIR/ai/$f"
 done
 # shared first-order delay (12-11, brief-09 §4): both bases (the rule) and the referee (CBSTART fodelay=); FODELAY=0 = off
 FODELAY=${FODELAY:-}
 case "$FODELAY" in ''|0|1) ;; *) echo "FODELAY must be 0 or 1" >&2; exit 1;; esac
-for f in cb_a_base.txt cb_b_base.txt cb_referee.txt; do
+for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt cb_referee.txt; do
   if [ -n "$FODELAY" ]; then
     sed "s/^int FoDelayOn() { return [01]; }/int FoDelayOn() { return $FODELAY; }/" "$HERE/ai/shared/cb_fodelay.txt" >> "$SAVEDIR/ai/$f"
   else
@@ -81,6 +93,10 @@ for f in "$HERE"/ai/cb_*.txt; do
     cat "$HERE/ai/shared/cb_ipf.txt" >> "$SAVEDIR/ai/$(basename "$f")"
   fi
 done
+# (12-12, brief-12) the Thieves' units run Blitz's WheeledShooter program, every switch and shared block included, under
+# their own log tag: "CBA unit" -> "CBC unit", CBUNIT side=A -> side=C, entry CB_A_Shooter -> CB_C_Shooter
+sed -e 's/"CBA unit /"CBC unit /g' -e 's/CBUNIT side=A /CBUNIT side=C /' -e 's/CB_A_Shooter/CB_C_Shooter/' \
+  "$SAVEDIR/ai/cb_a_shooter.txt" > "$SAVEDIR/ai/cb_c_shooter.txt"
 cp -r "$HERE/level/levels/battles/chapter001/level004/." "$LV/"
 # wreck decay (12-09, engine scene line "WreckDecay delay=<game-s>"): WRECK=<s> overrides the scene's value,
 # WRECK=0 = stock (wrecks of destroyed bots stay for good); unset = whatever scene.txt says
@@ -89,4 +105,4 @@ if [ -n "${WRECK:-}" ]; then
   sed -i '/^WreckDecay /d' "$LV/scene.txt"
   sed -i "/^Level /a WreckDecay delay=$WRECK" "$LV/scene.txt"
 fi
-echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, AIM=${AIM:-default}, BTLOG=$BTLOG, FODELAY=${FODELAY:-default}, SLOPE=${SLOPE:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"
+echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, AIM=${AIM:-default}, BTLOG=$BTLOG, FODELAY=${FODELAY:-default}, SLOPE=${SLOPE:-default}, HEIST=${HEIST:-default}, THTARGET=${THTARGET:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"
