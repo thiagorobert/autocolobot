@@ -57,6 +57,18 @@ namespace Gfx
 const float FOG_HSUP    = 10.0f;
 const float FOG_HINF    = 100.0f;
 
+// Autocolobot (2026-12-12): every random draw of the particle system (the simulation in FrameParticle, a particle's
+// spin when created, the sparks particles spawn) comes from its own generator (Math::VisualRand), not rand(): how
+// many draws a step makes depends on which particles live, and that differs between a game with a window and a
+// headless one (codebattle README §4l: one smoke particle lived a step longer at t=1.9 s, one wind draw more per
+// step). On rand() that shifted the game's and CBOT's random numbers; now the same seed plays the same game in both.
+// The particles that hit objects (the guns' PARTIGUN*, the phazer's PARTITRACK11) draw only their wind drift here,
+// at wind sensitivity 0. Original: Math::Rand() and rand().
+static float PartRand()
+{
+    return Math::VisualRand(Math::VisualStream::Particle);
+}
+
 
 //! Check if an object is a destroyable enemy
 static bool IsAlien(ObjectType type)
@@ -174,7 +186,7 @@ static char RandomLetter()
         for(char c = '0'; c <= '9'; c++) for(int i = 0; i < 4; i++) chars.push_back(c);
     }
 
-    return chars[rand()%chars.size()];
+    return chars[static_cast<size_t>(PartRand()*chars.size()) % chars.size()];   // Autocolobot: was rand()
 }
 
 /** Returns the channel of the particle created or -1 on error. */
@@ -329,7 +341,7 @@ int CParticle::CreateParticle(Math::Vector pos, Math::Vector speed, Math::Point 
             if ( type == PARTIEXPLOT ||
                  type == PARTIEXPLOO )
             {
-                m_particle[i].angle = Math::Rand()*Math::PI*2.0f;
+                m_particle[i].angle = PartRand()*Math::PI*2.0f;
             }
 
             if ( type == PARTIGUN1 ||
@@ -452,7 +464,7 @@ int CParticle::CreateFrag(Math::Vector pos, Math::Vector speed,
             m_triangle[i].triangle[2].normal.z = n.z;
 
             if (type == PARTIFRAG)
-                m_particle[i].angle = Math::Rand()*Math::PI*2.0f;
+                m_particle[i].angle = PartRand()*Math::PI*2.0f;
 
             return i | ((m_particle[i].uniqueStamp&0xffff)<<16);
         }
@@ -824,7 +836,7 @@ void CParticle::FrameParticle(float rTime)
 
         if (m_particle[i].sheet == SH_WORLD)
         {
-            float h = rTime*m_particle[i].windSensitivity*Math::Rand()*2.0f;
+            float h = rTime*m_particle[i].windSensitivity*PartRand()*2.0f;
             m_particle[i].pos += wind*h;
         }
 
@@ -1015,7 +1027,7 @@ void CParticle::FrameParticle(float rTime)
             }
 
             m_particle[i].zoom = 1.0f-progress;
-            m_particle[i].angle = Math::Rand()*Math::PI*2.0f;
+            m_particle[i].angle = PartRand()*Math::PI*2.0f;
 
             ts.x = 0.125f;
             ts.y = 0.750f;
@@ -1148,9 +1160,9 @@ void CParticle::FrameParticle(float rTime)
                         speed.z = 0.0f;
                         speed.y = 0.0f;
                         Math::Point dim;
-                        dim.x = Math::Rand()*6.0f+6.0f;
+                        dim.x = PartRand()*6.0f+6.0f;
                         dim.y = dim.x;
-                        float duration = Math::Rand()*1.0f+1.0f;
+                        float duration = PartRand()*1.0f+1.0f;
                         float mass = 0.0f;
                         CreateParticle(pos, speed, dim, PARTIEXPLOG1, duration, mass, 1.0f);
 
@@ -1158,13 +1170,13 @@ void CParticle::FrameParticle(float rTime)
                         int total = static_cast<int>(2.0f*m_engine->GetParticleDensity());
                         for (int j = 0; j < total; j++)
                         {
-                            speed.x = (Math::Rand()-0.5f)*20.0f;
-                            speed.z = (Math::Rand()-0.5f)*20.0f;
-                            speed.y = Math::Rand()*20.0f;
+                            speed.x = (PartRand()-0.5f)*20.0f;
+                            speed.z = (PartRand()-0.5f)*20.0f;
+                            speed.y = PartRand()*20.0f;
                             dim.x = 1.0f;
                             dim.y = dim.x;
-                            duration = Math::Rand()*1.0f+1.0f;
-                            mass = Math::Rand()*10.0f+15.0f;
+                            duration = PartRand()*1.0f+1.0f;
+                            mass = PartRand()*10.0f+15.0f;
                             CreateParticle(pos, speed, dim, PARTIEXPLOG1, duration, mass, 1.0f);
                         }
                     }
@@ -1228,9 +1240,9 @@ void CParticle::FrameParticle(float rTime)
                         speed.z = 0.0f;
                         speed.y = 0.0f;
                         Math::Point dim;
-                        dim.x = Math::Rand()*6.0f+6.0f;
+                        dim.x = PartRand()*6.0f+6.0f;
                         dim.y = dim.x;
-                        float duration = Math::Rand()*1.0f+1.0f;
+                        float duration = PartRand()*1.0f+1.0f;
                         float mass = 0.0f;
                         CreateParticle(pos, speed, dim, PARTIEXPLOG1, duration, mass, 1.0f);
 
@@ -1238,13 +1250,13 @@ void CParticle::FrameParticle(float rTime)
                         int total = static_cast<int>(2.0f*m_engine->GetParticleDensity());
                         for (int j = 0; j < total; j++)
                         {
-                            speed.x = (Math::Rand()-0.5f)*20.0f;
-                            speed.z = (Math::Rand()-0.5f)*20.0f;
-                            speed.y = Math::Rand()*20.0f;
+                            speed.x = (PartRand()-0.5f)*20.0f;
+                            speed.z = (PartRand()-0.5f)*20.0f;
+                            speed.y = PartRand()*20.0f;
                             dim.x = 1.0f;
                             dim.y = dim.x;
-                            duration = Math::Rand()*1.0f+1.0f;
-                            mass = Math::Rand()*10.0f+15.0f;
+                            duration = PartRand()*1.0f+1.0f;
+                            mass = PartRand()*10.0f+15.0f;
                             CreateParticle(pos, speed, dim, PARTIEXPLOG1, duration, mass, 1.0f);
                         }
                     }
@@ -1307,7 +1319,7 @@ void CParticle::FrameParticle(float rTime)
                 }
             }
 
-            m_particle[i].angle = Math::Rand()*Math::PI*2.0f;
+            m_particle[i].angle = PartRand()*Math::PI*2.0f;
             m_particle[i].zoom = 1.0f-progress;
 
             ts.x = 0.125f;
@@ -1383,9 +1395,9 @@ void CParticle::FrameParticle(float rTime)
                         speed.z = 0.0f;
                         speed.y = 0.0f;
                         Math::Point dim;
-                        dim.x = Math::Rand()*4.0f+2.0f;
+                        dim.x = PartRand()*4.0f+2.0f;
                         dim.y = dim.x;
-                        float duration = Math::Rand()*0.7f+0.7f;
+                        float duration = PartRand()*0.7f+0.7f;
                         float mass = 0.0f;
                         CreateParticle(pos, speed, dim, PARTIEXPLOG2, duration, mass, 1.0f);
                     }
@@ -1418,9 +1430,9 @@ void CParticle::FrameParticle(float rTime)
                         speed.z = 0.0f;
                         speed.y = 0.0f;
                         Math::Point dim;
-                        dim.x = Math::Rand()*4.0f+2.0f;
+                        dim.x = PartRand()*4.0f+2.0f;
                         dim.y = dim.x;
-                        float duration = Math::Rand()*0.7f+0.7f;
+                        float duration = PartRand()*0.7f+0.7f;
                         float mass = 0.0f;
                         CreateParticle(pos, speed, dim, PARTIEXPLOG2, duration, mass, 1.0f);
                     }
@@ -1433,7 +1445,7 @@ void CParticle::FrameParticle(float rTime)
                 }
             }
 
-            m_particle[i].angle = Math::Rand()*Math::PI*2.0f;
+            m_particle[i].angle = PartRand()*Math::PI*2.0f;
             m_particle[i].zoom = 1.0f-progress;
 
             ts.x = 0.125f;
@@ -1800,7 +1812,7 @@ void CParticle::FrameParticle(float rTime)
 
             m_particle[i].intensity = 1.0f-progress;
 
-            ts.x = 0.750f+(rand()%2)*0.125f;
+            ts.x = 0.750f+(static_cast<int>(PartRand()*2.0f)%2)*0.125f;   // Autocolobot: was rand()%2
             ts.y = 0.875f;
             ti.x = ts.x+0.125f;
             ti.y = ts.y+0.125f;
@@ -1960,7 +1972,7 @@ void CParticle::FrameParticle(float rTime)
                 pos = m_particle[i].pos;
                 Math::Vector speed = Math::Vector(0.0f, 0.0f, 0.0f);
                 Math::Point dim;
-                dim.x = 1.0f*(Math::Rand()*0.8f+0.6f);
+                dim.x = 1.0f*(PartRand()*0.8f+0.6f);
                 dim.y = dim.x;
                 CreateParticle(pos, speed, dim, PARTIGAS, 0.5f);
             }
@@ -1987,19 +1999,19 @@ void CParticle::FrameParticle(float rTime)
                 for (int j = 0; j < total; j++)
                 {
                     Math::Vector speed;
-                    speed.x = (Math::Rand()-0.5f)*20.0f;
-                    speed.y = (Math::Rand()-0.5f)*20.0f;
-                    speed.z = (Math::Rand()-0.5f)*20.0f;
+                    speed.x = (PartRand()-0.5f)*20.0f;
+                    speed.y = (PartRand()-0.5f)*20.0f;
+                    speed.z = (PartRand()-0.5f)*20.0f;
                     CreateParticle(pos, speed, dim, PARTIORGANIC2, duration, mass);
                 }
                 total = static_cast<int>((5.0f*m_engine->GetParticleDensity()));
                 for (int j = 0; j < total; j++)
                 {
                     Math::Vector speed;
-                    speed.x = (Math::Rand()-0.5f)*20.0f;
-                    speed.y = (Math::Rand()-0.5f)*20.0f;
-                    speed.z = (Math::Rand()-0.5f)*20.0f;
-                    duration *= Math::Rand()+0.8f;
+                    speed.x = (PartRand()-0.5f)*20.0f;
+                    speed.y = (PartRand()-0.5f)*20.0f;
+                    speed.z = (PartRand()-0.5f)*20.0f;
+                    duration *= PartRand()+0.8f;
                     CreateTrack(pos, speed, dim, PARTITRACK4, duration, mass, duration*0.2f, dim.x*2.0f);
                 }
                 continue;
@@ -2154,11 +2166,11 @@ void CParticle::FrameParticle(float rTime)
             if (progress >= 1.0f)
             {
                 m_particle[i].time = 0.0f;
-                m_particle[i].duration = 0.5f+Math::Rand()*2.0f;
-                m_particle[i].pos.x = m_particle[i].speed.x + (Math::Rand()-0.5f)*m_particle[i].mass;
-                m_particle[i].pos.y = m_particle[i].speed.y + (Math::Rand()-0.5f)*m_particle[i].mass;
-                m_particle[i].pos.z = m_particle[i].speed.z + (Math::Rand()-0.5f)*m_particle[i].mass;
-                m_particle[i].dim.x = 0.5f+Math::Rand()*1.5f;
+                m_particle[i].duration = 0.5f+PartRand()*2.0f;
+                m_particle[i].pos.x = m_particle[i].speed.x + (PartRand()-0.5f)*m_particle[i].mass;
+                m_particle[i].pos.y = m_particle[i].speed.y + (PartRand()-0.5f)*m_particle[i].mass;
+                m_particle[i].pos.z = m_particle[i].speed.z + (PartRand()-0.5f)*m_particle[i].mass;
+                m_particle[i].dim.x = 0.5f+PartRand()*1.5f;
                 m_particle[i].dim.y = m_particle[i].dim.x;
                 progress = 0.0f;
             }
@@ -3010,7 +3022,7 @@ void CParticle::DrawParticleFog(int i)
 
 // Autocolobot (2026-12-10): the jitter of ray particles (lightning, the flyer's beams) is drawn per rendered frame, so
 // it uses its own generator, not rand(): a game with a UI then draws the same game random numbers as a headless one,
-// and with the fixed step (COLOBOT_FIXED_STEP) a seeded game replays exactly at any frame rate. Original: Math::Rand().
+// and with the fixed step (COLOBOT_FIXED_STEP) a seeded game replays exactly at any frame rate. Original: PartRand().
 static float RenderRand()
 {
     static unsigned int state = 0x2545F491u;
@@ -3154,7 +3166,7 @@ void CParticle::DrawParticleRay(int i)
             Math::Point texInf = m_particle[i].texInf;
             Math::Point texSup = m_particle[i].texSup;
 
-            int r = rand() % 16;
+            int r = static_cast<int>(RenderRand()*16.0f) % 16;   // Autocolobot (2026-12-12): was rand() % 16, per drawn frame
             texInf.x += 0.25f*(r/4);
             texSup.x += 0.25f*(r/4);
             if (r % 2 < 1 && adv > 0.0f && m_particle[i].type != PARTIRAY1)
@@ -3840,6 +3852,19 @@ unsigned long long CParticle::AcStateHash(int& count) const
         mix(&m_particle[i].speed, sizeof(Math::Vector)); mix(&m_particle[i].time, sizeof(float));
     }
     return h;
+}
+
+void CParticle::AcDumpState(long long step) const
+{
+    for (int i = 0; i < MAXPARTICULE*MAXPARTITYPE; i++)
+    {
+        if (!m_particle[i].used) continue;
+        const Particle& p = m_particle[i];
+        GetLogger()->Info("ACDETP n=%lld slot=%d type=%d sheet=%d pos=%.6f,%.6f,%.6f speed=%.6f,%.6f,%.6f time=%.6f dur=%.6f "
+                          "mass=%.3f link=%d father=%d\n", step, i, static_cast<int>(p.type), p.sheet,
+                          p.pos.x, p.pos.y, p.pos.z, p.speed.x, p.speed.y, p.speed.z, p.time, p.duration, p.mass,
+                          p.objLink != nullptr ? p.objLink->GetID() : -1, p.objFather != nullptr ? p.objFather->GetID() : -1);
+    }
 }
 
 void CParticle::CutObjectLink(CObject* obj)

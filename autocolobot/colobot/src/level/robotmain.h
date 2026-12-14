@@ -665,6 +665,7 @@ protected:
     long long       m_acStatusReal0 = 0;           // Autocolobot: real (wall) time at the last ACSTATUS, ns
     long long       m_acStatusGame0 = 0;           // Autocolobot: exact game time (CApplication) at the last ACSTATUS, ns
     double          m_gameTimeCarry = 0.0;         // Autocolobot: m_gameTime's float rounding, carried (COLOBOT_CLOCK_CARRY)
+    bool            m_acReseedPending = false;     // Autocolobot: a mission was created; its first step re-seeds rand()
     double          m_acGameTimeExact = 0.0;       // Autocolobot: the exact (double) sum of the steps since the level loaded, from
                                                    // the level's start time (ACSTATUS clk= = m_gameTime - this; log only)
     float           m_acGameTime0 = 0.0f;   // Autocolobot web: m_gameTime when the level finished loading (the save restores m_gameTime)

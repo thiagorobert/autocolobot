@@ -48,6 +48,15 @@ CTaskExecutorObjectImpl::~CTaskExecutorObjectImpl()
 
 bool CTaskExecutorObjectImpl::EventProcess(const Event &event)
 {
+    // Autocolobot (2026-12-12): simulation steps only. In a mission every other event (EVENT_UPDINTERFACE when a
+    // script's camerafocus() changes the selection; in a game with a window mouse and window events) reaches every unit
+    // (CRobotMain::EventObject) between two steps, at a frame boundary, and EndedTask() there could reap a task that had
+    // just finished: the script then went on a step earlier than when the next step reaps it. Frame boundaries fall
+    // between steps by wall-clock timing (the fixed step runs as many steps per frame as fit), so that made a seeded
+    // game depend on frame timing and, with a window, on the mouse. No task reads other events. Original: EndedTask()
+    // and the tasks on every event.
+    if (event.type != EVENT_FRAME) return true;
+
     // NOTE: This function CAN'T BE CALLED BETWEEN CTask::EventProcess AND CScriptFunctions::Process, otherwise weird stuff may happen to scripts (they'll be stuck executing the same task over and over again)
     EndedTask();
 
