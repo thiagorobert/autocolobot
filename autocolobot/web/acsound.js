@@ -23,19 +23,21 @@
 (function () {
   'use strict';
 
+  // Bus gains set from the duel's event log (sound/offline_mix.py, one category at a time): shots and their hits
+  // at the same loudness, alerts and machinery ~10 dB under them, engines a bed.
   // Categories: bus gain (dB), priority (higher wins a voice), max simultaneous voices,
   // minimum interval between two starts of the same sound (s), distance model scale.
   const CATS = {
-    weapon:    { db:  -3, prio: 6, max: 6, gap: 0.045, near: 1.0 },
+    weapon:    { db:   3, prio: 6, max: 6, gap: 0.045, near: 1.0 },
     explosion: { db:   0, prio: 8, max: 5, gap: 0.060, near: 1.6 },
-    impact:    { db:  -5, prio: 5, max: 5, gap: 0.050, near: 1.0 },
+    impact:    { db:  -9, prio: 5, max: 5, gap: 0.050, near: 1.0 },
     shield:    { db:  -6, prio: 5, max: 2, gap: 0.100, near: 1.0 },
     engine:    { db: -12, prio: 2, max: 8, gap: 0.000, near: 0.8 },
-    building:  { db:  -9, prio: 3, max: 5, gap: 0.080, near: 1.0 },
+    building:  { db: -11, prio: 3, max: 5, gap: 0.080, near: 1.0 },
     creature:  { db:  -8, prio: 4, max: 4, gap: 0.080, near: 1.0 },
     human:     { db:  -8, prio: 3, max: 3, gap: 0.050, near: 0.8 },
     ambient:   { db: -10, prio: 1, max: 3, gap: 0.100, near: 1.0 },
-    ui:        { db: -10, prio: 7, max: 3, gap: 0.100, near: 1.0 },
+    ui:        { db: -17, prio: 7, max: 3, gap: 0.100, near: 1.0 },
   };
   // SoundType (sound/sound_type.h) -> category
   const CAT_OF = {};

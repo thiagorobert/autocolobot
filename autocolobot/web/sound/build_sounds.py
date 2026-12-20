@@ -46,6 +46,9 @@ CAT_OF = {i: c for c, ids in CATS.items() for i in ids}
 TARGET = {'weapon': -17.0, 'explosion': -15.0, 'impact': -18.0, 'shield': -19.0, 'engine': -20.0, 'building': -20.0,
           'creature': -19.0, 'human': -20.0, 'ambient': -21.0, 'ui': -20.0, 'stinger': -17.0, 'bed': -24.0}
 PEAK_DB = -1.0
+# Per-sound trims (dB) after the category target: stock loops that are nearly all sub-bass (the derrick, the
+# building rumble, the repair hum) reach the target only by a level that swamps the mix's lows.
+TRIM_DB = {15: -8.0, 18: -6.0, 38: -6.0}
 MUSIC_TARGET = -18.0   # the loudest 3 s
 # Vorbis quality: loops and long beds lower, transients higher.
 QUALITY = {'weapon': 4, 'explosion': 4, 'impact': 4, 'stinger': 4, 'music': 3}
@@ -89,7 +92,7 @@ def main():
                 x = x - np.mean(x, axis=0)           # the 8-bit stock files carry a DC offset
                 src = 'stock'
             before = al.loudness(x, rate)
-            gain = 10 ** ((TARGET[cat] - before) / 20)
+            gain = 10 ** ((TARGET[cat] + TRIM_DB.get(i, 0.0) - before) / 20)
             pk = al.peak(x) * gain
             ceiling = 10 ** (PEAK_DB / 20)
             if pk > ceiling:

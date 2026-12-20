@@ -238,7 +238,7 @@ def jet_loop(seed, lo, hi, tone, rumble):
     n = RATE
     t = np.arange(n) / RATE
     y = shaped_noise(n, rng, band(lo, hi, 1.2)) * (0.85 + 0.15 * np.sin(2 * np.pi * 5 * t))
-    y += rumble * shaped_noise(n, rng, band(40, 160, 2.0))
+    y += rumble * shaped_noise(n, rng, band(80, 320, 2.0))
     y += 0.12 * np.sin(2 * np.pi * tone * t + 1.5 * np.sin(2 * np.pi * 3 * t))
     return soft(norm(y), 1.3)
 
@@ -418,12 +418,13 @@ def sounds():
         25: cannon_loop(25),
         49: spit_loop(49),
         78: phazer(78),
-        # engines: wheeled, tracked, special, winged, jet
-        6: engine_loop(6, 164, 12, 13, 0.15, whine=0.3, whine_mult=7, noise=0.15, rough=0.6),
-        7: engine_loop(7, 72, 16, 9, 0.35, whine=0.08, whine_mult=6, noise=0.25, noise_band=(80, 1500), clatter_hz=18, rough=1.0),
-        8: engine_loop(8, 150, 6, 3, 0.2, whine=0.3, whine_mult=5, noise=0.2, noise_band=(1500, 7000)),
-        32: jet_loop(32, 500, 3500, 480, 0.25),
-        4: jet_loop(4, 180, 2400, 900, 0.6),
+        # engines: wheeled, tracked, special, winged, jet. The game plays its motors at 0.25-0.9 of the
+        # sample's pitch (0.5 cruising), so the loops are written about an octave above where they should sound.
+        6: engine_loop(6, 330, 12, 26, 0.15, whine=0.3, whine_mult=7, noise=0.15, noise_band=(400, 6000), rough=0.6),
+        7: engine_loop(7, 150, 16, 18, 0.35, whine=0.08, whine_mult=6, noise=0.25, noise_band=(160, 3000), clatter_hz=36, rough=1.0),
+        8: engine_loop(8, 300, 6, 6, 0.2, whine=0.3, whine_mult=5, noise=0.2, noise_band=(3000, 11000)),
+        32: jet_loop(32, 1000, 7000, 960, 0.15),
+        4: jet_loop(4, 360, 4800, 1800, 0.3),
         # shield
         48: shield_loop(48),
         # the page's own: stingers and the wind bed
