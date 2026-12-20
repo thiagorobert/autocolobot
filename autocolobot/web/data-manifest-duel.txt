@@ -70,3 +70,4 @@ textures/dirty62.png
 textures/objects/ackit.png
 textures/dirty63.png
 textures/dirty64.png
+textures/dirty65.png
