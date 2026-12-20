@@ -282,6 +282,7 @@ thiago.pub is CloudFront (distribution `EJLT6FMDLT5`) in front of the S3 static-
 autocolobot/web/deploy-thiago-pub.sh --site $BUILD_DIR/site --play $BUILD_DIR/play          # dry run
 autocolobot/web/serve.py $BUILD_DIR/upload --https cert.pem key.pem --port 8765  # check it locally
 autocolobot/web/deploy-thiago-pub.sh --site $BUILD_DIR/site --play $BUILD_DIR/play --apply  # publish
+autocolobot/web/deploy-thiago-pub.sh --duel $BUILD_DIR/duel --check-remote             # the duel alone: dry run
 ```
 
 - **Dry run by default:** it stages the exact bytes to upload in `$BUILD_DIR/upload/<key>` and prints
@@ -302,6 +303,9 @@ autocolobot/web/deploy-thiago-pub.sh --site $BUILD_DIR/site --play $BUILD_DIR/pl
 - `serve.py` serves a staged upload like the bucket would: each object's headers from
   `_headers.json`, the index document, the `/dir` → `/dir/` redirect, 404s. Use `--https` (a self-signed
   certificate): browsers only offer brotli over HTTPS.
+- `--site`, `--play` and `--duel` are each optional (at least one). `--duel` goes to `<prefix>/duel/` (page as
+  `index.html` and `public-resume.html`, like the others) and is invalidated with the one wildcard path
+  `/<prefix>/duel*`; only the given sites are uploaded and invalidated.
 
 ## What differs from the native build
 
