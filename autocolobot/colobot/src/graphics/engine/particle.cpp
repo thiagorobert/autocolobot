@@ -3553,6 +3553,7 @@ void CParticle::DrawParticle(int sheet)
                       m_particle[i].type <= PARTISPHERE6 )  // sphere?
             {
                 DrawParticleSphere(i);
+                if (m_particle[i].type == PARTISPHERE0 && LookGet("look", 0.0f) > 1.5f) AcDrawBlast(i);
             }
             else if ( m_particle[i].type == PARTIPLOUF0 )  // cylinder?
             {
@@ -3965,6 +3966,42 @@ void CParticle::AcDrawShotExtras(int i)
             m_engine->AddStatisticTriangle(2);
         }
     }
+}
+
+void CParticle::AcDrawBlast(int i)
+{
+    const Particle& p = m_particle[i];
+    if (p.duration <= 0.0f) return;
+    float progress = Math::Min(p.time / p.duration, 1.0f);
+    if (progress > 0.7f) return;
+    Math::Vector eye = m_engine->GetEyePt();
+    Math::Vector at = p.pos + Math::Vector(0.0f, 1.5f, 0.0f);
+    Math::Vector fwd = at - eye;
+    if (fwd.Length() < 1.0f) return;
+    fwd = Normalize(fwd);
+    Math::Vector right = CrossProduct(Math::Vector(0.0f, 1.0f, 0.0f), fwd);
+    if (right.Length() < 0.001f) return;
+    right = Normalize(right);
+    Math::Vector up = CrossProduct(fwd, right);
+    float size = Math::Max(p.dim.x, 4.0f) * 3.2f;
+    Math::Vector x = right * size, y = up * size;
+    at -= fwd * 2.0f;      // a little towards the eye, in front of the wreck
+
+    m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+    Math::Matrix identity;
+    identity.LoadIdentity();
+    m_device->SetTransform(TRANSFORM_WORLD, identity);
+    float look = LookGet("look", 0.0f);
+    m_device->SetLookParam("uni_Look", look, 5.0f, 0.0f, progress);
+    Math::Vector n(0.0f, 0.0f, -1.0f);
+    Vertex vertex[4];
+    vertex[0] = Vertex(at - x + y, n, Math::Point(0.0f, 0.0f));
+    vertex[1] = Vertex(at + x + y, n, Math::Point(1.0f, 0.0f));
+    vertex[2] = Vertex(at - x - y, n, Math::Point(0.0f, 1.0f));
+    vertex[3] = Vertex(at + x - y, n, Math::Point(1.0f, 1.0f));
+    m_device->DrawPrimitive(PRIMITIVE_TRIANGLE_STRIP, vertex, 4, Color(1.0f, 1.0f, 1.0f, 1.0f));
+    m_engine->AddStatisticTriangle(2);
+    m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
 }
 
 void CParticle::AcDumpState(long long step) const

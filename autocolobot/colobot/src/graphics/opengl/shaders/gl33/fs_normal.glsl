@@ -498,6 +498,24 @@ void main()
         color = mix(color, fogColor, clamp(interpolate, 0.0f, 1.0f));
     }
 
+    if (uni_Look.x > 1.5f && kind == 5)
+    {
+        // Look 2, an explosion's blast (CParticle::AcDrawBlast; w = its progress): a white-hot flash with rays for
+        // the first instants, then a shock ring racing outwards. Added to the scene.
+        vec2 q = data.TexCoord0 * 2.0f - 1.0f;
+        float r = length(q), p = uni_Look.w;
+        float grow = 1.0f - exp(-p * 6.0f);
+        float ringR = 0.12f + 0.80f * grow, ringW = 0.035f + 0.05f * grow;
+        float ring = exp(-pow((r - ringR) / ringW, 2.0f)) * pow(max(1.0f - p / 0.7f, 0.0f), 1.5f) * 1.1f;
+        float fl = max(0.0f, 1.0f - p * 6.0f);
+        float ang = atan(q.y, q.x);
+        float rays = pow(abs(sin(ang * 5.0f + 1.3f)), 10.0f) * 0.6f + pow(abs(sin(ang * 3.0f + 0.4f)), 6.0f) * 0.4f;
+        float core = exp(-r * r * 9.0f) * 1.8f + exp(-r * 4.5f) * rays * 0.9f;
+        vec3 c = vec3(1.0f, 0.80f, 0.52f) * ring + vec3(1.0f, 0.93f, 0.80f) * core * fl * fl;
+        c *= 1.0f - smoothstep(0.88f, 1.0f, r);
+        if (uni_LookDepthP.x > 0.0f) c *= clamp((LSceneZ() - data.Distance) * 0.25f, 0.0f, 1.0f);
+        color = vec4(min(c, vec3(1.0f)), 1.0f);
+    }
     if (uni_Look.x > 1.5f && kind == 4 && uni_LookDepthP.x > 0.0f)
     {
         // Look 2, effects: fade where the sprite meets the ground or a unit (no hard line where it cuts in)

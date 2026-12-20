@@ -515,6 +515,8 @@ public:
         float saturation = 1.0f;
         float vignette = 0.0f;
         float splitTone = 0.0f;        //!< warm highlights / cool shadows
+        float dofFocus = 0.0f;         //!< look 2: focus distance (world units; 0 = no depth of field)
+        float dofRadius = 0.0f;        //!< look 2: the background's largest blur radius (pixels)
     };
     virtual bool PostProcess(CFramebuffer* source, const PostParams& params)
     {

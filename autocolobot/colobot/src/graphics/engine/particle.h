@@ -315,6 +315,8 @@ public:
     int         AcLights(const Math::Vector& eye, float pos[][4], float col[][3], int max) const;
     //! Autocolobot look 2 (render only): a shot's tracer streak and its muzzle flash, drawn with the shot's state
     void        AcDrawShotExtras(int i);
+    //! Autocolobot look 2 (render only): an explosion's flash and shock ring (drawn by the shader, kind 5)
+    void        AcDrawBlast(int i);
 
 protected:
     //! Removes a particle of given rank

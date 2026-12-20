@@ -4155,6 +4155,12 @@ void CEngine::UseMSAA(bool enable)
                 pp.saturation = LookGet("saturation", 1.04f);
                 pp.vignette = LookGet("vignette", 0.30f);
                 pp.splitTone = LookGet("splittone", 1.0f);
+                // Autocolobot look 2: depth of field on close shots only (the camera within ~22 m of what it looks at)
+                if (full && LookGet("look", 0.0f) > 1.5f && LookGet("dof", 1.0f) > 0.5f)
+                {
+                    pp.dofFocus = Math::Distance(m_eyePt, m_lookatPt);
+                    pp.dofRadius = LookGet("dofradius", 5.0f) * static_cast<float>(height) / 1080.0f;
+                }
                 if (m_device->PostProcess(framebuffer, pp)) return;
             }
             framebuffer->CopyToScreen(0, 0, width, height, 0, 0, width, height);

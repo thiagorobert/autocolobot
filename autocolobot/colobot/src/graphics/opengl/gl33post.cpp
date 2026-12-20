@@ -30,7 +30,7 @@ struct PostState
     GLuint bright = 0, blur = 0, final = 0;
     GLint brightScene = -1, brightParams = -1;
     GLint blurScene = -1, blurParams = -1;
-    GLint finalScene = -1, finalBloom = -1, finalBloomWide = -1, finalParams = -1, finalGrade = -1;
+    GLint finalScene = -1, finalBloom = -1, finalBloomWide = -1, finalParams = -1, finalGrade = -1, finalDepth = -1, finalDof = -1;
     PostTarget scene, q[2], e[2];   // full size; 1/4 ping-pong; 1/8 ping-pong
 };
 PostState g_post;
@@ -45,6 +45,8 @@ struct DepthState
     GLuint depthFbo = 0, depthTex = 0;
     int w = 0, h = 0;
     PostTarget ao;      // half size
+    float invNear = 0.0f, invFar = 0.0f;
+    bool fresh = false;     // the depth texture is this frame's
 };
 DepthState g_depth;
 
@@ -117,6 +119,8 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
             p.finalBloomWide = glGetUniformLocation(p.final, "uni_BloomWide");
             p.finalParams = glGetUniformLocation(p.final, "uni_Params");
             p.finalGrade = glGetUniformLocation(p.final, "uni_Grade");
+            p.finalDepth = glGetUniformLocation(p.final, "uni_Depth");
+            p.finalDof = glGetUniformLocation(p.final, "uni_Dof");
             GetLogger()->Info("Post-processing: on (FXAA, bloom, grade, vignette)\n");
         }
         else
@@ -188,6 +192,11 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
     glUniform1i(p.finalBloomWide, 2);
     glUniform4f(p.finalParams, 1.0f / w, 1.0f / h, bloom ? params.bloom : 0.0f, params.fxaa ? 1.0f : 0.0f);
     glUniform4f(p.finalGrade, params.contrast, params.saturation, params.vignette, params.splitTone);
+    // depth of field: the background blurs behind a close subject (needs this frame's depth texture)
+    bool dof = params.dofFocus > 0.0f && params.dofRadius > 0.0f && g_depth.ok && g_depth.fresh && g_depth.w == w && g_depth.h == h;
+    g_depth.fresh = false;
+    glUniform1i(p.finalDepth, 3);
+    glUniform4f(p.finalDof, g_depth.invNear, g_depth.invFar, dof ? params.dofFocus : 0.0f, params.dofRadius);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, bloom ? p.q[0].tex : p.scene.tex);
     glActiveTexture(GL_TEXTURE2);
@@ -381,6 +390,10 @@ bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& para
             glBindTexture(GL_TEXTURE_2D, m_currentTextures[i].id);
         }
     }
+
+    p.invNear = params.invNear;
+    p.invFar = params.invFar;
+    p.fresh = true;
 
     // the depth texture stays on unit 3 for the rest of the scene (fs_normal.glsl: uni_LookDepth)
     glActiveTexture(GL_TEXTURE3);
