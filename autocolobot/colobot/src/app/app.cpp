@@ -47,6 +47,9 @@
 #include "object/object_manager.h"
 
 #include "sound/sound.h"
+#ifdef __EMSCRIPTEN__
+    #include "sound/websound/websound.h"   // Autocolobot: the web build's sound backend (Web Audio)
+#endif
 #ifdef OPENAL_SOUND
     #include "sound/oalsound/alsound.h"
 #endif
@@ -636,6 +639,16 @@ bool CApplication::Create()
     else
     {
         m_sound = MakeUnique<CSoundInterface>();
+    }
+    #elif defined(__EMSCRIPTEN__)
+    // Autocolobot: the web build plays through the page's Web Audio mixer (sound/websound). Headless
+    // (Node) it stays the null interface, unless COLOBOT_SOUND_TRACE=1 asks for the ACSND event log.
+    {
+        const char* soundTrace = std::getenv("COLOBOT_SOUND_TRACE");
+        if (!m_headless || (soundTrace != nullptr && soundTrace[0] != '\0' && soundTrace[0] != '0'))
+            m_sound = MakeUnique<CWebSound>();
+        else
+            m_sound = MakeUnique<CSoundInterface>();
     }
     #else
     GetLogger()->Info("No sound support.\n");

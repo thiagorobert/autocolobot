@@ -16,7 +16,7 @@ Three pages from one `index.html` (the build writes its mode into the page):
 - **duel** (`build.sh duel` → `$BUILD_DIR/duel`; not published yet): the code battle (`codebattle/`), Blue vs Red on the
   stock code-battle map, both teams scripted, ~7.8 MB on the wire. See "The duel page" below.
 - **play** (`thiago.pub/autocolobot/play/`): the stock game, menus first, the full stock data (no
-  sounds yet), ~28 MB on the wire. No sound and no persistent saves yet.
+  sound pack is separate, below), ~28 MB on the wire.
 
 ## Build
 
@@ -49,10 +49,71 @@ autocolobot/web/build.sh engine|data|site|play|duel                         # on
   sizes (raw, gzip, brotli). The page's source link names the commit, so build from a clean tree (the
   step warns otherwise).
 - `play`: the full game's data (what the native install has with `TRANSLATIONS=OFF`: ai, fonts, icons,
-  models, textures, levels, the English help; no sounds, no volcano files) packed into
+  models, textures, levels, the English help; no volcano files) packed into
   `$BUILD_DIR/pack-play`, and the page in `$BUILD_DIR/play` (mode play, same engine).
 
+- `sound`: the sound pack and the music into `$BUILD_DIR/sound` (`sound/build_sounds.py`; needs numpy and
+  ffmpeg with libvorbis). `site` and `play` ship it if it is there (without it the page is silent).
+
 The native build is unchanged: plain `cmake` never reads the Emscripten branch.
+
+## Sound
+
+The engine's sound interface has a web backend, `colobot/src/sound/websound` (the OpenAL backend and
+libsndfile are still not built). It keeps what the game can observe (channel handles, the envelope state
+machine of the OpenAL backend) and hands every audible decision to the page's mixer, `acsound.js`
+(`Module.acSound`, Web Audio):
+
+```
+engine voice -> gain (amplitude curve x distance) -> pan -> category bus -> effects bus --+
+music (fetched when the sound is switched on) -> music bus (ducked by explosions) --------+-> master -> limiter -> soft clip -> out
+```
+
+- **A click starts it.** Browsers start audio only after a user gesture: the bar's `Sound: off/on` button or
+  the stage's "Click for sound" creates/resumes the audio context. The choice is kept (`localStorage`); on a
+  later visit the first click or key anywhere brings the sound back. Until then the mixer only tracks the
+  looped voices (engines, buildings), so they start in the right state. A hidden tab suspends the context.
+- **Loading:** the sound pack (one file: the Ogg Vorbis sounds back to back, their offsets in the build
+  manifest, `ACWEB_BUILD.sound`) is fetched once the level runs, so it never delays the start; the music only
+  when the sound is switched on. Neither is in the page's first-visit size.
+- **The mixer:** ten categories (weapon, explosion, impact, shield, engine, building, creature, human,
+  ambient, ui), each with a bus gain, a priority, a voice limit and a minimum interval between two starts of
+  the same sound; 24 voices in all, stealing the lowest priority, then the quietest. Explosions duck the music
+  (-9 dB, 0.35 s hold). A limiter on the master, then a soft clipper (linear to 0.7, never above 0.98: the limiter's attack let the
+  first milliseconds of a blast through, +1.3 dBFS measured). A unit shot down burns instead of exploding (the engine
+  starts only the fire loop), so the mixer adds a blast of its own where the fire starts: a kill is heard. Looped voices too quiet to hear give their nodes back
+  (virtual voices) and return when they matter.
+- **3D:** levels follow the distance to an *ear* placed near the camera's look-at point (at most 28 units
+  towards the eye): the autonomous camera flies high, and measured from the eye everything would be far away.
+  Full level within 22 units, inverse fall-off, silent beyond 320; pan from the camera's right vector.
+- **Determinism:** the backend draws no random numbers and returns what the null backend returns (a valid
+  handle from `Play`, `true` from the rest) whatever the audio clock or the mixer does, and the engine never
+  reads anything back from the mixer except "voice ended", which only frees the backend's bookkeeping. Checked
+  with `COLOBOT_DETTRACE`: Node, seed 1001, the 71,400 `ACDET` steps of a Volcano battle are identical with
+  the backend on and with the null interface.
+- `COLOBOT_SOUND_TRACE=1`: the backend logs every `Play`, envelope and `Stop` (`ACSND play t=<game-s> id= snd=
+  pos= amp= freq= loop=`), and is used headless too (Node), where it is otherwise the null interface.
+  `sound/offline_mix.py` renders such a log to a WAV with the mixer's rules.
+- Page parameters: `sound=0` (no sound at all), `sound=1` (try without a click; allowed only where the browser
+  already lets the site play media), `vol=`, `sfx=`, `music=` (0 = none), `voices=`, `sndlog=1`.
+  Test drivers: `acweb.sound` (state, counters per category and sound, voices, music).
+
+### The sounds (`sound/`)
+
+- `synth.py`: original sounds, synthesized at build time (numpy, fixed seeds, so the pack is reproducible and
+  nothing binary is committed): the fight's sounds (5 explosions, 5 impacts, the cannon / organic / phazer
+  weapons, 5 engines, the shield), the win and defeat stingers, a wind bed, and `duel`, a 69-s music loop
+  (112 BPM, D minor). The other 64 sounds are the stock Colobot samples (GPLv3, as the rest of the data).
+- `build_sounds.py`: brings every sound to its category's loudness (A-weighted RMS of its loudest 0.3 s) with
+  a -1 dBFS peak ceiling, encodes Ogg Vorbis and writes the pack (`sounds.bin` + `sounds.json`) and the music.
+  Sizes: pack 1.09 MB (86 sounds), music 0.89 MB, mixer 23 KB raw.
+- `analyze.py`: the checks that stand in for an ear. `pack`: per sound loudness against its target, peak,
+  spectral centroid, energy shares in five bands, and the nearest other sound of its category (distinctness);
+  spectrogram sheets. `mix`: for a recording peak, clipped samples, loudness range, band shares, stereo balance.
+- `capture_audio.js`: records what a built page plays in headless Chrome (a real click on "Click for sound"
+  starts it; `--gesture none` checks that nothing plays without one) into a WAV.
+- Browser support: Ogg Vorbis through `decodeAudioData` (Chrome, Firefox, Edge; Safari from 18.4). An older
+  Safari stays silent (each failed decode is logged), the game is unaffected.
 
 ## Run
 
@@ -249,7 +310,7 @@ autocolobot/web/deploy-thiago-pub.sh --site $BUILD_DIR/site --play $BUILD_DIR/pl
 | Libraries | Emscripten ports: SDL2, SDL2_image (png), SDL2_ttf, libpng, zlib, Boost 1.83 headers | `cmake/emscripten.cmake` |
 | PhysFS | 3.2.0 built from source (FetchContent), directories only (no archivers, so no zip mods) | `cmake/emscripten.cmake` |
 | Boost.Filesystem | `std::filesystem` (the web build is C++17); native keeps Boost | `src/common/filesystem.h` |
-| Sound | none: `OPENAL_SOUND=OFF`, libsndfile stubbed (opening a sound fails) | `lib/webstubs/sndfile.h` |
+| Sound | the page's Web Audio mixer behind a web backend of the sound interface (see Sound); `OPENAL_SOUND=OFF`, libsndfile stubbed (the engine opens no sound file) | `sound/websound`, `web/acsound.js`, `lib/webstubs/sndfile.h` |
 | Translations | none: no `po/`, gettext is musl's built-in (returns the English text) | |
 | Desktop files, data install | not built | `CMakeLists.txt` |
 | CBot | static library | |

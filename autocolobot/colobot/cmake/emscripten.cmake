@@ -6,7 +6,8 @@
 #  - libraries come from Emscripten ports (SDL2, SDL2_image png, SDL2_ttf, libpng, zlib, Boost
 #    headers) instead of find_package(); PhysFS is built from source (FetchContent);
 #  - Boost.Filesystem is replaced by std::filesystem (common/filesystem.h), so the web build is C++17;
-#  - no sound (OPENAL_SOUND=OFF, libsndfile stubbed in lib/webstubs), no translations (no po/;
+#  - sound through the page's Web Audio mixer (src/sound/websound; OPENAL_SOUND=OFF, libsndfile stubbed in
+#    lib/webstubs), no translations (no po/;
 #    gettext() is musl's built-in, which returns the English msgid), no desktop files;
 #  - CBot is a static library; C++ exceptions are native wasm exceptions (-fwasm-exceptions);
 #  - only the GL 3.3 device is built (WebGL 2); the gl14/gl21 devices are left out.

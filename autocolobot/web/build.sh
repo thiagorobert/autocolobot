@@ -9,15 +9,16 @@
 #   data    stage the files a Volcano battle needs into $BUILD_DIR/stage/data (the subset in
 #           data-manifest.txt, the GL 3.3 shaders converted to GLSL ES 3.00, the volcano-arena
 #           files and the $VARIANT overlay), then pack them into colobot.data with file_packager.
+#   sound   the sound pack and the music into $BUILD_DIR/sound (sound/build_sounds.py; numpy + ffmpeg).
 #   site    the battle page: index.html (mode battle), the engine, the pack and the variants under
 #           content-hashed names in $BUILD_DIR/site (make_site.py; serve it, or deploy it: README.md).
-#   play    the full game: the stock data (no volcano files, no sounds yet) + the English help packed
+#   play    the full game: the stock data (no volcano files; the sounds are the sound pack) + the English help packed
 #           into $BUILD_DIR/pack-play, and the page (mode play) in $BUILD_DIR/play.
 #   duel    the duel (the code battle: Blue vs Red on the stock code-battle map, both scripted; codebattle/):
 #           its data (data-manifest-duel.txt + what codebattle/tools/install_cb.sh installs) packed into
 #           $BUILD_DIR/pack-duel, and the page (mode duel) in $BUILD_DIR/duel. DUEL_VARIANT (default quick-A1) is
 #           the pack's game, DUEL_VARIANTS (default "quick-B1 quick-CA quick-BC stock-A1") the ?variant= ones.
-#   all     engine, data, site, play, duel.
+#   all     engine, data, sound, site, play, duel.
 #
 # Env:
 #   EMSDK      emsdk checkout (its emsdk_env.sh is sourced); default: emcc already on PATH
@@ -237,7 +238,7 @@ pack_data() {
 # The full game's data: what the native install puts in share/games/colobot with TRANSLATIONS=OFF
 # (data/CMakeLists.txt): ai fonts icons models textures levels (minus po/), mods/ (empty), the English help
 # laid out as data/help/CMakeLists.txt installs it (help/E/{,cbot,object,programs}), the shaders as GLSL ES.
-# No sounds (the web build has none yet: OPENAL_SOUND=OFF) and no volcano files.
+# No sounds here (the pages share the sound pack: build_sound) and no volcano files.
 build_play_data() {
   local stage=$BUILD_DIR/stage-play data
   data=$stage/data
@@ -276,17 +277,28 @@ build_site() {
     dirty=(--dirty)
   fi
   rm -rf "$s"
+  [ -f "$BUILD_DIR/sound/sounds.json" ] || echo "   no sound pack ($BUILD_DIR/sound; build.sh sound): the page will be silent" >&2
   python3 -I "$HERE/make_site.py" --mode "$mode" --engine "$BUILD_DIR/engine" --pack "$pack" --page "$HERE/index.html" \
-    --out "$s" --commit "$commit" --node "${EMSDK_NODE:-$(command -v node || true)}" "${dirty[@]}"
+    --out "$s" --commit "$commit" --node "${EMSDK_NODE:-$(command -v node || true)}" \
+    --sound "$BUILD_DIR/sound" --sound-js "$HERE/acsound.js" "${dirty[@]}"
   echo "   serve: (cd $s && python3 -m http.server 8000) -> http://localhost:8000/ ; deploy: deploy-thiago-pub.sh (README.md)"
+}
+
+# The sound pack (sound/build_sounds.py): synthesized sounds (sound/synth.py) and stock Colobot ones, brought to
+# per-category loudness, Ogg Vorbis, one file + an index; and the music. Needs numpy and ffmpeg (libvorbis).
+build_sound() {
+  echo "== sound: $BUILD_DIR/sound"
+  rm -rf "$BUILD_DIR/sound"
+  "${NICE[@]}" python3 "$HERE/sound/build_sounds.py" --stock "$DATA_SRC/sounds" --out "$BUILD_DIR/sound"
 }
 
 case $STEP in
   engine) build_engine ;;
+  sound) build_sound ;;
   data) build_data ;;
   site) build_site battle ;;
   play) build_play_data; build_site play ;;
   duel) build_duel_data; build_site duel ;;
-  all) build_engine; build_data; build_site battle; build_play_data; build_site play; build_duel_data; build_site duel ;;
-  *) echo "usage: $0 [engine|data|site|play|duel|all]" >&2; exit 2 ;;
+  all) build_engine; build_data; build_sound; build_site battle; build_play_data; build_site play; build_duel_data; build_site duel ;;
+  *) echo "usage: $0 [engine|data|sound|site|play|duel|all]" >&2; exit 2 ;;
 esac

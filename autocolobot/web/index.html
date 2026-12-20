@@ -112,6 +112,11 @@
   #hint.shown { display: block; }
   #hint.fade { opacity: 0; }
   #stage:fullscreen #fsExit { display: block; }
+  /* Sound: browsers start audio only after a click, so the stage offers one (acsound.js). */
+  #sndHint { position: absolute; left: 12px; bottom: 12px; z-index: 6; padding: 7px 14px; border-radius: 18px; border: 1px solid #fff6;
+             background: #000a; color: #fff; font: inherit; cursor: pointer; }
+  #sndHint:hover { background: #000d; }
+  #sndHint.hidden { display: none; }
   #log { flex: none; height: 18vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333;
          font: 12px/1.35 monospace; }
   #log.hidden { display: none; }
@@ -123,13 +128,14 @@
   <span id="status">Loading…</span>
   <label id="variantBox" class="hidden" title="Which battle to watch (reloads the page)"><span id="variantLabel">Battle</span>
     <select id="variant"></select></label>
+  <button id="snd" class="hidden" title="Sound on/off">Sound: off</button>
   <button id="fs" class="hidden" title="Fullscreen (Esc leaves it)">Fullscreen</button>
   <a id="src" href="https://github.com/thiagorobert/autocolobot" target="_blank" rel="noopener"
      title="The source code of this page and its engine (GPLv3)">Source (GPLv3)</a>
   <a id="lic" href="https://github.com/thiagorobert/autocolobot" target="_blank" rel="noopener"
      title="Licenses of the engine, the game data and the libraries">Licenses</a>
 </div>
-<div id="note" class="hidden">Early version: no sound yet. <span id="noteSave"></span>Keys: Esc or M = menu, P = pause.</div>
+<div id="note" class="hidden">Early version. <span id="noteSave"></span>Keys: Esc or M = menu, P = pause.</div>
 <div id="stage">
   <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
   <div id="loading" class="overlay shown">
@@ -143,8 +149,10 @@
   <div id="result" class="overlay"></div>
   <div id="hint"></div>
   <button id="fsExit" title="Leave fullscreen (Esc)">Exit fullscreen</button>
+  <button id="sndHint" class="hidden" title="Browsers start sound only after a click">&#128266; Click for sound</button>
 </div>
 <div id="log" class="hidden"></div>
+<script src="acsound.js"></script><!-- ACWEB_SOUND_JS: the build gives it a content-hashed name -->
 <script>
   const params = new URLSearchParams(location.search);
   const num = (name, def, min, max) => {
@@ -659,6 +667,55 @@
       requestAnimationFrame(tick);
     })(last);
   }
+
+  // Sound (acsound.js: the Web Audio mixer the engine's web sound backend calls as Module.acSound).
+  // Browsers start audio only after a user gesture: the bar's button and the stage's "Click for sound" switch
+  // it on; the choice is kept (localStorage), and on a later visit the first click anywhere brings it back.
+  // The sound pack is fetched once the level runs, the music when the sound is switched on. ?sound=0: none;
+  // ?sound=1: try to start without a click (a browser allows it where the user plays media, or a test driver).
+  (function () {
+    const sndBtn = document.getElementById('snd'), sndHint = document.getElementById('sndHint');
+    if (!window.ACSound || !BUILD.sound || params.get('sound') === '0') { acweb.sound = { state: 'none' }; return; }
+    let stored = null;
+    try { stored = localStorage.getItem('acweb.sound'); } catch (e) { /* no storage */ }
+    const mixer = Module.acSound = ACSound.create({
+      params: params, manifest: BUILD.sound,
+      onEnded: function (id) { if (Module._acsnd_ended) Module._acsnd_ended(id); },
+      onChange: function (st) {
+        sndBtn.textContent = st.enabled ? 'Sound: on' : 'Sound: off';
+        sndHint.classList.toggle('hidden', st.enabled || !acweb.levelLoaded);
+      },
+    });
+    acweb.sound = mixer.stats;
+    sndBtn.classList.remove('hidden');
+    function setSound(on) {
+      try { localStorage.setItem('acweb.sound', on ? '1' : '0'); } catch (e) { /* no storage */ }
+      return mixer.enable(on);
+    }
+    sndBtn.addEventListener('click', function () { setSound(!mixer.isOn()); });
+    sndHint.addEventListener('click', function (e) { e.stopPropagation(); setSound(true); });
+    // A returning listener (or ?sound=1): the first gesture anywhere on the page switches the sound back on.
+    if (stored === '1' || params.get('sound') === '1') {
+      const first = function () {
+        for (const t of ['pointerdown', 'keydown']) window.removeEventListener(t, first, true);
+        if (!mixer.isOn()) mixer.enable(true);
+      };
+      for (const t of ['pointerdown', 'keydown']) window.addEventListener(t, first, true);
+      mixer.enable(true);     // allowed already? (then no click is needed)
+    }
+    const loaded = Module.onLevelLoaded, result = Module.onGameResult;
+    Module.onLevelLoaded = function () {
+      loaded.apply(this, arguments);
+      mixer.preload();
+      sndHint.classList.toggle('hidden', mixer.isOn());
+    };
+    Module.onGameResult = function (res) {
+      result.apply(this, arguments);
+      mixer.fadeMusic(0.25, 1.5);
+      mixer.stinger(duel || res === 'WIN' ? mixer.WIN : mixer.LOSE, 0);   // a duel always has a winner to cheer
+    };
+    document.addEventListener('visibilitychange', function () { mixer.pageHidden(document.visibilityState === 'hidden'); });
+  })();
 
   // Duel: the seed (a new one each visit unless ?seed=), and the outcome from the referee's log lines
   // (CBTEAM team=<n> side=<A|B|C> strategy=<name>; CBRESULT winner=<team|0> reason=<wipe|ko|ko-energy|ko-eco|timeout>).

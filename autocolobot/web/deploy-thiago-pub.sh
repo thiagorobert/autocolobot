@@ -72,7 +72,8 @@ mkdir -p "$STAGE"
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const [stage, prefix, pagesOnly, site, play] = process.argv.slice(2);
 const TYPES = { '.wasm': 'application/wasm', '.js': 'text/javascript', '.json': 'application/json',
-                '.data': 'application/octet-stream', '.html': 'text/html; charset=utf-8' };
+                '.data': 'application/octet-stream', '.html': 'text/html; charset=utf-8',
+                '.ogg': 'audio/ogg', '.bin': 'application/octet-stream' };   // the sound pack and the music (build.sh sound)
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const plan = [];
 function walk(dir, rel = '') {
