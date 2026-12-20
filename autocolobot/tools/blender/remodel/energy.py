@@ -27,6 +27,10 @@ def build(out, bake=True):
     b = box(11.4, 6.2, 4.4, 1.5, 4, at=(-2.6, 0, 15.6))
     paint(b, 'team'); paint(b, 'white', lambda c, n: c.z < 14.6 and n.z < -0.3); m.add(b)
     m.add(box(7.0, 6.5, 0.7, 0.2, at=(-2.6, 0, 15.6)), 'white')
+    for s in (1, -1):
+        hazard(m, 'y', -0.6, 2.6, 13.75, 14.3, s * 3.12, 4, t=0.1)
+        m.add(box(2.4, 0.3, 0.5, 0.1, 1, at=(-0.2, s * 3.15, 16.7)), 'glow_g')
+    hazard(m, 'x', -3.4, 3.4, 0.2, 0.9, -10.62, 6, t=0.1)
     for k in range(5):
         m.add(box(0.35, 4.2, 1.0, 0.1, at=(-6.2 + k * 0.8, 0, 18.0)), 'lgrey')
     m.add(box(4.6, 4.6, 0.5, 0.2, at=(-4.6, 0, 17.7)), 'mgrey')
