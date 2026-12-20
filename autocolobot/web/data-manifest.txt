@@ -82,3 +82,4 @@ textures/interface/interface.png
 textures/interface/mouse.png
 textures/dirty62.png
 textures/objects/ackit.png
+textures/dirty63.png

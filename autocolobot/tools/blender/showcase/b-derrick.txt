@@ -1,0 +1,9 @@
+Title.E text="gfx showcase: derrick"
+Resume.E text="gfx showcase"
+#Include file="%cat%/level_common.txt"
+
+BeginObject
+Camera eye=0;6.5;-40 lookat=0;1.5;-50 delay=0
+CreateObject pos=-4;-50 dir=1.35 type=Derrick team=1
+CreateObject pos=4.5;-51 dir=1.75 type=Derrick team=2
+CreateObject pos=0;-45.5 dir=1.35 type=WheeledGrabber team=1 power=1
