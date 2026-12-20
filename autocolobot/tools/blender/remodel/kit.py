@@ -469,3 +469,37 @@ class Model:
         print('\n'.join('REMODEL ' + r for r in report))
         print('REMODEL total %d triangles' % tris_n)
         return report
+
+
+# ---------------------------------------------------------------- shared kit parts
+STOCK_REV = 'f77291b'   # the commit whose models are the stock ones
+
+
+def stock_special(mod):
+    """The stock triangles the engine animates (PART1..3 states: gauges, treads): kept exactly as they are."""
+    import subprocess
+    data = subprocess.run(['git', '-C', HERE, 'show', '%s:autocolobot/colobot/data/models/%s' % (STOCK_REV, mod)],
+                          capture_output=True, check=True).stdout
+    return [t for t in cm.read(data).engine_triangles() if t.state & (cm.STATE_PART1 | cm.STATE_PART2 | cm.STATE_PART3)]
+
+
+def pad(m, ring='yellow', centre='glow_o'):
+    """The round platform of the buildings the engine levels the ground for (+1 inside r=7, ramp to r=9)."""
+    rad = lambda c: math.hypot(c.x, c.y)
+    b = lathe([(9.3, -1.0), (9.3, -0.15), (9.0, 0.05), (7.3, 0.95), (7.0, 1.0), (6.2, 1.0), (3.5, 1.0), (3.1, 1.0), (0, 1.0)], 32)
+    paint(b, 'floor')
+    paint(b, 'dark', lambda c, n: rad(c) > 8.9)
+    paint(b, 'mgrey', lambda c, n: 7.0 < rad(c) <= 8.9)
+    paint(b, ring, lambda c, n: 6.2 < rad(c) < 7.0)
+    paint(b, centre, lambda c, n: 3.1 < rad(c) < 3.5)
+    paint(b, 'dark', lambda c, n: rad(c) < 3.1)
+    m.add(b)
+
+
+def gauge_cage(m, x, z0, z1, part=0):
+    """Rings and posts around the stock energy gauge (an octagon of radius 3 from z0 to z1 at (x, 0))."""
+    m.add(lathe([(3.7, z0 - 0.5), (3.7, z0 + 0.25), (3.3, z0 + 0.6), (3.05, z0 + 0.6), (3.05, z0 - 0.5)], 24, at=(x, 0, 0)), 'lgrey', part)
+    m.add(lathe([(3.05, z1 - 0.6), (3.3, z1 - 0.6), (3.7, z1 - 0.25), (3.7, z1 + 0.5), (3.05, z1 + 0.5)], 24, at=(x, 0, 0)), 'lgrey', part)
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        m.add(box(0.5, 0.5, z1 - z0, 0.15, at=(x + 3.35 * math.cos(a), 3.35 * math.sin(a), (z0 + z1) / 2), rot=(0, 0, math.degrees(a))), 'steel', part)
