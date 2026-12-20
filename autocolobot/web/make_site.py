@@ -19,6 +19,7 @@ import sys
 import zlib
 
 PLACEHOLDER = 'window.ACWEB_BUILD = null; /* ACWEB_BUILD: build.sh writes the build manifest here */'
+SOUND_JS = '<script src="acsound.js"></script>'
 REPO = 'https://github.com/thiagorobert/autocolobot'
 
 
@@ -65,6 +66,8 @@ def main():
     ap.add_argument('--commit', required=True)
     ap.add_argument('--dirty', action='store_true')
     ap.add_argument('--node', default='')
+    ap.add_argument('--sound', default='', help='the sound pack dir (build.sh sound): sounds.bin, sounds.json, music-*.ogg')
+    ap.add_argument('--sound-js', default='', help='acsound.js (the mixer)')
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
@@ -85,6 +88,19 @@ def main():
                 vfiles[v] = hashed_copy(os.path.join(vdir, v + '.json'), a.out, 'variants')
         variants = {'default': index['default'], 'variants': index['variants'], 'files': vfiles}
 
+    # Sound: the mixer script, the pack (one file of Ogg Vorbis sounds, its index in the manifest) and the music.
+    # The page fetches the pack once the level runs and the music when the sound is switched on, so neither is
+    # in the first-visit size below.
+    sound, sound_js = None, None
+    if a.sound and a.sound_js and os.path.isfile(os.path.join(a.sound, 'sounds.json')):
+        idx = json.load(open(os.path.join(a.sound, 'sounds.json')))
+        sound_js = hashed_copy(a.sound_js, a.out)
+        sound = {'pack': hashed_copy(os.path.join(a.sound, 'sounds.bin'), a.out), 'sounds': idx['sounds'],
+                 'music': {n: hashed_copy(os.path.join(a.sound, f), a.out) for n, f in idx.get('music', {}).items()}}
+        sound['bytes'] = {'pack': os.path.getsize(os.path.join(a.sound, 'sounds.bin')),
+                          'music': sum(os.path.getsize(os.path.join(a.out, f)) for f in sound['music'].values()),
+                          'js': os.path.getsize(a.sound_js)}
+
     wire = brotli_sizes(a.node, [os.path.join(a.out, files[n]) for n in ('colobot.js', 'colobot.wasm', 'colobot.data', 'colobot-data.js')])
     manifest = {
         'mode': a.mode,
@@ -94,11 +110,15 @@ def main():
         'files': files,
         'sizes': sizes,
         'variants': variants,
+        'sound': sound,
         'wireMB': round(sum(wire) / 1e6, 1) if wire else None,
     }
     page = open(a.page, encoding='utf-8').read()
     if page.count(PLACEHOLDER) != 1:
         sys.exit('make_site.py: the ACWEB_BUILD placeholder is missing from ' + a.page)
+    if page.count(SOUND_JS) != 1:
+        sys.exit('make_site.py: the acsound.js script tag is missing from ' + a.page)
+    page = page.replace(SOUND_JS, '<script src="%s"></script>' % sound_js if sound_js else '')
     page = page.replace(PLACEHOLDER, 'window.ACWEB_BUILD = ' + json.dumps(manifest, sort_keys=True) + ';')
     with open(os.path.join(a.out, 'index.html'), 'w', encoding='utf-8') as f:
         f.write(page)
@@ -112,6 +132,10 @@ def main():
     for n, br in zip(names, brs):
         raw = open(os.path.join(a.out, n), 'rb').read()
         print('   %-34s %10d %10d %10d' % (n, len(raw), len(zlib.compress(raw, 9)), br))
+    if sound:
+        b = sound['bytes']
+        print('   sound (not compressible; fetched after the level starts / when switched on): pack %d, music %d, %s %d (raw)' % (
+            b['pack'], b['music'], sound_js, b['js']))
     if wire:
         print('   on the wire (brotli, first visit, without variants and the page): %.1f MB' % (sum(wire) / 1e6))
 

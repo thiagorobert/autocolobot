@@ -9,6 +9,7 @@
 #   data    stage the files a Volcano battle needs into $BUILD_DIR/stage/data (the subset in
 #           data-manifest.txt, the GL 3.3 shaders converted to GLSL ES 3.00, the volcano-arena
 #           files and the $VARIANT overlay), then pack them into colobot.data with file_packager.
+#   sound   the sound pack and the music into $BUILD_DIR/sound (sound/build_sounds.py; numpy + ffmpeg).
 #   site    the battle page: index.html (mode battle), the engine, the pack and the variants under
 #           content-hashed names in $BUILD_DIR/site (make_site.py; serve it, or deploy it: README.md).
 #   play    the full game: the stock data (no volcano files, no sounds yet) + the English help packed
@@ -213,16 +214,27 @@ build_site() {
     dirty=(--dirty)
   fi
   rm -rf "$s"
+  [ -f "$BUILD_DIR/sound/sounds.json" ] || echo "   no sound pack ($BUILD_DIR/sound; build.sh sound): the page will be silent" >&2
   python3 -I "$HERE/make_site.py" --mode "$mode" --engine "$BUILD_DIR/engine" --pack "$pack" --page "$HERE/index.html" \
-    --out "$s" --commit "$commit" --node "${EMSDK_NODE:-$(command -v node || true)}" "${dirty[@]}"
+    --out "$s" --commit "$commit" --node "${EMSDK_NODE:-$(command -v node || true)}" \
+    --sound "$BUILD_DIR/sound" --sound-js "$HERE/acsound.js" "${dirty[@]}"
   echo "   serve: (cd $s && python3 -m http.server 8000) -> http://localhost:8000/ ; deploy: deploy-thiago-pub.sh (README.md)"
+}
+
+# The sound pack (sound/build_sounds.py): synthesized sounds (sound/synth.py) and stock Colobot ones, brought to
+# per-category loudness, Ogg Vorbis, one file + an index; and the music. Needs numpy and ffmpeg (libvorbis).
+build_sound() {
+  echo "== sound: $BUILD_DIR/sound"
+  rm -rf "$BUILD_DIR/sound"
+  "${NICE[@]}" python3 "$HERE/sound/build_sounds.py" --stock "$DATA_SRC/sounds" --out "$BUILD_DIR/sound"
 }
 
 case $STEP in
   engine) build_engine ;;
+  sound) build_sound ;;
   data) build_data ;;
   site) build_site battle ;;
   play) build_play_data; build_site play ;;
-  all) build_engine; build_data; build_site battle; build_play_data; build_site play ;;
-  *) echo "usage: $0 [engine|data|site|play|all]" >&2; exit 2 ;;
+  all) build_engine; build_data; build_sound; build_site battle; build_play_data; build_site play ;;
+  *) echo "usage: $0 [engine|data|sound|site|play|all]" >&2; exit 2 ;;
 esac

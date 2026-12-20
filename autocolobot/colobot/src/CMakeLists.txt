@@ -588,6 +588,11 @@ set(MAIN_SOURCES
 # Autocolobot: the web build (Emscripten, WebGL 2) only has the GL 3.3 device. The fixed-function
 # gl14/gl21 devices use GL calls WebGL lacks. Original: all three devices on every platform.
 if(EMSCRIPTEN)
+    # Autocolobot: the web build's sound backend (the page's Web Audio mixer; sound/websound/websound.h).
+    list(APPEND BASE_SOURCES
+        sound/websound/websound.cpp
+        sound/websound/websound.h
+    )
     list(REMOVE_ITEM BASE_SOURCES
         graphics/opengl/gl14device.cpp
         graphics/opengl/gl14device.h
