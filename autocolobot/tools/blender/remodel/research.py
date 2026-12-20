@@ -39,6 +39,10 @@ def build(out, bake=True):
     m.add(box(2.6, 3.0, 1.5, 0.3, at=(7.45, 0, 2.2)), 'steel')
     m.add(lathe([(1.25, 2.9), (1.25, 3.02), (1.05, 3.02), (0, 3.02)], 16, at=(7.5, 0, 0)), 'glow_g')
     m.add(box(0.5, 3.2, 0.5, 0.15, at=(6.3, 0, 7.6)), 'glow_g')
+    m.add(lathe([(5.3, 12.95), (5.3, 13.08), (4.7, 13.08), (4.7, 12.95)], 32), 'team')
+    for k in range(4):
+        a = math.radians(45 + 90 * k)
+        m.add(box(1.5, 0.5, 0.16, 0.05, 1, at=(3.5 * math.cos(a), 3.5 * math.sin(a), 13.03), rot=(0, 0, math.degrees(a))), 'lgrey')
     # roof kit: mast collar, vents, small dome
     m.add(lathe([(2.3, 12.9), (2.3, 13.4), (1.7, 13.9), (1.0, 13.9)], 20), 'lgrey')
     m.add(box(2.6, 2.0, 1.2, 0.35, at=(-4.6, 2.6, 13.1)), 'lgrey')

@@ -26,6 +26,7 @@ def build(out, bake=True):
     paint(b, 'dark', lambda c, n: rad(c) > 8.9)
     paint(b, 'mgrey', lambda c, n: 7.0 < rad(c) <= 8.9)
     paint(b, 'yellow', lambda c, n: 6.2 < rad(c) < 7.0)
+    paint(b, 'black', lambda c, n: 6.2 < rad(c) < 7.0 and int(math.floor(math.atan2(c.y, c.x) / (2 * math.pi / 32) + 64)) % 2 == 0)
     paint(b, 'glow_o', lambda c, n: 3.1 < rad(c) < 3.5)
     paint(b, 'dark', lambda c, n: rad(c) < 3.1)
     m.add(b)

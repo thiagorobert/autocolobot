@@ -63,3 +63,35 @@ the body's occluder):
 
     cp <stock models>/*.mod stage/models/ && make_wheel.py <stock>/lem2w.mod stage/models/lem2w.mod
     bake_ao.py stage out robots
+
+## Remodel kit (`remodel/`, round 2, 2026-12-20)
+New geometry for everything the duel shows, scripted so each object can be rebuilt and tweaked:
+
+    blender -b --python remodel/<object>.py -- <overlay dir>      # ~1.5 min; writes models/*.mod, textures/dirtyNN.png,
+                                                                  # textures/objects/ackit.png under <overlay dir>
+    showcase.sh <overlay dir> <shots dir> b-<object>              # look at it in the native engine (b-zoom-robots: RES=3840x2160)
+
+Objects: `factory converter energy station derrick research robots items`. Copy the overlay's files into
+`colobot/data/` to keep them (the web manifests must list every `dirtyNN.png` and `objects/ackit.png`).
+
+- `kit.py` has the pieces (`box` with rounded edges, `cyl`, `lathe`, `fillet` + `prism`, `pipe`, `bevel`, `mirror`,
+  `paint`) and `Model`: `m.part(number, 'file.mod', pivot or matrix)`, `m.add(piece, material, part)`, `m.finish(out)`.
+  Coordinates are Blender's (+X front, +Z up, +Y = engine +Z); a part's geometry is modelled where it sits in the
+  assembled object and exported relative to its pivot. Parts that move a lot (door slat, dish, wheel, cannon, arm)
+  are placed far away in the script so the bake does not burn their shadow into their neighbours.
+- Materials are swatches of one 256x256 palette texture, `ackit.png` (`PALETTE` in `kit.py`). `team` / `team_dk` are
+  the engine's reference blue: the engine recolours them per team **because `ackit.png` is in its two recolour
+  lists** (`oldmodelmanager.cpp` `ChangeVariant`, `robotmain.cpp` `ChangeColor`). Every other swatch must stay
+  neutral or warm (hue outside 166..238 degrees), or it is recoloured too.
+- All shading detail is in the second texture (multiplied in by the engine): Cycles bakes ambient occlusion x edge
+  highlight x panel lines (`grid=` / `lines=` of the `Model`) x louvers x grime into `dirtyNN.png` over a unique
+  unwrap. Numbers in use: 60, 61 (round 1), 62 factory, 63 converter, 64 plant, 65 station, 66 research, 67 derrick,
+  68 robots, 69 items.
+- `glow*` swatches are self-lit: their triangles get material ambient 4 (the fragment shader clamps
+  ambient x (light + scene ambient) + diffuse x light to 1, so they show at full brightness in shade) and no baked
+  shading. `hazard()` lays a band of slanted yellow/black stripes.
+- Triangles the engine animates (energy gauges, tread bands: `PART1..3` states) are taken unchanged from the stock
+  models in git (`stock_special`), so new geometry has to leave them visible.
+- `KIT_DETAIL=low` in the environment builds the same objects with about 45 % of the triangles.
+- Hidden faces (inside another closed piece, or flat on the underside) are dropped before unwrapping; pieces must be
+  closed solids for that test.

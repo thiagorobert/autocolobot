@@ -339,6 +339,8 @@ class Model:
             # grime towards the ground
             g = math_('MINIMUM', math_('MAXIMUM', math_('DIVIDE', math_('ADD', sep.outputs[2], 0.5), 2.5), 0.0), 1.0)
             val = math_('MULTIPLY', val, math_('ADD', 0.80, math_('MULTIPLY', g, 0.20)))
+        if name.startswith('glow'):
+            val = math_('ADD', 1.0, 0.0)   # lights carry no baked shading
         em = N('ShaderNodeEmission'); L(val, em.inputs['Color'])
         out = N('ShaderNodeOutputMaterial'); L(em.outputs[0], out.inputs['Surface'])
         tex = N('ShaderNodeTexImage'); tex.image = img
@@ -475,6 +477,11 @@ class Model:
             t.v = [vs[0], vs[2], vs[1]]
             t.tex_raw = tex_raw
             t.tex_num2 = self.lm_num
+            mname = MATS[me.polygons[lt.polygon_index].material_index]
+            if mname.startswith('glow'):
+                # self-lit: the shader computes min(1, ambient x (light ambient + scene ambient) + diffuse x light),
+                # so a large material ambient shows the swatch at full brightness in any light or shadow
+                t.ambient = (4.0, 4.0, 4.0, 0.0)
             models[num].triangles.append(t)
         report = []
         for num, (mod, _) in sorted(self.parts.items()):
@@ -525,3 +532,20 @@ def gauge_cage(m, x, z0, z1, part=0):
     for k in range(4):
         a = math.pi / 4 + k * math.pi / 2
         m.add(box(0.5, 0.5, z1 - z0, 0.15, at=(x + 3.35 * math.cos(a), 3.35 * math.sin(a), (z0 + z1) / 2), rot=(0, 0, math.degrees(a))), 'steel', part)
+
+
+def hazard(m, axis, u0, u1, v0, v1, c, n, t=0.12, swap=False, part=0, mats=('yellow', 'black')):
+    """A band of slanted yellow/black stripes in the plane axis=c: long side u0..u1, short side v0..v1 (the two
+    coordinates other than `axis`, in x,y,z order; swap=True when the long side is the second of them)."""
+    l, h = (u1 - u0) / n, v1 - v0
+    for k in range(n):
+        a = u0 + k * l
+        q = [(a, v0), (a + l, v0), (min(a + l + h, u1) if k == n - 1 else a + l + h, v1), (a + h, v1)]
+        if k == n - 1:
+            q = [(a, v0), (u1, v0), (u1, v1), (a + h, v1)]
+        if k == 0:
+            q = [(u0, v0), (a + l, v0), (a + l + h, v1), (u0, v1)]
+        if swap:
+            q = [(y, x) for x, y in q][::-1]
+        at = {'x': (c, 0, 0), 'y': (0, c, 0), 'z': (0, 0, c)}[axis]
+        m.add(prism(q, t, axis, at=at), mats[k % 2], part)

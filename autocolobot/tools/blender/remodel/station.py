@@ -16,6 +16,8 @@ def build(out, bake=True):
     m.add(box(8.0, 8.0, 4.6, 1.1, 3, at=(x, 0, 1.7)), 'team')
     m.add(box(8.5, 8.5, 1.5, 0.4, at=(x, 0, -0.25)), 'dark')
     gauge_cage(m, x, 4.0, 10.0)
+    m.add(box(8.3, 8.3, 0.6, 0.15, 1, at=(x, 0, 3.3)), 'white')
+    hazard(m, 'x', -3.4, 3.4, 0.3, 1.0, x + 4.27, 6, t=0.1)
     # cap
     b = lathe([(3.7, 10.5), (3.5, 11.1), (2.6, 11.8), (1.2, 12.1), (0, 12.1)], 24, at=(x, 0, 0))
     paint(b, 'white'); m.add(b)

@@ -40,10 +40,15 @@ def build(out, bake=True):
     for s in (1, -1):
         m.add(box(22.0, 1.5, 2.6, 0.45, at=(-1.2, s * 14.05, 0.3)), 'dark')
         m.add(box(2.6, 4.6, 4.0, 0.5, 3, at=(11.8, s * 12.5, 1.0)), 'dark')
-        m.add(box(2.7, 4.7, 0.55, 0.15, at=(11.8, s * 12.5, 3.2)), 'yellow')
+        hazard(m, 'x', min(s * 10.2, s * 14.8), max(s * 10.2, s * 14.8), 2.9, 3.5, 13.12, 5)
         # door-side status lights
         m.add(box(0.3, 0.7, 2.6, 0.12, at=(13.0, s * 11.9, 9.0)), 'glow_o')
         m.add(box(0.25, 1.3, 3.4, 0.12, at=(12.95, s * 11.9, 9.0)), 'black')
+        # two-tone hull: dark wainscot and a white band
+        m.add(box(8.2, 0.24, 3.0, 0.08, 1, at=(-10.6 + 4.1 + 4.75, s * 13.62, 3.3)), 'team_dk')
+        m.add(box(3.6, 0.24, 3.0, 0.08, 1, at=(-9.3, s * 13.62, 3.3)), 'team_dk')
+        m.add(box(8.0, 0.24, 0.7, 0.08, 1, at=(-1.75, s * 13.62, 12.3)), 'white')
+        m.add(box(3.4, 0.24, 0.7, 0.08, 1, at=(-9.3, s * 13.62, 12.3)), 'white')
         # side vents + pipe run
         m.add(box(6.4, 0.5, 4.2, 0.2, at=(-2.0, s * 13.75, 8.4)), 'lgrey')
         m.add(box(5.6, 0.5, 3.4, 0.1, at=(-2.0, s * 13.9, 8.4)), 'vent')
@@ -56,7 +61,7 @@ def build(out, bake=True):
     # floor
     b = box(23.0, 20.6, 1.1, 0.0, at=(1.5, 0, -0.5))
     m.add(b, 'floor')
-    m.add(box(1.2, 20.0, 0.5, 0.12, at=(13.0, 0, -0.2), rot=(0, 12, 0)), 'yellow')
+    hazard(m, 'z', -10.1, 10.1, 12.4, 13.3, 0.06, 20, swap=True)
     # roof spine with louvers and a light bar above the door
     b = box(15.0, 6.0, 2.2, 0.5, 3, at=(1.5, 0, 20.3))
     paint(b, 'lgrey'); paint(b, 'vent', lambda c, n: abs(n.y) > 0.9)
