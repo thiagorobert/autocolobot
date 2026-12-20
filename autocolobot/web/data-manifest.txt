@@ -53,6 +53,9 @@ textures/green01.png
 textures/green02.png
 textures/dirty02.png
 textures/dirty04.png
+# baked ambient occlusion, the second texture of the robots (60) and buildings (61): tools/blender/bake_ao.py
+textures/dirty60.png
+textures/dirty61.png
 textures/water16.png
 textures/cloud04.png
 textures/planet04.png

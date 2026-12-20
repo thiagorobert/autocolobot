@@ -63,3 +63,6 @@ textures/objects/subm.png
 textures/interface/button[1-3].png
 textures/interface/interface.png
 textures/interface/mouse.png
+# baked ambient occlusion (second texture) of the robots and buildings: tools/blender/bake_ao.py
+textures/dirty60.png
+textures/dirty61.png
