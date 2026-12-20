@@ -34,16 +34,16 @@ def build(out, bake=True):
         b = lathe([(1.75, 2.9), (1.75, 4.5), (1.45, 5.2), (0, 5.2)], 14, at=o)
         paint(b, 'lgrey'); paint(b, 'dark', lambda c, n: c.z < 3.5); m.add(b, part=part)
         for s in (1, -1):
-            m.add(box(1.5, 0.42, 2.7, 0.2, at=o + V((0, s * 1.82, 4.7))), 'lgrey', part)
+            m.add(box(1.5, 0.42, 2.7, 0.2, 1, at=o + V((0, s * 1.82, 4.7))), 'lgrey', part)
             m.add(cyl(0.45, 0.2, 10, axis='y', at=o + V((0, s * 2.08, 5.3))), 'orange', part)
-            m.add(box(2.2, 0.35, 0.8, 0.15, at=o + V((-3.2, s * 1.55, 3.3))), 'team_dk', part)
+            m.add(box(2.2, 0.35, 0.8, 0.15, 1, at=o + V((-3.2, s * 1.55, 3.3))), 'team_dk', part)
         b = lathe([(1.3, 2.9), (1.3, 3.1), (1.08, 3.1), (1.08, 3.03), (0, 3.03)], 14, at=o + V((-3.2, 0, 0)))
         paint(b, 'steel'); paint(b, 'glow_g', lambda c, n: n.z > 0.5 and math.hypot(c.x - o.x + 3.2, c.y - o.y) > 1.08); m.add(b, part=part)
 
     def lights(o, part, x, z, hw):
         for s in (1, -1):
-            m.add(box(0.25, 0.9, 0.36, 0.1, at=o + V((x, s * hw, z))), 'glow', part)
-            m.add(box(0.2, 1.1, 0.5, 0.1, at=o + V((x - 0.06, s * hw, z))), 'black', part)
+            m.add(box(0.25, 0.9, 0.36, 0.0, at=o + V((x, s * hw, z))), 'glow', part)
+            m.add(box(0.2, 1.1, 0.5, 0.0, at=o + V((x - 0.06, s * hw, z))), 'black', part)
 
     # ---- wheeled body
     o = OW
@@ -54,6 +54,9 @@ def build(out, bake=True):
     m.add(box(1.35, 3.5, 0.12, 0.04, at=o + V((3.52, 0, 3.83)), rot=(0, 41, 0)), 'glass', 0)
     m.add(box(0.7, 5.5, 0.8, 0.25, at=o + V((4.1, 0, 1.85))), 'dark', 0)
     lights(o, 0, 4.12, 3.0, 1.5)
+    m.add(box(0.2, 1.7, 0.42, 0.08, at=o + V((4.06, 0, 3.0))), 'vent', 0)
+    m.add(box(1.1, 3.0, 0.14, 0.05, at=o + V((2.05, 0, 4.42))), 'white', 0)
+    hazard(m, 'x', -2.6, 2.6, 1.6, 2.1, 4.47, 5, t=0.08, part=0)
     for wx in (-3.0, 2.0):
         m.add(cyl(0.28, 6.1, 8, axis='y', at=o + V((wx, 0, 1.0))), 'mgrey', 0)
         arc = [(wx + 1.62 * math.cos(math.radians(a)), 1.0 + 1.62 * math.sin(math.radians(a))) for a in range(0, 181, 30)]
@@ -151,12 +154,12 @@ def build(out, bake=True):
     m.add(box(5.0, 1.2, 0.75, 0.3, at=P + V((2.5, 0, 0))), 'white', 8)
     m.add(box(2.2, 1.3, 0.34, 0.1, at=P + V((2.5, 0, 0))), 'team', 8)
     for x in (0.0, 5.0):
-        m.add(cyl(0.5, 1.9, 12, bev=0.08, axis='y', at=P + V((x, 0, 0))), 'dark', 8)
+        m.add(cyl(0.5, 1.9, 10, axis='y', at=P + V((x, 0, 0))), 'dark', 8)
     m.add(pipe([P + V((0.7, 0, 0.47)), P + V((4.3, 0, 0.47))], 0.13, 6), 'steel', 8)
     P = PA[1]
     m.add(box(3.5, 1.0, 0.65, 0.25, at=P + V((1.75, 0, 0))), 'white', 9)
     m.add(box(0.6, 1.1, 0.75, 0.1, at=P + V((1.75, 0, 0))), 'yellow', 9)
-    m.add(cyl(0.42, 1.7, 12, bev=0.08, axis='y', at=P + V((3.5, 0, 0))), 'dark', 9)
+    m.add(cyl(0.42, 1.7, 10, axis='y', at=P + V((3.5, 0, 0))), 'dark', 9)
     P = PA[2]
     m.add(box(1.5, 1.3, 1.3, 0.35, 3, at=P + V((0.95, 0, 0))), 'team', 10)
     m.add(cyl(0.5, 0.5, 12, axis='x', at=P + V((0.28, 0, 0))), 'steel', 10)
