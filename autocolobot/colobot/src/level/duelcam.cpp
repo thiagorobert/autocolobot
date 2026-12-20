@@ -70,13 +70,6 @@ const float EYE_TAU = 0.55f;
 const float PITCH_UP_TAU = 0.35f, PITCH_DOWN_TAU = 1.5f;
 const float PITCH_MAX = 75.0f * DEG;
 
-float WrapAngle(float a)
-{
-    while (a > Math::PI) a -= 2.0f * Math::PI;
-    while (a < -Math::PI) a += 2.0f * Math::PI;
-    return a;
-}
-
 int KindOf(ObjectType t)
 {
     switch (t)
