@@ -1,0 +1,76 @@
+/*
+ * Autocolobot: the duel's camera director (the code battle: two teams of bots, both scripted).
+ *
+ * Render only: it reads object positions and shields and writes the script camera; nothing in the
+ * simulation depends on it. Enabled with COLOBOT_AUTOCAM=duel when autocolobot mode starts.
+ * See duelcam.cpp for the shots and the cut rules.
+ */
+
+#pragma once
+
+#include "math/vector.h"
+
+#include <map>
+
+class CObject;
+
+class CDuelCam
+{
+public:
+    CDuelCam();
+
+    //! Forget everything (new level).
+    void Reset();
+    void SetEnabled(bool enabled);
+    bool GetEnabled() const { return m_enabled; }
+    //! Called every simulation step (rTime = game seconds of the step).
+    void Frame(float rTime, float gameTime);
+
+private:
+    enum Shot { SH_NONE = 0, SH_ESTABLISH, SH_BASE, SH_CHASE, SH_DUEL, SH_AFTERMATH };
+    static const char* ShotName(int s);
+
+    struct Unit
+    {
+        int team = 0;
+        int kind = 0;            // 0 ground shooter, 1 winged shooter, 2 grabber, 3 building
+        Math::Vector pos;
+        Math::Vector vel;        // low-passed, world units per game-s
+        float shield = 1.0f;
+        float heat = 0.0f;       // recent hits taken (decays)
+        int enemy = -1;          // nearest enemy object
+        float enemyDist = 1e9f;
+        float score = 0.0f;
+    };
+
+    void Sample(float gameTime, float dt);
+    int BestSubject(float* score) const;
+    void StartShot(int shot, int subj, const char* why, float gameTime);
+    void Choose(float gameTime);
+    //! The shot's wanted framing right now; false if its subject is gone.
+    bool Wanted(Math::Vector& look, float& dist, float& az, float& pitch, float realAge);
+    void Apply(float dtReal, bool snap);
+
+    bool m_enabled = false;
+    std::map<int, Unit> m_units;
+    float m_nextSample = 0.0f;
+    float m_lastSample = 0.0f;
+    float m_realClock = 0.0f;
+
+    int m_shot = SH_NONE;
+    int m_subj = -1;
+    int m_opp = -1;
+    float m_side = 1.0f;          // which shoulder
+    float m_shotReal0 = 0.0f;
+    float m_calmReal = 0.0f;      // real s the duel's subject has had no enemy near
+    Math::Vector m_oppPos;        // last known opponent position
+    Math::Vector m_subjPos;
+    int m_baseTeam = 2;           // next base shot's team
+    int m_cuts = 0;
+    bool m_snap = false;
+
+    // wanted (raw) and shown framing
+    Math::Vector m_look, m_lookVel;
+    float m_dist = 0.0f, m_az = 0.0f, m_pitch = 0.0f;
+    bool m_applied = false;
+};
