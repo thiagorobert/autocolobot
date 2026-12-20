@@ -69,7 +69,18 @@ in VertexData
     vec4 ShadowCoord;
     vec4 LightColor;
     float Distance;
+    vec3 ViewDir;
+    vec3 WorldPos;
 } data;
+
+// Autocolobot look (2026-12-19): x = level (0 = the stock shading below, unchanged), y = kind of surface being
+// drawn (0 other, 1 terrain, 2 object), z = time (s)
+uniform vec4 uni_Look;
+
+const vec3 LOOK_SUN_TINT = vec3(1.10, 1.00, 0.86);       // warm key light
+const vec3 LOOK_SKY_TINT = vec3(0.86, 0.98, 1.22);       // cool ambient from above
+const vec3 LOOK_GROUND_TINT = vec3(0.80, 0.74, 0.56);    // bounce from below
+const vec3 LOOK_SHADOW_TINT = vec3(0.74, 0.84, 1.06);    // shadows lean blue
 
 out vec4 out_FragColor;
 
@@ -84,8 +95,33 @@ void main()
         vec4 specular = vec4(0.0f);
 
         vec3 normal = normalize(data.Normal);
+        bool look = uni_Look.x > 0.5f;
+        vec3 lookNeg = vec3(0.0f);       // the scene's negative ("shading") lights, kept apart
+        vec3 lookSpec = vec3(0.0f);
+        vec3 viewDir = normalize(data.ViewDir);
 
-        for (int i = 0; i < uni_LightCount; i++)
+        for (int i = 0; i < uni_LightCount && look; i++)
+        {
+            vec3 L = uni_Light[i].Position.xyz;
+            vec3 d = uni_Light[i].Diffuse.rgb;
+            ambient += uni_Light[i].Ambient;
+            float nl = dot(normal, L);
+            if (d.r + d.g + d.b < 0.0f)
+            {
+                lookNeg += clamp(nl, 0.0f, 1.0f) * d;
+                continue;
+            }
+            // objects: a little wrap, so the side away from the light keeps its form
+            float wrap = (uni_Look.y > 1.5f) ? 0.18f : 0.0f;
+            diffuse.rgb += clamp((nl + wrap) / (1.0f + wrap), 0.0f, 1.0f) * d;
+            if (uni_Look.y > 1.5f)
+            {
+                vec3 H = normalize(L + viewDir);
+                lookSpec += pow(max(dot(normal, H), 0.0f), 48.0f) * step(0.0f, nl) * d;
+            }
+        }
+
+        for (int i = 0; i < uni_LightCount && !look; i++)
         {
             vec3 lightDirection = uni_Light[i].Position.xyz;
 
@@ -126,6 +162,31 @@ void main()
         vec4 result = uni_AmbientColor * (ambient + uni_GlobalAmbient)
                 + uni_DiffuseColor * diffuse * shadow
                 + uni_SpecularColor * specular * shadow;
+        if (look)
+        {
+            // Hemisphere ambient (sky above, ground bounce below); a warm key light against cool shadows; the
+            // scene's negative lights only darken part of the way (stock: slopes facing them went black).
+            float up = normal.y * 0.5f + 0.5f;
+            vec3 hemi = mix(LOOK_GROUND_TINT, LOOK_SKY_TINT, up);
+            vec3 amb = uni_AmbientColor.rgb * (ambient.rgb + uni_GlobalAmbient.rgb) * hemi;
+            vec3 lit = max(diffuse.rgb + 0.45f * lookNeg, vec3(0.0f)) * LOOK_SUN_TINT;
+            float sh = uni_ShadowTextureEnabled ? clamp((shadow - uni_ShadowColor) / max(1.0f - uni_ShadowColor, 0.001f), 0.0f, 1.0f) : 1.0f;
+            vec3 shade = mix(LOOK_SHADOW_TINT * uni_ShadowColor, vec3(1.0f), sh);
+            vec3 sum = amb + uni_DiffuseColor.rgb * lit * shade;
+            if (uni_Look.y > 1.5f)
+            {
+                // objects: a tight highlight and a sky-coloured rim at grazing angles (painted metal)
+                float fres = pow(1.0f - max(dot(normal, viewDir), 0.0f), 3.0f);
+                sum += lookSpec * 0.55f * sh * LOOK_SUN_TINT;
+                sum += fres * (0.10f + 0.22f * up) * LOOK_SKY_TINT;
+            }
+            else if (uni_Look.y > 0.5f)
+            {
+                // terrain: keep slopes away from the light readable (sky light), never black
+                sum = max(sum, uni_DiffuseColor.rgb * 0.20f * hemi);
+            }
+            result = vec4(sum, 1.0f);
+        }
 
         color = vec4(min(vec3(1.0f), result.rgb), 1.0f);
     }

@@ -1812,6 +1812,18 @@ void CGL33Device::SetShadowColor(float value)
     glUniform1f(m_uni->shadowColor, value);
 }
 
+void CGL33Device::SetLookParam(const char* name, float x, float y, float z, float w)
+{
+    auto it = m_lookUniforms.find(name);
+    if (it == m_lookUniforms.end())
+        it = m_lookUniforms.emplace(name, glGetUniformLocation(m_normalProgram, name)).first;
+    if (it->second < 0) return;
+    if (m_mode != 0) glUseProgram(m_normalProgram);
+    glUniform4f(it->second, x, y, z, w);
+    if (m_mode == 1) glUseProgram(m_interfaceProgram);
+    else if (m_mode == 2) glUseProgram(m_shadowProgram);
+}
+
 void CGL33Device::SetFillMode(FillMode mode)
 {
 #ifdef __EMSCRIPTEN__

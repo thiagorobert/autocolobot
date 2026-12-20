@@ -3280,6 +3280,11 @@ void CEngine::Draw3DScene()
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_TERRAIN);
 
+    // Autocolobot look (2026-12-19; env COLOBOT_LOOK, default 0 = the stock shading): the shader lights the
+    // terrain (kind 1) and the objects (kind 2) its own way; everything else (kind 0) is drawn as stock.
+    static const float lookLevel = (getenv("COLOBOT_LOOK") != nullptr) ? static_cast<float>(atof(getenv("COLOBOT_LOOK"))) : 0.0f;
+    m_device->SetLookParam("uni_Look", lookLevel, 1.0f, 0.0f, 0.0f);
+
     // Draw terrain
 
     m_lightMan->UpdateDeviceLights(ENG_OBJTYPE_TERRAIN);
@@ -3343,6 +3348,7 @@ void CEngine::Draw3DScene()
     // Draw other objects
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_OBJECTS);
+    m_device->SetLookParam("uni_Look", lookLevel, 2.0f, 0.0f, 0.0f);
 
     bool transparent = false;
 
@@ -3460,6 +3466,7 @@ void CEngine::Draw3DScene()
     }
 
     CProfiler::StopPerformanceCounter(PCNT_RENDER_OBJECTS);
+    m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
 
     m_lightMan->UpdateDeviceLights(ENG_OBJTYPE_TERRAIN);
 

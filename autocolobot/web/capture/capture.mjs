@@ -295,7 +295,7 @@ if (args.discover) {
 const build = page.build || {};
 const summary = { label: args.label || null, url, seed, res: resW + 'x' + resH, angle, renderer: page.renderer, quality: page.quality, mode: page.mode,
                   variant: page.variant, speed: page.speed, commit: build.commit, dirty: build.dirty, wireMB: build.wireMB, sizes: build.sizes,
-                  fps, shots: results, end, wallSeconds: Math.round((Date.now() - t0) / 100) / 10 };
+                  fps, loadavg: os.loadavg().map((x) => Math.round(x * 100) / 100), shots: results, end, wallSeconds: Math.round((Date.now() - t0) / 100) / 10 };
 fs.writeFileSync(path.join(out, 'capture.json'), JSON.stringify(summary, null, 1));
 console.log('capture: ' + (fps ? 'fps median ' + fps.medianFps + ', 5th percentile ' + fps.p5Fps + ' (' + fps.frames + ' frames, game-s ' + fpsWin.join('-') + ', ' + resW + 'x' + resH + ', uncapped)' : 'no fps window')
   + '; wire ' + (build.wireMB || '?') + ' MB; ' + results.length + ' shots; ' + summary.wallSeconds + ' s');
