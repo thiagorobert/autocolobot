@@ -39,6 +39,9 @@ models/stone.mod
 textures/roca2.png
 textures/rocb2.png
 textures/dirty04.png
+# baked ambient occlusion (second texture) of the robots and buildings: tools/blender/bake_ao.py
+textures/dirty60.png
+textures/dirty61.png
 textures/water12.png
 textures/cloud02.png
 textures/planet03.png
