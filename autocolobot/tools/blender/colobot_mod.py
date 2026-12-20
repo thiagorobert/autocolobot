@@ -111,7 +111,7 @@ class Triangle:
         t = Triangle()
         for s in self.__slots__:
             setattr(t, s, getattr(self, s))
-        t.v = [v.copy() for v in self.v]
+        t.v = [v.copy() if v is not None else None for v in self.v]
         return t
 
 

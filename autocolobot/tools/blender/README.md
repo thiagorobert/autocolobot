@@ -47,7 +47,12 @@ f77291b:autocolobot/colobot/data/models/<f>`): baking twice is harmless (uv2 is 
 
 ## Blender
 Blender 5.3.1 (official tarball, sha256 checked against three mirrors' published `blender-5.3.1.sha256`)
-unpacks to `~/.local/opt/blender-5.3.1/`. Use it only as `blender -b`.
+unpacks to `~/.local/opt/blender-5.3.1/`. Use it only as `blender -b`. Cycles sees the RTX 3090 (OptiX and CUDA).
+
+Round-trip proof (2026-12-19, Blender 5.3.1): `blender -b --python io_colobot_mod.py -- roundtrip <stock models>`
+-> `316 files, 316 identical, 0 different` (12 s). Identical bytes = the same model in the engine. The edit path
+works too: import `canon.mod`, `weld` (510 -> 104 vertices), move a vertex, `export_mod(..., engine_only=True)` ->
+the 170 triangles the engine draws.
 
 ## Wheel (`make_wheel.py`)
 `make_wheel.py <stock lem2w.mod> <out>` replaces the 15-sided cylinder (60 triangles) with a 24-sided lathe:
