@@ -215,6 +215,18 @@ void main()
             vec3 g = mix(vec3(0.11f, 0.26f, 0.06f), vec3(0.29f, 0.49f, 0.11f), smoothstep(0.25f, 0.75f, clump));
             g = mix(g, vec3(0.50f, 0.48f, 0.18f), smoothstep(0.48f, 0.72f, macro) * 0.65f);
             g *= (0.74f + 0.52f * fine) * mix(1.0f, lum / 0.33f, 0.35f);
+            // close to the camera: tufts and blades (two fine, stretched layers turned against each other)
+            float close = 1.0f - smoothstep(25.0f, 110.0f, data.Distance);
+            float blade = 0.0f;
+            if (close > 0.0f)
+            {
+                vec2 q = P.xz + (clump - 0.5f) * 3.0f;
+                blade = LNoise(vec2(q.x * 0.8f + q.y * 0.6f, q.y * 0.8f - q.x * 0.6f) * vec2(14.0f, 3.5f)) * 0.55f
+                      + LNoise(vec2(q.x * 0.6f - q.y * 0.8f, q.y * 0.6f + q.x * 0.8f) * vec2(4.0f, 17.0f)) * 0.45f;
+                float tuft = smoothstep(0.35f, 0.75f, LNoise(P.xz * 2.1f));
+                g *= 1.0f + close * ((blade - 0.5f) * 0.55f + (tuft - 0.5f) * 0.22f);
+                g = mix(g, g * vec3(1.18f, 1.10f, 0.62f), close * smoothstep(0.62f, 0.85f, blade) * 0.5f);
+            }
             // rock where the ground is steep: strata along the height, cracks from the noise
             float strata = LFbm(vec2(dot(P.xz, vec2(0.6f, 0.8f)) * 0.012f, P.y * 0.05f) + clump * 0.6f);
             vec3 rock = mix(vec3(0.36f, 0.31f, 0.27f), vec3(0.66f, 0.60f, 0.52f), strata) * (0.80f + 0.40f * fine);
@@ -229,7 +241,7 @@ void main()
             vec3 snow = albedo * vec3(0.95f, 0.98f, 1.03f) * (0.93f + 0.10f * LFbm(P.xz * 0.02f + vec2(P.y * 0.03f, 0.0f)));
             vec3 other = mix(mix(albedo * (0.90f + 0.20f * fine), stone, 0.72f), snow, snowK);
             albedo = mix(other, g, grassK);
-            float h = clump * 2.4f * mid + fine * 0.30f * near + (clump * 2.0f + crack * 1.6f) * mid * max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK);
+            float h = clump * 2.4f * mid + fine * 0.30f * near + blade * 0.22f * close * grassK + (clump * 2.0f + crack * 1.6f) * mid * max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK);
             // the shore: sand above and below the water line, wet near it, foam on it
             if (uni_LookEnv.y > 0.5f)
             {
