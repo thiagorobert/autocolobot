@@ -87,6 +87,9 @@ Objects: `factory converter energy station derrick research robots items`. Copy 
   highlight x panel lines (`grid=` / `lines=` of the `Model`) x louvers x grime into `dirtyNN.png` over a unique
   unwrap. Numbers in use: 60, 61 (round 1), 62 factory, 63 converter, 64 plant, 65 station, 66 research, 67 derrick,
   68 robots, 69 items.
+- `glow*` swatches are self-lit: their triangles get material ambient 4 (the fragment shader clamps
+  ambient x (light + scene ambient) + diffuse x light to 1, so they show at full brightness in shade) and no baked
+  shading. `hazard()` lays a band of slanted yellow/black stripes.
 - Triangles the engine animates (energy gauges, tread bands: `PART1..3` states) are taken unchanged from the stock
   models in git (`stock_special`), so new geometry has to leave them visible.
 - `KIT_DETAIL=low` in the environment builds the same objects with about 45 % of the triangles.
