@@ -17,6 +17,13 @@ sys.path.insert(0, os.path.dirname(HERE))
 import colobot_mod as cm
 
 KIT_TEX = 'ackit.png'
+# KIT_DETAIL=low: about half the triangles (one bevel segment, fewer lathe / pipe / fillet steps) for weak devices
+LOW = os.environ.get('KIT_DETAIL', '') == 'low'
+
+
+def _n(n, least=6):
+    return max(least, int(round(n * 0.6))) if LOW else n
+
 # name: (rgb, bake pattern).  Team colour = the engine's reference blue (hue-shifted per team); every
 # other swatch stays out of the hue band 166..238 degrees (neutral or warm) so it is never recoloured.
 PALETTE = [
@@ -81,6 +88,8 @@ def bevel(bm, r, seg=2, angle=30.0):
     """Round every edge sharper than `angle` degrees."""
     if r <= 0:
         return bm
+    if LOW:
+        seg = 1
     a = math.radians(angle)
     edges = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > a]
     if edges:
@@ -108,6 +117,7 @@ def box(sx, sy, sz, r=0.0, seg=2, at=(0, 0, 0), rot=(0, 0, 0)):
 
 def cyl(r, h, n=20, r2=None, bev=0.0, seg=2, axis='z', at=(0, 0, 0)):
     bm = bmesh.new()
+    n = _n(n)
     bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=n, radius1=r, radius2=r if r2 is None else r2, depth=h)
     bevel(bm, bev, seg, 40.0)
     rot = {'z': (0, 0, 0), 'x': (0, 90, 0), 'y': (-90, 0, 0)}[axis]
@@ -117,6 +127,7 @@ def cyl(r, h, n=20, r2=None, bev=0.0, seg=2, axis='z', at=(0, 0, 0)):
 def lathe(profile, n=24, axis='z', at=(0, 0, 0)):
     """profile: [(radius, height), ...] bottom to top; radius 0 at an end closes it with a fan."""
     bm = bmesh.new()
+    n = _n(n, 8)
     rings = []
     for r, z in profile:
         if r <= 1e-6:
@@ -146,6 +157,8 @@ def lathe(profile, n=24, axis='z', at=(0, 0, 0)):
 def fillet(pts, r, seg=4):
     """Round the corners of a closed 2D polygon. r: one radius or one per corner (0 = keep sharp)."""
     n = len(pts)
+    if LOW:
+        seg = max(2, seg // 2)
     rs = r if isinstance(r, (list, tuple)) else [r] * n
     out = []
     for i in range(n):
@@ -178,6 +191,8 @@ def prism(pts, d, axis='x', r=0.0, seg=2, at=(0, 0, 0)):
 def pipe(points, r, n=8, bend=0.6, seg=4, cap=True):
     """Tube along a 3D polyline with rounded bends."""
     P = [Vector(p) for p in points]
+    if LOW:
+        n, seg = _n(n, 5), 2
     path = [P[0]]
     for i in range(1, len(P) - 1):
         d0, d1 = P[i - 1] - P[i], P[i + 1] - P[i]

@@ -9,8 +9,8 @@ from kit import *
 def build(out, bake=True):
     m = Model('research', 66, 1024, ao_dist=4.0, grid=(0, 0, 0))
     m.part(0, 'search1.mod')
-    m.part(1, 'search2.mod', (0.0, 0.0, 13.0))
-    dish = Matrix.Translation((0.0, 0.0, 17.0)) @ Matrix.Rotation(math.radians(-35.0), 4, 'Y')
+    m.part(1, 'search2.mod', (60.0, 0.0, 33.0))   # mast and dish are baked away from the roof: they turn
+    dish = Matrix.Translation((60.0, 20.0, 37.0)) @ Matrix.Rotation(math.radians(-35.0), 4, 'Y')
     m.part(2, 'search3.mod', matrix=dish)
     rad = lambda c: math.hypot(c.x, c.y)
     # base, core, roof
@@ -48,7 +48,7 @@ def build(out, bake=True):
     m.add(box(0.36, 0.36, 0.36, 0.12, at=(4.4, -3.6, 15.6)), 'red')
 
     # mast (part 1): local z 0..6
-    o = Vector((0, 0, 13.0))
+    o = Vector((60.0, 0.0, 33.0))
     m.add(lathe([(0.85, 0.0), (0.85, 0.5), (0.55, 0.9), (0.5, 3.2)], 12, at=o), 'steel', part=1)
     for s in (1, -1):
         m.add(box(1.1, 0.3, 3.2, 0.12, at=o + Vector((0, s * 0.85, 3.6))), 'lgrey', part=1)

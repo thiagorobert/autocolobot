@@ -73,3 +73,4 @@ textures/dirty64.png
 textures/dirty65.png
 textures/dirty67.png
 textures/dirty68.png
+textures/dirty66.png
