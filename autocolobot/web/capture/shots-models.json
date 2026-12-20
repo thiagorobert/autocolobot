@@ -1,0 +1,18 @@
+{
+  "about": "Model views of the duel (quick-A1, seed 1001): Blue's base, its factory at several times (door closed while it builds, open after), derrick, grabber, a shooter close-up and the firefight. Object types: 4 Derrick, 5 BotFactory, 7 Converter, 13 PowerPlant, 110 WheeledGrabber, 120/121/122 shooters.",
+  "seed": 1001,
+  "res": "1920x1080",
+  "query": "",
+  "fps": "60:100",
+  "shots": [
+    { "name": "m01-base", "t": 30, "cam": { "eye": [30, 24, -22], "look": [0, 11, -50] } },
+    { "name": "m02-factory-20", "t": 20, "cam": { "target": { "team": 1, "types": [5] }, "azRel": 150, "dist": 46, "pitch": 16, "lift": 6, "fallback": { "eye": [38, 26, -12], "look": [0, 11, -50] } } },
+    { "name": "m03-factory-40", "t": 40, "cam": { "target": { "team": 1, "types": [5] }, "azRel": 150, "dist": 46, "pitch": 16, "lift": 6, "fallback": { "eye": [38, 26, -12], "look": [0, 11, -50] } } },
+    { "name": "m04-factory-58", "t": 58, "cam": { "target": { "team": 1, "types": [5] }, "azRel": 150, "dist": 46, "pitch": 16, "lift": 6, "fallback": { "eye": [38, 26, -12], "look": [0, 11, -50] } } },
+    { "name": "m05-derrick", "t": 44, "cam": { "target": { "team": 1, "types": [4] }, "azRel": 140, "dist": 44, "pitch": 14, "lift": 10, "fallback": { "eye": [38, 26, -12], "look": [0, 11, -50] } } },
+    { "name": "m06-grabber", "t": 47, "cam": { "target": { "team": 1, "types": [110] }, "azRel": 140, "dist": 16, "pitch": 16, "lift": 2, "fallback": { "eye": [38, 26, -12], "look": [0, 11, -50] } } },
+    { "name": "m07-shooter", "t": 80, "cam": { "target": { "team": 1, "types": [120, 121] }, "azRel": 140, "dist": 12, "pitch": 14, "lift": 1.5, "fallback": { "eye": [8, 14, -30], "look": [0, 11.5, -40] } } },
+    { "name": "m08-firefight", "t": 100.5, "cam": { "target": { "team": 1, "types": [120, 121] }, "azRel": 40, "toEnemy": 0.35, "dist": 24, "pitch": 14, "fallback": { "eye": [10, 16, -20], "look": [-16, 10, 10] } } },
+    { "name": "m09-flyer", "t": 249, "cam": { "target": { "team": 2, "types": [122] }, "azRel": 150, "toEnemy": 0.3, "dist": 16, "pitch": 6, "fallback": { "eye": [40, 30, 30], "look": [17, 14, 52] } } }
+  ]
+}
