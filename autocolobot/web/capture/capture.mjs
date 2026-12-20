@@ -178,7 +178,11 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
         cb(t);
         const c1 = performance.now();
         const a = window.acweb, m = window.__capModule;
-        if (a && a.levelLoaded && m && m._acweb_gametime) window.__cap.frames.push([c1, a.frozenAt == null && !window.__cap.seeking ? 0 : 1, m._acweb_gametime(), c1 - c0]);
+        // one entry per animation frame (every callback of a frame gets the same timestamp t)
+        const fr = window.__cap.frames;
+        if (window.__cap.lastT === t && fr.length) { fr[fr.length - 1][3] += c1 - c0; return; }
+        window.__cap.lastT = t;
+        if (a && a.levelLoaded && m && m._acweb_gametime) fr.push([c1, a.frozenAt == null && !window.__cap.seeking ? 0 : 1, m._acweb_gametime(), c1 - c0]);
       });
     };
     let mod;

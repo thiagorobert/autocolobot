@@ -149,6 +149,15 @@ void main()
                    + textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2( 0,-1));
             value = value * (1.0f / 5.0f);
 #endif
+            if (uni_Look.x > 0.5f)
+            {
+                // Autocolobot look: a wider, softer penumbra (4 more taps at 2 texels on the diagonals)
+                float wide = textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2( 2, 2))
+                           + textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2(-2, 2))
+                           + textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2( 2,-2))
+                           + textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2(-2,-2));
+                value = (value * 5.0f + wide) * (1.0f / 9.0f);
+            }
 #ifdef GL_ES
             // Autocolobot web: WebGL 2 has no CLAMP_TO_BORDER, so the shadow map is clamped to its
             // edge; outside the map count as lit, as the native white border does.
@@ -238,6 +247,13 @@ void main()
         float glint = pow(max(dot(reflect(-L, N), V), 0.0f), 160.0f);
         color.rgb = mix(body, sky, clamp(fres * 0.75f, 0.0f, 1.0f)) + vec3(1.0f, 0.95f, 0.85f) * glint * 0.9f;
         color.a = clamp(color.a + 0.18f + 0.45f * fres, 0.0f, 1.0f);
+    }
+    if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_FogEnabled)
+    {
+        // Autocolobot look: aerial perspective. Distant ground, water and objects drift towards the horizon's
+        // light, so the valley has depth (the stock fog only starts near the far plane).
+        float haze = 1.0f - exp(-data.Distance * 0.00042f);
+        color.rgb = mix(color.rgb, vec3(0.78f, 0.80f, 0.90f), haze * 0.55f);
     }
     if (uni_FogEnabled)
     {

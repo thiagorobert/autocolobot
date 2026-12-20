@@ -30,11 +30,13 @@
     ipf=0|1          CBOT instructions per frame scaled to game time (step=auto: 1; else 0; COLOBOT_IPF_SCALE)
     speed=<f>        battle game speed (default 4, duel 2; with step=auto 2 on the low preset; COLOBOT_SPEED)
     quality=auto|low|high  settings preset (default auto: low on a software renderer such as
-                     SwiftShader or llvmpipe, i.e. no GPU, where the high preset runs at ~3 fps)
+                     SwiftShader or llvmpipe, i.e. no GPU, where the high preset runs at ~3 fps). Duel, auto: the
+                     page also watches the frame time and steps the post-processing down (2 -> 1 -> 0) while the
+                     frame rate stays under 40 (acweb.autoQuality lists the steps); quality=high never steps down
     res=WxH          fixed game resolution in device pixels (default: the canvas size x devicePixelRatio)
     maxpx=<n>        cap on width x height in fill mode (default 3686400 = 2560x1440; low: 640x360)
     shadows=0|1      dynamic shadows (default 1; low: 0)
-    shadowres=<n>    shadow map size (default 1024)
+    shadowres=<n>    shadow map size (default 1024; duel 2048)
     msaa=<n>         multisample anti-aliasing samples, 1 = off (default 2; low: 1)
     particles=<f>    particle density, 0..2 (default 1; low: 0.5)
     log=0|1          show the engine log panel (default 0)
@@ -278,7 +280,7 @@
   const settingsList = [
     ['Setup', 'ShadowMapping', params.has('shadows') ? (params.get('shadows') === '0' ? 0 : 1) : (low ? 0 : 1)],
     ['Setup', 'ShadowMappingQuality', 1],
-    ['Setup', 'ShadowMappingResolution', num('shadowres', 1024, 256, 4096)],
+    ['Setup', 'ShadowMappingResolution', num('shadowres', BUILD.mode === 'duel' ? 2048 : 1024, 256, 4096)],
     ['Setup', 'MSAA', num('msaa', low ? 1 : 2, 1, 8)],
     ['Setup', 'ParticleDensity', num('particles', low ? 0.5 : 1, 0, 2)],
     ['Experimental', 'TerrainShadows', 0],
@@ -602,7 +604,7 @@
       return true;
     },
     // Called by the engine when a level has loaded (CRobotMain, PHASE_SIMUL).
-    onLevelLoaded: function () { acweb.levelLoaded = true; acweb.levelLoads++; hideLoading(); },
+    onLevelLoaded: function () { acweb.levelLoaded = true; acweb.levelLoads++; hideLoading(); if (duel) watchFrameTime(); },
     // Called by the engine when the battle ends (CRobotMain, PHASE_WIN / PHASE_LOST; autocolobot mode only).
     // Capture (autocolobot/web/capture): the engine froze the simulation at this game time (acweb_freeze_at).
     onShotFreeze: function (gameSeconds) { acweb.frozenAt = gameSeconds; },
@@ -627,6 +629,33 @@
     onAbort: function (what) { acweb.state = 'aborted'; setStatus('Engine stopped: ' + what); },
   };
   window.addEventListener('error', function (e) { setStatus('Error: ' + e.message); });
+
+  // Duel, quality=auto: step the post-processing down while the machine can't hold 40 fps. Windows of 90 frames
+  // (the first one is skipped: shaders compile); two slow windows in a row = one step (post 2 -> 1 -> 0).
+  acweb.autoQuality = [];
+  function watchFrameTime() {
+    if (params.has('quality') || params.has('post')) return;
+    let last = performance.now(), n = 0, sum = 0, slow = 0, windows = 0;
+    (function tick(now) {
+      if (acweb.result || !acweb.post) return;
+      const dt = now - last;
+      last = now;
+      if (!acweb.paused && dt < 500) { n++; sum += dt; }
+      if (n >= 90) {
+        const ms = sum / n;
+        n = 0; sum = 0;
+        if (windows++ > 0) slow = ms > 25 ? slow + 1 : 0;
+        if (slow >= 2 && Module._acweb_look) {
+          slow = 0;
+          acweb.post--;
+          Module.ccall('acweb_look', null, ['string', 'number'], ['post', acweb.post]);
+          acweb.autoQuality.push({ post: acweb.post, frameMs: Math.round(ms * 10) / 10 });
+          addLog('auto quality: ' + ms.toFixed(1) + ' ms per frame, post-processing -> ' + acweb.post);
+        }
+      }
+      requestAnimationFrame(tick);
+    })(last);
+  }
 
   // Duel: the seed (a new one each visit unless ?seed=), and the outcome from the referee's log lines
   // (CBTEAM team=<n> side=<A|B|C> strategy=<name>; CBRESULT winner=<team|0> reason=<wipe|ko|ko-energy|ko-eco|timeout>).

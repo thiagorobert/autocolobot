@@ -21,6 +21,7 @@
  *  when another unit's score beats the subject's by 1.4x + 0.5, when a chased unit reaches a fight (chase ->
  *  duel), or when it gets old (MAX_SHOT; the same subject may be picked again, from the other shoulder).
  *  Inside a shot the framing follows through critically damped springs (no jitter); a cut snaps.
+ *  When a building stands between the eye and the subject the camera swings around the subject (55-degree steps).
  *  The eye rises as far as needed for a clear line of sight over the terrain and the water.
  *  Log: DUELCAM t=<game-s> shot=<name> subj=<id> opp=<id> why=<reason> (on every cut).
  */
@@ -233,6 +234,7 @@ void CDuelCam::StartShot(int shot, int subj, const char* why, float gameTime)
     }
     m_shotReal0 = m_realClock;
     m_calmReal = 0.0f;
+    m_swing = 0.0f;
     m_snap = true;
     m_cuts++;
     GetLogger()->Info("DUELCAM t=%.1f shot=%s subj=%d opp=%d why=%s\n", gameTime, ShotName(shot), subj, m_opp, why);
@@ -306,6 +308,43 @@ void CDuelCam::Choose(float gameTime)
     if (age > MAX_SHOT) { pick("long"); return; }
 }
 
+bool CDuelCam::Blocked(const Math::Vector& eye, const Math::Vector& subj) const
+{
+    const float R = 7.5f * M;   // a building's footprint, with margin
+    Math::Vector a = Flat(eye), b = Flat(subj);
+    Math::Vector ab = b - a;
+    float len2 = std::max(1.0f, ab.x * ab.x + ab.z * ab.z);
+    for (const auto& it : m_units)
+    {
+        if (it.second.kind != 3 || it.first == m_subj) continue;
+        Math::Vector c = Flat(it.second.pos);
+        float s = Math::Clamp(((c.x - a.x) * ab.x + (c.z - a.z) * ab.z) / len2, 0.0f, 0.85f);
+        Math::Vector q = a + ab * s;
+        if (Math::Distance(q, c) < R && eye.y < it.second.pos.y + 12.0f * M) return true;
+    }
+    return false;
+}
+
+Math::Vector CDuelCam::ClearBack(const Math::Vector& subj, const Math::Vector& back, float dist, float lateral, float height)
+{
+    static const float swings[] = { 0.0f, 55.0f, -55.0f, 110.0f, -110.0f, 180.0f };
+    auto eyeAt = [&](float swing)
+    {
+        float c = cosf(swing), s = sinf(swing);
+        Math::Vector d(back.x * c - back.z * s, 0.0f, back.x * s + back.z * c);
+        Math::Vector right(d.z, 0.0f, -d.x);
+        return subj + d * dist + right * lateral + Math::Vector(0.0f, height, 0.0f);
+    };
+    Math::Vector eye = eyeAt(m_swing);
+    if (!Blocked(eye, subj)) return eye;
+    for (float deg : swings)
+    {
+        Math::Vector e = eyeAt(deg * DEG);
+        if (!Blocked(e, subj)) { m_swing = deg * DEG; return e; }
+    }
+    return eye + Math::Vector(0.0f, 10.0f * M, 0.0f);   // boxed in: look over the roofs
+}
+
 bool CDuelCam::Wanted(Math::Vector& eye, Math::Vector& look, float realAge)
 {
     const Math::Vector up(0.0f, 1.0f, 0.0f);
@@ -355,8 +394,9 @@ bool CDuelCam::Wanted(Math::Vector& eye, Math::Vector& look, float realAge)
         if (h.Length() < 0.01f) h = Math::Vector(1.0f, 0.0f, 0.0f);
         h = Math::Normalize(h);
         Math::Vector right(h.z, 0.0f, -h.x);
-        eye = u.pos - h * ((fly ? 13.0f : 9.5f) * M) + right * (m_side * (3.0f + 0.25f * realAge) * M) + up * ((fly ? 2.0f : 3.4f) * M);
+        eye = ClearBack(u.pos, h * -1.0f, (fly ? 13.0f : 9.5f) * M, -m_side * (3.0f + 0.25f * realAge) * M, (fly ? 2.0f : 3.4f) * M);
         look = u.pos + h * (9.0f * M) + up * (1.2f * M);
+        if (m_swing != 0.0f) look = u.pos + up * (1.2f * M);   // swung aside: look at the unit itself
         return true;
     }
     // duel: over the subject's shoulder (it fills the near third of the frame), its opponent beyond
@@ -365,7 +405,7 @@ bool CDuelCam::Wanted(Math::Vector& eye, Math::Vector& look, float realAge)
     Math::Vector right(d.z, 0.0f, -d.x);
     float f = std::min(0.5f, 24.0f * M / sep);
     float oy = (o != m_units.end()) ? m_oppPos.y : u.pos.y;
-    eye = u.pos - d * ((fly ? 12.0f : 8.5f) * M + 0.06f * sep) + right * (m_side * (3.4f + 0.2f * realAge) * M) + up * ((fly ? 2.5f : 3.6f) * M);
+    eye = ClearBack(u.pos, d * -1.0f, (fly ? 12.0f : 8.5f) * M + 0.06f * sep, -m_side * (3.4f + 0.2f * realAge) * M, (fly ? 2.5f : 3.6f) * M);
     look = u.pos + d * (f * sep) + up * (1.2f * M + (oy - u.pos.y) * f);
     return true;
 }

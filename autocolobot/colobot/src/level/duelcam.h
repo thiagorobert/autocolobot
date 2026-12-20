@@ -50,6 +50,10 @@ private:
     //! The shot's wanted framing right now; false if its subject is gone.
     bool Wanted(Math::Vector& eye, Math::Vector& look, float realAge);
     void Apply(float dtReal, bool snap);
+    //! True if a building stands between the eye and the subject (or the eye is inside one).
+    bool Blocked(const Math::Vector& eye, const Math::Vector& subj) const;
+    //! The "behind the subject" direction \a back swung around it until no building blocks the view.
+    Math::Vector ClearBack(const Math::Vector& subj, const Math::Vector& back, float dist, float lateral, float height);
 
     bool m_enabled = false;
     std::map<int, Unit> m_units;
@@ -61,6 +65,7 @@ private:
     int m_subj = -1;
     int m_opp = -1;
     float m_side = 1.0f;          // which shoulder
+    float m_swing = 0.0f;         // the camera swung this far around the subject to see past a building
     float m_shotReal0 = 0.0f;
     float m_calmReal = 0.0f;      // real s the duel's subject has had no enemy near
     Math::Vector m_oppPos;        // last known opponent position
