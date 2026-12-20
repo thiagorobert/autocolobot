@@ -84,9 +84,138 @@ const vec3 LOOK_SHADOW_TINT = vec3(0.74, 0.84, 1.06);    // shadows lean blue
 
 out vec4 out_FragColor;
 
+// ---- Autocolobot look 2 (2026-12-20; uni_Look.x >= 2): procedural terrain detail, shoreline, water, physically
+// based object shading with sky reflections. Distances are engine units (4 units = 1 m).
+uniform vec4 uni_LookEnv;   // x = water level, y = 1 when the level has water
+uniform vec4 uni_LookSun;   // xyz = direction to the sun (world)
+
+float LHash(vec2 p)
+{
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031f);
+    p3 += dot(p3, p3.yzx + 33.33f);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float LNoise(vec2 p)
+{
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0f - 2.0f * f);
+    return mix(mix(LHash(i), LHash(i + vec2(1.0f, 0.0f)), u.x),
+               mix(LHash(i + vec2(0.0f, 1.0f)), LHash(i + vec2(1.0f, 1.0f)), u.x), u.y);
+}
+
+float LFbm(vec2 p)
+{
+    float a = 0.5f, s = 0.0f;
+    for (int i = 0; i < 4; i++)
+    {
+        s += a * LNoise(p);
+        p = mat2(1.6f, 1.2f, -1.2f, 1.6f) * p + vec2(17.1f, 9.7f);
+        a *= 0.5f;
+    }
+    return s * 1.0667f;
+}
+
+// The sky seen in direction d (reflections, ambient): horizon to zenith, the ground below, the sun's glow.
+vec3 LSky(vec3 d, float rough)
+{
+    vec3 zen = vec3(0.30f, 0.44f, 0.80f), hor = vec3(0.80f, 0.82f, 0.90f), gnd = vec3(0.24f, 0.27f, 0.17f);
+    vec3 c = mix(hor, zen, pow(clamp(d.y, 0.0f, 1.0f), 0.55f));
+    c = mix(c, gnd, smoothstep(0.0f, -(0.08f + 0.5f * rough), d.y));
+    float s = max(dot(d, uni_LookSun.xyz), 0.0f);
+    c += vec3(1.0f, 0.86f, 0.62f) * (pow(s, mix(500.0f, 6.0f, rough)) * mix(5.0f, 0.25f, rough) + 0.12f * pow(s, 5.0f));
+    return c;
+}
+
+// Bump mapping from a height value without tangents (M. Mikkelsen, "Bump mapping unparametrized surfaces").
+vec3 LBump(vec3 P, vec3 N, float h, float strength)
+{
+    vec3 dpdx = dFdx(P), dpdy = dFdy(P);
+    vec3 r1 = cross(dpdy, N), r2 = cross(N, dpdx);
+    float det = dot(dpdx, r1);
+    vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+    return normalize(abs(det) * N - strength * grad);
+}
+
+// Under the water line: the colour sinks into the water's own with depth; light ripples on the shallow bottom.
+vec3 LUnderwater(vec3 c, vec3 P, float t, float k)
+{
+    float d = (uni_LookEnv.x - P.y) * k;
+    if (uni_LookEnv.y < 0.5f || d <= 0.0f) return c;
+    vec2 q = P.xz * 0.22f;
+    float ca = LNoise(q + vec2(t * 0.35f, t * 0.21f)) + LNoise(q * 1.7f - vec2(t * 0.27f, t * 0.4f));
+    ca = pow(1.0f - abs(ca - 1.0f), 6.0f);
+    c += vec3(0.55f, 0.62f, 0.50f) * ca * exp(-d * 0.22f) * smoothstep(0.0f, 0.6f, d) * 0.5f;
+    c = mix(vec3(0.02f, 0.17f, 0.24f), c, exp(-d * vec3(0.15f, 0.065f, 0.055f)));
+    return c;
+}
+
 void main()
 {
     vec4 color = data.Color;
+    vec3 normal = normalize(data.Normal);
+    bool look2 = uni_Look.x > 1.5f && uni_TextureMixMode == 0;
+    int kind = int(uni_Look.y + 0.5f);
+    bool own = false;                 // look 2 worked the textures in already
+    vec4 texel0 = vec4(1.0f);
+    vec3 albedo = vec3(1.0f);
+    float ao = 1.0f, metal = 0.0f, rough = 0.6f, foam = 0.0f;
+    float lookT = uni_Look.z;
+
+    if (look2 && uni_LightCount > 0 && (kind == 1 || kind == 2))
+    {
+        own = true;
+        if (uni_PrimaryTextureEnabled) texel0 = texture(uni_PrimaryTexture, data.TexCoord0);
+        albedo = texel0.rgb;
+        float mx = max(albedo.r, max(albedo.g, albedo.b)), mn = min(albedo.r, min(albedo.g, albedo.b));
+        float lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
+        if (kind == 1)
+        {
+            vec3 P = data.WorldPos;
+            float near = 1.0f - smoothstep(60.0f, 260.0f, data.Distance);
+            float mid = 1.0f - smoothstep(300.0f, 900.0f, data.Distance);
+            float macro = LFbm(P.xz * 0.0045f);
+            float clump = LFbm(P.xz * 0.045f);
+            float fine = mix(0.5f, LNoise(P.xz * 0.9f) * 0.6f + LNoise(P.xz * 3.7f) * 0.4f, near);
+            float slope = 1.0f - normal.y;
+            float grassK = smoothstep(0.04f, 0.20f, albedo.g - max(albedo.r, albedo.b));
+            // grass: lush, dark and dry patches at three scales instead of one painted green
+            vec3 g = mix(vec3(0.11f, 0.26f, 0.06f), vec3(0.29f, 0.49f, 0.11f), smoothstep(0.25f, 0.75f, clump));
+            g = mix(g, vec3(0.50f, 0.48f, 0.18f), smoothstep(0.48f, 0.72f, macro) * 0.65f);
+            g *= (0.74f + 0.52f * fine) * mix(1.0f, lum / 0.33f, 0.35f);
+            // rock where the ground is steep: strata along the height, cracks from the noise
+            float strata = LFbm(vec2(dot(P.xz, vec2(0.6f, 0.8f)) * 0.012f, P.y * 0.05f) + clump * 0.6f);
+            vec3 rock = mix(vec3(0.36f, 0.31f, 0.27f), vec3(0.66f, 0.60f, 0.52f), strata) * (0.80f + 0.40f * fine);
+            float rockK = smoothstep(0.30f, 0.44f, slope + (clump - 0.5f) * 0.18f);
+            g = mix(g, rock, rockK);
+            // the stock rock and snow keep their texture, with grain
+            vec3 other = albedo * (0.90f + 0.20f * fine);
+            albedo = mix(other, g, grassK);
+            float h = clump * 2.4f * mid + fine * 0.30f * near + clump * 2.0f * mid * max(rockK, 1.0f - grassK);
+            // the shore: sand above and below the water line, wet near it, foam on it
+            if (uni_LookEnv.y > 0.5f)
+            {
+                float e = P.y - uni_LookEnv.x + (clump - 0.5f) * 2.0f;
+                float sandK = 1.0f - smoothstep(1.2f, 4.5f, e);
+                vec3 sand = vec3(0.66f, 0.58f, 0.40f) * (0.82f + 0.36f * fine);
+                albedo = mix(albedo, sand, sandK * (1.0f - 0.7f * rockK));
+                float e2 = P.y - uni_LookEnv.x;
+                albedo *= mix(0.62f, 1.0f, smoothstep(0.0f, 1.6f, e2));
+                float wave = 0.25f * sin(lookT * 1.1f + clump * 40.0f);
+                foam = smoothstep(0.55f, 0.0f, abs(e2 - 0.10f - wave)) * smoothstep(0.25f, 0.6f, LNoise(P.xz * 0.8f + vec2(lookT * 0.2f, 0.0f)) * 0.6f + clump * 0.5f);
+                h *= 1.0f - 0.7f * sandK;
+            }
+            normal = LBump(P, normal, h, 0.55f);
+        }
+        else
+        {
+            // objects: a material guessed from the texel: grey and bright = bare metal, dark = rubber, coloured = paint
+            float sat = mx - mn;
+            metal = (1.0f - smoothstep(0.08f, 0.28f, sat)) * smoothstep(0.30f, 0.60f, lum);
+            rough = mix(mix(0.38f, 0.30f, metal), 0.85f, 1.0f - smoothstep(0.05f, 0.22f, lum));
+            if (uni_SecondaryTextureEnabled) ao = dot(texture(uni_SecondaryTexture, data.TexCoord1).rgb, vec3(0.3333f));
+        }
+    }
 
     if (uni_LightCount > 0)
     {
@@ -94,7 +223,6 @@ void main()
         vec4 diffuse = vec4(0.0f);
         vec4 specular = vec4(0.0f);
 
-        vec3 normal = normalize(data.Normal);
         bool look = uni_Look.x > 0.5f;
         vec3 lookNeg = vec3(0.0f);       // the scene's negative ("shading") lights, kept apart
         vec3 lookSpec = vec3(0.0f);
@@ -195,12 +323,46 @@ void main()
                 sum = max(sum, uni_DiffuseColor.rgb * 0.20f * hemi);
             }
             result = vec4(sum, 1.0f);
+            if (own)
+            {
+                vec3 irr = amb * ao + uni_DiffuseColor.rgb * lit * shade;
+                vec3 c;
+                if (kind == 1)
+                {
+                    irr = max(irr, uni_DiffuseColor.rgb * 0.20f * hemi);
+                    c = irr * albedo;
+                    c = mix(c, vec3(0.95f, 0.97f, 1.0f) * (0.55f + 0.45f * sh), foam * 0.85f);
+                }
+                else
+                {
+                    // GGX highlight of the sun + the sky reflected (Fresnel), on top of the diffuse light
+                    vec3 L = uni_LookSun.xyz;
+                    vec3 H = normalize(L + viewDir);
+                    float nv = max(dot(normal, viewDir), 0.0f), nl = max(dot(normal, L), 0.0f);
+                    float nh = max(dot(normal, H), 0.0f), lh = max(dot(L, H), 0.0f);
+                    float a2 = rough * rough * rough * rough;
+                    float dd = nh * nh * (a2 - 1.0f) + 1.0f;
+                    float ggx = a2 / (3.14159f * dd * dd) / (4.0f * lh * lh * (rough + 0.5f) + 0.001f);
+                    vec3 f0 = mix(vec3(0.045f), albedo, metal);
+                    vec3 fr = f0 + (max(vec3(1.0f - rough), f0) - f0) * pow(1.0f - nv, 5.0f);
+                    vec3 env = LSky(reflect(-viewDir, normal), rough);
+                    c = irr * albedo * (1.0f - 0.75f * metal);
+                    c += f0 * min(ggx, 8.0f) * nl * sh * LOOK_SUN_TINT * 1.3f;
+                    c += env * fr * ao * (0.55f + 0.45f * sh) * mix(0.55f, 1.0f, metal);
+                }
+                c = LUnderwater(c, data.WorldPos, lookT, kind == 2 ? 0.45f : 1.0f);
+                result = vec4(c, 1.0f);
+            }
         }
 
         color = vec4(min(vec3(1.0f), result.rgb), 1.0f);
     }
 
-    if (uni_PrimaryTextureEnabled)
+    if (own)
+    {
+        color.a *= texel0.a;
+    }
+    else if (uni_PrimaryTextureEnabled)
     {
         vec4 texel = texture(uni_PrimaryTexture, data.TexCoord0);
         // Autocolobot (#741): the fixed-function texture-factor operations the engine fades particles with
@@ -212,12 +374,37 @@ void main()
             color = color * texel;
     }
 
-    if (uni_SecondaryTextureEnabled)
+    if (uni_SecondaryTextureEnabled && !(own && kind == 2))
     {
         color = color * texture(uni_SecondaryTexture, data.TexCoord1);
     }
 
-    if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 1.5f)
+    if (own)
+    {
+    }
+    else if (uni_Look.x > 1.5f && kind == 3)
+    {
+        // Look 2, water: blended by alpha (water.cpp). Clear looking down (the ground under it carries the depth
+        // colour), a mirror of the sky at grazing angles, small moving waves, the sun's glitter.
+        vec3 V = normalize(data.ViewDir);
+        vec2 p = data.WorldPos.xz * 0.05f;
+        float t = lookT;
+        float calm = 1.0f / (1.0f + data.Distance * 0.004f);
+        vec2 g = vec2(cos(p.x * 1.7f + t * 1.3f) + 0.6f * cos(p.x * 3.9f - p.y * 2.3f + t * 2.1f) + 0.4f * cos(p.x * 9.1f + p.y * 6.7f - t * 3.3f),
+                      cos(p.y * 1.9f - t * 1.1f) + 0.6f * cos(p.y * 4.3f + p.x * 2.7f + t * 1.7f) + 0.4f * cos(p.y * 8.3f - p.x * 7.1f + t * 2.9f));
+        vec2 q = data.WorldPos.xz * 0.55f;
+        g += 1.6f * calm * (vec2(LNoise(q + vec2(t * 0.6f, 0.0f)), LNoise(q.yx * 1.1f + vec2(3.7f, t * 0.5f))) - 0.5f);
+        vec3 N = normalize(vec3(g.x * 0.085f, 1.0f, g.y * 0.085f));
+        float nv = max(dot(N, V), 0.0f);
+        float fres = 0.02f + 0.98f * pow(1.0f - nv, 5.0f);
+        vec3 R = reflect(-V, N);
+        R.y = abs(R.y);
+        vec3 refl = LSky(R, 0.03f);
+        vec3 body = vec3(0.04f, 0.26f, 0.33f);
+        color.rgb = mix(body, refl, fres);
+        color.a = clamp(mix(0.30f, 1.0f, fres), 0.0f, 1.0f);
+    }
+    else if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 1.5f)
     {
         // Autocolobot look, terrain: the stock grass is a neon green. Less saturation, a warmer hue, and broad
         // patches of lighter and darker ground (~100 m) so it doesn't read as one flat colour.

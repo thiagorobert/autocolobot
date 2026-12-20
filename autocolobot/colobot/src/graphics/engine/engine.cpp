@@ -3284,7 +3284,15 @@ void CEngine::Draw3DScene()
     // Autocolobot look (2026-12-19; env COLOBOT_LOOK, default 0 = the stock shading): the shader lights the
     // terrain (kind 1) and the objects (kind 2) its own way; everything else (kind 0) is drawn as stock.
     const float lookLevel = LookGet("look", 0.0f);
-    m_device->SetLookParam("uni_Look", lookLevel, 1.0f, 0.0f, 0.0f);
+    // Look 2 (2026-12-20): z = the game time (foam, caustics, ripples); uni_LookEnv = the water level; uni_LookSun =
+    // the direction to the sun (the shadow map's light).
+    const float lookTime = CRobotMain::GetInstancePointer()->GetGameTime();
+    m_device->SetLookParam("uni_Look", lookLevel, 1.0f, lookTime, 0.0f);
+    m_device->SetLookParam("uni_LookEnv", m_water->GetLevel(), m_water->GetLevel() > 0.01f ? 1.0f : 0.0f, 0.0f, 0.0f);
+    {
+        Math::Vector sun = Normalize(Math::Vector(1.0f, 2.0f, -1.0f));
+        m_device->SetLookParam("uni_LookSun", sun.x, sun.y, sun.z, 0.0f);
+    }
 
     // Draw terrain
 
@@ -3349,7 +3357,7 @@ void CEngine::Draw3DScene()
     // Draw other objects
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_OBJECTS);
-    m_device->SetLookParam("uni_Look", lookLevel, 2.0f, 0.0f, 0.0f);
+    m_device->SetLookParam("uni_Look", lookLevel, 2.0f, lookTime, 0.0f);
 
     bool transparent = false;
 
@@ -3482,7 +3490,7 @@ void CEngine::Draw3DScene()
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_WATER);
     // Autocolobot look: the water surface is kind 3 (ripples, sky reflection, sun glints; z = the time they move on)
-    m_device->SetLookParam("uni_Look", lookLevel, 3.0f, CRobotMain::GetInstancePointer()->GetGameTime(), 0.0f);
+    m_device->SetLookParam("uni_Look", lookLevel, 3.0f, lookTime, 0.0f);
     m_water->DrawSurf(); // draws water surface
     m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
     CProfiler::StopPerformanceCounter(PCNT_RENDER_WATER);

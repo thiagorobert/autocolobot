@@ -26,6 +26,7 @@
 #include "graphics/core/device.h"
 
 #include "graphics/engine/engine.h"
+#include "graphics/engine/look.h"
 #include "graphics/engine/terrain.h"
 
 #include "level/robotmain.h"
@@ -362,6 +363,15 @@ void CWater::DrawSurf()
         m_engine->SetState(ENG_RSTATE_NORMAL);
 
     device->SetRenderState(RENDER_STATE_FOG, true);
+
+    // Autocolobot look 2 (2026-12-20): the shader computes the surface's colour and opacity itself (fs_normal.glsl,
+    // kind 3), so it is blended by alpha (stock: added to the ground under it, which can only brighten).
+    if (LookGet("look", 0.0f) > 1.5f)
+    {
+        device->SetRenderState(RENDER_STATE_BLENDING, true);
+        device->SetRenderState(RENDER_STATE_DEPTH_WRITE, false);
+        device->SetBlendFunc(BLEND_SRC_ALPHA, BLEND_INV_SRC_ALPHA);
+    }
 
     float size = m_brickSize/2.0f;
     float sizez = 0.0f;

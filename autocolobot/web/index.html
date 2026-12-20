@@ -511,7 +511,7 @@
       }
       if (duel) m.ENV.COLOBOT_SEED = String(acweb.seed);
       // The look (engine env COLOBOT_LOOK; fs_normal.glsl): 0 = the stock shading, 1 = the duel's lighting.
-      acweb.look = params.has('look') ? num('look', 1, 0, 9) : (duel ? 1 : 0);
+      acweb.look = params.has('look') ? num('look', 2, 0, 9) : (duel ? (low ? 1 : 2) : 0);
       if (acweb.look) m.ENV.COLOBOT_LOOK = String(acweb.look);
       // Post-processing (look knob "post"): 0 = off, 1 = grade + vignette, 2 = + FXAA and bloom. Duel: 2, low preset 0.
       // ?lk=name:value,... sets any other look knob (graphics/engine/look.h: bloom, contrast, saturation, vignette, ...).
