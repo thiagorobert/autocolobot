@@ -88,3 +88,4 @@ textures/dirty65.png
 textures/dirty67.png
 textures/dirty68.png
 textures/dirty66.png
+textures/dirty69.png
