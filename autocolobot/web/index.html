@@ -648,7 +648,7 @@
     Module.onGameResult = function (res) {
       result.apply(this, arguments);
       mixer.fadeMusic(0.25, 1.5);
-      mixer.stinger(res === 'WIN' ? 100 : 101, 0);
+      mixer.stinger(res === 'WIN' ? mixer.WIN : mixer.LOSE, 0);
     };
     document.addEventListener('visibilitychange', function () { mixer.pageHidden(document.visibilityState === 'hidden'); });
   })();

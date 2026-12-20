@@ -64,17 +64,18 @@
       return isFinite(v) ? v : def;
     };
     const cfg = {
-      master: clamp(num('vol', 0.9), 0, 1.5),
-      sfx: clamp(num('sfx', 1.0), 0, 2),
+      master: clamp(num('vol', 1.0), 0, 1.5),
+      sfx: clamp(num('sfx', 1.0), 0, 2) * 1.8,   // +5 dB: the pack's targets leave the limiter headroom
       music: params.get('music') === '0' ? 0 : clamp(num('music', 1.0) || 1.0, 0, 2),
-      musicDb: -15,            // music bus under the effects
+      musicDb: -7,             // music bus under the effects (the track is at -18 dB)
       voices: Math.round(clamp(num('voices', 24), 4, 64)),
       ampExp: 0.35,            // gain = amplitude ^ ampExp (the OpenAL backend: 0.2)
       earDist: 28,             // the ear sits at most this far from the look-at point, towards the eye
       refDist: 22,             // full level within this distance of the ear
       maxDist: 320,            // silent beyond
       rolloff: 1.15,
-      panWidth: 0.75,
+      panWidth: 0.9,
+      bedDb: -6,               // the wind bed (the asset is at -24 dB already)
       duckDb: -9, duckAttack: 0.03, duckHold: 0.35, duckRelease: 0.9,
       log: params.get('sndlog') === '1',
     };
@@ -93,7 +94,8 @@
     const lastStart = {};      // SoundType -> context time of its last start
     const ear = { x: 0, y: 0, z: 0, rx: 1, rz: 0, set: false };
     let muted = false, wantOn = false, musicEl = null, musicState = 'off', onChange = opts.onChange || function () {};
-    let capture = null;
+    let capture = null, bed = null;
+    const BED = 102, WIN = 100, LOSE = 101;   // the pack's extras (sound/synth.py)
 
     // ---- assets ----------------------------------------------------------------------------------
     function fetchPack() {
@@ -247,8 +249,17 @@
       detach(o, true);
       if (!o.loop) finish(o, true);   // a looped voice stays (virtual) and may come back
     }
+    function startBed() {            // the wind: a quiet bed under everything, so silence is never digital
+      if (bed || !buffers[BED] || cfg.bedDb <= -60) return;
+      const src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = buffers[BED]; src.loop = true; g.gain.value = 0;
+      src.connect(g); g.connect(sfxBus); src.start();
+      g.gain.setTargetAtTime(dbToGain(cfg.bedDb), ctx.currentTime, 1.0);
+      bed = { src: src, gain: g };
+    }
     function startLoops() {          // looped voices without nodes: start those worth hearing
       if (!running()) return;
+      startBed();
       voices.forEach(function (v) {
         if (v.loop && !v.src && buffers[v.snd] && audible(v) > 0.004 && makeRoom(v.cat, v.catName, audible(v))) {
           attach(v, ctx.currentTime - v.t0);
@@ -287,7 +298,7 @@
 
     // ---- the engine's calls (Module.acSound) -----------------------------------------------------
     const api = {
-      stats: stats, cfg: cfg, cats: CATS,
+      stats: stats, cfg: cfg, cats: CATS, WIN: WIN, LOSE: LOSE,
       play: function (id, snd, x, y, z, rel, amp, freq, loop) {
         const catName = CAT_OF[snd] || 'ambient', cat = CATS[catName];
         const v = { id: id, snd: snd, x: x, y: y, z: z, rel: !!rel, amp: amp, freq: freq, loop: !!loop,

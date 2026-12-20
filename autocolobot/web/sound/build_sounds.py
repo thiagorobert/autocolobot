@@ -39,12 +39,14 @@ CATS = {
     'ambient': [21, 23, 39, 67, 77],
     'ui': [0, 9, 14, 22, 29, 31, 41, 52, 61, 62, 64, 68, 72, 73, 82],
     'stinger': [100, 101],
+    'bed': [102],
 }
 CAT_OF = {i: c for c, ids in CATS.items() for i in ids}
 # Loudness target (dB, audiolib.loudness) and peak ceiling (dBFS) per category.
 TARGET = {'weapon': -17.0, 'explosion': -15.0, 'impact': -18.0, 'shield': -19.0, 'engine': -20.0, 'building': -20.0,
-          'creature': -19.0, 'human': -20.0, 'ambient': -21.0, 'ui': -20.0, 'stinger': -17.0}
+          'creature': -19.0, 'human': -20.0, 'ambient': -21.0, 'ui': -20.0, 'stinger': -17.0, 'bed': -24.0}
 PEAK_DB = -1.0
+MUSIC_TARGET = -18.0   # the loudest 3 s
 # Vorbis quality: loops and long beds lower, transients higher.
 QUALITY = {'weapon': 4, 'explosion': 4, 'impact': 4, 'stinger': 4, 'music': 3}
 N_STOCK = 83
@@ -107,6 +109,8 @@ def main():
         for name, (x, rate) in music.items():
             wav = os.path.join(wav_dir if a.keep_wav else tmp, 'music-%s.wav' % name)
             ogg = os.path.join(a.out, 'music-%s.ogg' % name)
+            g = 10 ** ((MUSIC_TARGET - al.loudness(x, rate, 3.0)) / 20)
+            x = x * min(g, 10 ** (PEAK_DB / 20) / al.peak(x))
             al.write_wav(wav, x, rate)
             al.encode_vorbis(wav, ogg, QUALITY['music'])
             music_files[name] = os.path.basename(ogg)
