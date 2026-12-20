@@ -1350,6 +1350,8 @@ protected:
     Math::Matrix    m_matWorldInterface;
     //! Projection matrix for 2D interface
     Math::Matrix    m_matProjInterface;
+    //! Autocolobot look 2: this frame's background is the look's own sky (CDevice::LookSky)
+    bool            m_lookSkyDrawn = false;
     //! View matrix for 2D interface
     Math::Matrix    m_matViewInterface;
 

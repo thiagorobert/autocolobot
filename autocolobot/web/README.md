@@ -10,9 +10,11 @@ time), so battles end as natively; `?variant=`. Phase (d): the page for thiago.p
 fullscreen, hidden-tab pause, variant picker, source and license links, content-hashed files, a deploy
 script), and the full stock game at `/play/` (autocolobot mode is now a switch).
 
-Two pages from one `index.html` (the build writes its mode into the page):
+Three pages from one `index.html` (the build writes its mode into the page):
 - **battle** (`thiago.pub/autocolobot/`): the autonomous Volcano battle (`--runscene missions303
   --autocolobot`), ~8 MB on the wire.
+- **duel** (`build.sh duel` → `$BUILD_DIR/duel`; not published yet): the code battle (`codebattle/`), Blue vs Red on the
+  stock code-battle map, both teams scripted, ~7.8 MB on the wire. See "The duel page" below.
 - **play** (`thiago.pub/autocolobot/play/`): the stock game, menus first, the full stock data (no
   sounds yet), ~28 MB on the wire. No sound and no persistent saves yet.
 
@@ -22,8 +24,8 @@ Needs an Emscripten SDK (tested with emcc 7.0.3), CMake ≥ 3.14, Python 3 and n
 the first build (Emscripten ports, PhysFS 3.2.0 source, Boost 1.83 headers).
 
 ```bash
-EMSDK=/path/to/emsdk BUILD_DIR=/path/outside/git autocolobot/web/build.sh   # engine, data, site, play
-autocolobot/web/build.sh engine|data|site|play                              # one step
+EMSDK=/path/to/emsdk BUILD_DIR=/path/outside/git autocolobot/web/build.sh   # engine, data, site, play, duel
+autocolobot/web/build.sh engine|data|site|play|duel                         # one step
 ```
 
 - `engine`: `embuilder build` of the Emscripten ports (once; on an empty cache parallel make jobs
@@ -172,6 +174,43 @@ python3 autocolobot/src/excite.py game.log
 Settings come from `colobot.ini` in the save dir (`--savedir`;
 on the web `/save/colobot.ini`, which a page can write before the engine starts); without one the
 engine uses its defaults. The log file goes to `./saves/log.txt` under the working directory.
+
+## The duel page (2026-12-19)
+
+`build.sh duel` stages `data-manifest-duel.txt` plus what `codebattle/tools/install_cb.sh` installs (the save, the
+level, `ai/cb_*.txt`) and writes the page (mode duel) to `$BUILD_DIR/duel`. `DUEL_VARIANT` (default `quick-A1`, Blitz
+vs Hawk with pre-built bases) is the pack's game; `DUEL_VARIANTS` (`quick-B1 quick-CA quick-BC stock-A1`) are offered
+with `?variant=` (only their `data.sav` differs).
+
+- **Seed:** `?seed=<n>` (`COLOBOT_SEED`); without it the page draws one and shows it. On the fixed step the same seed
+  replays the same duel on any machine. Speed 2 by default (`?speed=`).
+- **Result:** from the referee's log lines (`CBTEAM`, `CBRESULT winner= reason=`): who won and how, "Watch another
+  duel" (a new seed) and "Replay this one".
+- **Camera:** `level/duelcam.cpp` (`COLOBOT_AUTOCAM=duel`): establishing shot, base orbit, chase, over-the-shoulder
+  duel shot, aftermath hold; cuts on contact, on a hotter fight and on a death; swings around buildings in the way.
+  `?autocam=0` = the referee script's `camerafocus()`.
+- **Look** (duel defaults; the battle and play pages and the native game keep the stock look):
+  - `?look=1` (`COLOBOT_LOOK`, `fs_normal.glsl`): hemisphere ambient, warm key light / cool shadows, the scene's negative
+    lights no longer black out slopes, highlights and rim light on objects, softer shadows, grass less neon, water with
+    ripples / sky reflection / glints, aerial haze. `look=0` = the stock shading.
+  - `?look=2` (duel default on the high preset; `quality=low` uses `look=1`): everything in `look=1` is replaced by
+    procedural terrain (grass at three scales, rock on steep ground, bump mapping), a shore (sand, wet edge, foam),
+    alpha-blended water (sky mirrored by Fresnel, ripples from drifting noise, clear and soft-edged in the shallows; the
+    ground under it takes a depth colour and caustics), physically based units (GGX sun highlight, Fresnel sky
+    reflection, material guessed from the texel, the models' baked AO), the look's own sky (`fs_post_sky.glsl`: gradient,
+    sun, drifting clouds; the level's image, cloud plane and planets are not drawn), effect lights (up to 8: shots in
+    flight and explosions light ground, water and units), tracers, muzzle flashes and, where a unit is destroyed, a
+    flash, a shock ring, rising smoke and a scorch mark on the ground (`CPyro::Create` only notes the place:
+    `CParticle::AcNoteBlast`). With `post >= 1` a depth pass runs in the middle of the scene (`CDevice::LookDepthPass`, `fs_post_ao*.glsl`):
+    ambient occlusion (post 2), soft particles, the water's thickness; post 2 adds depth of field on close shots.
+    All of it is draw-only: no particle is created and no random stream is read, so a seed plays the same game.
+    Knobs (`?lk=name:0`): `sky`, `depth`, `ao`, `aoradius`, `dof`, `dofradius`, `fxlights`, `fxsmoke`.
+  - `?post=2` (look knob `post`, `gl33post.cpp`, `fs_post_*.glsl`): FXAA, bloom, contrast curve, split toning, vignette,
+    dither. 1 = grade + vignette only, 0 = off (the low preset). `?lk=name:value,...` sets the other knobs
+    (`graphics/engine/look.h`); `Module.ccall('acweb_look', null, ['string', 'number'], [name, value])` at run time.
+  - `quality=auto` steps `post` down (2 → 1 → 0) while the frame rate stays under 40 (`acweb.autoQuality`).
+- **Capture harness:** `capture/` (reference screenshots at fixed game times with pinned cameras, fps, wire size).
+- Cost on an RTX 3090 at 1920x1080 (headless Chrome, uncapped, back to back): 222 fps median with the look, 227 stock.
 
 ## Deploy (thiago.pub/autocolobot)
 

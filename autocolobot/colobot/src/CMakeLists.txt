@@ -222,6 +222,8 @@ set(BASE_SOURCES
     graphics/engine/lightman.cpp
     graphics/engine/lightman.h
     graphics/engine/lightning.cpp
+    graphics/engine/look.cpp
+    graphics/engine/look.h
     graphics/engine/lightning.h
     graphics/engine/oldmodelmanager.cpp
     graphics/engine/oldmodelmanager.h
@@ -261,6 +263,7 @@ set(BASE_SOURCES
     graphics/opengl/gl21device.cpp
     graphics/opengl/gl21device.h
     graphics/opengl/gl33device.cpp
+    graphics/opengl/gl33post.cpp
     graphics/opengl/gl33device.h
     graphics/opengl/glframebuffer.cpp
     graphics/opengl/glframebuffer.h
@@ -284,6 +287,8 @@ set(BASE_SOURCES
     level/research_type.h
     level/autocam.cpp
     level/autocam.h
+    level/duelcam.cpp
+    level/duelcam.h
     level/robotmain.cpp
     level/robotmain.h
     level/scene_conditions.cpp

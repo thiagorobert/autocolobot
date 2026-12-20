@@ -177,6 +177,7 @@ const int SATCOM_MAX        = 6;
  * \nosubgrouping
  */
 class CAutoCam;
+class CDuelCam;
 
 class CRobotMain : public CSingleton<CRobotMain>
 {
@@ -669,7 +670,22 @@ protected:
     double          m_acGameTimeExact = 0.0;       // Autocolobot: the exact (double) sum of the steps since the level loaded, from
                                                    // the level's start time (ACSTATUS clk= = m_gameTime - this; log only)
     float           m_acGameTime0 = 0.0f;   // Autocolobot web: m_gameTime when the level finished loading (the save restores m_gameTime)
+public:
+    //! Autocolobot capture hooks: freeze the whole simulation now (on) or release it; freeze when the game time
+    //! reaches t; pin the camera (eye, look-at in world units) or release it; the game time.
+    void AcShotFreeze(bool on);
+    void AcShotFreezeAt(float t) { m_acShotPauseAt = t; }
+    void AcShotCamera(bool pin, Math::Vector eye, Math::Vector look);
+    float AcGameTime() const { return m_gameTime; }
+    bool AcShotFrozen() const { return m_acShotPause != nullptr; }
+protected:
     std::unique_ptr<CAutoCam> m_autocam;          // Autocolobot: aerial follow-the-battle camera
+    std::unique_ptr<CDuelCam> m_duelcam;          // Autocolobot: the duel's camera director (COLOBOT_AUTOCAM=duel)
+    // Autocolobot capture hooks (render only; web exports acweb_freeze_at / acweb_freeze / acweb_camera, see robotmain.cpp)
+    ActivePause*    m_acShotPause = nullptr;       // the capture freeze
+    float           m_acShotPauseAt = -1.0f;       // freeze when the game time reaches this (< 0 = no)
+    bool            m_acCamPinned = false;
+    Math::Vector    m_acCamEye, m_acCamLook;
     // Autocolobot: manual control (Tab) state
     std::map<int, int> m_acTaken;                   // unit id -> index of the program its AI was running
     const char*     m_acSelPending = nullptr;       // a human selection key/click this frame (reason)

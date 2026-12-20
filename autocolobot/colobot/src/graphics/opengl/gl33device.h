@@ -184,6 +184,10 @@ public:
     void SetShadeModel(ShadeModel model) override;
 
     void SetShadowColor(float value) override;
+    bool PostProcess(CFramebuffer* source, const PostParams& params) override;   // gl33post.cpp
+    bool LookSky(const LookSkyParams& params) override;   // gl33post.cpp
+    bool LookDepthPass(CFramebuffer* scene, const LookDepthParams& params) override;   // gl33post.cpp
+    void SetLookParam(const char* name, float x, float y = 0.0f, float z = 0.0f, float w = 0.0f) override;
 
     void SetFillMode(FillMode mode) override;
 
@@ -305,6 +309,8 @@ private:
 
     //! Shader program for normal rendering
     GLuint m_normalProgram = 0;
+    //! Autocolobot look: uniform locations of the normal program by name (SetLookParam)
+    std::map<std::string, GLint> m_lookUniforms;
     //! Shader program for interface rendering
     GLuint m_interfaceProgram = 0;
     //! Shader program for shadow rendering

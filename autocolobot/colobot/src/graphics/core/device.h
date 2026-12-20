@@ -504,6 +504,62 @@ public:
     //! Sets shadow color
     virtual void SetShadowColor(float value) = 0;
 
+    //! Autocolobot look (2026-12-19): post-processes the 3D scene in \a source (an offscreen framebuffer, resolved if
+    //! multisampled) onto the screen: FXAA, bloom, grade, vignette. False = not available (the caller copies it).
+    struct PostParams
+    {
+        float bloom = 0.0f;            //!< strength (0 = no bloom passes)
+        float bloomThreshold = 0.72f;
+        bool fxaa = false;
+        float contrast = 0.0f;         //!< 0..1, an S curve
+        float saturation = 1.0f;
+        float vignette = 0.0f;
+        float splitTone = 0.0f;        //!< warm highlights / cool shadows
+        float dofFocus = 0.0f;         //!< look 2: focus distance (world units; 0 = no depth of field)
+        float dofRadius = 0.0f;        //!< look 2: the background's largest blur radius (pixels)
+    };
+    virtual bool PostProcess(CFramebuffer* source, const PostParams& params)
+    {
+        (void)source; (void)params;
+        return false;
+    }
+
+    //! Autocolobot look 2 (2026-12-20): fills the bound framebuffer with the look's sky (gradient, sun, clouds).
+    //! right and up are the camera's axes scaled by tan(fov / 2). False = not available (the caller draws the stock one).
+    struct LookSkyParams
+    {
+        float right[3] = {}, up[3] = {}, fwd[3] = {}, sun[3] = {};
+        float time = 0.0f;
+    };
+    virtual bool LookSky(const LookSkyParams& params)
+    {
+        (void)params;
+        return false;
+    }
+
+    //! Autocolobot look 2 (2026-12-20): in the middle of the scene (the opaque world is drawn, the water and the
+    //! particles are not), copies the depth of \a scene to a texture the normal shader reads (uni_LookDepth: soft
+    //! particles, the water's thickness) and, with ao > 0, multiplies screen-space ambient occlusion into the scene.
+    struct LookDepthParams
+    {
+        float invNear = 2.0f, invFar = 0.001f;
+        float tanX = 1.0f, tanY = 1.0f;       //!< tan(fov / 2)
+        float ao = 0.0f;                      //!< strength (0 = no occlusion pass)
+        float aoRadius = 5.0f;                //!< world units
+    };
+    virtual bool LookDepthPass(CFramebuffer* scene, const LookDepthParams& params)
+    {
+        (void)scene; (void)params;
+        return false;
+    }
+
+    //! Autocolobot look (2026-12-19): sets a named vec4 parameter of the normal render mode's shader
+    //! (uni_Look* uniforms in fs_normal.glsl). Devices without such shaders ignore it.
+    virtual void SetLookParam(const char* name, float x, float y = 0.0f, float z = 0.0f, float w = 0.0f)
+    {
+        (void)name; (void)x; (void)y; (void)z; (void)w;
+    }
+
     //! Sets the current fill mode
     virtual void SetFillMode(FillMode mode) = 0;
 

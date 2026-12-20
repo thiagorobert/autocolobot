@@ -41,6 +41,8 @@ out VertexData
     vec4 ShadowCoord;
     vec4 LightColor;
     float Distance;
+    vec3 ViewDir;      // Autocolobot look: surface -> eye, world space (not normalized)
+    vec3 WorldPos;
 } data;
 
 void main()
@@ -56,4 +58,6 @@ void main()
     data.Normal = normalize((uni_NormalMatrix * vec4(in_Normal, 0.0f)).xyz);
     data.ShadowCoord = vec4(shadowCoord.xyz / shadowCoord.w, 1.0f);
     data.Distance = abs(eyeSpace.z);
+    data.ViewDir = transpose(mat3(uni_ViewMatrix)) * (-eyeSpace.xyz);
+    data.WorldPos = position.xyz;
 }

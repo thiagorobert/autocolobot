@@ -310,6 +310,28 @@ public:
     unsigned long long AcStateHash(int& count) const;
     //! Autocolobot (log only, COLOBOT_DETTRACE_DUMP): one "ACDETP" line per used particle at step \a step
     void        AcDumpState(long long step) const;
+    //! Autocolobot look 2 (render only): the brightest effect lights near the eye (shots in flight, explosions).
+    //! pos[i] = x, y, z, radius; col[i] = r, g, b. Returns their number (<= max).
+    int         AcLights(const Math::Vector& eye, float pos[][4], float col[][3], int max) const;
+    //! Autocolobot look 2 (render only): where units blew up lately. out[i] = x, y, z, strength (0..1) of the scorch mark.
+    int         AcScorches(float out[][4], int max) const;
+    //! Autocolobot look 2 (render only): the blast and then the smoke rising from those places (shader kinds 5 and 6)
+    void        AcDrawSmoke();
+    //! Autocolobot look 2: a blast seen by the renderer (AcDrawBlast notes it). Render state only: the game never reads it.
+    struct AcBlastMark
+    {
+        Math::Vector pos;
+        float size = 0.0f;
+        float time = -1000.0f;     //!< game time it went off
+    };
+    AcBlastMark m_acBlasts[6];
+    //! Autocolobot look 2 (render only): a shot's tracer streak and its muzzle flash, drawn with the shot's state
+    void        AcDrawShotExtras(int i);
+    //! Autocolobot look 2 (render only): an explosion's flash and shock ring (drawn by the shader, kind 5)
+    void        AcDrawBlast(const Math::Vector& pos, float size, float progress);
+    //! Autocolobot look 2: a unit or building blows up here (CPyro::Create). Only noted for the renderer: the blast,
+    //! the smoke and the scorch mark are drawn from it; no particle is created and the game never reads it.
+    void        AcNoteBlast(const Math::Vector& pos, float size);
 
 protected:
     //! Removes a particle of given rank

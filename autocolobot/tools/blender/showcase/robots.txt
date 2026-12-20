@@ -1,0 +1,13 @@
+Title.E text="gfx showcase: robots"
+Resume.E text="gfx showcase"
+#Include file="%cat%/level_common.txt"
+
+BeginObject
+Camera eye=0;10;-28.5 lookat=0;0;-45 delay=0
+CreateObject pos=-4.5;-45 dir=1.35 type=WheeledGrabber team=1 power=1
+CreateObject pos=-1.5;-45 dir=1.35 type=WheeledShooter team=1 power=1
+CreateObject pos=1.5;-45 dir=1.35 type=TrackedShooter team=2 power=1
+CreateObject pos=4.5;-45 dir=1.35 type=WingedShooter team=2 power=1
+CreateObject pos=-2;-42 type=Titanium
+CreateObject pos=0;-42 type=TitaniumOre
+CreateObject pos=2;-42 type=PowerCell

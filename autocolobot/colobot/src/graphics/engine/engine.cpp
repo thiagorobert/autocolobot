@@ -41,6 +41,7 @@
 #include "graphics/engine/cloud.h"
 #include "graphics/engine/lightman.h"
 #include "graphics/engine/lightning.h"
+#include "graphics/engine/look.h"
 #include "graphics/engine/oldmodelmanager.h"
 #include "graphics/engine/particle.h"
 #include "graphics/engine/planet.h"
@@ -3258,8 +3259,8 @@ void CEngine::Draw3DScene()
 
     UpdateGroundSpotTextures();
 
-    DrawPlanet();  // draws the planets
-    m_cloud->Draw();  // draws the clouds
+    if (!m_lookSkyDrawn) DrawPlanet();  // draws the planets (Autocolobot look 2: they read as dark discs on its sky)
+    if (!m_lookSkyDrawn) m_cloud->Draw();  // draws the clouds (Autocolobot look 2: its sky has its own)
 
     // Display the objects
 
@@ -3279,6 +3280,41 @@ void CEngine::Draw3DScene()
     //m_water->DrawBack();  // draws water background
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_TERRAIN);
+
+    // Autocolobot look (2026-12-19; env COLOBOT_LOOK, default 0 = the stock shading): the shader lights the
+    // terrain (kind 1) and the objects (kind 2) its own way; everything else (kind 0) is drawn as stock.
+    const float lookLevel = LookGet("look", 0.0f);
+    // Look 2 (2026-12-20): z = the game time (foam, caustics, ripples); uni_LookEnv = the water level; uni_LookSun =
+    // the direction to the sun (the shadow map's light).
+    const float lookTime = CRobotMain::GetInstancePointer()->GetGameTime();
+    m_device->SetLookParam("uni_Look", lookLevel, 1.0f, lookTime, 0.0f);
+    m_device->SetLookParam("uni_LookEnv", m_water->GetLevel(), m_water->GetLevel() > 0.01f ? 1.0f : 0.0f, 0.0f, 0.0f);
+    {
+        Math::Vector sun = Normalize(Math::Vector(1.0f, 2.0f, -1.0f));
+        m_device->SetLookParam("uni_LookSun", sun.x, sun.y, sun.z, 0.0f);
+        // the effects' lights: shots in flight and explosions light the ground, the water and the units near them
+        float lp[8][4], lc[8][3];
+        int count = (lookLevel > 1.5f && LookGet("fxlights", 1.0f) > 0.5f) ? m_particle->AcLights(m_eyePt, lp, lc, 8) : 0;
+        m_device->SetLookParam("uni_LookPLN", static_cast<float>(count));
+        // scorch marks where units blew up
+        float sc[4][4];
+        int scorches = (lookLevel > 1.5f && LookGet("fxsmoke", 1.0f) > 0.5f) ? m_particle->AcScorches(sc, 4) : 0;
+        for (int i = 0; i < 4; i++)
+        {
+            char name[32];
+            snprintf(name, sizeof(name), "uni_LookScorch[%d]", i);
+            if (i < scorches) m_device->SetLookParam(name, sc[i][0], sc[i][1], sc[i][2], sc[i][3]);
+            else m_device->SetLookParam(name, 0.0f, 0.0f, 0.0f, 0.0f);
+        }
+        for (int i = 0; i < count; i++)
+        {
+            char name[32];
+            snprintf(name, sizeof(name), "uni_LookPLPos[%d]", i);
+            m_device->SetLookParam(name, lp[i][0], lp[i][1], lp[i][2], lp[i][3]);
+            snprintf(name, sizeof(name), "uni_LookPLCol[%d]", i);
+            m_device->SetLookParam(name, lc[i][0], lc[i][1], lc[i][2], 0.0f);
+        }
+    }
 
     // Draw terrain
 
@@ -3343,6 +3379,7 @@ void CEngine::Draw3DScene()
     // Draw other objects
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_OBJECTS);
+    m_device->SetLookParam("uni_Look", lookLevel, 2.0f, lookTime, 0.0f);
 
     bool transparent = false;
 
@@ -3460,6 +3497,7 @@ void CEngine::Draw3DScene()
     }
 
     CProfiler::StopPerformanceCounter(PCNT_RENDER_OBJECTS);
+    m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
 
     m_lightMan->UpdateDeviceLights(ENG_OBJTYPE_TERRAIN);
 
@@ -3472,8 +3510,34 @@ void CEngine::Draw3DScene()
         m_lightMan->DebugDumpLights();
     }
 
+    // Autocolobot look 2: the opaque world is drawn. Its depth goes to a texture (soft particles, the water's
+    // thickness) and ambient occlusion is multiplied in, before the water and the effects (which it must not darken).
+    {
+        bool depthOk = false;
+        CFramebuffer* sceneFb = m_device->GetFramebuffer("multisample");
+        const float farPlane = m_deepView[0] * m_clippingDistance;
+        if (lookLevel > 1.5f && LookGet("post", 0.0f) > 0.5f && LookGet("depth", 1.0f) > 0.5f && sceneFb != nullptr && !m_worldCaptured)
+        {
+            CDevice::LookDepthParams dp;
+            dp.invNear = 1.0f / 0.5f;
+            dp.invFar = 1.0f / farPlane;
+            dp.tanX = 1.0f / m_matProj.Get(1, 1);
+            dp.tanY = 1.0f / m_matProj.Get(2, 2);
+            dp.ao = LookGet("post", 0.0f) > 1.5f ? LookGet("ao", 1.0f) : 0.0f;
+            dp.aoRadius = LookGet("aoradius", 5.0f);
+            depthOk = m_device->LookDepthPass(sceneFb, dp);
+        }
+        if (depthOk)
+            m_device->SetLookParam("uni_LookDepthP", 2.0f, 1.0f / farPlane, 1.0f / m_size.x, 1.0f / m_size.y);
+        else
+            m_device->SetLookParam("uni_LookDepthP", 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
     CProfiler::StartPerformanceCounter(PCNT_RENDER_WATER);
+    // Autocolobot look: the water surface is kind 3 (ripples, sky reflection, sun glints; z = the time they move on)
+    m_device->SetLookParam("uni_Look", lookLevel, 3.0f, lookTime, 0.0f);
     m_water->DrawSurf(); // draws water surface
+    m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
     CProfiler::StopPerformanceCounter(PCNT_RENDER_WATER);
 
     m_device->SetRenderState(RENDER_STATE_LIGHTING, false);
@@ -3496,7 +3560,10 @@ void CEngine::Draw3DScene()
     m_displayGoto.clear();
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_PARTICLE_WORLD);
+    m_device->SetLookParam("uni_Look", lookLevel, 4.0f, lookTime, 0.0f);   // Autocolobot look 2: kind 4 = effects (soft where they meet the world)
     m_particle->DrawParticle(SH_WORLD); // draws the particles of the 3D world
+    if (lookLevel > 1.5f && LookGet("fxsmoke", 1.0f) > 0.5f) m_particle->AcDrawSmoke();   // Autocolobot look 2: smoke where units blew up
+    m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
     CProfiler::StopPerformanceCounter(PCNT_RENDER_PARTICLE_WORLD);
 
     m_device->SetRenderState(RENDER_STATE_LIGHTING, true);
@@ -4026,11 +4093,22 @@ void CEngine::UseShadowMapping(bool enable)
 void CEngine::UseMSAA(bool enable)
 {
     m_multisample = Math::Min(m_device->GetMaxSamples(), m_multisample);
-    if (m_multisample < 2) return;
+    // Autocolobot look (2026-12-19): with post-processing on (look knob "post" > 0) the scene is always drawn
+    // offscreen, multisampled or not, and goes to the screen through CDevice::PostProcess.
+    int post = static_cast<int>(LookGet("post", 0.0f));
+    int samples = Math::Max(m_multisample, 1);
+    bool offscreen = m_multisample > 1 || post > 0;
+    if (!offscreen) return;
+    static int fbSamples = 0;   // the samples the offscreen framebuffer was made for
+    if (enable && fbSamples != samples)
+    {
+        m_device->DeleteFramebuffer("multisample");
+        fbSamples = samples;
+    }
 
     if (enable)
     {
-        if (m_multisample > 1)
+        if (offscreen)
         {
             CFramebuffer* framebuffer = m_device->GetFramebuffer("multisample");
 
@@ -4042,7 +4120,7 @@ void CEngine::UseMSAA(bool enable)
                 params.width = screen->GetWidth();
                 params.height = screen->GetHeight();
                 params.depth = 24;
-                params.samples = m_multisample;
+                params.samples = samples;
 
                 framebuffer = m_device->CreateFramebuffer("multisample", params);
 
@@ -4066,9 +4144,10 @@ void CEngine::UseMSAA(bool enable)
     }
     else
     {
-        if (m_multisample > 1)
+        if (offscreen)
         {
             CFramebuffer* framebuffer = m_device->GetFramebuffer("multisample");
+            if (framebuffer == nullptr) return;
             framebuffer->Unbind();
 
             CFramebuffer* screen = m_device->GetFramebuffer("default");
@@ -4076,6 +4155,25 @@ void CEngine::UseMSAA(bool enable)
             int width = screen->GetWidth();
             int height = screen->GetHeight();
 
+            if (post > 0)
+            {
+                CDevice::PostParams pp;
+                bool full = post >= 2;
+                pp.bloom = full ? LookGet("bloom", 0.55f) : 0.0f;
+                pp.bloomThreshold = LookGet("bloomthreshold", 0.74f);
+                pp.fxaa = full && LookGet("fxaa", 1.0f) > 0.5f;
+                pp.contrast = LookGet("contrast", 0.28f);
+                pp.saturation = LookGet("saturation", 1.04f);
+                pp.vignette = LookGet("vignette", 0.30f);
+                pp.splitTone = LookGet("splittone", 1.0f);
+                // Autocolobot look 2: depth of field on close shots only (the camera within ~22 m of what it looks at)
+                if (full && LookGet("look", 0.0f) > 1.5f && LookGet("dof", 1.0f) > 0.5f)
+                {
+                    pp.dofFocus = Math::Distance(m_eyePt, m_lookatPt);
+                    pp.dofRadius = LookGet("dofradius", 5.0f) * static_cast<float>(height) / 1080.0f;
+                }
+                if (m_device->PostProcess(framebuffer, pp)) return;
+            }
             framebuffer->CopyToScreen(0, 0, width, height, 0, 0, width, height);
         }
     }
@@ -4746,6 +4844,33 @@ void CEngine::DrawShadowSpots()
 void CEngine::DrawBackground()
 {
     m_device->SetRenderMode(RENDER_MODE_INTERFACE);
+
+    // Autocolobot look 2: the look's own sky (gradient, sun, clouds; fs_post_sky.glsl) instead of the level's image
+    if (LookGet("look", 0.0f) > 1.5f && LookGet("sky", 1.0f) > 0.5f && LookGet("post", 0.0f) > 0.5f)
+    {
+        Math::Vector fwd = Normalize(m_lookatPt - m_eyePt);
+        Math::Vector right = CrossProduct(Math::Vector(0.0f, 1.0f, 0.0f), fwd);
+        if (right.Length() > 0.0001f)
+        {
+            right = Normalize(right);
+            Math::Vector up = CrossProduct(fwd, right);
+            Math::Vector sun = Normalize(Math::Vector(1.0f, 2.0f, -1.0f));
+            float tx = 1.0f / m_matProj.Get(1, 1), ty = 1.0f / m_matProj.Get(2, 2);
+            CDevice::LookSkyParams sp;
+            sp.right[0] = right.x * tx; sp.right[1] = right.y * tx; sp.right[2] = right.z * tx;
+            sp.up[0] = up.x * ty; sp.up[1] = up.y * ty; sp.up[2] = up.z * ty;
+            sp.fwd[0] = fwd.x; sp.fwd[1] = fwd.y; sp.fwd[2] = fwd.z;
+            sp.sun[0] = sun.x; sp.sun[1] = sun.y; sp.sun[2] = sun.z;
+            sp.time = CRobotMain::GetInstancePointer()->GetGameTime();
+            if (m_device->LookSky(sp))
+            {
+                m_lookSkyDrawn = true;
+                m_device->SetRenderMode(RENDER_MODE_NORMAL);
+                return;
+            }
+        }
+    }
+    m_lookSkyDrawn = false;
 
     if (m_cloud->GetLevel() != 0.0f)  // clouds ?
     {

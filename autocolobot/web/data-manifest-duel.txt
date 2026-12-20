@@ -1,0 +1,74 @@
+# Files the duel's data pack takes from autocolobot/colobot/data (paths relative to it; shell globs allowed).
+# build.sh duel adds the rest: shaders/gl33 (converted to GLSL ES 3.00) and what codebattle/tools/install_cb.sh
+# installs (the save, levels/battles/chapter001/level004, ai/cb_*.txt).
+#
+# The list is what a full quick-A1 duel opens in a browser (2026-12-19: build with STAGE_ALL=1, then
+# capture/capture.mjs --discover; 94 files, 6 of them in no data set: fonts/fonts.ini, textures/shadow00..), plus
+# the models of what the other variants and strategies can build (every bot chassis, ResearchCenter, PowerPlant).
+
+LICENSE.txt
+
+# Fonts (the font loader opens all five)
+fonts/dvu_sans.ttf
+fonts/dvu_sans_bold.ttf
+fonts/dvu_sans_italic.ttf
+fonts/dvu_sans_mono.ttf
+fonts/dvu_sans_mono_bold.ttf
+fonts/LICENSE.txt
+
+# Level: the stock code-battle map (the duel's scene.txt comes from codebattle/level)
+levels/battles/level_common.txt
+levels/battles/relief.png
+levels/battles/res.png
+levels/battles/chapter001/chaptertitle.txt
+
+# Models: the bots (lem*, canon), buildings, resources
+models/lem*.mod
+models/canon.mod
+models/convert[1-3].mod
+models/derrick[1-2].mod
+models/factory[1-2].mod
+models/search[1-3].mod
+models/energy.mod
+models/station.mod
+models/metal.mod
+models/power.mod
+models/stone.mod
+
+# Textures: terrain, sky, water, effects
+textures/roca2.png
+textures/rocb2.png
+textures/dirty04.png
+textures/water12.png
+textures/cloud02.png
+textures/planet03.png
+textures/lens5.png
+textures/effect0[0-3].png
+
+# Textures: objects and interface (the object textures are loaded as a set)
+textures/objects/ant.png
+textures/objects/base1.png
+textures/objects/convert.png
+textures/objects/derrick.png
+textures/objects/drawer.png
+textures/objects/face01.png
+textures/objects/factory.png
+textures/objects/human.png
+textures/objects/lemt.png
+textures/objects/mother.png
+textures/objects/plant.png
+textures/objects/roller.png
+textures/objects/search.png
+textures/objects/subm.png
+textures/interface/button[1-3].png
+textures/interface/interface.png
+textures/interface/mouse.png
+textures/dirty62.png
+textures/objects/ackit.png
+textures/dirty63.png
+textures/dirty64.png
+textures/dirty65.png
+textures/dirty67.png
+textures/dirty68.png
+textures/dirty66.png
+textures/dirty69.png

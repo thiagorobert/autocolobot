@@ -53,6 +53,9 @@
 #include "graphics/model/model_manager.h"
 
 #include "level/autocam.h"
+#include "level/duelcam.h"
+
+#include "graphics/engine/look.h"
 #include <cstdlib>
 #include "object/old_object.h"                              // Autocolobot: manual control (Tab)
 #include "object/interface/destroyable_object.h"
@@ -220,6 +223,7 @@ CRobotMain::CRobotMain()
 
     m_debugMenu   = MakeUnique<Ui::CDebugMenu>(this, m_engine, m_objMan.get(), m_sound);
     m_autocam     = MakeUnique<CAutoCam>();  // Autocolobot
+    m_duelcam     = MakeUnique<CDuelCam>();  // Autocolobot
 
     m_time = 0.0f;
     m_gameTime = 0.0f;
@@ -639,6 +643,7 @@ void CRobotMain::ChangePhase(Phase phase)
             LevelLoadingError("An error occurred while trying to load a level", e);
         }
         m_autocam->Reset();  // Autocolobot
+        m_duelcam->Reset();  // Autocolobot
         m_acGameTime0 = m_gameTime;  // Autocolobot web: battle duration for the page
         WebLevelLoaded();  // Autocolobot web
         // Autocolobot: every level starts the autonomous battle, in autocolobot mode only
@@ -2933,6 +2938,25 @@ bool CRobotMain::EventFrame(const Event &event)
             AcManualFrame();
             // Autocolobot: aerial follow-the-battle camera (render/log only, see level/autocam.cpp).
             m_autocam->Frame(event.rTime, m_gameTime);
+            m_duelcam->Frame(event.rTime, m_gameTime);
+            // Autocolobot capture: freeze at a set game time (the step that reaches it, so a seeded game freezes in
+            // the same state on every machine) and tell the page (Module.onShotFreeze(gameTime)).
+            if (m_acShotPauseAt >= 0.0f && m_gameTime >= m_acShotPauseAt)
+            {
+                m_acShotPauseAt = -1.0f;
+                AcShotFreeze(true);
+            }
+        }
+        // Autocolobot capture: a pinned camera (also while frozen).
+        if (m_acCamPinned)
+        {
+            if (m_camera->GetType() != Gfx::CAM_TYPE_SCRIPT) m_camera->SetType(Gfx::CAM_TYPE_SCRIPT);
+            if (m_engine->GetDeepView(0) < 2400.0f)
+            {
+                m_engine->SetDeepView(2400.0f, 0);
+                m_engine->SetFocus(m_engine->GetFocus());
+            }
+            m_camera->SetScriptCamera(m_acCamEye, m_acCamLook);
         }
     }
 
@@ -4500,6 +4524,7 @@ void CRobotMain::ChangeColor()
         std::string teamStr = StrUtils::ToString<int>(team);
         if(team == 0) teamStr = "";
 
+        m_engine->ChangeTextureColor("textures/objects/ackit.png"+teamStr,   "textures/objects/ackit.png",   COLOR_REF_BOT, newColor, colorRef2, colorNew2, 0.10f, -1.0f, ts, ti, nullptr, 0, true);  // autocolobot remodel kit
         m_engine->ChangeTextureColor("textures/objects/base1.png"+teamStr,   "textures/objects/base1.png",   COLOR_REF_BOT, newColor, colorRef2, colorNew2, 0.10f, -1.0f, ts, ti, nullptr, 0, true);
         m_engine->ChangeTextureColor("textures/objects/convert.png"+teamStr, "textures/objects/convert.png", COLOR_REF_BOT, newColor, colorRef2, colorNew2, 0.10f, -1.0f, ts, ti, nullptr, 0, true);
         m_engine->ChangeTextureColor("textures/objects/derrick.png"+teamStr, "textures/objects/derrick.png", COLOR_REF_BOT, newColor, colorRef2, colorNew2, 0.10f, -1.0f, ts, ti, nullptr, 0, true);
@@ -6917,6 +6942,8 @@ void CRobotMain::ToggleAutocolobot()
           ExecuteCmd("noclip");
           // Autocolobot: COLOBOT_AUTOCAM=1 turns on the aerial follow-the-battle camera.
           const char* autocam = getenv("COLOBOT_AUTOCAM");
+          if (autocam != nullptr && std::string(autocam) == "duel")
+              m_duelcam->SetEnabled(true);         // the duel's director (level/duelcam.cpp)
           if (autocam != nullptr && std::string(autocam) == "1")
               m_autocam->SetEnabled(true, true);   // at level start: intro flyover (COLOBOT_AUTOCAM_INTRO), then the flyer phase (COLOBOT_AUTOCAM_FLYER*)
      } else {
@@ -7003,3 +7030,89 @@ std::set<int> CRobotMain::GetAllActiveTeams()
     }
     return teams;
 }
+
+
+// Autocolobot capture hooks (2026-12-19; render only, used by autocolobot/web/capture): freeze the simulation
+// (as the autocam intro does: no object update, no game time; the scene is still drawn), pin the camera, list the
+// objects. On the web the page calls them through Module._acweb_*; distances there are in CBOT metres.
+void CRobotMain::AcShotFreeze(bool on)
+{
+    if (on && m_acShotPause == nullptr)
+    {
+        m_acShotPause = m_pause->ActivatePause(PAUSE_ENGINE | PAUSE_OBJECT_UPDATES | PAUSE_HIDE_SHORTCUTS);
+        GetLogger()->Info("ACSHOT freeze t=%.4f\n", m_gameTime);
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ if (Module['onShotFreeze']) Module['onShotFreeze']($0); }, m_gameTime);
+#endif
+    }
+    else if (!on && m_acShotPause != nullptr)
+    {
+        m_pause->DeactivatePause(m_acShotPause);
+        m_acShotPause = nullptr;
+    }
+}
+
+void CRobotMain::AcShotCamera(bool pin, Math::Vector eye, Math::Vector look)
+{
+    m_acCamPinned = pin;
+    m_acCamEye = eye;
+    m_acCamLook = look;
+}
+
+#ifdef __EMSCRIPTEN__
+extern "C"
+{
+EMSCRIPTEN_KEEPALIVE void acweb_freeze(int on)
+{
+    if (CRobotMain::GetInstancePointer() != nullptr) CRobotMain::GetInstancePointer()->AcShotFreeze(on != 0);
+}
+EMSCRIPTEN_KEEPALIVE void acweb_freeze_at(double t)
+{
+    if (CRobotMain::GetInstancePointer() != nullptr) CRobotMain::GetInstancePointer()->AcShotFreezeAt(static_cast<float>(t));
+}
+EMSCRIPTEN_KEEPALIVE void acweb_camera(int pin, double ex, double ey, double ez, double lx, double ly, double lz)
+{
+    if (CRobotMain::GetInstancePointer() == nullptr) return;
+    const float M = 4.0f;
+    CRobotMain::GetInstancePointer()->AcShotCamera(pin != 0, Math::Vector(ex * M, ey * M, ez * M), Math::Vector(lx * M, ly * M, lz * M));
+}
+// Game speed (as the "speed" cheat): the capture harness seeks at a high speed between its shots. On the fixed step the
+// simulation is the same at any speed.
+EMSCRIPTEN_KEEPALIVE void acweb_speed(double speed)
+{
+    if (CApplication::GetInstancePointer() != nullptr && speed > 0.0 && speed <= 16.0)
+        CApplication::GetInstancePointer()->SetSimulationSpeed(static_cast<float>(speed));
+}
+// A look knob (graphics/engine/look.h), e.g. "post", "bloom": the page's quality presets and its automatic step-down.
+EMSCRIPTEN_KEEPALIVE void acweb_look(const char* name, double value)
+{
+    if (name != nullptr) Gfx::LookSet(name, static_cast<float>(value));
+}
+EMSCRIPTEN_KEEPALIVE double acweb_gametime()
+{
+    return CRobotMain::GetInstancePointer() != nullptr ? CRobotMain::GetInstancePointer()->AcGameTime() : -1.0;
+}
+// Sets Module.acwebObjects = [{"id":..,"type":<ObjectType>,"team":..,"x":..,"y":<height>,"z":..,"shield":..}, ...] (metres)
+EMSCRIPTEN_KEEPALIVE void acweb_objects()
+{
+    static std::string out;
+    out = "[";
+    CObjectManager* objMan = CObjectManager::GetInstancePointer();
+    if (objMan != nullptr)
+    {
+        char buf[200];
+        for (CObject* obj : objMan->GetAllObjects())
+        {
+            Math::Vector p = obj->GetPosition();
+            float shield = obj->Implements(ObjectInterfaceType::Shielded) ? dynamic_cast<CShieldedObject*>(obj)->GetShield() : -1.0f;
+            snprintf(buf, sizeof(buf), "%s{\"id\":%d,\"type\":%d,\"team\":%d,\"x\":%.2f,\"y\":%.2f,\"z\":%.2f,\"shield\":%.3f}",
+                     out.size() > 1 ? "," : "", obj->GetID(), static_cast<int>(obj->GetType()), obj->GetTeam(),
+                     p.x / 4.0f, p.y / 4.0f, p.z / 4.0f, shield);
+            out += buf;
+        }
+    }
+    out += "]";
+    EM_ASM({ Module['acwebObjects'] = JSON.parse(UTF8ToString($0)); }, out.c_str());
+}
+}
+#endif

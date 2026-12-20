@@ -113,6 +113,10 @@ bool CPyro::Create(PyroType type, CObject* obj, float force)
 
     m_pos = pos+(min+max)/2.0f;
     m_type = type;
+    // Autocolobot look 2: a unit or building blowing up is noted for the renderer (flash, shock ring, smoke, scorch
+    // mark; CParticle::AcNoteBlast). Nothing is created and no random number is drawn here.
+    if (m_size > 10.0f && (type == PT_EXPLOT || type == PT_FRAGT || type == PT_EXPLOO || type == PT_FRAGO || type == PT_EXPLOW || type == PT_FRAGW || type == PT_BURNT))
+        m_particle->AcNoteBlast(m_pos, m_size);
     m_progress = 0.0f;
     m_speed = 1.0f/20.0f;    m_time = 0.0f;
     m_lastParticle = 0.0f;
