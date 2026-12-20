@@ -6,7 +6,7 @@ content-hashed names (colobot.<hash>.wasm, ...), and the battle variants as vari
 then writes index.html with the build manifest (window.ACWEB_BUILD: mode, commit, hashed names, raw sizes,
 variants). Hashed files never change, so they can be cached for a year; only index.html is revalidated.
 
-  make_site.py --mode battle|play --engine DIR --pack DIR --page index.html --out DIR --commit SHA
+  make_site.py --mode battle|play|duel --engine DIR --pack DIR --page index.html --out DIR --commit SHA
                [--dirty] [--node NODE]
 """
 import argparse
@@ -58,7 +58,7 @@ def brotli_sizes(node, paths):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--mode', choices=['battle', 'play'], required=True)
+    ap.add_argument('--mode', choices=['battle', 'play', 'duel'], required=True)
     ap.add_argument('--engine', required=True)
     ap.add_argument('--pack', required=True)
     ap.add_argument('--page', required=True)
@@ -80,7 +80,7 @@ def main():
 
     variants = None
     vdir = os.path.join(a.pack, 'variants')
-    if a.mode == 'battle' and os.path.isfile(os.path.join(vdir, 'index.json')):
+    if a.mode in ('battle', 'duel') and os.path.isfile(os.path.join(vdir, 'index.json')):
         index = json.load(open(os.path.join(vdir, 'index.json')))
         vfiles = {}
         for v in index['variants']:

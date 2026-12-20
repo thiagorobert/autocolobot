@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build autocolobot for the web (Emscripten + WebGL 2). See README.md in this directory.
 #
-#   autocolobot/web/build.sh [engine|data|site|play|all]      (default: all)
+#   autocolobot/web/build.sh [engine|data|site|play|duel|all]      (default: all)
 #
 # Steps:
 #   engine  emcmake cmake + make: colobot.js/.wasm (browser) and colobot-node.js/.wasm (headless
@@ -14,7 +14,11 @@
 #           content-hashed names in $BUILD_DIR/site (make_site.py; serve it, or deploy it: README.md).
 #   play    the full game: the stock data (no volcano files, no sounds yet) + the English help packed
 #           into $BUILD_DIR/pack-play, and the page (mode play) in $BUILD_DIR/play.
-#   all     engine, data, site, play.
+#   duel    the duel (the code battle: Blue vs Red on the stock code-battle map, both scripted; codebattle/):
+#           its data (data-manifest-duel.txt + what codebattle/tools/install_cb.sh installs) packed into
+#           $BUILD_DIR/pack-duel, and the page (mode duel) in $BUILD_DIR/duel. DUEL_VARIANT (default quick-A1) is
+#           the pack's game, DUEL_VARIANTS (default "quick-B1 quick-CA quick-BC stock-A1") the ?variant= ones.
+#   all     engine, data, site, play, duel.
 #
 # Env:
 #   EMSDK      emsdk checkout (its emsdk_env.sh is sourced); default: emcc already on PATH
@@ -37,6 +41,8 @@ VA=$ROOT/volcano-arena
 BUILD_DIR=${BUILD_DIR:-$ROOT-web-build}
 VARIANT=${VARIANT:-v5-duo}
 VARIANTS=${VARIANTS-v5-dry-ants v5-aim2 v5-pace}
+DUEL_VARIANT=${DUEL_VARIANT:-quick-A1}
+DUEL_VARIANTS=${DUEL_VARIANTS-quick-B1 quick-CA quick-BC stock-A1}
 JOBS=${JOBS:-4}
 BUILD_TYPE=${BUILD_TYPE:-Release}
 STEP=${1:-all}
@@ -101,16 +107,10 @@ stage_variant() {
   [ "$v" = base ] || overlay_variant "$v" "$dst"
 }
 
-# site/variants/<v>.json for each of $VARIANTS: {"variant", "files": {path: content}} with the files that
-# differ from the default pack (latin-1 text: one char per byte), plus index.json {default, variants}.
-build_variants() {
-  local data=$1 out=$2 v tmp
-  rm -rf "$out"; mkdir -p "$out"
-  for v in $VARIANTS; do
-    [ "$v" = "$VARIANT" ] && continue
-    tmp=$(mktemp -d)
-    stage_variant "$v" "$tmp"
-    python3 -I - "$tmp" "$data" "$out/$v.json" "$v" <<'PY'
+# variant_json <dir> <staged data> <out.json> <name>: {"variant", "files": {path: content}} with the files of <dir>
+# that differ from the staged data (latin-1 text: one char per byte).
+variant_json() {
+  python3 -I - "$1" "$2" "$3" "$4" <<'PY'
 import json, os, sys
 src, data, out, name = sys.argv[1:5]
 files = {}
@@ -124,6 +124,18 @@ for root, _, names in os.walk(src):
 json.dump({'variant': name, 'files': files}, open(out, 'w'), sort_keys=True)
 print('   variant %s: %d files differ from the pack (%s)' % (name, len(files), ', '.join(sorted(files))))
 PY
+}
+
+# site/variants/<v>.json for each of $VARIANTS: {"variant", "files": {path: content}} with the files that
+# differ from the default pack (latin-1 text: one char per byte), plus index.json {default, variants}.
+build_variants() {
+  local data=$1 out=$2 v tmp
+  rm -rf "$out"; mkdir -p "$out"
+  for v in $VARIANTS; do
+    [ "$v" = "$VARIANT" ] && continue
+    tmp=$(mktemp -d)
+    stage_variant "$v" "$tmp"
+    variant_json "$tmp" "$data" "$out/$v.json" "$v"
     rm -rf "$tmp"
   done
   python3 -I -c 'import json, sys; print(json.dumps({"default": sys.argv[1], "variants": sys.argv[1:]}))' \
@@ -163,6 +175,53 @@ build_data() {
   local b=$BUILD_DIR/pack
   mkdir -p "$b"
   build_variants "$data" "$b/variants"
+  pack_data "$data" "$b"
+}
+
+# The duel (codebattle/README.md): the stock code-battle map (levels/battles), Blue vs Red, both teams scripted.
+# The battle's own files (the save, the level, the installed ai/cb_*.txt) are what tools/install_cb.sh writes
+# into a save dir; here they go into the data dir (as the volcano files do). $DUEL_VARIANT is the pack's game,
+# $DUEL_VARIANTS the others the page offers with ?variant= (only their data.sav differs).
+install_duel() {
+  local v=$1 dst=$2 tmp
+  tmp=$(mktemp -d)
+  CB_SAVEDIR=$tmp/codebattle/save "$ROOT/codebattle/tools/install_cb.sh" "$v" > /dev/null
+  mkdir -p "$dst"
+  cp -r "$tmp/codebattle/save/." "$dst/"
+  rm -rf "$tmp"
+}
+
+build_duel_data() {
+  local stage=$BUILD_DIR/stage-duel data line d v tmp
+  data=$stage/data
+  echo "== duel data: $data (variant $DUEL_VARIANT)"
+  rm -rf "$stage"
+  mkdir -p "$data/mods" "$stage/save"
+  if [ "${STAGE_ALL:-0}" = 1 ]; then
+    for d in ai fonts icons models textures; do cp -r "$DATA_SRC/$d" "$data/"; done
+    mkdir -p "$data/levels"; cp -r "$DATA_SRC/levels/battles" "$data/levels/"
+    find "$data/levels" -type d -name po -prune -exec rm -rf {} +
+    find "$data" -name CMakeLists.txt -delete
+  else
+    while read -r line; do
+      line=${line%%#*}; line=$(echo "$line" | xargs)
+      [ -n "$line" ] && copy_entry "$data" "$line"
+    done < "$HERE/data-manifest-duel.txt"
+  fi
+  python3 "$HERE/gl33_to_es3.py" "$ENGINE_SRC/src/graphics/opengl/shaders/gl33" "$data/shaders/gl33"
+  install_duel "$DUEL_VARIANT" "$data"
+  echo "   staged: $(find "$data" -type f | wc -l) files, $(du -sh "$data" | cut -f1)"
+  local b=$BUILD_DIR/pack-duel
+  rm -rf "$b/variants"; mkdir -p "$b/variants"
+  for v in $DUEL_VARIANTS; do
+    [ "$v" = "$DUEL_VARIANT" ] && continue
+    tmp=$(mktemp -d)
+    install_duel "$v" "$tmp"
+    variant_json "$tmp" "$data" "$b/variants/$v.json" "$v"
+    rm -rf "$tmp"
+  done
+  python3 -I -c 'import json, sys; print(json.dumps({"default": sys.argv[1], "variants": sys.argv[1:]}))' \
+    "$DUEL_VARIANT" $(for v in $DUEL_VARIANTS; do [ "$v" = "$DUEL_VARIANT" ] || echo "$v"; done) > "$b/variants/index.json"
   pack_data "$data" "$b"
 }
 
@@ -206,10 +265,14 @@ build_play_data() {
 # in $BUILD_DIR/site or $BUILD_DIR/play. The page's source link names the commit; build from a clean tree.
 build_site() {
   local mode=$1 s pack commit dirty=()
-  if [ "$mode" = play ]; then s=$BUILD_DIR/play; pack=$BUILD_DIR/pack-play; else s=$BUILD_DIR/site; pack=$BUILD_DIR/pack; fi
+  case $mode in
+    play) s=$BUILD_DIR/play; pack=$BUILD_DIR/pack-play ;;
+    duel) s=$BUILD_DIR/duel; pack=$BUILD_DIR/pack-duel ;;
+    *) s=$BUILD_DIR/site; pack=$BUILD_DIR/pack ;;
+  esac
   echo "== $mode site: $s"
   commit=$(git -C "$ROOT" rev-parse HEAD)
-  if ! git -C "$ROOT" diff --quiet HEAD -- autocolobot/colobot autocolobot/web volcano-arena; then
+  if ! git -C "$ROOT" diff --quiet HEAD -- autocolobot/colobot autocolobot/web volcano-arena codebattle; then
     echo "   WARNING: uncommitted changes: the page's source link (commit $commit) won't match this build" >&2
     dirty=(--dirty)
   fi
@@ -235,6 +298,7 @@ case $STEP in
   data) build_data ;;
   site) build_site battle ;;
   play) build_play_data; build_site play ;;
-  all) build_engine; build_data; build_sound; build_site battle; build_play_data; build_site play ;;
-  *) echo "usage: $0 [engine|data|sound|site|play|all]" >&2; exit 2 ;;
+  duel) build_duel_data; build_site duel ;;
+  all) build_engine; build_data; build_sound; build_site battle; build_play_data; build_site play; build_duel_data; build_site duel ;;
+  *) echo "usage: $0 [engine|data|sound|site|play|duel|all]" >&2; exit 2 ;;
 esac
