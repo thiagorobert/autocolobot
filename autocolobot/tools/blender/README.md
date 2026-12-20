@@ -37,7 +37,7 @@ binary" readers in `src/graphics/model/` are never called for game models.
 Each drawn triangle gets its own chart (a right triangle in a power-of-two cell, 8..64 texels by edge length)
 in a 1024x1024 8-bit grey atlas. Per texel: 48 cosine-weighted rays against the part, its neighbours in the
 assembled object (wheels under the wheeled body, tracks beside the tracked body, the flyer's feet) and the
-ground; occlusion falls off linearly to 3 m (robots) / 7 m (buildings). Output = 1 - 0.9 x occlusion, floor 0.30.
+ground; occlusion falls off linearly to 3 m (robots) / 7 m (buildings). Output = (1 - occlusion)^1.7, floor 0.22 (the plain 1 - 0.9 x occlusion was too faint at gameplay distance).
 Geometry, uv1, textures, states and team colour are untouched; only uv2 and `texNum2` change. ~2 min per atlas
 on 4 cores. The WASM packs must ship `textures/dirty60.png` and `dirty61.png` (added to `web/data-manifest.txt`).
 

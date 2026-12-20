@@ -53,8 +53,8 @@ GROUPS = {
 }
 PART_STATES = cmod.STATE_PART1 | cmod.STATE_PART2 | cmod.STATE_PART3
 RAYS = 48
-STRENGTH = 0.9      # how much of the occlusion goes into the map
-FLOOR = 0.30        # darkest value
+GAMMA = 1.7         # output = (1 - occlusion) ^ GAMMA: deepens the half-occluded areas (reads at gameplay distance)
+FLOOR = 0.22        # darkest value
 
 
 def tri_array(model, offset=(0, 0, 0), roty=0.0):
@@ -197,7 +197,7 @@ def bake_group(name, data, out, jobs=4):
         for v, (cx, cy) in zip(t.v, corners):
             v.uv2 = (np.float32(cx / N).item(), np.float32(cy / N).item())
         t.tex_num2 = cfg['num']
-    img = np.clip(1.0 - STRENGTH * (1.0 - atlas), FLOOR, 1.0)
+    img = np.clip(np.clip(atlas, 0.0, 1.0) ** GAMMA, FLOOR, 1.0)
     os.makedirs(os.path.join(out, 'textures'), exist_ok=True)
     os.makedirs(os.path.join(out, 'models'), exist_ok=True)
     tex = os.path.join(out, 'textures', 'dirty%02d.png' % cfg['num'])
