@@ -3,7 +3,7 @@
  * (colobot/src/sound/websound) calls Module.acSound.*; everything audible is decided here.
  *
  *   engine voice -> [gain: amplitude curve x distance] -> [pan] -> category bus -> sfx bus --+
- *   music (lazy-loaded, starts with the first unmute) -> music bus (ducked by explosions) ---+-> master -> limiter -> out
+ *   music (lazy-loaded, starts with the first unmute) -> music bus (ducked by explosions) ---+-> master -> limiter -> soft clip -> out
  *
  * - Browsers start audio only after a user gesture: the context is created (or resumed) by the page's
  *   sound button / the first click; until then the mixer only keeps track of the looped voices
@@ -90,7 +90,7 @@
                     music: 'off', byCat: {}, bySound: {} };
     const log = function () { if (cfg.log) console.log.apply(console, ['ACSND'].concat([].slice.call(arguments))); };
 
-    let ctx = null, master = null, limiter = null, sfxBus = null, musicBus = null, duckGain = null, gameGain = null;
+    let ctx = null, master = null, limiter = null, ceiling = null, sfxBus = null, musicBus = null, duckGain = null, gameGain = null;
     const buses = {};
     const buffers = {};        // SoundType -> AudioBuffer
     let packData = null, packState = 'none', decodeQueued = false;
@@ -142,7 +142,17 @@
       limiter.threshold.value = -9; limiter.knee.value = 6; limiter.ratio.value = 12;
       limiter.attack.value = 0.003; limiter.release.value = 0.18;
       master = ctx.createGain(); master.gain.value = cfg.master;
-      master.connect(limiter); limiter.connect(ctx.destination);
+      // The compressor's attack lets the first milliseconds of a blast through (measured: +1.3 dBFS, clipped
+      // samples), so a soft clipper closes the chain: linear to 0.7, never above 0.98.
+      const pre = ctx.createGain(); pre.gain.value = 0.5;      // the curve's input range [-1, 1] stands for [-2, 2]
+      ceiling = ctx.createWaveShaper();
+      const curve = new Float32Array(4097);
+      for (let i = 0; i < curve.length; i++) {
+        const u = (i / 2048 - 1) * 2, a = Math.abs(u);
+        curve[i] = a < 0.7 ? u : Math.sign(u) * (0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28));
+      }
+      ceiling.curve = curve; ceiling.oversample = '2x';
+      master.connect(limiter); limiter.connect(pre); pre.connect(ceiling); ceiling.connect(ctx.destination);
       gameGain = ctx.createGain(); gameGain.gain.value = muted ? 0 : 1;   // the engine's MuteAll (pause)
       sfxBus = ctx.createGain(); sfxBus.gain.value = cfg.sfx;
       sfxBus.connect(gameGain); gameGain.connect(master);
@@ -441,14 +451,14 @@
           for (let c = 0; c < 2; c++) chunks[c].push(new Float32Array(e.inputBuffer.getChannelData(c)));
         };
         const sink = ctx.createGain(); sink.gain.value = 0;
-        limiter.connect(node); node.connect(sink); sink.connect(ctx.destination);
+        ceiling.connect(node); node.connect(sink); sink.connect(ctx.destination);
         capture = { node: node, sink: sink, chunks: chunks };
         return true;
       },
       stopCapture: function () {
         if (!capture) return null;
         const c = capture; capture = null;
-        limiter.disconnect(c.node); c.node.disconnect(); c.sink.disconnect();
+        ceiling.disconnect(c.node); c.node.disconnect(); c.sink.disconnect();
         const join = function (parts) {
           let n = 0; parts.forEach(function (p) { n += p.length; });
           const out = new Float32Array(n); let o = 0;

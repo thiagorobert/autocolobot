@@ -64,7 +64,7 @@ machine of the OpenAL backend) and hands every audible decision to the page's mi
 
 ```
 engine voice -> gain (amplitude curve x distance) -> pan -> category bus -> effects bus --+
-music (fetched when the sound is switched on) -> music bus (ducked by explosions) --------+-> master -> limiter -> out
+music (fetched when the sound is switched on) -> music bus (ducked by explosions) --------+-> master -> limiter -> soft clip -> out
 ```
 
 - **A click starts it.** Browsers start audio only after a user gesture: the bar's `Sound: off/on` button or
@@ -77,7 +77,8 @@ music (fetched when the sound is switched on) -> music bus (ducked by explosions
 - **The mixer:** ten categories (weapon, explosion, impact, shield, engine, building, creature, human,
   ambient, ui), each with a bus gain, a priority, a voice limit and a minimum interval between two starts of
   the same sound; 24 voices in all, stealing the lowest priority, then the quietest. Explosions duck the music
-  (-9 dB, 0.35 s hold). A limiter on the master. A unit shot down burns instead of exploding (the engine
+  (-9 dB, 0.35 s hold). A limiter on the master, then a soft clipper (linear to 0.7, never above 0.98: the limiter's attack let the
+  first milliseconds of a blast through, +1.3 dBFS measured). A unit shot down burns instead of exploding (the engine
   starts only the fire loop), so the mixer adds a blast of its own where the fire starts: a kill is heard. Looped voices too quiet to hear give their nodes back
   (virtual voices) and return when they matter.
 - **3D:** levels follow the distance to an *ear* placed near the camera's look-at point (at most 28 units
