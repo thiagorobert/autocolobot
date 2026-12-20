@@ -3481,7 +3481,10 @@ void CEngine::Draw3DScene()
     }
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_WATER);
+    // Autocolobot look: the water surface is kind 3 (ripples, sky reflection, sun glints; z = the time they move on)
+    m_device->SetLookParam("uni_Look", lookLevel, 3.0f, CRobotMain::GetInstancePointer()->GetGameTime(), 0.0f);
     m_water->DrawSurf(); // draws water surface
+    m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
     CProfiler::StopPerformanceCounter(PCNT_RENDER_WATER);
 
     m_device->SetRenderState(RENDER_STATE_LIGHTING, false);

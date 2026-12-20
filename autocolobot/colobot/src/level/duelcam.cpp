@@ -12,8 +12,8 @@
  *   establish  the whole battlefield from the side, pushing in (the first seconds)
  *   base       a slow orbit of a team's base (nothing is fighting yet): alternates teams
  *   chase      behind a unit on its way to the enemy, low and close
- *   duel       over the shoulder of the subject towards its opponent, both in frame; the camera distance
- *              follows their separation
+ *   duel       close over the shoulder of the subject (it fills the near third of the frame) towards its
+ *              opponent, which is seen beyond it, the shots flying between them
  *   aftermath  the subject (or its opponent) just died: hold the framing on the explosion
  *
  *  Cuts: a shot lasts at least MIN_SHOT real s (a base or establishing shot only QUIET_MIN once a fight starts:
@@ -21,7 +21,7 @@
  *  when another unit's score beats the subject's by 1.4x + 0.5, when a chased unit reaches a fight (chase ->
  *  duel), or when it gets old (MAX_SHOT; the same subject may be picked again, from the other shoulder).
  *  Inside a shot the framing follows through critically damped springs (no jitter); a cut snaps.
- *  The pitch rises as far as needed for a clear line of sight over the terrain.
+ *  The eye rises as far as needed for a clear line of sight over the terrain and the water.
  *  Log: DUELCAM t=<game-s> shot=<name> subj=<id> opp=<id> why=<reason> (on every cut).
  */
 
@@ -65,8 +65,7 @@ const float BASE_LEN = 7.0f;
 const float AFTERMATH_LEN = 2.6f;
 const float CALM_LEN = 2.5f;           // duel -> chase after this long without an enemy near
 const float LOOK_TAU = 0.35f;          // real s
-const float DIST_TAU = 0.9f;
-const float AZ_TAU = 2.2f;
+const float EYE_TAU = 0.55f;
 const float PITCH_UP_TAU = 0.35f, PITCH_DOWN_TAU = 1.5f;
 const float PITCH_MAX = 75.0f * DEG;
 
@@ -124,7 +123,8 @@ void CDuelCam::Reset()
     m_baseTeam = 2;
     m_cuts = 0;
     m_snap = false;
-    m_lookVel = Math::Vector(0.0f, 0.0f, 0.0f);
+    m_eyeVel = m_lookVel = Math::Vector(0.0f, 0.0f, 0.0f);
+    m_lift = 0.0f;
     m_applied = false;
 }
 
@@ -306,21 +306,28 @@ void CDuelCam::Choose(float gameTime)
     if (age > MAX_SHOT) { pick("long"); return; }
 }
 
-bool CDuelCam::Wanted(Math::Vector& look, float& dist, float& az, float& pitch, float realAge)
+bool CDuelCam::Wanted(Math::Vector& eye, Math::Vector& look, float realAge)
 {
+    const Math::Vector up(0.0f, 1.0f, 0.0f);
+    auto orbit = [&](Math::Vector at, float dist, float az, float pitch)
+    {
+        look = at;
+        eye = at + Math::Vector(cosf(az), 0.0f, sinf(az)) * (dist * cosf(pitch));
+        eye.y = at.y + dist * sinf(pitch);
+    };
     if (m_shot == SH_ESTABLISH)
     {
-        look = Math::Vector(0.0f, 0.0f, 0.0f);
         float u = Math::Clamp(realAge / ESTABLISH_LEN, 0.0f, 1.0f);
-        dist = (150.0f - 45.0f * u * (2.0f - u)) * M;
-        az = (-25.0f + 9.0f * realAge) * DEG;
-        pitch = (32.0f - 6.0f * u) * DEG;
+        Gfx::CTerrain* terrain = Gfx::CEngine::GetInstancePointer()->GetTerrain();
+        Math::Vector c(0.0f, 0.0f, 0.0f);
+        c.y = terrain->GetFloorLevel(c, true) + 6.0f * M;
+        orbit(c, (150.0f - 45.0f * u * (2.0f - u)) * M, (-25.0f + 9.0f * realAge) * DEG, (32.0f - 6.0f * u) * DEG);
         return true;
     }
     if (m_shot == SH_AFTERMATH)
     {
-        look = m_look; az = m_az + 0.0f; pitch = m_pitch;
-        dist = std::max(12.0f * M, m_dist * (1.0f - 0.0006f));   // a slow push-in (per step)
+        look = m_wLook;
+        eye = m_wEye + (m_wLook - m_wEye) * 0.0005f;   // a slow push-in (per step)
         return true;
     }
     auto it = m_units.find(m_subj);
@@ -330,11 +337,8 @@ bool CDuelCam::Wanted(Math::Vector& look, float& dist, float& az, float& pitch, 
     Math::Vector toCentre = Flat(Math::Vector(0.0f, 0.0f, 0.0f) - u.pos);
     if (m_shot == SH_BASE)
     {
-        look = u.pos + Math::Vector(0.0f, 2.0f * M, 0.0f);
-        dist = 36.0f * M;
         // from the river side, orbiting slowly
-        az = atan2f(toCentre.z, toCentre.x) + m_side * (20.0f + 7.0f * realAge) * DEG;
-        pitch = 19.0f * DEG;
+        orbit(u.pos + up * (2.0f * M), 34.0f * M, atan2f(toCentre.z, toCentre.x) + m_side * (20.0f + 7.0f * realAge) * DEG, 17.0f * DEG);
         return true;
     }
     auto o = m_units.find(m_opp);
@@ -342,30 +346,27 @@ bool CDuelCam::Wanted(Math::Vector& look, float& dist, float& az, float& pitch, 
     if (o != m_units.end()) m_oppPos = o->second.pos;
     Math::Vector toOpp = Flat(m_oppPos - u.pos);
     float sep = toOpp.Length();
+    bool fly = (u.kind == 1);
     if (m_shot == SH_CHASE)
     {
+        // behind the unit, low and close, looking where it goes
         Math::Vector h = Flat(u.vel);
         if (h.Length() < 1.5f * M) h = (sep > 1.0f) ? toOpp : toCentre;
         if (h.Length() < 0.01f) h = Math::Vector(1.0f, 0.0f, 0.0f);
         h = Math::Normalize(h);
-        bool fly = (u.kind == 1);
-        look = u.pos + h * (5.0f * M) + Math::Vector(0.0f, (fly ? 0.5f : 2.0f) * M, 0.0f);
-        dist = (fly ? 20.0f : 15.0f) * M;
-        az = atan2f(-h.z, -h.x) + m_side * (28.0f + 2.5f * realAge) * DEG;
-        pitch = (fly ? 9.0f : 13.0f) * DEG;
+        Math::Vector right(h.z, 0.0f, -h.x);
+        eye = u.pos - h * ((fly ? 13.0f : 9.5f) * M) + right * (m_side * (3.0f + 0.25f * realAge) * M) + up * ((fly ? 2.0f : 3.4f) * M);
+        look = u.pos + h * (9.0f * M) + up * (1.2f * M);
         return true;
     }
-    // duel: over the subject's shoulder towards the opponent
+    // duel: over the subject's shoulder (it fills the near third of the frame), its opponent beyond
     if (sep < 1.0f) { toOpp = toCentre; sep = std::max(1.0f, toOpp.Length()); }
     Math::Vector d = toOpp * (1.0f / sep);
-    float frameSep = std::min(sep, 90.0f * M);
-    Math::Vector mid = u.pos + d * (0.40f * frameSep);
+    Math::Vector right(d.z, 0.0f, -d.x);
+    float f = std::min(0.5f, 24.0f * M / sep);
     float oy = (o != m_units.end()) ? m_oppPos.y : u.pos.y;
-    mid.y = u.pos.y + (oy - u.pos.y) * 0.40f * (frameSep / sep) + 1.5f * M;
-    look = mid;
-    dist = Math::Clamp(0.70f * frameSep + 12.0f * M, 15.0f * M, 62.0f * M);
-    az = atan2f(-d.z, -d.x) + m_side * (48.0f + 2.0f * realAge) * DEG;
-    pitch = 14.0f * DEG + 6.0f * DEG * Math::Clamp(frameSep / (60.0f * M), 0.0f, 1.0f);
+    eye = u.pos - d * ((fly ? 12.0f : 8.5f) * M + 0.06f * sep) + right * (m_side * (3.4f + 0.2f * realAge) * M) + up * ((fly ? 2.5f : 3.6f) * M);
+    look = u.pos + d * (f * sep) + up * (1.2f * M + (oy - u.pos.y) * f);
     return true;
 }
 
@@ -375,32 +376,22 @@ void CDuelCam::Apply(float dtReal, bool snap)
     Gfx::CTerrain* terrain = engine->GetTerrain();
     Gfx::CCamera* camera = CRobotMain::GetInstancePointer()->GetCamera();
     float water = engine->GetWater() != nullptr ? engine->GetWater()->GetLevel() : 0.0f;
+    auto ground = [&](const Math::Vector& q) { return std::max(terrain->GetFloorLevel(q, true), water); };
 
-    Math::Vector look = m_look;
-    float floor = std::max(terrain->GetFloorLevel(look, true), water);
-    if (look.y < floor + 1.0f * M) look.y = floor + 1.0f * M;
-
-    // Lowest pitch (5 deg steps) with a clear line of sight over the terrain and the water.
-    float need = m_pitch;
-    for (; ; need += 5.0f * DEG)
+    Math::Vector look = m_look, eye = m_eye;
+    // Lift the eye as far as a clear line of sight over the terrain and the water needs (eased).
+    float need = std::max(0.0f, ground(eye) + 2.0f * M - eye.y);
+    for (int i = 1; i <= 6; i++)
     {
-        Math::Vector dir(cosf(m_az), 0.0f, sinf(m_az));
-        Math::Vector e = look + dir * (m_dist * cosf(need));
-        e.y = look.y + m_dist * sinf(need);
-        bool clear = true;
-        for (int i = 0; i <= 8 && clear; i++)
-        {
-            Math::Vector q = e + (look - e) * (i / 10.0f);
-            if (q.y < std::max(terrain->GetFloorLevel(q, true), water) + 2.5f * M) clear = false;
-        }
-        if (clear || need >= PITCH_MAX) break;
+        float s = i / 10.0f;
+        Math::Vector q = eye + (look - eye) * s;
+        float under = ground(q) + 0.4f * M - q.y;
+        if (under > 0.0f) need = std::max(need, under / (1.0f - s));
     }
-    static float shown = 0.0f;
-    if (snap || !m_applied) shown = need;
-    else shown += (need - shown) * (1.0f - expf(-dtReal / (need > shown ? PITCH_UP_TAU : PITCH_DOWN_TAU)));
-
-    Math::Vector eye = look + Math::Vector(cosf(m_az), 0.0f, sinf(m_az)) * (m_dist * cosf(shown));
-    eye.y = look.y + m_dist * sinf(shown);
+    need = std::min(need, 25.0f * M);
+    if (snap || !m_applied) m_lift = need;
+    else m_lift += (need - m_lift) * (1.0f - expf(-dtReal / (need > m_lift ? PITCH_UP_TAU : PITCH_DOWN_TAU)));
+    eye.y += m_lift;
 
     if (camera->GetType() != Gfx::CAM_TYPE_SCRIPT)
     {
@@ -439,26 +430,30 @@ void CDuelCam::Frame(float rTime, float gameTime)
     }
     if (m_shot == SH_NONE) return;
 
-    Math::Vector look;
-    float dist, az, pitch;
-    if (!Wanted(look, dist, az, pitch, m_realClock - m_shotReal0)) return;   // the next sample re-picks
+    Math::Vector eye, look;
+    if (!Wanted(eye, look, m_realClock - m_shotReal0)) return;   // the next sample re-picks
+    m_wEye = eye;
+    m_wLook = look;
     bool snap = m_snap || !m_applied;
     m_snap = false;
     if (snap)
     {
-        m_look = look; m_dist = dist; m_az = az; m_pitch = pitch;
-        m_lookVel = Math::Vector(0.0f, 0.0f, 0.0f);
+        m_eye = eye;
+        m_look = look;
+        m_eyeVel = m_lookVel = Math::Vector(0.0f, 0.0f, 0.0f);
     }
     else
     {
-        // critically damped spring on the look-at; first-order on the rest
-        float w = 1.0f / LOOK_TAU;
-        Math::Vector acc = (look - m_look) * (w * w) - m_lookVel * (2.0f * w);
-        m_lookVel = m_lookVel + acc * dtReal;
-        m_look = m_look + m_lookVel * dtReal;
-        m_dist += (dist - m_dist) * (1.0f - expf(-dtReal / DIST_TAU));
-        m_az += WrapAngle(az - m_az) * (1.0f - expf(-dtReal / AZ_TAU));
-        m_pitch += (pitch - m_pitch) * (1.0f - expf(-dtReal / DIST_TAU));
+        // critically damped springs: no jitter, no overshoot
+        auto spring = [dtReal](Math::Vector& x, Math::Vector& v, const Math::Vector& target, float tau)
+        {
+            float w = 1.0f / tau;
+            Math::Vector acc = (target - x) * (w * w) - v * (2.0f * w);
+            v = v + acc * dtReal;
+            x = x + v * dtReal;
+        };
+        spring(m_look, m_lookVel, look, LOOK_TAU);
+        spring(m_eye, m_eyeVel, eye, EYE_TAU);
     }
     Apply(dtReal, snap);
 }

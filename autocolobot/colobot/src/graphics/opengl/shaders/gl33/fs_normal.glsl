@@ -208,6 +208,37 @@ void main()
         color = color * texture(uni_SecondaryTexture, data.TexCoord1);
     }
 
+    if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 1.5f)
+    {
+        // Autocolobot look, terrain: the stock grass is a neon green. Less saturation, a warmer hue, and broad
+        // patches of lighter and darker ground (~100 m) so it doesn't read as one flat colour.
+        float l = dot(color.rgb, vec3(0.299f, 0.587f, 0.114f));
+        vec2 p = data.WorldPos.xz * 0.004f;
+        float n = sin(p.x * 3.1f + sin(p.y * 2.3f) * 1.7f) * sin(p.y * 2.7f + sin(p.x * 1.9f) * 1.3f);
+        // only where the ground is coloured (grass): snow and rock keep their hue
+        float sat = max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b));
+        float k = smoothstep(0.08f, 0.35f, sat);
+        vec3 c = mix(vec3(l), color.rgb, 0.64f) * vec3(1.10f, 0.97f, 0.76f);
+        color.rgb = mix(color.rgb, c, k) * (1.0f + 0.11f * n);
+    }
+    else if (uni_Look.x > 0.5f && uni_Look.y > 2.5f)
+    {
+        // Autocolobot look, water: the stock surface is a flat green sheet. A blue-teal body, moving ripples,
+        // the sky reflected at grazing angles (Fresnel), sun glints; more opaque, so the ground under it recedes.
+        vec3 V = normalize(data.ViewDir);
+        vec2 p = data.WorldPos.xz * 0.05f;
+        float t = uni_Look.z;
+        vec2 g = vec2(cos(p.x * 1.7f + t * 1.3f) + 0.6f * cos(p.x * 3.9f - p.y * 2.3f + t * 2.1f) + 0.3f * cos(p.x * 9.1f + p.y * 6.7f - t * 3.3f),
+                      cos(p.y * 1.9f - t * 1.1f) + 0.6f * cos(p.y * 4.3f + p.x * 2.7f + t * 1.7f) + 0.3f * cos(p.y * 8.3f - p.x * 7.1f + t * 2.9f));
+        vec3 N = normalize(vec3(g.x * 0.07f, 1.0f, g.y * 0.07f));
+        float fres = pow(1.0f - max(dot(N, V), 0.0f), 4.0f);
+        vec3 body = mix(color.rgb, vec3(0.06f, 0.34f, 0.50f), 0.62f);
+        vec3 sky = vec3(0.78f, 0.83f, 0.96f);
+        vec3 L = normalize(vec3(0.45f, 0.55f, -0.70f));
+        float glint = pow(max(dot(reflect(-L, N), V), 0.0f), 160.0f);
+        color.rgb = mix(body, sky, clamp(fres * 0.75f, 0.0f, 1.0f)) + vec3(1.0f, 0.95f, 0.85f) * glint * 0.9f;
+        color.a = clamp(color.a + 0.18f + 0.45f * fres, 0.0f, 1.0f);
+    }
     if (uni_FogEnabled)
     {
         float interpolate = (data.Distance - uni_FogRange.x) / (uni_FogRange.y - uni_FogRange.x);

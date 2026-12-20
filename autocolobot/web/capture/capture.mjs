@@ -203,7 +203,10 @@ console.log('capture: renderer ' + page.renderer + ', quality ' + page.quality +
 if (/swiftshader|llvmpipe/i.test(page.renderer) && angle !== 'swiftshader') console.log('capture: WARNING: software renderer, not the GPU');
 
 // The reference views, grouped by game time (one freeze per time).
-const shots = (spec.shots || []).slice().sort((a, b) => a.t - b.t);
+// At one freeze the director's own view comes first: the engine's director doesn't run while frozen, so after a
+// pinned view the camera would stay where the pin left it.
+const isDirector = (x) => (x.cam && x.cam.director ? 0 : 1);
+const shots = (spec.shots || []).slice().sort((a, b) => a.t - b.t || isDirector(a) - isDirector(b));
 const D = Math.PI / 180;
 function cameraFor(shot, objects) {
   const c = shot.cam || {};

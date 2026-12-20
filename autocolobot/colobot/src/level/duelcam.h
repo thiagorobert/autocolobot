@@ -48,7 +48,7 @@ private:
     void StartShot(int shot, int subj, const char* why, float gameTime);
     void Choose(float gameTime);
     //! The shot's wanted framing right now; false if its subject is gone.
-    bool Wanted(Math::Vector& look, float& dist, float& az, float& pitch, float realAge);
+    bool Wanted(Math::Vector& eye, Math::Vector& look, float realAge);
     void Apply(float dtReal, bool snap);
 
     bool m_enabled = false;
@@ -70,7 +70,8 @@ private:
     bool m_snap = false;
 
     // wanted (raw) and shown framing
-    Math::Vector m_look, m_lookVel;
-    float m_dist = 0.0f, m_az = 0.0f, m_pitch = 0.0f;
+    Math::Vector m_wEye, m_wLook;                       // wanted
+    Math::Vector m_eye, m_look, m_eyeVel, m_lookVel;    // shown (before the lift)
+    float m_lift = 0.0f;                                // eye lift for a clear line of sight
     bool m_applied = false;
 };
