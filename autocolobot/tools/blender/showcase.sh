@@ -38,7 +38,7 @@ for v in "${VIEWS[@]}"; do
   [ "$OVERLAY" = "-" ] || cp -a "$OVERLAY/." "$SAVE/"
   (
     flock -w 300 9 || echo "no game lock after 300 s; running anyway" >&2
-    DISPLAY=$DISP timeout 90 nice -n 10 "$BIN" --datadir "$DATA" --savedir "$SAVE" --loglevel info \
+    DISPLAY=$DISP timeout 90 nice -n 10 "$BIN" --datadir "$DATA" --savedir "$SAVE" --loglevel ${LOGLEVEL:-info} \
       --resolution "$RES" --runscene battles90$n 2> "$OUT/$v.log" &
     gpid=$!
     sleep ${WAIT_S:-14}
