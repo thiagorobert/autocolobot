@@ -3553,7 +3553,6 @@ void CParticle::DrawParticle(int sheet)
                       m_particle[i].type <= PARTISPHERE6 )  // sphere?
             {
                 DrawParticleSphere(i);
-                if (m_particle[i].type == PARTISPHERE0 && LookGet("look", 0.0f) > 1.5f) AcDrawBlast(i);
             }
             else if ( m_particle[i].type == PARTIPLOUF0 )  // cylinder?
             {
@@ -3968,14 +3967,25 @@ void CParticle::AcDrawShotExtras(int i)
     }
 }
 
-void CParticle::AcDrawBlast(int i)
+void CParticle::AcNoteBlast(const Math::Vector& pos, float size)
 {
-    const Particle& p = m_particle[i];
-    if (p.duration <= 0.0f) return;
-    float progress = Math::Min(p.time / p.duration, 1.0f);
+    float now = CRobotMain::GetInstancePointer()->GetGameTime();
+    int slot = 0;
+    for (int j = 0; j < 6; j++)
+    {
+        if (now - m_acBlasts[j].time < 3.0f && Math::Distance(m_acBlasts[j].pos, pos) < 3.0f) return;   // the same wreck
+        if (m_acBlasts[j].time < m_acBlasts[slot].time) slot = j;
+    }
+    m_acBlasts[slot].pos = pos;
+    m_acBlasts[slot].size = size;
+    m_acBlasts[slot].time = now;
+}
+
+void CParticle::AcDrawBlast(const Math::Vector& pos, float blastSize, float progress)
+{
     if (progress > 0.7f) return;
     Math::Vector eye = m_engine->GetEyePt();
-    Math::Vector at = p.pos + Math::Vector(0.0f, 1.5f, 0.0f);
+    Math::Vector at = pos + Math::Vector(0.0f, 1.0f, 0.0f);
     Math::Vector fwd = at - eye;
     if (fwd.Length() < 1.0f) return;
     fwd = Normalize(fwd);
@@ -3983,7 +3993,7 @@ void CParticle::AcDrawBlast(int i)
     if (right.Length() < 0.001f) return;
     right = Normalize(right);
     Math::Vector up = CrossProduct(fwd, right);
-    float size = Math::Max(p.dim.x, 4.0f) * 3.2f;
+    float size = blastSize * 0.62f;
     Math::Vector x = right * size, y = up * size;
     at -= fwd * 2.0f;      // a little towards the eye, in front of the wreck
 
@@ -4002,6 +4012,82 @@ void CParticle::AcDrawBlast(int i)
     m_device->DrawPrimitive(PRIMITIVE_TRIANGLE_STRIP, vertex, 4, Color(1.0f, 1.0f, 1.0f, 1.0f));
     m_engine->AddStatisticTriangle(2);
     m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
+}
+
+int CParticle::AcScorches(float out[][4], int max) const
+{
+    float now = CRobotMain::GetInstancePointer()->GetGameTime();
+    int n = 0;
+    for (int j = 0; j < 6 && n < max; j++)
+    {
+        float age = now - m_acBlasts[j].time;
+        if (age < 0.0f || age > 60.0f) continue;
+        out[n][0] = m_acBlasts[j].pos.x;
+        out[n][1] = m_acBlasts[j].pos.y;
+        out[n][2] = m_acBlasts[j].pos.z;
+        out[n][3] = Math::Min(1.0f, age / 0.4f) * Math::Min(1.0f, (60.0f - age) / 15.0f);
+        n++;
+    }
+    return n;
+}
+
+void CParticle::AcDrawSmoke()
+{
+    const float LIFE = 8.0f;
+    float now = CRobotMain::GetInstancePointer()->GetGameTime();
+    float look = LookGet("look", 0.0f);
+    Math::Vector eye = m_engine->GetEyePt();
+    bool drawn = false;
+    // the smoke first (it is behind the flash), then each fresh blast's flash and shock ring
+    for (int j = 0; j < 6; j++)
+    {
+        float age = now - m_acBlasts[j].time;
+        if (age < 0.12f || age > LIFE) continue;
+        // three puffs per blast, each a little later, higher and wider than the last
+        for (int k = 0; k < 3; k++)
+        {
+            float a = age - 0.25f * k;
+            if (a <= 0.0f) continue;
+            float size = m_acBlasts[j].size * (0.17f + 0.075f * a + 0.04f * k);
+            Math::Vector at = m_acBlasts[j].pos + Math::Vector(0.5f * a + 0.6f * k, 2.5f + (2.6f - 0.4f * k) * a - 0.10f * a * a, 0.25f * a - 0.5f * k);
+            Math::Vector fwd = at - eye;
+            if (fwd.Length() < 1.0f) continue;
+            fwd = Normalize(fwd);
+            Math::Vector right = CrossProduct(Math::Vector(0.0f, 1.0f, 0.0f), fwd);
+            if (right.Length() < 0.001f) continue;
+            right = Normalize(right);
+            Math::Vector up = CrossProduct(fwd, right);
+            Math::Vector x = right * size, y = up * size;
+            if (!drawn)
+            {
+                m_engine->SetState(ENG_RSTATE_TTEXTURE_ALPHA | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+                m_device->SetBlendFunc(BLEND_SRC_ALPHA, BLEND_INV_SRC_ALPHA);
+                Math::Matrix identity;
+                identity.LoadIdentity();
+                m_device->SetTransform(TRANSFORM_WORLD, identity);
+                drawn = true;
+            }
+            m_device->SetLookParam("uni_Look", look, 6.0f, a + 7.3f * j + 2.1f * k, a / LIFE);
+            Math::Vector n(0.0f, 0.0f, -1.0f);
+            Vertex vertex[4];
+            vertex[0] = Vertex(at - x + y, n, Math::Point(0.0f, 0.0f));
+            vertex[1] = Vertex(at + x + y, n, Math::Point(1.0f, 0.0f));
+            vertex[2] = Vertex(at - x - y, n, Math::Point(0.0f, 1.0f));
+            vertex[3] = Vertex(at + x - y, n, Math::Point(1.0f, 1.0f));
+            m_device->DrawPrimitive(PRIMITIVE_TRIANGLE_STRIP, vertex, 4, Color(1.0f, 1.0f, 1.0f, 1.0f));
+            m_engine->AddStatisticTriangle(2);
+        }
+    }
+    if (drawn)
+    {
+        m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
+        m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK);     // the next effect sets its own blending again
+    }
+    for (int j = 0; j < 6; j++)
+    {
+        float age = now - m_acBlasts[j].time;
+        if (age >= 0.0f && age < 1.4f) AcDrawBlast(m_acBlasts[j].pos, m_acBlasts[j].size, age / 2.0f);
+    }
 }
 
 void CParticle::AcDumpState(long long step) const

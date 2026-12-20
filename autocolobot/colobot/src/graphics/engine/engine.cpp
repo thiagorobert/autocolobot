@@ -3296,6 +3296,16 @@ void CEngine::Draw3DScene()
         float lp[8][4], lc[8][3];
         int count = (lookLevel > 1.5f && LookGet("fxlights", 1.0f) > 0.5f) ? m_particle->AcLights(m_eyePt, lp, lc, 8) : 0;
         m_device->SetLookParam("uni_LookPLN", static_cast<float>(count));
+        // scorch marks where units blew up
+        float sc[4][4];
+        int scorches = (lookLevel > 1.5f && LookGet("fxsmoke", 1.0f) > 0.5f) ? m_particle->AcScorches(sc, 4) : 0;
+        for (int i = 0; i < 4; i++)
+        {
+            char name[32];
+            snprintf(name, sizeof(name), "uni_LookScorch[%d]", i);
+            if (i < scorches) m_device->SetLookParam(name, sc[i][0], sc[i][1], sc[i][2], sc[i][3]);
+            else m_device->SetLookParam(name, 0.0f, 0.0f, 0.0f, 0.0f);
+        }
         for (int i = 0; i < count; i++)
         {
             char name[32];
@@ -3552,6 +3562,7 @@ void CEngine::Draw3DScene()
     CProfiler::StartPerformanceCounter(PCNT_RENDER_PARTICLE_WORLD);
     m_device->SetLookParam("uni_Look", lookLevel, 4.0f, lookTime, 0.0f);   // Autocolobot look 2: kind 4 = effects (soft where they meet the world)
     m_particle->DrawParticle(SH_WORLD); // draws the particles of the 3D world
+    if (lookLevel > 1.5f && LookGet("fxsmoke", 1.0f) > 0.5f) m_particle->AcDrawSmoke();   // Autocolobot look 2: smoke where units blew up
     m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
     CProfiler::StopPerformanceCounter(PCNT_RENDER_PARTICLE_WORLD);
 

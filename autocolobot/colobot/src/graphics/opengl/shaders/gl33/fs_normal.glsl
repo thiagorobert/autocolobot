@@ -96,6 +96,7 @@ float LSceneZ()
     return 1.0f / mix(uni_LookDepthP.x, uni_LookDepthP.y, texture(uni_LookDepth, gl_FragCoord.xy * uni_LookDepthP.zw).r);
 }
 
+uniform vec4 uni_LookScorch[4];   // xyz = where a unit blew up, w = strength of the scorch mark (0 = none)
 uniform vec4 uni_LookPLN;         // x = number of effect lights (shots in flight, explosions; CParticle::AcLights)
 uniform vec4 uni_LookPLPos[8];    // xyz = position, w = radius
 uniform vec4 uni_LookPLCol[8];    // rgb
@@ -235,6 +236,15 @@ void main()
                 float wave = 0.25f * sin(lookT * 1.1f + clump * 40.0f);
                 foam = smoothstep(0.55f, 0.0f, abs(e2 - 0.10f - wave)) * smoothstep(0.25f, 0.6f, LNoise(P.xz * 0.8f + vec2(lookT * 0.2f, 0.0f)) * 0.6f + clump * 0.5f);
                 h *= 1.0f - 0.7f * sandK;
+            }
+            // scorch marks: burnt ground with a ragged edge where a unit blew up
+            for (int i = 0; i < 4; i++)
+            {
+                if (uni_LookScorch[i].w <= 0.0f) continue;
+                vec3 d = P - uni_LookScorch[i].xyz;
+                float rr = length(d.xz) / 15.0f + abs(d.y) / 20.0f;
+                float k = uni_LookScorch[i].w * (1.0f - smoothstep(0.35f, 1.0f, rr + (fine - 0.5f) * 0.35f + (clump - 0.5f) * 0.5f));
+                albedo = mix(albedo, vec3(0.045f, 0.040f, 0.036f) * (0.7f + 0.6f * fine), k * 0.88f);
             }
             normal = LBump(P, normal, h, 0.55f);
         }
@@ -516,6 +526,21 @@ void main()
         c *= 1.0f - smoothstep(0.88f, 1.0f, r);
         if (uni_LookDepthP.x > 0.0f) c *= clamp((LSceneZ() - data.Distance) * 0.25f, 0.0f, 1.0f);
         color = vec4(min(c, vec3(1.0f)), 1.0f);
+    }
+    if (uni_Look.x > 1.5f && kind == 6)
+    {
+        // Look 2, a puff of smoke after a blast (CParticle::AcDrawSmoke; z = its age + a seed, w = age / life):
+        // billowing noise, dark and glowing from below at first, grey and thin as it rises. Blended by alpha.
+        vec2 q = data.TexCoord0 * 2.0f - 1.0f;
+        float r = length(q), life = uni_Look.w, seed = uni_Look.z;
+        float n = LFbm(q * 1.7f + vec2(seed * 0.13f, -seed * 0.22f));
+        float n2 = LNoise(q * 5.0f + vec2(-seed * 0.3f, seed * 0.17f));
+        float dens = 1.0f - smoothstep(0.40f, 1.0f, r + (n - 0.5f) * 0.9f + (n2 - 0.5f) * 0.25f);
+        float a = dens * smoothstep(0.0f, 0.04f, life) * pow(1.0f - life, 1.4f) * 0.62f;
+        vec3 c = mix(vec3(0.07f, 0.065f, 0.06f), vec3(0.46f, 0.44f, 0.42f), clamp(n * 0.9f + life * 0.6f - q.y * 0.15f, 0.0f, 1.0f));
+        c += vec3(1.0f, 0.45f, 0.12f) * exp(-life * 22.0f) * clamp(0.6f + q.y, 0.0f, 1.0f) * dens;
+        if (uni_LookDepthP.x > 0.0f) a *= clamp((LSceneZ() - data.Distance) * 0.25f, 0.0f, 1.0f);
+        color = vec4(c, a);
     }
     if (uni_Look.x > 1.5f && kind == 4 && uni_LookDepthP.x > 0.0f)
     {
