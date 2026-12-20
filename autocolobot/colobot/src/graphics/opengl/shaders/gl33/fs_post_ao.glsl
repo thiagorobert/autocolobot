@@ -49,7 +49,20 @@ void main()
         float vn = dot(v, N) - 0.012f * P.z - 0.03f * R;
         occ += max(vn, 0.0f) * R / (vv + 0.02f * R * R) * max(0.0f, 1.0f - vv / (R * R));
     }
-    float ao = clamp(1.0f - uni_Params2.y * occ / 10.0f, 0.0f, 1.0f);
+    // a second, wide ring: the broad darkening where a building or a robot meets the ground
+    float R2 = R * 3.5f;
+    vec2 ruv2 = min(vec2(R2 / P.z) / (2.0f * uni_Params.zw), vec2(0.14f));
+    float occ2 = 0.0f;
+    for (int i = 0; i < 6; i++)
+    {
+        float f = (float(i) + 0.5f) / 6.0f;
+        float a = ang * 1.7f + float(i) * 2.399963f;
+        vec3 v = Pos(v_uv + vec2(cos(a), sin(a)) * ruv2 * (0.35f + 0.65f * f)) - P;
+        float vv = dot(v, v);
+        float vn = dot(v, N) - 0.012f * P.z - 0.05f * R2;
+        occ2 += max(vn, 0.0f) * R2 / (vv + 0.02f * R2 * R2) * max(0.0f, 1.0f - vv / (R2 * R2));
+    }
+    float ao = clamp(1.0f - uni_Params2.y * (occ / 10.0f + 0.75f * occ2 / 6.0f), 0.0f, 1.0f);
     // far away the radius is under a pixel: fade out instead of flickering
     ao = mix(1.0f, ao, clamp(ruv.y * 400.0f, 0.0f, 1.0f));
     out_FragColor = vec4(ao, ao, ao, 1.0f);
