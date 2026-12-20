@@ -360,7 +360,8 @@ void main()
                 vec3 c;
                 if (kind == 1)
                 {
-                    irr = max(irr, uni_DiffuseColor.rgb * 0.34f * hemi);
+                    // slopes turned away from the sun are lit by the sky, not left near black
+                    irr = max(irr + amb * 0.35f, uni_DiffuseColor.rgb * 0.46f * hemi);
                     c = (irr + LEffectLights(data.WorldPos, normal)) * albedo;
                     c = mix(c, vec3(0.95f, 0.97f, 1.0f) * (0.55f + 0.45f * sh), foam * 0.85f);
                 }
@@ -505,8 +506,8 @@ void main()
         vec2 q = data.TexCoord0 * 2.0f - 1.0f;
         float r = length(q), p = uni_Look.w;
         float grow = 1.0f - exp(-p * 6.0f);
-        float ringR = 0.12f + 0.80f * grow, ringW = 0.035f + 0.05f * grow;
-        float ring = exp(-pow((r - ringR) / ringW, 2.0f)) * pow(max(1.0f - p / 0.7f, 0.0f), 1.5f) * 1.1f;
+        float ringR = 0.12f + 0.80f * grow, ringW = 0.045f + 0.06f * grow;
+        float ring = exp(-pow((r - ringR) / ringW, 2.0f)) * pow(max(1.0f - p / 0.7f, 0.0f), 1.5f) * 1.7f;
         float fl = max(0.0f, 1.0f - p * 6.0f);
         float ang = atan(q.y, q.x);
         float rays = pow(abs(sin(ang * 5.0f + 1.3f)), 10.0f) * 0.6f + pow(abs(sin(ang * 3.0f + 0.4f)), 6.0f) * 0.4f;
