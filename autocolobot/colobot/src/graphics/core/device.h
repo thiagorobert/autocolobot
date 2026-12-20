@@ -504,6 +504,24 @@ public:
     //! Sets shadow color
     virtual void SetShadowColor(float value) = 0;
 
+    //! Autocolobot look (2026-12-19): post-processes the 3D scene in \a source (an offscreen framebuffer, resolved if
+    //! multisampled) onto the screen: FXAA, bloom, grade, vignette. False = not available (the caller copies it).
+    struct PostParams
+    {
+        float bloom = 0.0f;            //!< strength (0 = no bloom passes)
+        float bloomThreshold = 0.72f;
+        bool fxaa = false;
+        float contrast = 0.0f;         //!< 0..1, an S curve
+        float saturation = 1.0f;
+        float vignette = 0.0f;
+        float splitTone = 0.0f;        //!< warm highlights / cool shadows
+    };
+    virtual bool PostProcess(CFramebuffer* source, const PostParams& params)
+    {
+        (void)source; (void)params;
+        return false;
+    }
+
     //! Autocolobot look (2026-12-19): sets a named vec4 parameter of the normal render mode's shader
     //! (uni_Look* uniforms in fs_normal.glsl). Devices without such shaders ignore it.
     virtual void SetLookParam(const char* name, float x, float y = 0.0f, float z = 0.0f, float w = 0.0f)

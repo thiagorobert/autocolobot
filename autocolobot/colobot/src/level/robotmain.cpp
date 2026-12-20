@@ -54,6 +54,8 @@
 
 #include "level/autocam.h"
 #include "level/duelcam.h"
+
+#include "graphics/engine/look.h"
 #include <cstdlib>
 #include "object/old_object.h"                              // Autocolobot: manual control (Tab)
 #include "object/interface/destroyable_object.h"
@@ -7079,6 +7081,11 @@ EMSCRIPTEN_KEEPALIVE void acweb_speed(double speed)
 {
     if (CApplication::GetInstancePointer() != nullptr && speed > 0.0 && speed <= 16.0)
         CApplication::GetInstancePointer()->SetSimulationSpeed(static_cast<float>(speed));
+}
+// A look knob (graphics/engine/look.h), e.g. "post", "bloom": the page's quality presets and its automatic step-down.
+EMSCRIPTEN_KEEPALIVE void acweb_look(const char* name, double value)
+{
+    if (name != nullptr) Gfx::LookSet(name, static_cast<float>(value));
 }
 EMSCRIPTEN_KEEPALIVE double acweb_gametime()
 {

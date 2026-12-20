@@ -41,6 +41,7 @@
 #include "graphics/engine/cloud.h"
 #include "graphics/engine/lightman.h"
 #include "graphics/engine/lightning.h"
+#include "graphics/engine/look.h"
 #include "graphics/engine/oldmodelmanager.h"
 #include "graphics/engine/particle.h"
 #include "graphics/engine/planet.h"
@@ -3282,7 +3283,7 @@ void CEngine::Draw3DScene()
 
     // Autocolobot look (2026-12-19; env COLOBOT_LOOK, default 0 = the stock shading): the shader lights the
     // terrain (kind 1) and the objects (kind 2) its own way; everything else (kind 0) is drawn as stock.
-    static const float lookLevel = (getenv("COLOBOT_LOOK") != nullptr) ? static_cast<float>(atof(getenv("COLOBOT_LOOK"))) : 0.0f;
+    const float lookLevel = LookGet("look", 0.0f);
     m_device->SetLookParam("uni_Look", lookLevel, 1.0f, 0.0f, 0.0f);
 
     // Draw terrain
@@ -4033,11 +4034,22 @@ void CEngine::UseShadowMapping(bool enable)
 void CEngine::UseMSAA(bool enable)
 {
     m_multisample = Math::Min(m_device->GetMaxSamples(), m_multisample);
-    if (m_multisample < 2) return;
+    // Autocolobot look (2026-12-19): with post-processing on (look knob "post" > 0) the scene is always drawn
+    // offscreen, multisampled or not, and goes to the screen through CDevice::PostProcess.
+    int post = static_cast<int>(LookGet("post", 0.0f));
+    int samples = Math::Max(m_multisample, 1);
+    bool offscreen = m_multisample > 1 || post > 0;
+    if (!offscreen) return;
+    static int fbSamples = 0;   // the samples the offscreen framebuffer was made for
+    if (enable && fbSamples != samples)
+    {
+        m_device->DeleteFramebuffer("multisample");
+        fbSamples = samples;
+    }
 
     if (enable)
     {
-        if (m_multisample > 1)
+        if (offscreen)
         {
             CFramebuffer* framebuffer = m_device->GetFramebuffer("multisample");
 
@@ -4049,7 +4061,7 @@ void CEngine::UseMSAA(bool enable)
                 params.width = screen->GetWidth();
                 params.height = screen->GetHeight();
                 params.depth = 24;
-                params.samples = m_multisample;
+                params.samples = samples;
 
                 framebuffer = m_device->CreateFramebuffer("multisample", params);
 
@@ -4073,9 +4085,10 @@ void CEngine::UseMSAA(bool enable)
     }
     else
     {
-        if (m_multisample > 1)
+        if (offscreen)
         {
             CFramebuffer* framebuffer = m_device->GetFramebuffer("multisample");
+            if (framebuffer == nullptr) return;
             framebuffer->Unbind();
 
             CFramebuffer* screen = m_device->GetFramebuffer("default");
@@ -4083,6 +4096,19 @@ void CEngine::UseMSAA(bool enable)
             int width = screen->GetWidth();
             int height = screen->GetHeight();
 
+            if (post > 0)
+            {
+                CDevice::PostParams pp;
+                bool full = post >= 2;
+                pp.bloom = full ? LookGet("bloom", 0.55f) : 0.0f;
+                pp.bloomThreshold = LookGet("bloomthreshold", 0.74f);
+                pp.fxaa = full && LookGet("fxaa", 1.0f) > 0.5f;
+                pp.contrast = LookGet("contrast", 0.28f);
+                pp.saturation = LookGet("saturation", 1.04f);
+                pp.vignette = LookGet("vignette", 0.30f);
+                pp.splitTone = LookGet("splittone", 1.0f);
+                if (m_device->PostProcess(framebuffer, pp)) return;
+            }
             framebuffer->CopyToScreen(0, 0, width, height, 0, 0, width, height);
         }
     }

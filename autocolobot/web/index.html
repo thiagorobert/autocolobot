@@ -14,6 +14,8 @@
                      (COLOBOT_AUTOCAM=duel, level/duelcam.cpp), 0 = the referee script's camerafocus()
     look=0|1         the lighting (COLOBOT_LOOK): 0 = the stock shading (battle and play default), 1 = hemisphere ambient,
                      warm key light / cool shadows, highlights and rim light on the bots (duel default)
+    post=0|1|2       post-processing: 0 off (battle, play and the low preset), 1 grade + vignette, 2 + FXAA and bloom (duel)
+    lk=name:value,.. look knobs (graphics/engine/look.h): bloom, bloomthreshold, fxaa, contrast, saturation, vignette, splittone
     seed=<n>         duel: the game's random seed, 1..2147483647 (COLOBOT_SEED; default: a new one each visit, shown
                      in the status line and the result; the same seed replays the same duel on any machine)
     intro=<s>        autocam intro flyover, real seconds (battle; default 15; 0 = off)
@@ -509,6 +511,15 @@
       // The look (engine env COLOBOT_LOOK; fs_normal.glsl): 0 = the stock shading, 1 = the duel's lighting.
       acweb.look = params.has('look') ? num('look', 1, 0, 9) : (duel ? 1 : 0);
       if (acweb.look) m.ENV.COLOBOT_LOOK = String(acweb.look);
+      // Post-processing (look knob "post"): 0 = off, 1 = grade + vignette, 2 = + FXAA and bloom. Duel: 2, low preset 0.
+      // ?lk=name:value,... sets any other look knob (graphics/engine/look.h: bloom, contrast, saturation, vignette, ...).
+      acweb.post = params.has('post') ? num('post', 2, 0, 2) : (duel && !low ? 2 : 0);
+      const knobs = ['post=' + acweb.post];
+      for (const kv of (params.get('lk') || '').split(',')) {
+        const m2 = /^([a-z]+):(-?[\d.]+)$/.exec(kv);
+        if (m2) knobs.push(m2[1] + '=' + m2[2]);
+      }
+      m.ENV.COLOBOT_LOOKSET = knobs.join(',');
       // Battle stepping (phase e): the native fixed step. Every simulation step is exactly 0.0048828125 game-s (5/1024,
       // about a native headless step) at any frame rate, with CBOT's 100 instructions per step, so every machine plays
       // the same game as a native run with COLOBOT_FIXED_STEP=0.0048828125 (60 fps x speed 4: ~14 steps per frame).

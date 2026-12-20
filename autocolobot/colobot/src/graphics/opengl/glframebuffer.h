@@ -51,6 +51,9 @@ protected:
 public:
     CGLFramebuffer(const FramebufferParams& params);
 
+    //! Autocolobot: the GL framebuffer object (post-processing reads from it)
+    GLuint GetFBO() const { return m_fbo; }
+
     bool Create() override;
 
     void Destroy() override;
