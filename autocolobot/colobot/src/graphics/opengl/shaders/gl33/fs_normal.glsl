@@ -88,6 +88,14 @@ out vec4 out_FragColor;
 // based object shading with sky reflections. Distances are engine units (4 units = 1 m).
 uniform vec4 uni_LookEnv;   // x = water level, y = 1 when the level has water
 uniform vec4 uni_LookSun;   // xyz = direction to the sun (world)
+uniform highp sampler2D uni_LookDepth;   // the opaque world's depth (CDevice::LookDepthPass), on unit 3
+uniform vec4 uni_LookDepthP;            // x = 1/near (0 = no depth texture), y = 1/far, zw = 1/size
+
+float LSceneZ()
+{
+    return 1.0f / mix(uni_LookDepthP.x, uni_LookDepthP.y, texture(uni_LookDepth, gl_FragCoord.xy * uni_LookDepthP.zw).r);
+}
+
 uniform vec4 uni_LookPLN;         // x = number of effect lights (shots in flight, explosions; CParticle::AcLights)
 uniform vec4 uni_LookPLPos[8];    // xyz = position, w = radius
 uniform vec4 uni_LookPLCol[8];    // rgb
@@ -169,7 +177,7 @@ vec3 LUnderwater(vec3 c, vec3 P, float t, float k)
     float ca = LNoise(q + vec2(t * 0.35f, t * 0.21f)) + LNoise(q * 1.7f - vec2(t * 0.27f, t * 0.4f));
     ca = pow(1.0f - abs(ca - 1.0f), 6.0f);
     c += vec3(0.55f, 0.62f, 0.50f) * ca * exp(-d * 0.22f) * smoothstep(0.0f, 0.6f, d) * 0.5f;
-    c = mix(vec3(0.02f, 0.17f, 0.24f), c, exp(-d * vec3(0.15f, 0.065f, 0.055f)));
+    c = mix(vec3(0.03f, 0.23f, 0.31f), c, exp(-d * vec3(0.15f, 0.065f, 0.055f)));
     return c;
 }
 
@@ -416,20 +424,32 @@ void main()
         vec2 p = data.WorldPos.xz * 0.05f;
         float t = lookT;
         float calm = 1.0f / (1.0f + data.Distance * 0.004f);
-        vec2 g = vec2(cos(p.x * 1.7f + t * 1.3f) + 0.6f * cos(p.x * 3.9f - p.y * 2.3f + t * 2.1f) + 0.4f * cos(p.x * 9.1f + p.y * 6.7f - t * 3.3f),
-                      cos(p.y * 1.9f - t * 1.1f) + 0.6f * cos(p.y * 4.3f + p.x * 2.7f + t * 1.7f) + 0.4f * cos(p.y * 8.3f - p.x * 7.1f + t * 2.9f));
-        vec2 q = data.WorldPos.xz * 0.55f;
-        g += 1.6f * calm * (vec2(LNoise(q + vec2(t * 0.6f, 0.0f)), LNoise(q.yx * 1.1f + vec2(3.7f, t * 0.5f))) - 0.5f);
-        vec3 N = normalize(vec3(g.x * 0.085f, 1.0f, g.y * 0.085f));
+        // two layers of noise drifting against each other: irregular swell, then small ripples (calmer far away)
+        vec2 qa = p * 1.6f + vec2(t * 0.11f, t * 0.07f), qb = p * 5.3f - vec2(t * 0.23f, -t * 0.17f);
+        const float E = 0.35f;
+        vec2 g = vec2(LNoise(qa + vec2(E, 0.0f)) - LNoise(qa - vec2(E, 0.0f)), LNoise(qa + vec2(0.0f, E)) - LNoise(qa - vec2(0.0f, E))) * 2.2f
+               + vec2(LNoise(qb + vec2(E, 0.0f)) - LNoise(qb - vec2(E, 0.0f)), LNoise(qb + vec2(0.0f, E)) - LNoise(qb - vec2(0.0f, E))) * 1.3f * calm;
+        vec3 N = normalize(vec3(g.x * 0.16f, 1.0f, g.y * 0.16f));
         float nv = max(dot(N, V), 0.0f);
         float fres = 0.02f + 0.98f * pow(1.0f - nv, 5.0f);
         vec3 R = reflect(-V, N);
         R.y = abs(R.y);
         vec3 refl = LSky(R, 0.03f);
-        vec3 body = vec3(0.04f, 0.26f, 0.33f);
+        vec3 body = vec3(0.05f, 0.30f, 0.37f);
         vec3 fx = LEffectLights(data.WorldPos, N);
         color.rgb = mix(body, refl, fres) + fx * (0.10f + 0.5f * fres);
         color.a = clamp(mix(0.30f, 1.0f, fres) + dot(fx, vec3(0.2f)), 0.0f, 1.0f);
+        if (uni_LookDepthP.x > 0.0f)
+        {
+            // the water's thickness along the view ray: clear and soft-edged in the shallows, foam where it ends
+            float thick = max(LSceneZ() - data.Distance, 0.0f);
+            float body2 = 1.0f - exp(-thick * 0.035f);
+            color.a = clamp(fres + (1.0f - fres) * (0.10f + 0.62f * body2) + dot(fx, vec3(0.2f)), 0.0f, 1.0f);
+            float lace = LNoise(data.WorldPos.xz * 0.9f + vec2(t * 0.25f, -t * 0.15f));
+            float edge = (1.0f - smoothstep(0.0f, 3.0f, thick)) * smoothstep(0.35f, 0.75f, lace + 0.35f * (1.0f - smoothstep(0.0f, 1.0f, thick)));
+            color.rgb = mix(color.rgb, vec3(0.93f, 0.96f, 1.0f), edge * 0.8f);
+            color.a = max(color.a, edge * 0.8f) * smoothstep(0.0f, 0.5f, thick);
+        }
     }
     else if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 1.5f)
     {
@@ -444,7 +464,7 @@ void main()
         vec3 c = mix(vec3(l), color.rgb, 0.64f) * vec3(1.10f, 0.97f, 0.76f);
         color.rgb = mix(color.rgb, c, k) * (1.0f + 0.11f * n);
     }
-    else if (uni_Look.x > 0.5f && uni_Look.y > 2.5f)
+    else if (uni_Look.x > 0.5f && uni_Look.y > 2.5f && uni_Look.y < 3.5f)
     {
         // Autocolobot look, water: the stock surface is a flat green sheet. A blue-teal body, moving ripples,
         // the sky reflected at grazing angles (Fresnel), sun glints; more opaque, so the ground under it recedes.
@@ -462,7 +482,7 @@ void main()
         color.rgb = mix(body, sky, clamp(fres * 0.75f, 0.0f, 1.0f)) + vec3(1.0f, 0.95f, 0.85f) * glint * 0.9f;
         color.a = clamp(color.a + 0.18f + 0.45f * fres, 0.0f, 1.0f);
     }
-    if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_FogEnabled)
+    if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 3.5f && uni_FogEnabled)
     {
         // Autocolobot look: aerial perspective. Distant ground, water and objects drift towards the horizon's
         // light, so the valley has depth (the stock fog only starts near the far plane).
@@ -474,6 +494,14 @@ void main()
         float interpolate = (data.Distance - uni_FogRange.x) / (uni_FogRange.y - uni_FogRange.x);
 
         color = mix(color, uni_FogColor, clamp(interpolate, 0.0f, 1.0f));
+    }
+
+    if (uni_Look.x > 1.5f && kind == 4 && uni_LookDepthP.x > 0.0f)
+    {
+        // Look 2, effects: fade where the sprite meets the ground or a unit (no hard line where it cuts in)
+        float soft = clamp((LSceneZ() - data.Distance) * 0.30f, 0.0f, 1.0f);
+        if (uni_TextureMixMode != 0) color.rgb *= soft;
+        else color.a *= soft;
     }
 
     if (uni_AlphaTestEnabled)

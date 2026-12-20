@@ -3500,6 +3500,29 @@ void CEngine::Draw3DScene()
         m_lightMan->DebugDumpLights();
     }
 
+    // Autocolobot look 2: the opaque world is drawn. Its depth goes to a texture (soft particles, the water's
+    // thickness) and ambient occlusion is multiplied in, before the water and the effects (which it must not darken).
+    {
+        bool depthOk = false;
+        CFramebuffer* sceneFb = m_device->GetFramebuffer("multisample");
+        const float farPlane = m_deepView[0] * m_clippingDistance;
+        if (lookLevel > 1.5f && LookGet("post", 0.0f) > 0.5f && LookGet("depth", 1.0f) > 0.5f && sceneFb != nullptr && !m_worldCaptured)
+        {
+            CDevice::LookDepthParams dp;
+            dp.invNear = 1.0f / 0.5f;
+            dp.invFar = 1.0f / farPlane;
+            dp.tanX = 1.0f / m_matProj.Get(1, 1);
+            dp.tanY = 1.0f / m_matProj.Get(2, 2);
+            dp.ao = LookGet("post", 0.0f) > 1.5f ? LookGet("ao", 1.0f) : 0.0f;
+            dp.aoRadius = LookGet("aoradius", 5.0f);
+            depthOk = m_device->LookDepthPass(sceneFb, dp);
+        }
+        if (depthOk)
+            m_device->SetLookParam("uni_LookDepthP", 2.0f, 1.0f / farPlane, 1.0f / m_size.x, 1.0f / m_size.y);
+        else
+            m_device->SetLookParam("uni_LookDepthP", 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
     CProfiler::StartPerformanceCounter(PCNT_RENDER_WATER);
     // Autocolobot look: the water surface is kind 3 (ripples, sky reflection, sun glints; z = the time they move on)
     m_device->SetLookParam("uni_Look", lookLevel, 3.0f, lookTime, 0.0f);
@@ -3527,7 +3550,9 @@ void CEngine::Draw3DScene()
     m_displayGoto.clear();
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_PARTICLE_WORLD);
+    m_device->SetLookParam("uni_Look", lookLevel, 4.0f, lookTime, 0.0f);   // Autocolobot look 2: kind 4 = effects (soft where they meet the world)
     m_particle->DrawParticle(SH_WORLD); // draws the particles of the 3D world
+    m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
     CProfiler::StopPerformanceCounter(PCNT_RENDER_PARTICLE_WORLD);
 
     m_device->SetRenderState(RENDER_STATE_LIGHTING, true);

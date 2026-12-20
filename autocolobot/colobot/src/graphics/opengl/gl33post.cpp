@@ -35,6 +35,19 @@ struct PostState
 };
 PostState g_post;
 
+struct DepthState
+{
+    bool tried = false, ok = false;
+    GLuint vao = 0;
+    GLuint aoProgram = 0, blurProgram = 0;
+    GLint aoDepth = -1, aoParams = -1, aoParams2 = -1;
+    GLint blurScene = -1, blurDepth = -1, blurParams = -1;
+    GLuint depthFbo = 0, depthTex = 0;
+    int w = 0, h = 0;
+    PostTarget ao;      // half size
+};
+DepthState g_depth;
+
 GLuint PostProgram(const char* fragment)
 {
     GLint shaders[2];
@@ -199,6 +212,137 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
     if (cull) glEnable(GL_CULL_FACE);
     glDepthMask(GL_TRUE);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, w, h);
+    return true;
+}
+
+bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& params)
+{
+    DepthState& p = g_depth;
+    if (scene == nullptr || scene->IsDefault()) return false;
+    if (!p.tried)
+    {
+        p.tried = true;
+        p.aoProgram = PostProgram("shaders/gl33/fs_post_ao.glsl");
+        p.blurProgram = PostProgram("shaders/gl33/fs_post_aoblur.glsl");
+        p.ok = p.aoProgram != 0 && p.blurProgram != 0;
+        if (p.ok)
+        {
+            glGenVertexArrays(1, &p.vao);
+            p.aoDepth = glGetUniformLocation(p.aoProgram, "uni_Depth");
+            p.aoParams = glGetUniformLocation(p.aoProgram, "uni_Params");
+            p.aoParams2 = glGetUniformLocation(p.aoProgram, "uni_Params2");
+            p.blurScene = glGetUniformLocation(p.blurProgram, "uni_Scene");
+            p.blurDepth = glGetUniformLocation(p.blurProgram, "uni_Depth");
+            p.blurParams = glGetUniformLocation(p.blurProgram, "uni_Params");
+            glUseProgram(m_normalProgram);
+            glUniform1i(glGetUniformLocation(m_normalProgram, "uni_LookDepth"), 3);
+            GetLogger()->Info("Depth pass: on (ambient occlusion, soft particles, water thickness)\n");
+        }
+        else
+            GetLogger()->Error("Depth pass: off (shaders failed)\n");
+        if (m_mode == 0) glUseProgram(m_normalProgram);
+        else if (m_mode == 1) glUseProgram(m_interfaceProgram);
+        else glUseProgram(m_shadowProgram);
+    }
+    if (!p.ok) return false;
+
+    int w = scene->GetWidth(), h = scene->GetHeight();
+    GLuint sceneFbo = static_cast<CGLFramebuffer*>(scene)->GetFBO();
+    glActiveTexture(GL_TEXTURE0);
+    if (p.depthFbo == 0 || p.w != w || p.h != h)
+    {
+        if (p.depthTex == 0) glGenTextures(1, &p.depthTex);
+        if (p.depthFbo == 0) glGenFramebuffers(1, &p.depthFbo);
+        glBindTexture(GL_TEXTURE_2D, p.depthTex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+        glBindFramebuffer(GL_FRAMEBUFFER, p.depthFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, p.depthTex, 0);
+        GLenum none = GL_NONE;
+        glDrawBuffers(1, &none);
+        glReadBuffer(GL_NONE);
+        p.w = w;
+        p.h = h;
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE || !PostResize(p.ao, w / 2, h / 2))
+        {
+            p.ok = false;
+            GetLogger()->Error("Depth pass: off (framebuffer incomplete)\n");
+            glBindTexture(GL_TEXTURE_2D, m_currentTextures[0].id);
+            glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
+            return false;
+        }
+    }
+
+    // the scene's depth (resolved if multisampled) -> a texture
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, p.depthFbo);
+    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+
+    if (params.ao > 0.001f)
+    {
+        GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
+        GLboolean depthMask = GL_TRUE;
+        GLint srcRgb = GL_ONE, dstRgb = GL_ZERO, srcA = GL_ONE, dstA = GL_ZERO;
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+        glGetIntegerv(GL_BLEND_SRC_RGB, &srcRgb);
+        glGetIntegerv(GL_BLEND_DST_RGB, &dstRgb);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &srcA);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &dstA);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+        glDepthMask(GL_FALSE);
+        GLuint vao = m_currentVAO;
+        glBindVertexArray(p.vao);
+
+        glUseProgram(p.aoProgram);
+        glUniform1i(p.aoDepth, 0);
+        glUniform4f(p.aoParams, params.invNear, params.invFar, params.tanX, params.tanY);
+        glUniform4f(p.aoParams2, params.aoRadius, params.ao, 1.0f / w, 1.0f / h);
+        glBindTexture(GL_TEXTURE_2D, p.depthTex);
+        PostPass(&p.ao, w, h);
+
+        // blurred and multiplied into the scene
+        glUseProgram(p.blurProgram);
+        glUniform1i(p.blurScene, 0);
+        glUniform1i(p.blurDepth, 1);
+        glUniform4f(p.blurParams, params.invNear, params.invFar, 1.0f / p.ao.w, 1.0f / p.ao.h);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, p.depthTex);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, p.ao.tex);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ZERO, GL_SRC_COLOR);
+        glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
+        glViewport(0, 0, w, h);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        glBlendFuncSeparate(srcRgb, dstRgb, srcA, dstA);
+        if (!blend) glDisable(GL_BLEND);
+        if (depthTest) glEnable(GL_DEPTH_TEST);
+        if (cull) glEnable(GL_CULL_FACE);
+        glDepthMask(depthMask);
+        glBindVertexArray(vao);
+        if (m_mode == 0) glUseProgram(m_normalProgram);
+        else if (m_mode == 1) glUseProgram(m_interfaceProgram);
+        else glUseProgram(m_shadowProgram);
+        for (int i = 0; i < 2 && i < static_cast<int>(m_currentTextures.size()); i++)
+        {
+            glActiveTexture(GL_TEXTURE0 + i);
+            glBindTexture(GL_TEXTURE_2D, m_currentTextures[i].id);
+        }
+    }
+
+    // the depth texture stays on unit 3 for the rest of the scene (fs_normal.glsl: uni_LookDepth)
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, p.depthTex);
+    glActiveTexture(GL_TEXTURE0);
+    glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
     glViewport(0, 0, w, h);
     return true;
 }

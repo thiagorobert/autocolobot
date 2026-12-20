@@ -522,6 +522,22 @@ public:
         return false;
     }
 
+    //! Autocolobot look 2 (2026-12-20): in the middle of the scene (the opaque world is drawn, the water and the
+    //! particles are not), copies the depth of \a scene to a texture the normal shader reads (uni_LookDepth: soft
+    //! particles, the water's thickness) and, with ao > 0, multiplies screen-space ambient occlusion into the scene.
+    struct LookDepthParams
+    {
+        float invNear = 2.0f, invFar = 0.001f;
+        float tanX = 1.0f, tanY = 1.0f;       //!< tan(fov / 2)
+        float ao = 0.0f;                      //!< strength (0 = no occlusion pass)
+        float aoRadius = 5.0f;                //!< world units
+    };
+    virtual bool LookDepthPass(CFramebuffer* scene, const LookDepthParams& params)
+    {
+        (void)scene; (void)params;
+        return false;
+    }
+
     //! Autocolobot look (2026-12-19): sets a named vec4 parameter of the normal render mode's shader
     //! (uni_Look* uniforms in fs_normal.glsl). Devices without such shaders ignore it.
     virtual void SetLookParam(const char* name, float x, float y = 0.0f, float z = 0.0f, float w = 0.0f)
