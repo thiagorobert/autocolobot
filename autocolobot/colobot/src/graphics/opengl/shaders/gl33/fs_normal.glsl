@@ -220,10 +220,16 @@ void main()
             vec3 rock = mix(vec3(0.36f, 0.31f, 0.27f), vec3(0.66f, 0.60f, 0.52f), strata) * (0.80f + 0.40f * fine);
             float rockK = smoothstep(0.30f, 0.44f, slope + (clump - 0.5f) * 0.18f);
             g = mix(g, rock, rockK);
-            // the stock rock and snow keep their texture, with grain
-            vec3 other = albedo * (0.90f + 0.20f * fine);
+            // the stock rock is a blurred grey from near: it takes the strata and their colour, keeping its own
+            // brightness; the snow stays smooth, with wind drift and a cold tint
+            float snowK = smoothstep(0.60f, 0.80f, lum) * (1.0f - smoothstep(0.10f, 0.26f, mx - mn));
+            float crack = smoothstep(0.36f, 0.52f, LFbm(vec2(dot(P.xz, vec2(0.8f, -0.6f)) * 0.035f, P.y * 0.22f) + clump * 0.8f));
+            vec3 stone = rock * (0.85f + 1.0f * lum) * mix(0.72f, 1.0f, crack);
+            stone = mix(stone, stone * vec3(0.62f, 0.78f, 0.45f), smoothstep(0.55f, 0.75f, macro) * (1.0f - smoothstep(0.15f, 0.40f, slope)) * 0.6f);
+            vec3 snow = albedo * vec3(0.95f, 0.98f, 1.03f) * (0.93f + 0.10f * LFbm(P.xz * 0.02f + vec2(P.y * 0.03f, 0.0f)));
+            vec3 other = mix(mix(albedo * (0.90f + 0.20f * fine), stone, 0.72f), snow, snowK);
             albedo = mix(other, g, grassK);
-            float h = clump * 2.4f * mid + fine * 0.30f * near + clump * 2.0f * mid * max(rockK, 1.0f - grassK);
+            float h = clump * 2.4f * mid + fine * 0.30f * near + (clump * 2.0f + crack * 1.6f) * mid * max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK);
             // the shore: sand above and below the water line, wet near it, foam on it
             if (uni_LookEnv.y > 0.5f)
             {
