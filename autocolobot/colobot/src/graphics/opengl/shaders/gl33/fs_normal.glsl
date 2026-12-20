@@ -88,6 +88,29 @@ out vec4 out_FragColor;
 // based object shading with sky reflections. Distances are engine units (4 units = 1 m).
 uniform vec4 uni_LookEnv;   // x = water level, y = 1 when the level has water
 uniform vec4 uni_LookSun;   // xyz = direction to the sun (world)
+uniform vec4 uni_LookPLN;         // x = number of effect lights (shots in flight, explosions; CParticle::AcLights)
+uniform vec4 uni_LookPLPos[8];    // xyz = position, w = radius
+uniform vec4 uni_LookPLCol[8];    // rgb
+
+vec3 LEffectLights(vec3 P, vec3 N)
+{
+    vec3 sum = vec3(0.0f);
+    int n = int(uni_LookPLN.x + 0.5f);
+    for (int i = 0; i < 8; i++)
+    {
+        if (i >= n) break;
+        vec3 d = uni_LookPLPos[i].xyz - P;
+        float r = uni_LookPLPos[i].w;
+        float q = dot(d, d) / (r * r);
+        if (q < 1.0f)
+        {
+            float att = (1.0f - q) * (1.0f - q) / (1.0f + 8.0f * q);
+            float nl = clamp(dot(N, d * inversesqrt(dot(d, d) + 0.01f)) * 0.7f + 0.3f, 0.0f, 1.0f);
+            sum += uni_LookPLCol[i].rgb * (att * nl);
+        }
+    }
+    return sum;
+}
 
 float LHash(vec2 p)
 {
@@ -330,7 +353,7 @@ void main()
                 if (kind == 1)
                 {
                     irr = max(irr, uni_DiffuseColor.rgb * 0.20f * hemi);
-                    c = irr * albedo;
+                    c = (irr + LEffectLights(data.WorldPos, normal)) * albedo;
                     c = mix(c, vec3(0.95f, 0.97f, 1.0f) * (0.55f + 0.45f * sh), foam * 0.85f);
                 }
                 else
@@ -346,7 +369,8 @@ void main()
                     vec3 f0 = mix(vec3(0.045f), albedo, metal);
                     vec3 fr = f0 + (max(vec3(1.0f - rough), f0) - f0) * pow(1.0f - nv, 5.0f);
                     vec3 env = LSky(reflect(-viewDir, normal), rough);
-                    c = irr * albedo * (1.0f - 0.75f * metal);
+                    vec3 fx = LEffectLights(data.WorldPos, normal);
+                    c = (irr + fx) * albedo * (1.0f - 0.75f * metal) + fx * f0 * 0.6f;
                     c += f0 * min(ggx, 8.0f) * nl * sh * LOOK_SUN_TINT * 1.3f;
                     c += env * fr * ao * (0.55f + 0.45f * sh) * mix(0.55f, 1.0f, metal);
                 }
@@ -366,6 +390,8 @@ void main()
     {
         vec4 texel = texture(uni_PrimaryTexture, data.TexCoord0);
         // Autocolobot (#741): the fixed-function texture-factor operations the engine fades particles with
+        // Look 2: the effect sprites' backgrounds are not quite black, which shows as squares on dark water
+        if (uni_Look.x > 1.5f && uni_TextureMixMode != 0) texel.rgb = max(texel.rgb - 0.035f, vec3(0.0f)) * 1.036f;
         if (uni_TextureMixMode == 1)
             color = vec4(texel.rgb * uni_TextureFactor.rgb, color.a * texel.a);
         else if (uni_TextureMixMode == 2)
@@ -401,8 +427,9 @@ void main()
         R.y = abs(R.y);
         vec3 refl = LSky(R, 0.03f);
         vec3 body = vec3(0.04f, 0.26f, 0.33f);
-        color.rgb = mix(body, refl, fres);
-        color.a = clamp(mix(0.30f, 1.0f, fres), 0.0f, 1.0f);
+        vec3 fx = LEffectLights(data.WorldPos, N);
+        color.rgb = mix(body, refl, fres) + fx * (0.10f + 0.5f * fres);
+        color.a = clamp(mix(0.30f, 1.0f, fres) + dot(fx, vec3(0.2f)), 0.0f, 1.0f);
     }
     else if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 1.5f)
     {

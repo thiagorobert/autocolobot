@@ -310,6 +310,11 @@ public:
     unsigned long long AcStateHash(int& count) const;
     //! Autocolobot (log only, COLOBOT_DETTRACE_DUMP): one "ACDETP" line per used particle at step \a step
     void        AcDumpState(long long step) const;
+    //! Autocolobot look 2 (render only): the brightest effect lights near the eye (shots in flight, explosions).
+    //! pos[i] = x, y, z, radius; col[i] = r, g, b. Returns their number (<= max).
+    int         AcLights(const Math::Vector& eye, float pos[][4], float col[][3], int max) const;
+    //! Autocolobot look 2 (render only): a shot's tracer streak and its muzzle flash, drawn with the shot's state
+    void        AcDrawShotExtras(int i);
 
 protected:
     //! Removes a particle of given rank

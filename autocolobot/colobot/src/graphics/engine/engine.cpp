@@ -3292,6 +3292,18 @@ void CEngine::Draw3DScene()
     {
         Math::Vector sun = Normalize(Math::Vector(1.0f, 2.0f, -1.0f));
         m_device->SetLookParam("uni_LookSun", sun.x, sun.y, sun.z, 0.0f);
+        // the effects' lights: shots in flight and explosions light the ground, the water and the units near them
+        float lp[8][4], lc[8][3];
+        int count = (lookLevel > 1.5f && LookGet("fxlights", 1.0f) > 0.5f) ? m_particle->AcLights(m_eyePt, lp, lc, 8) : 0;
+        m_device->SetLookParam("uni_LookPLN", static_cast<float>(count));
+        for (int i = 0; i < count; i++)
+        {
+            char name[32];
+            snprintf(name, sizeof(name), "uni_LookPLPos[%d]", i);
+            m_device->SetLookParam(name, lp[i][0], lp[i][1], lp[i][2], lp[i][3]);
+            snprintf(name, sizeof(name), "uni_LookPLCol[%d]", i);
+            m_device->SetLookParam(name, lc[i][0], lc[i][1], lc[i][2], 0.0f);
+        }
     }
 
     // Draw terrain
