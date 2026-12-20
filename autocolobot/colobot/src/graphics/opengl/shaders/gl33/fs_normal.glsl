@@ -360,7 +360,7 @@ void main()
                 vec3 c;
                 if (kind == 1)
                 {
-                    irr = max(irr, uni_DiffuseColor.rgb * 0.20f * hemi);
+                    irr = max(irr, uni_DiffuseColor.rgb * 0.34f * hemi);
                     c = (irr + LEffectLights(data.WorldPos, normal)) * albedo;
                     c = mix(c, vec3(0.95f, 0.97f, 1.0f) * (0.55f + 0.45f * sh), foam * 0.85f);
                 }
@@ -493,7 +493,9 @@ void main()
     {
         float interpolate = (data.Distance - uni_FogRange.x) / (uni_FogRange.y - uni_FogRange.x);
 
-        color = mix(color, uni_FogColor, clamp(interpolate, 0.0f, 1.0f));
+        // Look 2: the far fog is the sky's horizon colour (fs_post_sky.glsl), so the land's end melts into it
+        vec4 fogColor = (uni_Look.x > 1.5f && uni_Look.y > 0.5f && uni_Look.y < 3.5f) ? vec4(0.78f, 0.80f, 0.90f, uni_FogColor.a) : uni_FogColor;
+        color = mix(color, fogColor, clamp(interpolate, 0.0f, 1.0f));
     }
 
     if (uni_Look.x > 1.5f && kind == 4 && uni_LookDepthP.x > 0.0f)

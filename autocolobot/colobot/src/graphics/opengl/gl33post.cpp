@@ -216,6 +216,50 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
     return true;
 }
 
+bool CGL33Device::LookSky(const LookSkyParams& params)
+{
+    static bool tried = false;
+    static GLuint program = 0, skyVao = 0;
+    static GLint uRight = -1, uUp = -1, uFwd = -1, uSun = -1;
+    if (!tried)
+    {
+        tried = true;
+        program = PostProgram("shaders/gl33/fs_post_sky.glsl");
+        if (program != 0)
+        {
+            glGenVertexArrays(1, &skyVao);
+            uRight = glGetUniformLocation(program, "uni_Right");
+            uUp = glGetUniformLocation(program, "uni_Up");
+            uFwd = glGetUniformLocation(program, "uni_Fwd");
+            uSun = glGetUniformLocation(program, "uni_Sun");
+        }
+    }
+    if (program == 0) return false;
+
+    GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glDepthMask(GL_FALSE);
+    GLuint vao = m_currentVAO;
+    glBindVertexArray(skyVao);
+    glUseProgram(program);
+    glUniform4f(uRight, params.right[0], params.right[1], params.right[2], 0.0f);
+    glUniform4f(uUp, params.up[0], params.up[1], params.up[2], 0.0f);
+    glUniform4f(uFwd, params.fwd[0], params.fwd[1], params.fwd[2], 0.0f);
+    glUniform4f(uSun, params.sun[0], params.sun[1], params.sun[2], params.time);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(vao);
+    if (m_mode == 0) glUseProgram(m_normalProgram);
+    else if (m_mode == 1) glUseProgram(m_interfaceProgram);
+    else glUseProgram(m_shadowProgram);
+    if (depthTest) glEnable(GL_DEPTH_TEST);
+    if (blend) glEnable(GL_BLEND);
+    if (cull) glEnable(GL_CULL_FACE);
+    glDepthMask(GL_TRUE);
+    return true;
+}
+
 bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& params)
 {
     DepthState& p = g_depth;

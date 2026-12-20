@@ -522,6 +522,19 @@ public:
         return false;
     }
 
+    //! Autocolobot look 2 (2026-12-20): fills the bound framebuffer with the look's sky (gradient, sun, clouds).
+    //! right and up are the camera's axes scaled by tan(fov / 2). False = not available (the caller draws the stock one).
+    struct LookSkyParams
+    {
+        float right[3] = {}, up[3] = {}, fwd[3] = {}, sun[3] = {};
+        float time = 0.0f;
+    };
+    virtual bool LookSky(const LookSkyParams& params)
+    {
+        (void)params;
+        return false;
+    }
+
     //! Autocolobot look 2 (2026-12-20): in the middle of the scene (the opaque world is drawn, the water and the
     //! particles are not), copies the depth of \a scene to a texture the normal shader reads (uni_LookDepth: soft
     //! particles, the water's thickness) and, with ao > 0, multiplies screen-space ambient occlusion into the scene.

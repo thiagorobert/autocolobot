@@ -3259,8 +3259,8 @@ void CEngine::Draw3DScene()
 
     UpdateGroundSpotTextures();
 
-    DrawPlanet();  // draws the planets
-    m_cloud->Draw();  // draws the clouds
+    if (!m_lookSkyDrawn) DrawPlanet();  // draws the planets (Autocolobot look 2: they read as dark discs on its sky)
+    if (!m_lookSkyDrawn) m_cloud->Draw();  // draws the clouds (Autocolobot look 2: its sky has its own)
 
     // Display the objects
 
@@ -4827,6 +4827,33 @@ void CEngine::DrawShadowSpots()
 void CEngine::DrawBackground()
 {
     m_device->SetRenderMode(RENDER_MODE_INTERFACE);
+
+    // Autocolobot look 2: the look's own sky (gradient, sun, clouds; fs_post_sky.glsl) instead of the level's image
+    if (LookGet("look", 0.0f) > 1.5f && LookGet("sky", 1.0f) > 0.5f && LookGet("post", 0.0f) > 0.5f)
+    {
+        Math::Vector fwd = Normalize(m_lookatPt - m_eyePt);
+        Math::Vector right = CrossProduct(Math::Vector(0.0f, 1.0f, 0.0f), fwd);
+        if (right.Length() > 0.0001f)
+        {
+            right = Normalize(right);
+            Math::Vector up = CrossProduct(fwd, right);
+            Math::Vector sun = Normalize(Math::Vector(1.0f, 2.0f, -1.0f));
+            float tx = 1.0f / m_matProj.Get(1, 1), ty = 1.0f / m_matProj.Get(2, 2);
+            CDevice::LookSkyParams sp;
+            sp.right[0] = right.x * tx; sp.right[1] = right.y * tx; sp.right[2] = right.z * tx;
+            sp.up[0] = up.x * ty; sp.up[1] = up.y * ty; sp.up[2] = up.z * ty;
+            sp.fwd[0] = fwd.x; sp.fwd[1] = fwd.y; sp.fwd[2] = fwd.z;
+            sp.sun[0] = sun.x; sp.sun[1] = sun.y; sp.sun[2] = sun.z;
+            sp.time = CRobotMain::GetInstancePointer()->GetGameTime();
+            if (m_device->LookSky(sp))
+            {
+                m_lookSkyDrawn = true;
+                m_device->SetRenderMode(RENDER_MODE_NORMAL);
+                return;
+            }
+        }
+    }
+    m_lookSkyDrawn = false;
 
     if (m_cloud->GetLevel() != 0.0f)  // clouds ?
     {
