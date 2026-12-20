@@ -193,6 +193,17 @@ with `?variant=` (only their `data.sav` differs).
   - `?look=1` (`COLOBOT_LOOK`, `fs_normal.glsl`): hemisphere ambient, warm key light / cool shadows, the scene's negative
     lights no longer black out slopes, highlights and rim light on objects, softer shadows, grass less neon, water with
     ripples / sky reflection / glints, aerial haze. `look=0` = the stock shading.
+  - `?look=2` (duel default on the high preset; `quality=low` uses `look=1`): everything in `look=1` is replaced by
+    procedural terrain (grass at three scales, rock on steep ground, bump mapping), a shore (sand, wet edge, foam),
+    alpha-blended water (sky mirrored by Fresnel, ripples from drifting noise, clear and soft-edged in the shallows; the
+    ground under it takes a depth colour and caustics), physically based units (GGX sun highlight, Fresnel sky
+    reflection, material guessed from the texel, the models' baked AO), the look's own sky (`fs_post_sky.glsl`: gradient,
+    sun, drifting clouds; the level's image, cloud plane and planets are not drawn), effect lights (up to 8: shots in
+    flight and explosions light ground, water and units), tracers, muzzle flashes and an explosion blast (flash + shock
+    ring). With `post >= 1` a depth pass runs in the middle of the scene (`CDevice::LookDepthPass`, `fs_post_ao*.glsl`):
+    ambient occlusion (post 2), soft particles, the water's thickness; post 2 adds depth of field on close shots.
+    All of it is draw-only: no particle is created and no random stream is read, so a seed plays the same game.
+    Knobs (`?lk=name:0`): `sky`, `depth`, `ao`, `aoradius`, `dof`, `dofradius`, `fxlights`.
   - `?post=2` (look knob `post`, `gl33post.cpp`, `fs_post_*.glsl`): FXAA, bloom, contrast curve, split toning, vignette,
     dither. 1 = grade + vignette only, 0 = off (the low preset). `?lk=name:value,...` sets the other knobs
     (`graphics/engine/look.h`); `Module.ccall('acweb_look', null, ['string', 'number'], [name, value])` at run time.
