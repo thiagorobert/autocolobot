@@ -48,3 +48,13 @@ f77291b:autocolobot/colobot/data/models/<f>`): baking twice is harmless (uv2 is 
 ## Blender
 Blender 5.3.1 (official tarball, sha256 checked against three mirrors' published `blender-5.3.1.sha256`)
 unpacks to `~/.local/opt/blender-5.3.1/`. Use it only as `blender -b`.
+
+## Wheel (`make_wheel.py`)
+`make_wheel.py <stock lem2w.mod> <out>` replaces the 15-sided cylinder (60 triangles) with a 24-sided lathe:
+recessed rim, tyre with rounded shoulders, smooth normals (336 triangles; a wheeled robot has four). Same pivot
+(axle, inner face), same size, same regions of `lemt.png`, materials copied from the stock triangles. Generate it
+into a staging copy of the stock models **before** `bake_ao.py` (the bake reads the wheel for its own AO and as
+the body's occluder):
+
+    cp <stock models>/*.mod stage/models/ && make_wheel.py <stock>/lem2w.mod stage/models/lem2w.mod
+    bake_ao.py stage out robots

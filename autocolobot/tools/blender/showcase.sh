@@ -39,7 +39,7 @@ for v in "${VIEWS[@]}"; do
   (
     flock -w 300 9 || echo "no game lock after 300 s; running anyway" >&2
     DISPLAY=$DISP timeout 90 nice -n 10 "$BIN" --datadir "$DATA" --savedir "$SAVE" --loglevel ${LOGLEVEL:-info} \
-      --resolution "$RES" --runscene battles90$n 2> "$OUT/$v.log" &
+      --resolution "$RES" ${GFX:+-graphics $GFX} --runscene battles90$n 2> "$OUT/$v.log" &
     gpid=$!
     sleep ${WAIT_S:-14}
     # park the pointer in a corner: at the centre it highlights whatever object is under it
