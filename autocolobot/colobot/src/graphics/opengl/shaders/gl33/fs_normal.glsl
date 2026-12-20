@@ -540,9 +540,10 @@ void main()
         float ang = atan(q.y, q.x);
         float rays = pow(abs(sin(ang * 5.0f + 1.3f)), 10.0f) * 0.6f + pow(abs(sin(ang * 3.0f + 0.4f)), 6.0f) * 0.4f;
         float core = exp(-r * r * 9.0f) * 1.8f + exp(-r * 4.5f) * rays * 0.9f;
-        vec3 c = vec3(1.0f, 0.80f, 0.52f) * ring + vec3(1.0f, 0.93f, 0.80f) * core * fl * fl;
+        float lying = uni_Look.z;      // 1: the ring lying on the ground (no flash); 0: the camera-facing flash, a fainter ring
+        vec3 c = vec3(1.0f, 0.80f, 0.52f) * ring * mix(0.40f, 1.0f, lying) + vec3(1.0f, 0.93f, 0.80f) * core * fl * fl * (1.0f - lying);
         c *= 1.0f - smoothstep(0.88f, 1.0f, r);
-        if (uni_LookDepthP.x > 0.0f) c *= clamp((LSceneZ() - data.Distance) * 0.25f, 0.0f, 1.0f);
+        if (uni_LookDepthP.x > 0.0f) c *= clamp((LSceneZ() - data.Distance) * mix(0.25f, 1.2f, lying), 0.0f, 1.0f);
         color = vec4(min(c, vec3(1.0f)), 1.0f);
     }
     if (uni_Look.x > 1.5f && kind == 6)

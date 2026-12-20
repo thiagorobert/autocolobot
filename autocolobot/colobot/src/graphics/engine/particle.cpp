@@ -4011,6 +4011,27 @@ void CParticle::AcDrawBlast(const Math::Vector& pos, float blastSize, float prog
     vertex[3] = Vertex(at + x - y, n, Math::Point(1.0f, 1.0f));
     m_device->DrawPrimitive(PRIMITIVE_TRIANGLE_STRIP, vertex, 4, Color(1.0f, 1.0f, 1.0f, 1.0f));
     m_engine->AddStatisticTriangle(2);
+
+    // the shock ring again, lying on the ground (or on the water over it): it races outwards over the terrain
+    // instead of being cut where the camera-facing disc meets it (uni_Look.z = 1: the ring alone)
+    if (m_terrain != nullptr)
+    {
+        float gy = m_terrain->GetFloorLevel(pos, true);
+        if (m_water != nullptr && m_water->GetLevel() > gy) gy = m_water->GetLevel();
+        if (pos.y - gy < 12.0f)
+        {
+            Math::Vector c(pos.x, gy + 0.7f, pos.z);
+            float r = blastSize * 1.05f;
+            m_device->SetLookParam("uni_Look", look, 5.0f, 1.0f, progress);
+            Math::Vector up2(0.0f, 1.0f, 0.0f);
+            vertex[0] = Vertex(c + Math::Vector(-r, 0.0f,  r), up2, Math::Point(0.0f, 0.0f));
+            vertex[1] = Vertex(c + Math::Vector( r, 0.0f,  r), up2, Math::Point(1.0f, 0.0f));
+            vertex[2] = Vertex(c + Math::Vector(-r, 0.0f, -r), up2, Math::Point(0.0f, 1.0f));
+            vertex[3] = Vertex(c + Math::Vector( r, 0.0f, -r), up2, Math::Point(1.0f, 1.0f));
+            m_device->DrawPrimitive(PRIMITIVE_TRIANGLE_STRIP, vertex, 4, Color(1.0f, 1.0f, 1.0f, 1.0f));
+            m_engine->AddStatisticTriangle(2);
+        }
+    }
     m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
 }
 
