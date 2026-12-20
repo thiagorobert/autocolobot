@@ -85,6 +85,9 @@ def build(out, bake=True):
         m.add(box(2.6, 1.2, 0.3, 0.1, at=o + V((-2.4, s * 3.1, 4.9))), 'vent', 1)
         m.add(box(0.2, 0.7, 0.36, 0.1, at=o + V((-4.12, s * 3.2, 4.45))), 'red', 1)
     lights(o, 1, 4.33, 1.95, 1.3)
+    hazard(m, 'x', o.y - 2.1, o.y + 2.1, 1.25, 1.65, 4.33, 4, t=0.08, part=1)
+    for s in (1, -1):
+        m.add(box(1.3, 1.5, 0.1, 0.03, 1, at=o + V((2.6, s * 3.15, 4.06)), rot=(0, 30, 0)), 'white', 1)
     m.add(box(0.4, 3.8, 1.2, 0.15, at=o + V((-3.85, 0, 3.4))), 'team_dk', 1)
     m.add(cyl(0.05, 2.6, 5, at=o + V((-3.7, 1.9, 4.9))), 'steel', 1)
     mount(o, 1)
@@ -117,6 +120,10 @@ def build(out, bake=True):
     b = lathe([(1.15, 1.35), (1.5, 1.2), (1.5, 1.05), (1.2, 1.02), (1.1, 1.5), (0, 1.5)], 14, at=o)
     paint(b, 'dark'); paint(b, 'glow_o', lambda c, n: math.hypot(c.x - o.x, c.y - o.y) < 1.15 and c.z > 1.3); m.add(b, part=2)
     lights(o, 2, 3.95, 2.2, 1.0)
+    for s in (1, -1):
+        m.add(box(0.55, 2.3, 0.08, 0.02, 1, at=o + V((-0.9, s * 3.3, 3.04))), 'white', 2)
+        m.add(box(0.3, 2.3, 0.08, 0.02, 1, at=o + V((-1.7, s * 3.3, 3.04))), 'yellow', 2)
+    m.add(box(3.0, 1.2, 0.1, 0.03, 1, at=o + V((2.1, 0, 3.0))), 'team_dk', 2)
     m.add(box(0.4, 3.0, 1.0, 0.15, at=o + V((-4.0, 0, 3.3))), 'team_dk', 2)
     mount(o, 2)
     # foot: from the pivot outwards and down to the ground (local z = -3)

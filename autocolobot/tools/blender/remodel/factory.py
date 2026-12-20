@@ -44,6 +44,11 @@ def build(out, bake=True):
         # door-side status lights
         m.add(box(0.3, 0.7, 2.6, 0.12, at=(13.0, s * 11.9, 9.0)), 'glow_o')
         m.add(box(0.25, 1.3, 3.4, 0.12, at=(12.95, s * 11.9, 9.0)), 'black')
+        # two-tone hull: dark wainscot and a white band
+        m.add(box(8.2, 0.24, 3.0, 0.08, 1, at=(-10.6 + 4.1 + 4.75, s * 13.62, 3.3)), 'team_dk')
+        m.add(box(3.6, 0.24, 3.0, 0.08, 1, at=(-9.3, s * 13.62, 3.3)), 'team_dk')
+        m.add(box(8.0, 0.24, 0.7, 0.08, 1, at=(-1.75, s * 13.62, 12.3)), 'white')
+        m.add(box(3.4, 0.24, 0.7, 0.08, 1, at=(-9.3, s * 13.62, 12.3)), 'white')
         # side vents + pipe run
         m.add(box(6.4, 0.5, 4.2, 0.2, at=(-2.0, s * 13.75, 8.4)), 'lgrey')
         m.add(box(5.6, 0.5, 3.4, 0.1, at=(-2.0, s * 13.9, 8.4)), 'vent')
