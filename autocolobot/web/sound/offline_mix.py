@@ -84,6 +84,8 @@ def main():
                  'amp': float(m[8]), 'freq': float(m[9]), 'loop': m[10] == '1', 'env': [], 'stop': None}
             voices[int(m[2])] = v
             order.append(v)
+            if v['snd'] == 21 and v['loop'] and not v['rel']:   # the mixer's blast where a unit starts to burn (KILL_ON)
+                order.append(dict(v, snd=56, amp=1.0, freq=1.0, loop=False, env=[], stop=None))
             t_end = max(t_end, v['t'])
             continue
         m = re_env.search(line)

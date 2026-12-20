@@ -54,6 +54,9 @@
     set('ambient', [21, 23, 39, 67, 77]);
     set('ui', [0, 9, 14, 22, 29, 31, 41, 52, 61, 62, 64, 68, 72, 73, 82]);
   })();
+  // A unit shot down burns (the engine starts the fire loop, SOUND_BURN) instead of exploding, so a kill would
+  // pass almost unheard: the mixer adds a blast of its own where the fire starts. Presentation only.
+  const KILL_ON = 21, KILL_BLAST = 56;
   const DUCKERS = { 2: 1.0, 56: 0.8, 57: 1.0, 58: 0.8, 33: 0.5, 76: 0.8 };   // explosions that duck the music
 
   const dbToGain = function (db) { return Math.pow(10, db / 20); };
@@ -83,7 +86,7 @@
     };
     const manifest = opts.manifest || null;   // { pack, sounds: {id: [offset, length]}, music: {name: file}, base }
     const stats = { state: manifest ? 'off' : 'none', enabled: false, ctx: 'none', loaded: 0, packBytes: 0, musicBytes: 0,
-                    played: 0, dropped: 0, stolen: 0, limited: 0, voices: 0, loops: 0, peakVoices: 0, ducks: 0,
+                    played: 0, dropped: 0, stolen: 0, limited: 0, voices: 0, loops: 0, peakVoices: 0, ducks: 0, kills: 0,
                     music: 'off', byCat: {}, bySound: {} };
     const log = function () { if (cfg.log) console.log.apply(console, ['ACSND'].concat([].slice.call(arguments))); };
 
@@ -96,7 +99,7 @@
     const lastStart = {};      // SoundType -> context time of its last start
     const ear = { x: 0, y: 0, z: 0, rx: 1, rz: 0, set: false };
     let muted = false, wantOn = false, musicEl = null, musicState = 'off', onChange = opts.onChange || function () {};
-    let capture = null, bed = null;
+    let capture = null, bed = null, ownId = 0;
     const BED = 102, WIN = 100, LOSE = 101;   // the pack's extras (sound/synth.py)
 
     // ---- assets ----------------------------------------------------------------------------------
@@ -319,6 +322,7 @@
         } else {
           voices.set(id, v); stats.loops++;
           v.t0 = ctx ? ctx.currentTime : 0;
+          if (snd === KILL_ON && !rel && id > 0) { stats.kills++; api.play(-(++ownId), KILL_BLAST, x, y, z, 0, 1.0, 0.94 + 0.03 * (ownId % 5), 0); }
           if (running() && buffers[snd] && audible(v) > 0.004 && makeRoom(cat, catName, audible(v))) attach(v, 0);
         }
         stats.played++;
@@ -369,7 +373,10 @@
         ear.set = true;
       },
       frame: function (gameDt) {
-        if (ended.length && opts.onEnded) { for (let i = 0; i < ended.length; i++) opts.onEnded(ended[i]); ended.length = 0; }
+        if (ended.length && opts.onEnded) {
+          for (let i = 0; i < ended.length; i++) if (ended[i] > 0) opts.onEnded(ended[i]);   // (negative: the mixer's own voices)
+          ended.length = 0;
+        }
         if (!running()) return;
         const t = ctx.currentTime;
         let virtual = 0;

@@ -77,7 +77,8 @@ music (fetched when the sound is switched on) -> music bus (ducked by explosions
 - **The mixer:** ten categories (weapon, explosion, impact, shield, engine, building, creature, human,
   ambient, ui), each with a bus gain, a priority, a voice limit and a minimum interval between two starts of
   the same sound; 24 voices in all, stealing the lowest priority, then the quietest. Explosions duck the music
-  (-9 dB, 0.35 s hold). A limiter on the master. Looped voices too quiet to hear give their nodes back
+  (-9 dB, 0.35 s hold). A limiter on the master. A unit shot down burns instead of exploding (the engine
+  starts only the fire loop), so the mixer adds a blast of its own where the fire starts: a kill is heard. Looped voices too quiet to hear give their nodes back
   (virtual voices) and return when they matter.
 - **3D:** levels follow the distance to an *ear* placed near the camera's look-at point (at most 28 units
   towards the eye): the autonomous camera flies high, and measured from the eye everything would be far away.
