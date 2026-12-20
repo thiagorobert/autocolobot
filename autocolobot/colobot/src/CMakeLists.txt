@@ -284,6 +284,8 @@ set(BASE_SOURCES
     level/research_type.h
     level/autocam.cpp
     level/autocam.h
+    level/duelcam.cpp
+    level/duelcam.h
     level/robotmain.cpp
     level/robotmain.h
     level/scene_conditions.cpp
