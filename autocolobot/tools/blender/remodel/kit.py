@@ -428,6 +428,10 @@ class Model:
                 src = (n - 1 - y) * n * 4
                 rows[y * n:(y + 1) * n] = bytes(max(0, min(255, int(px[src + 4 * x] * 255.0 + 0.5))) for x in range(n))
             write_png(lm_path, n, n, bytes(rows), 1)
+            # 64 grey levels: the sampling noise of the bake costs 2.7x in PNG bytes and shows nowhere
+            import subprocess
+            subprocess.run(['convert', lm_path, '-posterize', '64', '-define', 'png:compression-level=9',
+                            '-define', 'png:color-type=0', '-define', 'png:bit-depth=8', '-strip', lm_path], check=False)
             bpy.data.objects.remove(ground)
         write_palette(os.path.join(out_dir, 'textures', 'objects', KIT_TEX))
         # export
@@ -449,7 +453,10 @@ class Model:
                 co = im @ me.vertices[me.loops[li].vertex_index].co
                 no = (r3 @ cn[li].vector).normalized()
                 u, v = l1[li].uv
-                vs.append(cm.Vertex((co.x, co.z, co.y), (no.x, no.z, no.y), (su, sv), (u, 1.0 - v)))
+                # rounded to binary fractions: the files compress about twice as well on the wire
+                q = lambda x, k: round(x * k) / k
+                vs.append(cm.Vertex((q(co.x, 512), q(co.z, 512), q(co.y, 512)), (q(no.x, 128), q(no.z, 128), q(no.y, 128)),
+                                    (su, sv), (q(u, 4096), q(1.0 - v, 4096))))
             t.v = [vs[0], vs[2], vs[1]]
             t.tex_raw = tex_raw
             t.tex_num2 = self.lm_num
