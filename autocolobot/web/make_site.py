@@ -20,6 +20,7 @@ import zlib
 
 PLACEHOLDER = 'window.ACWEB_BUILD = null; /* ACWEB_BUILD: build.sh writes the build manifest here */'
 SOUND_JS = '<script src="acsound.js"></script>'
+CAM_JS = '<script src="accam.js"></script>'
 REPO = 'https://github.com/thiagorobert/autocolobot'
 
 
@@ -68,6 +69,7 @@ def main():
     ap.add_argument('--node', default='')
     ap.add_argument('--sound', default='', help='the sound pack dir (build.sh sound): sounds.bin, sounds.json, music-*.ogg')
     ap.add_argument('--sound-js', default='', help='acsound.js (the mixer)')
+    ap.add_argument('--cam-js', default='', help='accam.js (the duel\'s free camera; duel mode only)')
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
@@ -119,6 +121,11 @@ def main():
     if page.count(SOUND_JS) != 1:
         sys.exit('make_site.py: the acsound.js script tag is missing from ' + a.page)
     page = page.replace(SOUND_JS, '<script src="%s"></script>' % sound_js if sound_js else '')
+    # The free camera: the duel page only.
+    if page.count(CAM_JS) != 1:
+        sys.exit('make_site.py: the accam.js script tag is missing from ' + a.page)
+    cam_js = hashed_copy(a.cam_js, a.out) if a.mode == 'duel' and a.cam_js else None
+    page = page.replace(CAM_JS, '<script src="%s"></script>' % cam_js if cam_js else '')
     page = page.replace(PLACEHOLDER, 'window.ACWEB_BUILD = ' + json.dumps(manifest, sort_keys=True) + ';')
     with open(os.path.join(a.out, 'index.html'), 'w', encoding='utf-8') as f:
         f.write(page)

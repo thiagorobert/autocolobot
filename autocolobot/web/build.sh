@@ -280,7 +280,7 @@ build_site() {
   [ -f "$BUILD_DIR/sound/sounds.json" ] || echo "   no sound pack ($BUILD_DIR/sound; build.sh sound): the page will be silent" >&2
   python3 -I "$HERE/make_site.py" --mode "$mode" --engine "$BUILD_DIR/engine" --pack "$pack" --page "$HERE/index.html" \
     --out "$s" --commit "$commit" --node "${EMSDK_NODE:-$(command -v node || true)}" \
-    --sound "$BUILD_DIR/sound" --sound-js "$HERE/acsound.js" "${dirty[@]}"
+    --sound "$BUILD_DIR/sound" --sound-js "$HERE/acsound.js" --cam-js "$HERE/accam.js" "${dirty[@]}"
   echo "   serve: (cd $s && python3 -m http.server 8000) -> http://localhost:8000/ ; deploy: deploy-thiago-pub.sh (README.md)"
 }
 

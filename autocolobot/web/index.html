@@ -128,6 +128,7 @@
   <span id="status">Loading…</span>
   <label id="variantBox" class="hidden" title="Which battle to watch (reloads the page)"><span id="variantLabel">Battle</span>
     <select id="variant"></select></label>
+  <button id="cam" class="hidden" title="Fly the camera yourself, or give it back to the automatic one (Tab)">Camera: auto</button>
   <button id="snd" class="hidden" title="Sound on/off">Sound: off</button>
   <button id="fs" class="hidden" title="Fullscreen (Esc leaves it)">Fullscreen</button>
   <a id="src" href="https://github.com/thiagorobert/autocolobot" target="_blank" rel="noopener"
@@ -153,6 +154,7 @@
 </div>
 <div id="log" class="hidden"></div>
 <script src="acsound.js"></script><!-- ACWEB_SOUND_JS: the build gives it a content-hashed name -->
+<script src="accam.js"></script><!-- ACWEB_CAM_JS: the duel's free camera; hashed name, dropped from the other pages -->
 <script>
   const params = new URLSearchParams(location.search);
   const num = (name, def, min, max) => {
@@ -521,6 +523,9 @@
         m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
       }
       if (duel) m.ENV.COLOBOT_SEED = String(acweb.seed);
+      // The duel is watch-only: the engine drops keyboard, mouse, gamepad and touch events (accam.js flies the
+      // camera through a render-only hook). ?input=1 lets them through, as before (debugging).
+      if (duel && params.get('input') !== '1') m.ENV.COLOBOT_INPUT = '0';
       // The look (engine env COLOBOT_LOOK; fs_normal.glsl): 0 = the stock shading, 1 = the duel's lighting.
       acweb.look = params.has('look') ? num('look', 2, 0, 9) : (duel ? (low ? 1 : 2) : 0);
       if (acweb.look) m.ENV.COLOBOT_LOOK = String(acweb.look);
@@ -716,6 +721,24 @@
     };
     document.addEventListener('visibilitychange', function () { mixer.pageHidden(document.visibilityState === 'hidden'); });
   })();
+
+  // Duel: the free camera (accam.js): Tab, the bar's button, a gamepad's A or a double-tap takes the camera from
+  // the director and gives it back. ?freecam=0: none.
+  if (duel && window.AcCam && params.get('freecam') !== '0') {
+    const camBtn = document.getElementById('cam');
+    const cam = AcCam({
+      canvas: canvas, stage: stage, module: function () { return Module; },
+      running: function () { return acweb.state === 'running' && acweb.levelLoaded && !acweb.paused; },
+      hint: showHint,
+      onMode: function (m) { camBtn.textContent = m === 'free' ? 'Camera: free' : 'Camera: auto'; },
+    });
+    acweb.cam = cam.state;
+    acweb.camApi = cam;
+    camBtn.classList.remove('hidden');
+    camBtn.addEventListener('click', function () { cam.toggle(); camBtn.blur(); canvas.focus(); });
+    const loadedCam = Module.onLevelLoaded;
+    Module.onLevelLoaded = function () { loadedCam.apply(this, arguments); cam.start(); };
+  }
 
   // Duel: the seed (a new one each visit unless ?seed=), and the outcome from the referee's log lines
   // (CBTEAM team=<n> side=<A|B|C> strategy=<name>; CBRESULT winner=<team|0> reason=<wipe|ko|ko-energy|ko-eco|timeout>).

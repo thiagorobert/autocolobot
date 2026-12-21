@@ -490,3 +490,45 @@ void CDuelCam::Frame(float rTime, float gameTime)
     }
     Apply(dtReal, snap);
 }
+
+void CDuelCam::GlideFrom(const Math::Vector& eye, const Math::Vector& look)
+{
+    if (!m_enabled || m_shot == SH_NONE) return;
+    // The shown framing starts at the free camera's view (Apply adds the lift) and the springs carry it to the shot's.
+    m_eye = eye;
+    m_eye.y -= m_lift;
+    m_look = look;
+    m_eyeVel = m_lookVel = Math::Vector(0.0f, 0.0f, 0.0f);
+    m_snap = false;
+    m_applied = true;
+}
+
+std::vector<CDuelCam::Fight> CDuelCam::Fights(const Math::Vector& from) const
+{
+    std::vector<Fight> out;
+    for (const auto& it : m_units)
+    {
+        const Unit& u = it.second;
+        if (u.kind > 1 || u.enemyDist > ENGAGE_R) continue;
+        auto e = m_units.find(u.enemy);
+        if (e == m_units.end()) continue;
+        // a pair of armed units shows up from both sides: keep one
+        if (e->second.kind <= 1 && e->second.enemy == it.first && e->first < it.first) continue;
+        Fight f;
+        f.pos = (u.pos + e->second.pos) * 0.5f;
+        f.size = u.enemyDist;
+        f.heat = u.heat + e->second.heat;
+        out.push_back(f);
+    }
+    if (out.empty())
+    {
+        int best = BestSubject(nullptr);
+        auto b = m_units.find(best);
+        if (b != m_units.end()) out.push_back(Fight{ b->second.pos, 0.0f, 0.0f });
+    }
+    std::sort(out.begin(), out.end(), [&from](const Fight& a, const Fight& b)
+    {
+        return Math::Distance(a.pos, from) < Math::Distance(b.pos, from);
+    });
+    return out;
+}

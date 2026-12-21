@@ -7059,6 +7059,27 @@ void CRobotMain::AcShotCamera(bool pin, Math::Vector eye, Math::Vector look)
     m_acCamLook = look;
 }
 
+// The free camera returns the view: unpin, and the duel's director glides there from the pinned view.
+void CRobotMain::AcCameraHandBack()
+{
+    if (!m_acCamPinned) return;
+    m_acCamPinned = false;
+    m_duelcam->GlideFrom(m_acCamEye, m_acCamLook);
+}
+
+std::string CRobotMain::AcFightsJson(Math::Vector from)
+{
+    std::string out;
+    char buf[160];
+    for (const CDuelCam::Fight& f : m_duelcam->Fights(from))
+    {
+        snprintf(buf, sizeof(buf), "%s[%.2f,%.2f,%.2f,%.2f,%.2f]", out.empty() ? "" : ",",
+                 f.pos.x / 4.0f, f.pos.y / 4.0f, f.pos.z / 4.0f, f.size / 4.0f, f.heat);
+        out += buf;
+    }
+    return out;
+}
+
 #ifdef __EMSCRIPTEN__
 extern "C"
 {
@@ -7075,6 +7096,63 @@ EMSCRIPTEN_KEEPALIVE void acweb_camera(int pin, double ex, double ey, double ez,
     if (CRobotMain::GetInstancePointer() == nullptr) return;
     const float M = 4.0f;
     CRobotMain::GetInstancePointer()->AcShotCamera(pin != 0, Math::Vector(ex * M, ey * M, ez * M), Math::Vector(lx * M, ly * M, lz * M));
+}
+// The free camera (web/accam.js, the duel page; render only). acweb_camera_get: Module.acwebCam = [eye x, y, z,
+// look-at x, y, z] of the view being drawn (metres), so the free camera starts exactly there. acweb_ground: the
+// height of the ground or the water at (x, z). acweb_raydist: how far along a ray the ground or the water is (max
+// if not within max). acweb_bounds: half the terrain's side. acweb_fights: Module.acwebFights = [[x, y, z, size,
+// heat], ...], nearest to the given point first (CDuelCam::Fights). acweb_camera_handback: unpin, and the duel's
+// director glides from the pinned view to its shot (acweb_camera(0, ...) cuts, as the capture harness expects).
+static float AcwebGround(const Math::Vector& p)
+{
+    Gfx::CEngine* engine = Gfx::CEngine::GetInstancePointer();
+    if (engine == nullptr || engine->GetTerrain() == nullptr) return 0.0f;
+    float h = engine->GetTerrain()->GetFloorLevel(p, true);
+    if (engine->GetWater() != nullptr) h = std::max(h, engine->GetWater()->GetLevel());
+    return h;
+}
+EMSCRIPTEN_KEEPALIVE void acweb_camera_get()
+{
+    Gfx::CEngine* engine = Gfx::CEngine::GetInstancePointer();
+    if (engine == nullptr) return;
+    Math::Vector e = engine->GetEyePt(), l = engine->GetLookatPt();
+    EM_ASM({ Module['acwebCam'] = Array.of($0, $1, $2, $3, $4, $5); }, e.x / 4.0, e.y / 4.0, e.z / 4.0, l.x / 4.0, l.y / 4.0, l.z / 4.0);
+}
+EMSCRIPTEN_KEEPALIVE double acweb_ground(double x, double z)
+{
+    return AcwebGround(Math::Vector(x * 4.0f, 0.0f, z * 4.0f)) / 4.0f;
+}
+EMSCRIPTEN_KEEPALIVE double acweb_raydist(double ex, double ey, double ez, double dx, double dy, double dz, double max)
+{
+    const double step = 2.0;   // metres
+    double prev = 0.0;
+    for (double d = step; d <= max; d += step)
+    {
+        Math::Vector q((ex + dx * d) * 4.0f, 0.0f, (ez + dz * d) * 4.0f);
+        if ((ey + dy * d) * 4.0 <= AcwebGround(q)) return (prev + d) * 0.5;
+        prev = d;
+    }
+    return max;
+}
+EMSCRIPTEN_KEEPALIVE double acweb_bounds()
+{
+    Gfx::CEngine* engine = Gfx::CEngine::GetInstancePointer();
+    if (engine == nullptr || engine->GetTerrain() == nullptr) return 0.0;
+    Gfx::CTerrain* t = engine->GetTerrain();
+    return t->GetMosaicCount() * t->GetBrickCount() * t->GetBrickSize() / 2.0 / 4.0;
+}
+EMSCRIPTEN_KEEPALIVE void acweb_fights(double x, double y, double z)
+{
+    static std::string out;
+    out = "[";
+    if (CRobotMain::GetInstancePointer() != nullptr)
+        out += CRobotMain::GetInstancePointer()->AcFightsJson(Math::Vector(x * 4.0f, y * 4.0f, z * 4.0f));
+    out += "]";
+    EM_ASM({ Module['acwebFights'] = JSON.parse(UTF8ToString($0)); }, out.c_str());
+}
+EMSCRIPTEN_KEEPALIVE void acweb_camera_handback()
+{
+    if (CRobotMain::GetInstancePointer() != nullptr) CRobotMain::GetInstancePointer()->AcCameraHandBack();
 }
 // Game speed (as the "speed" cheat): the capture harness seeks at a high speed between its shots. On the fixed step the
 // simulation is the same at any speed.

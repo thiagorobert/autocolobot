@@ -11,6 +11,7 @@
 #include "math/vector.h"
 
 #include <map>
+#include <vector>
 
 class CObject;
 
@@ -25,6 +26,12 @@ public:
     bool GetEnabled() const { return m_enabled; }
     //! Called every simulation step (rTime = game seconds of the step).
     void Frame(float rTime, float gameTime);
+    //! The free camera hands the view back (web/accam.js): glide from that view to the current shot, no snap.
+    void GlideFrom(const Math::Vector& eye, const Math::Vector& look);
+    //! The fights for the free camera's "focus" key, nearest to \a from first: x, y, z (the middle of a pair of
+    //! enemies in range of each other), their distance apart, heat. Without a fight: the director's best subject.
+    struct Fight { Math::Vector pos; float size; float heat; };
+    std::vector<Fight> Fights(const Math::Vector& from) const;
 
 private:
     enum Shot { SH_NONE = 0, SH_ESTABLISH, SH_BASE, SH_CHASE, SH_DUEL, SH_AFTERMATH };

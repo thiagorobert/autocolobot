@@ -677,6 +677,9 @@ public:
     void AcShotFreezeAt(float t) { m_acShotPauseAt = t; }
     void AcShotCamera(bool pin, Math::Vector eye, Math::Vector look);
     float AcGameTime() const { return m_gameTime; }
+    //! The free camera (web/accam.js): unpin with a glide back to the duel's director; the fights for its focus key
+    void AcCameraHandBack();
+    std::string AcFightsJson(Math::Vector from);
     bool AcShotFrozen() const { return m_acShotPause != nullptr; }
 protected:
     std::unique_ptr<CAutoCam> m_autocam;          // Autocolobot: aerial follow-the-battle camera
