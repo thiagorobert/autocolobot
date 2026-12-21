@@ -3925,6 +3925,17 @@ int CParticle::AcLights(const Math::Vector& eye, float pos[][4], float col[][3],
     return n;
 }
 
+namespace
+{
+// A team's colour as light: pure blue is dim on grass, so it leans to azure; red stays red.
+Math::Vector AcTeamLight(int team)
+{
+    Color c = CRobotMain::GetInstancePointer()->AcTeamColor(team);
+    Math::Vector v(c.r * 0.80f + 0.20f, c.g * 0.80f + 0.20f + 0.32f * c.b * (1.0f - c.r), c.b * 0.80f + 0.20f);
+    return v;
+}
+}
+
 void CParticle::AcDrawShotExtras(int i)
 {
     const Particle& p = m_particle[i];
@@ -3942,6 +3953,28 @@ void CParticle::AcDrawShotExtras(int i)
     // the tracer: the shot's sprite stretched back along its path (half of it, so the head stays round)
     float len = Math::Min(v * 0.055f, v * p.time);
     Math::Vector side = CrossProduct(dir, eye - p.pos);
+    // ... and under it a longer streak of light in the shooter's team colour, never thinner than ~2 pixels, so
+    // from the free camera's 50-150 m one sees who shoots at whom (2026-12-21; fs_normal.glsl kind 7, z = 1)
+    if (p.objFather != nullptr && p.objFather->GetTeam() != 0 && side.Length() > 0.001f && LookGet("marks", 1.0f) > 0.5f)
+    {
+        float dist = Math::Distance(eye, p.pos);
+        float len2 = Math::Min(v * (0.10f + 0.06f * Math::Min(1.0f, dist / 400.0f)), v * p.time);
+        if (len2 > 1.0f)
+        {
+            Math::Vector w = Normalize(side) * Math::Max(p.dim.x * p.zoom * 0.9f, dist * 0.0030f);
+            Math::Vector col = AcTeamLight(p.objFather->GetTeam());
+            Math::Vector head = p.pos + dir * (w.Length() * 0.6f), tail = p.pos - dir * len2;
+            float look = LookGet("look", 0.0f);
+            m_device->SetLookParam("uni_Look", look, 7.0f, 1.0f, 1.0f);
+            vertex[0] = Vertex(head + w, col, Math::Point(0.0f, 0.0f));
+            vertex[1] = Vertex(head - w, col, Math::Point(0.0f, 1.0f));
+            vertex[2] = Vertex(tail + w, col, Math::Point(1.0f, 0.0f));
+            vertex[3] = Vertex(tail - w, col, Math::Point(1.0f, 1.0f));
+            m_device->DrawPrimitive(PRIMITIVE_TRIANGLE_STRIP, vertex, 4, p.color);
+            m_engine->AddStatisticTriangle(2);
+            m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
+        }
+    }
     if (len > 0.5f && side.Length() > 0.001f)
     {
         side = Normalize(side) * (p.dim.x * p.zoom * 0.55f);
@@ -3979,6 +4012,56 @@ void CParticle::AcDrawShotExtras(int i)
             m_engine->AddStatisticTriangle(2);
         }
     }
+}
+
+void CParticle::AcDrawMarks()
+{
+    const int MAXMARK = 24;
+    static VertexTex2 vertex[MAXMARK * 36];
+    // a box as 12 triangles (corner bits: 1 = +x, 2 = +y, 4 = +z)
+    static const unsigned char BOX[36] = { 0,1,3, 0,3,2,  4,6,7, 4,7,5,  0,4,5, 0,5,1,  2,3,7, 2,7,6,  0,2,6, 0,6,4,  1,5,7, 1,7,3 };
+    Math::Vector eye = m_engine->GetEyePt();
+    int count = 0;
+    for (CObject* obj : CObjectManager::GetInstancePointer()->GetAllObjects())
+    {
+        if (count >= MAXMARK) break;
+        if (obj == nullptr || obj->GetTeam() == 0 || !obj->Implements(ObjectInterfaceType::Movable) || !obj->GetDetectable()) continue;
+        Math::Vector pos = obj->GetPosition();
+        float dist = Math::Distance(eye, pos);
+        // nothing within 25 m of the camera, full from 70 m; a little larger when seen from far above
+        float k = Math::Min(1.0f, Math::Max(0.0f, (dist - 100.0f) / 180.0f));
+        if (k < 0.02f) continue;
+        float gy = m_terrain != nullptr ? m_terrain->GetFloorLevel(pos, true) : pos.y;
+        if (m_water != nullptr && m_water->GetLevel() > gy && pos.y > m_water->GetLevel() - 2.0f) gy = m_water->GetLevel();   // (under water: on the bed)
+        float radius = 13.0f * (1.0f + 0.5f * Math::Min(1.0f, Math::Max(0.0f, (dist - 320.0f) / 900.0f)));
+        float h = radius * 0.9f, r = radius * 1.05f;
+        Math::Vector col = AcTeamLight(obj->GetTeam());
+        // what the shader needs rides on the vertex: the centre and radius in the texture coordinates (the strength
+        // packed into the radius: 64 x its 1/255 steps), the colour as the normal's direction
+        Math::Point t1(pos.x, pos.z), t2(gy, radius + 64.0f * floorf(k * 255.0f));
+        for (int j = 0; j < 36; j++)
+        {
+            int b = BOX[j];
+            Math::Vector p(pos.x + ((b & 1) ? r : -r), gy + ((b & 2) ? h : -h), pos.z + ((b & 4) ? r : -r));
+            vertex[count * 36 + j] = VertexTex2(p, col, t1, t2);
+        }
+        count++;
+    }
+    if (count == 0) return;
+
+    m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+    m_device->SetBlendFunc(BLEND_SRC_ALPHA, BLEND_INV_SRC_ALPHA);
+    m_device->SetRenderState(RENDER_STATE_DEPTH_TEST, false);     // the box's far faces too: the shader places the ring
+    Math::Matrix identity;
+    identity.LoadIdentity();
+    m_device->SetTransform(TRANSFORM_WORLD, identity);
+    float look = LookGet("look", 0.0f);
+    m_device->SetLookParam("uni_Look", look, 7.0f, 0.0f, LookGet("marks", 1.0f));
+    m_device->DrawPrimitive(PRIMITIVE_TRIANGLES, vertex, count * 36);
+    m_engine->AddStatisticTriangle(count * 12);
+    m_device->SetRenderState(RENDER_STATE_DEPTH_TEST, true);
+    m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
+    m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK);     // the next effect sets its own blending again
 }
 
 void CParticle::AcNoteBlast(const Math::Vector& pos, float size)

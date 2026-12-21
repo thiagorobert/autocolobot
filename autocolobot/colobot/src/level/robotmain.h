@@ -315,6 +315,12 @@ public:
     bool        ReadFileStack(CObject *obj, FILE *file, int objRank);
 
     //! Return list of scripts to load to robot created in BotFactory
+    //! Autocolobot look: a team's colour as the level sets it (VehicleColor team=N), grey if it sets none. Draw-only.
+    Gfx::Color AcTeamColor(int team) const
+    {
+        auto it = m_colorNewBot.find(team);
+        return it != m_colorNewBot.end() ? it->second : Gfx::Color(0.5f, 0.5f, 0.5f, 1.0f);
+    }
     std::vector<std::string> GetNewScriptNames(ObjectType type);
 
     //! Return the scoreboard manager

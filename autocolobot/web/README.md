@@ -325,7 +325,13 @@ with `?variant=` (only their `data.sav` differs).
     `CParticle::AcNoteBlast`). With `post >= 1` a depth pass runs in the middle of the scene (`CDevice::LookDepthPass`, `fs_post_ao*.glsl`):
     ambient occlusion (post 2), soft particles, the water's thickness; post 2 adds depth of field on close shots.
     All of it is draw-only: no particle is created and no random stream is read, so a seed plays the same game.
-    Knobs (`?lk=name:0`): `sky`, `depth`, `ao`, `aoradius`, `dof`, `dofradius`, `fxlights`, `fxsmoke`.
+    Readability for a spectator (look knob `marks`, 0 = off, 0.5 = fainter): a ring in its team's colour on the ground
+    under every unit, from 25 m out (full from 70 m; `CParticle::AcDrawMarks`: boxes around the places in one draw
+    call, the shader puts the ring on what the depth texture has there, so it follows slopes; on the bed for a unit
+    under water; needs the depth pass, so not on the rungs without post-processing); under each shot's tracer a
+    longer streak in the shooter's team colour, never thinner than ~2 pixels (who shoots at whom); a rim of
+    team-coloured light on the kit's models from 25 m out (the palette's first swatch is the team's colour).
+    Knobs (`?lk=name:0`): `sky`, `depth`, `ao`, `aoradius`, `dof`, `dofradius`, `fxlights`, `fxsmoke`, `marks`.
   - `?post=2` (look knob `post`, `gl33post.cpp`, `fs_post_*.glsl`): FXAA, bloom, contrast curve, split toning, vignette,
     dither. 1 = grade + vignette only, 0 = off (the low preset). `?lk=name:value,...` sets the other knobs
     (`graphics/engine/look.h`); `Module.ccall('acweb_look', null, ['string', 'number'], [name, value])` at run time.

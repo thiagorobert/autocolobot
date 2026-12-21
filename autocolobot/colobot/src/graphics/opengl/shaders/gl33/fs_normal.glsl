@@ -488,6 +488,18 @@ void main()
                     c += f0 * min(ggx, 8.0f) * nl * sh * LOOK_SUN_TINT * 1.3f;
                     c += env * fr * ao * (0.55f + 0.45f * sh) * mix(0.55f, 1.0f, metal);
                     c += albedo * emis;
+                    if (uni_Look.w > 0.5f)
+                    {
+                        // readability (2026-12-21): from 25 m out, a rim of light in the team's colour (the palette's
+                        // first swatch, recoloured per team) so a small unit's outline stands off the grass
+                        float far = smoothstep(100.0f, 360.0f, data.Distance);
+                        if (far > 0.0f)
+                        {
+                            vec3 team = textureLod(uni_PrimaryTexture, vec2(0.0625f, 0.0625f), 0.0f).rgb;
+                            team = team * 0.8f + vec3(0.2f, 0.2f + 0.32f * team.b * (1.0f - team.r), 0.2f);
+                            c += team * (pow(1.0f - nv, 2.0f) * far * 0.75f * (0.6f + 0.4f * sh));
+                        }
+                    }
                 }
                 c = LUnderwater(c, data.WorldPos, lookT, kind == 2 ? 0.45f : 1.0f);
                 result = vec4(c, 1.0f);
@@ -647,6 +659,42 @@ void main()
         c += vec3(1.0f, 0.45f, 0.12f) * exp(-life * 22.0f) * clamp(0.6f + q.y, 0.0f, 1.0f) * dens;
         if (uni_LookDepthP.x > 0.0f) a *= clamp((LSceneZ() - data.Distance) * 0.25f, 0.0f, 1.0f);
         color = vec4(c, a);
+    }
+    if (uni_Look.x > 1.5f && kind == 7)
+    {
+        // Look 2, readability (2026-12-21): marks in a team's colour (the colour rides on the normal)
+        vec3 team = normal;
+        vec3 c = vec3(0.0f);
+        if (uni_Look.z < 0.5f)
+        {
+            // a ring on the ground under a unit (CParticle::AcDrawMarks draws a box around the place; the ring is
+            // put on whatever the depth texture has there, or on the water's surface over it)
+            vec3 eyeP = data.WorldPos + data.ViewDir;
+            vec3 P = eyeP - data.ViewDir * (LSceneZ() / data.Distance);
+            // (a unit under water has its ring on the bed around it: on the surface over it, seen at a slant, the
+            // ring would float well away from the unit)
+            if (uni_LookEnv.y > 0.5f && P.y < uni_LookEnv.x && data.TexCoord1.x > uni_LookEnv.x - 0.5f && data.ViewDir.y > 0.001f)
+                P = eyeP - data.ViewDir * ((eyeP.y - uni_LookEnv.x) / data.ViewDir.y);
+            float radius = mod(data.TexCoord1.y, 64.0f), k = floor(data.TexCoord1.y / 64.0f) / 255.0f;
+            float r = length(P.xz - data.TexCoord0) / radius;
+            float ring = smoothstep(0.66f, 0.80f, r) * (1.0f - smoothstep(0.86f, 1.0f, r));
+            float disc = (1.0f - smoothstep(0.2f, 0.80f, r)) * 0.10f;
+            float level = 1.0f - smoothstep(0.35f, 0.85f, abs(P.y - data.TexCoord1.x) / radius);
+            // blended by alpha (added to grass, red light reads orange). The box's near and far faces both draw:
+            // each gets the alpha that makes the wanted one when applied twice.
+            float a = clamp((ring * 0.68f + disc) * level * k * uni_Look.w, 0.0f, 1.0f);
+            if (uni_LookDepthP.x <= 0.0f) a = 0.0f;
+            color = vec4(team * 1.1f, 1.0f - sqrt(1.0f - a));
+        }
+        else
+        {
+            // a shot's streak: bright at the head, fading to the tail, soft across; a white-hot line in the middle
+            float across = 1.0f - abs(data.TexCoord0.y * 2.0f - 1.0f), along = data.TexCoord0.x;
+            float a = across * across * pow(1.0f - along, 1.5f) * smoothstep(0.0f, 0.06f, along);
+            c = team * a * 1.25f + vec3(1.0f, 0.95f, 0.85f) * pow(a, 6.0f) * 0.8f;
+            if (uni_LookDepthP.x > 0.0f) c *= clamp((LSceneZ() - data.Distance) * 0.6f, 0.0f, 1.0f);
+            color = vec4(min(c, vec3(LOOK_WHITE)), 1.0f);
+        }
     }
     if (uni_Look.x > 1.5f && kind == 4 && uni_LookDepthP.x > 0.0f)
     {

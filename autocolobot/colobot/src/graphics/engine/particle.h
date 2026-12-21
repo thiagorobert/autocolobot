@@ -317,6 +317,9 @@ public:
     int         AcScorches(float out[][4], int max) const;
     //! Autocolobot look 2 (render only): the blast and then the smoke rising from those places (shader kinds 5 and 6)
     void        AcDrawSmoke();
+    //! Look 2, readability: a ring in its team's colour on the ground under every unit, growing with the camera's
+    //! distance (nothing from close up). Projected onto the world through the depth texture; one draw call.
+    void        AcDrawMarks();
     //! Autocolobot look 2: a blast seen by the renderer (AcDrawBlast notes it). Render state only: the game never reads it.
     struct AcBlastMark
     {

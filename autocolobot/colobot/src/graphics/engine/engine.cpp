@@ -3582,6 +3582,7 @@ void CEngine::Draw3DScene()
 
     // Autocolobot look 2: the opaque world is drawn. Its depth goes to a texture (soft particles, the water's
     // thickness) and ambient occlusion is multiplied in, before the water and the effects (which it must not darken).
+    bool lookDepthOk = false;
     {
         bool depthOk = false;
         CFramebuffer* sceneFb = m_device->GetFramebuffer("multisample");
@@ -3601,6 +3602,7 @@ void CEngine::Draw3DScene()
             m_device->SetLookParam("uni_LookDepthP", 2.0f, 1.0f / farPlane, 1.0f / m_size.x, 1.0f / m_size.y);
         else
             m_device->SetLookParam("uni_LookDepthP", 0.0f, 0.0f, 0.0f, 0.0f);
+        lookDepthOk = depthOk;
     }
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_WATER);
@@ -3630,6 +3632,8 @@ void CEngine::Draw3DScene()
     m_displayGoto.clear();
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_PARTICLE_WORLD);
+    // Autocolobot look 2, readability: team rings under the units (needs the depth texture; look knob "marks")
+    if (lookLevel > 1.5f && lookDepthOk && LookGet("marks", 1.0f) > 0.5f) m_particle->AcDrawMarks();
     m_device->SetLookParam("uni_Look", lookLevel, 4.0f, lookTime, 0.0f);   // Autocolobot look 2: kind 4 = effects (soft where they meet the world)
     m_particle->DrawParticle(SH_WORLD); // draws the particles of the 3D world
     if (lookLevel > 1.5f && LookGet("fxsmoke", 1.0f) > 0.5f) m_particle->AcDrawSmoke();   // Autocolobot look 2: smoke where units blew up
