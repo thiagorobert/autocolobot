@@ -239,6 +239,9 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
       };
       for (const n of ['compileShader', 'linkProgram', 'renderbufferStorageMultisample', 'renderbufferStorage', 'texStorage2D', 'compressedTexImage2D']) rare(n);
       rare('texImage2D', function (t, l, i, w, h) { return l === 0 ? w + 'x' + h : null; });
+      rare('texSubImage2D', function (t, l, x, y, w, h) { return w + 'x' + h; });
+      rare('generateMipmap');
+      rare('bufferSubData', function (t, o, d, so, len) { const n = len || (d && d.byteLength) || 0; return n >= 100000 ? n : null; });
       rare('bufferData', function (t, d, u, so, len) { return typeof d === 'number' ? d : len || (d && d.byteLength) || 0; });
       const getExt = P.getExtension;
       P.getExtension = function (name) {
