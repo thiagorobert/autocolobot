@@ -39,12 +39,13 @@ struct DepthState
 {
     bool tried = false, ok = false;
     GLuint vao = 0;
-    GLuint aoProgram = 0, blurProgram = 0;
+    GLuint aoProgram = 0, blurProgram = 0, upProgram = 0;
     GLint aoDepth = -1, aoParams = -1, aoParams2 = -1;
-    GLint blurScene = -1, blurDepth = -1, blurParams = -1;
+    GLint blurScene = -1;
+    GLint upScene = -1, upDepth = -1, upParams = -1;
     GLuint depthFbo = 0, depthTex = 0;
     int w = 0, h = 0;
-    PostTarget ao;      // half size
+    PostTarget ao, ao2; // half size: the occlusion, and blurred
     float invNear = 0.0f, invFar = 0.0f;
     bool fresh = false;     // the depth texture is this frame's
 };
@@ -153,7 +154,7 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, p.scene.fbo);
     glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
-    GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
+    const bool depthTest = m_acDepthTest, blend = m_acBlend, cull = m_acCull;     // not glIsEnabled: see m_acBlend
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
@@ -219,7 +220,7 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
     if (depthTest) glEnable(GL_DEPTH_TEST);
     if (blend) glEnable(GL_BLEND);
     if (cull) glEnable(GL_CULL_FACE);
-    glDepthMask(GL_TRUE);
+    glDepthMask(m_acDepthMask ? GL_TRUE : GL_FALSE);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, w, h);
     return true;
@@ -245,7 +246,7 @@ bool CGL33Device::LookSky(const LookSkyParams& params)
     }
     if (program == 0) return false;
 
-    GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
+    const bool depthTest = m_acDepthTest, blend = m_acBlend, cull = m_acCull;     // not glIsEnabled: see m_acBlend
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
@@ -265,7 +266,7 @@ bool CGL33Device::LookSky(const LookSkyParams& params)
     if (depthTest) glEnable(GL_DEPTH_TEST);
     if (blend) glEnable(GL_BLEND);
     if (cull) glEnable(GL_CULL_FACE);
-    glDepthMask(GL_TRUE);
+    glDepthMask(m_acDepthMask ? GL_TRUE : GL_FALSE);
     return true;
 }
 
@@ -278,7 +279,8 @@ bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& para
         p.tried = true;
         p.aoProgram = PostProgram("shaders/gl33/fs_post_ao.glsl");
         p.blurProgram = PostProgram("shaders/gl33/fs_post_aoblur.glsl");
-        p.ok = p.aoProgram != 0 && p.blurProgram != 0;
+        p.upProgram = PostProgram("shaders/gl33/fs_post_aoup.glsl");
+        p.ok = p.aoProgram != 0 && p.blurProgram != 0 && p.upProgram != 0;
         if (p.ok)
         {
             glGenVertexArrays(1, &p.vao);
@@ -286,8 +288,9 @@ bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& para
             p.aoParams = glGetUniformLocation(p.aoProgram, "uni_Params");
             p.aoParams2 = glGetUniformLocation(p.aoProgram, "uni_Params2");
             p.blurScene = glGetUniformLocation(p.blurProgram, "uni_Scene");
-            p.blurDepth = glGetUniformLocation(p.blurProgram, "uni_Depth");
-            p.blurParams = glGetUniformLocation(p.blurProgram, "uni_Params");
+            p.upScene = glGetUniformLocation(p.upProgram, "uni_Scene");
+            p.upDepth = glGetUniformLocation(p.upProgram, "uni_Depth");
+            p.upParams = glGetUniformLocation(p.upProgram, "uni_Params");
             glUseProgram(m_normalProgram);
             glUniform1i(glGetUniformLocation(m_normalProgram, "uni_LookDepth"), 3);
             GetLogger()->Info("Depth pass: on (ambient occlusion, soft particles, water thickness)\n");
@@ -321,7 +324,7 @@ bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& para
         glReadBuffer(GL_NONE);
         p.w = w;
         p.h = h;
-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE || !PostResize(p.ao, w / 2, h / 2))
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE || !PostResize(p.ao, w / 2, h / 2) || !PostResize(p.ao2, w / 2, h / 2))
         {
             p.ok = false;
             GetLogger()->Error("Depth pass: off (framebuffer incomplete)\n");
@@ -338,14 +341,7 @@ bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& para
 
     if (params.ao > 0.001f)
     {
-        GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
-        GLboolean depthMask = GL_TRUE;
-        GLint srcRgb = GL_ONE, dstRgb = GL_ZERO, srcA = GL_ONE, dstA = GL_ZERO;
-        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
-        glGetIntegerv(GL_BLEND_SRC_RGB, &srcRgb);
-        glGetIntegerv(GL_BLEND_DST_RGB, &dstRgb);
-        glGetIntegerv(GL_BLEND_SRC_ALPHA, &srcA);
-        glGetIntegerv(GL_BLEND_DST_ALPHA, &dstA);
+        const bool depthTest = m_acDepthTest, blend = m_acBlend, cull = m_acCull;     // not glGet*: see m_acBlend
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
         glDisable(GL_CULL_FACE);
@@ -360,26 +356,32 @@ bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& para
         glBindTexture(GL_TEXTURE_2D, p.depthTex);
         PostPass(&p.ao, w, h);
 
-        // blurred and multiplied into the scene
+        // blurred at its own (half) size, then brought to the scene's size and multiplied into it. (Until 2026-12-21
+        // the blur ran at the scene's size, 33 texture reads per pixel: over half of what look 2 cost the GPU.)
         glUseProgram(p.blurProgram);
         glUniform1i(p.blurScene, 0);
-        glUniform1i(p.blurDepth, 1);
-        glUniform4f(p.blurParams, params.invNear, params.invFar, 1.0f / p.ao.w, 1.0f / p.ao.h);
+        glBindTexture(GL_TEXTURE_2D, p.ao.tex);
+        PostPass(&p.ao2, w, h);
+
+        glUseProgram(p.upProgram);
+        glUniform1i(p.upScene, 0);
+        glUniform1i(p.upDepth, 1);
+        glUniform4f(p.upParams, params.invNear, params.invFar, 0.0f, 0.0f);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, p.depthTex);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, p.ao.tex);
+        glBindTexture(GL_TEXTURE_2D, p.ao2.tex);
         glEnable(GL_BLEND);
         glBlendFunc(GL_ZERO, GL_SRC_COLOR);
         glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
         glViewport(0, 0, w, h);
         glDrawArrays(GL_TRIANGLES, 0, 3);
 
-        glBlendFuncSeparate(srcRgb, dstRgb, srcA, dstA);
+        glBlendFunc(m_acBlendSrc, m_acBlendDst);
         if (!blend) glDisable(GL_BLEND);
         if (depthTest) glEnable(GL_DEPTH_TEST);
         if (cull) glEnable(GL_CULL_FACE);
-        glDepthMask(depthMask);
+        glDepthMask(m_acDepthMask ? GL_TRUE : GL_FALSE);
         glBindVertexArray(vao);
         if (m_mode == 0) glUseProgram(m_normalProgram);
         else if (m_mode == 1) glUseProgram(m_interfaceProgram);

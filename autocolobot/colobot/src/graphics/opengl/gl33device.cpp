@@ -670,6 +670,7 @@ void CGL33Device::EndScene()
 void CGL33Device::Clear()
 {
     glDepthMask(GL_TRUE);
+    m_acDepthMask = true;
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
@@ -1692,6 +1693,7 @@ void CGL33Device::SetRenderState(RenderState state, bool enabled)
     if (state == RENDER_STATE_DEPTH_WRITE)
     {
         glDepthMask(enabled ? GL_TRUE : GL_FALSE);
+        m_acDepthMask = enabled;
         return;
     }
     else if (state == RENDER_STATE_LIGHTING)
@@ -1727,9 +1729,9 @@ void CGL33Device::SetRenderState(RenderState state, bool enabled)
 
     switch (state)
     {
-        case RENDER_STATE_BLENDING:    flag = GL_BLEND; break;
-        case RENDER_STATE_DEPTH_TEST:  flag = GL_DEPTH_TEST; break;
-        case RENDER_STATE_CULLING:     flag = GL_CULL_FACE; break;
+        case RENDER_STATE_BLENDING:    flag = GL_BLEND; m_acBlend = enabled; break;
+        case RENDER_STATE_DEPTH_TEST:  flag = GL_DEPTH_TEST; m_acDepthTest = enabled; break;
+        case RENDER_STATE_CULLING:     flag = GL_CULL_FACE; m_acCull = enabled; break;
         case RENDER_STATE_DEPTH_BIAS:  flag = GL_POLYGON_OFFSET_FILL; break;
         default: assert(false); break;
     }
@@ -1762,7 +1764,9 @@ void CGL33Device::SetAlphaTestFunc(CompFunc func, float refValue)
 
 void CGL33Device::SetBlendFunc(BlendFunc srcBlend, BlendFunc dstBlend)
 {
-    glBlendFunc(TranslateGfxBlendFunc(srcBlend), TranslateGfxBlendFunc(dstBlend));
+    m_acBlendSrc = TranslateGfxBlendFunc(srcBlend);
+    m_acBlendDst = TranslateGfxBlendFunc(dstBlend);
+    glBlendFunc(m_acBlendSrc, m_acBlendDst);
 }
 
 void CGL33Device::SetClearColor(const Color &color)

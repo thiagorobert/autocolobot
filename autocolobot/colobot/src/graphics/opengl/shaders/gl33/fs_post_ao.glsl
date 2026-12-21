@@ -24,7 +24,7 @@ void main()
     float d = texture(uni_Depth, v_uv).r;
     if (d >= 0.99999f)
     {
-        out_FragColor = vec4(1.0f);
+        out_FragColor = vec4(1.0f, 1.0f, 0.0f, 1.0f);
         return;
     }
     vec3 P = Pos(v_uv);
@@ -65,5 +65,7 @@ void main()
     float ao = clamp(1.0f - uni_Params2.y * (occ / 10.0f + 0.75f * occ2 / 6.0f), 0.0f, 1.0f);
     // far away the radius is under a pixel: fade out instead of flickering
     ao = mix(1.0f, ao, clamp(ruv.y * 400.0f, 0.0f, 1.0f));
-    out_FragColor = vec4(ao, ao, ao, 1.0f);
+    // g, b: the depth as a 16-bit fraction of the far plane, for the depth-aware blur and upsampling
+    float zf = clamp(P.z * uni_Params.y, 0.0f, 1.0f) * 255.0f;
+    out_FragColor = vec4(ao, floor(zf) / 255.0f, fract(zf), 1.0f);
 }

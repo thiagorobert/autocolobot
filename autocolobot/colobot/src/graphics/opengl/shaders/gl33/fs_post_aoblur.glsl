@@ -1,35 +1,32 @@
 /*
- * Autocolobot (GPLv3, as the engine): the half-size ambient occlusion, blurred (4 x 4 taps that stop at depth
- * edges) and multiplied into the scene. See CGL33Device::LookDepthPass.
+ * Autocolobot (GPLv3, as the engine): look 2, ambient occlusion, the blur: 3 x 3 at the occlusion's own (half) size,
+ * weighted by depth so it does not cross edges. The occlusion's noise (interleaved gradient noise, fs_post_ao.glsl)
+ * is even over any 3 x 3 block. In and out: r = occlusion, g and b = depth (16 bits of the far plane).
  */
 
 // FRAGMENT SHADER - POST AO BLUR
 #version 330 core
 
-uniform sampler2D uni_Scene;       // the occlusion, half size
-uniform highp sampler2D uni_Depth;
-uniform vec4 uni_Params;           // x = 1/near, y = 1/far, zw = occlusion texel size
+uniform sampler2D uni_Scene;       // the occlusion and its depth, half size
 
 in vec2 v_uv;
 out vec4 out_FragColor;
 
-float Z(vec2 uv) { return 1.0f / mix(uni_Params.x, uni_Params.y, texture(uni_Depth, uv).r); }
-
 void main()
 {
-    float zc = Z(v_uv);
+    ivec2 c = ivec2(gl_FragCoord.xy), last = textureSize(uni_Scene, 0) - 1;
+    vec4 m = texelFetch(uni_Scene, c, 0);
+    float zc = m.g + m.b / 255.0f;
     float sum = 0.0f, wsum = 0.0f;
-    for (int y = 0; y < 4; y++)
+    for (int y = -1; y <= 1; y++)
     {
-        for (int x = 0; x < 4; x++)
+        for (int x = -1; x <= 1; x++)
         {
-            vec2 uv = v_uv + (vec2(float(x), float(y)) - 1.5f) * uni_Params.zw;
-            float w = max(0.0f, 1.0f - abs(Z(uv) - zc) / (0.04f * zc + 0.5f)) + 0.001f;
-            sum += texture(uni_Scene, uv).r * w;
+            vec4 s = texelFetch(uni_Scene, clamp(c + ivec2(x, y), ivec2(0), last), 0);
+            float w = max(0.0f, 1.0f - abs(s.g + s.b / 255.0f - zc) / (0.04f * zc + 0.0004f)) + 0.001f;
+            sum += s.r * w;
             wsum += w;
         }
     }
-    float ao = sum / wsum;
-    // shadowed creases lean cool, as the rest of the look's shadows
-    out_FragColor = vec4(mix(vec3(0.80f, 0.88f, 1.06f) * ao, vec3(1.0f), ao), 1.0f);
+    out_FragColor = vec4(sum / wsum, m.g, m.b, 1.0f);
 }

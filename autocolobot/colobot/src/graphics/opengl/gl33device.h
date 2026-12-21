@@ -309,6 +309,11 @@ private:
 
     //! Shader program for normal rendering
     GLuint m_normalProgram = 0;
+    //! Autocolobot (2026-12-21): the render state this device last set, so the look's passes (gl33post.cpp) can put it
+    //! back without asking GL: glGetIntegerv waits for the GPU to finish everything sent so far, which cost 3-4 ms
+    //! per frame at 3840x2160 (and looked like the price of the ambient occlusion).
+    bool m_acDepthTest = false, m_acBlend = false, m_acCull = false, m_acDepthMask = true;
+    GLenum m_acBlendSrc = GL_ONE, m_acBlendDst = GL_ZERO;
     //! Autocolobot look: uniform locations of the normal program by name (SetLookParam)
     std::map<std::string, GLint> m_lookUniforms;
     //! Shader program for interface rendering
