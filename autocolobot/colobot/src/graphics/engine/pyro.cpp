@@ -117,6 +117,7 @@ bool CPyro::Create(PyroType type, CObject* obj, float force)
     // mark; CParticle::AcNoteBlast). Nothing is created and no random number is drawn here.
     if (m_size > 10.0f && (type == PT_EXPLOT || type == PT_FRAGT || type == PT_EXPLOO || type == PT_FRAGO || type == PT_EXPLOW || type == PT_FRAGW || type == PT_BURNT))
         m_particle->AcNoteBlast(m_pos, m_size);
+    if (type == PT_SHOTT) m_particle->AcNoteHit(m_pos);     // (a shot struck: a flash and a light, render only)
     m_progress = 0.0f;
     m_speed = 1.0f/20.0f;    m_time = 0.0f;
     m_lastParticle = 0.0f;

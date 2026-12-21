@@ -3922,6 +3922,17 @@ int CParticle::AcLights(const Math::Vector& eye, float pos[][4], float col[][3],
         pos[slot][0] = at.x; pos[slot][1] = at.y + 1.0f; pos[slot][2] = at.z; pos[slot][3] = radius;
         col[slot][0] = r * power; col[slot][1] = g * power; col[slot][2] = b * power;
     }
+    // a shot striking home lights what is around it for an instant
+    float now = CRobotMain::GetInstancePointer()->GetGameTime();
+    for (int j = 0; j < 8 && n < max; j++)
+    {
+        float age = now - m_acHits[j].time;
+        if (age < 0.0f || age >= 0.20f) continue;
+        float power = 1.5f * (1.0f - age / 0.20f);
+        pos[n][0] = m_acHits[j].pos.x; pos[n][1] = m_acHits[j].pos.y + 2.0f; pos[n][2] = m_acHits[j].pos.z; pos[n][3] = 36.0f;
+        col[n][0] = power; col[n][1] = 0.72f * power; col[n][2] = 0.40f * power;
+        n++;
+    }
     return n;
 }
 
@@ -4062,6 +4073,125 @@ void CParticle::AcDrawMarks()
     m_device->SetRenderState(RENDER_STATE_DEPTH_TEST, true);
     m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
     m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK);     // the next effect sets its own blending again
+}
+
+void CParticle::AcNoteHit(const Math::Vector& pos)
+{
+    float now = CRobotMain::GetInstancePointer()->GetGameTime();
+    int slot = 0;
+    for (int j = 0; j < 8; j++)
+    {
+        // a target under steady fire flickers ~8 times a second instead of holding one flash
+        if (now - m_acHits[j].time < 0.12f && now >= m_acHits[j].time && Math::Distance(m_acHits[j].pos, pos) < 6.0f) return;
+        if (m_acHits[j].time < m_acHits[slot].time || m_acHits[j].time > now) slot = j;
+    }
+    m_acHits[slot].pos = pos;
+    m_acHits[slot].size = 1.0f + 0.35f * sinf(now * 91.0f + pos.x);     // each a little different (no random stream)
+    m_acHits[slot].time = now;
+}
+
+void CParticle::AcDrawHits()
+{
+    const float LIFE = 0.20f;
+    float now = CRobotMain::GetInstancePointer()->GetGameTime();
+    float look = LookGet("look", 0.0f);
+    Math::Vector eye = m_engine->GetEyePt();
+    bool drawn = false;
+    for (int j = 0; j < 8; j++)
+    {
+        float age = now - m_acHits[j].time;
+        if (age < 0.0f || age >= LIFE) continue;
+        Math::Vector at = m_acHits[j].pos;
+        Math::Vector fwd = at - eye;
+        float dist = fwd.Length();
+        if (dist < 1.0f) continue;
+        fwd = fwd * (1.0f / dist);
+        Math::Vector right = CrossProduct(Math::Vector(0.0f, 1.0f, 0.0f), fwd);
+        if (right.Length() < 0.001f) continue;
+        right = Normalize(right);
+        Math::Vector up = CrossProduct(fwd, right);
+        // never smaller than ~10 pixels, so it shows from the free camera's distances
+        float size = Math::Max(6.5f * m_acHits[j].size, dist * 0.014f) * (1.0f + 1.5f * age / LIFE);
+        float turn = 7.3f * j + m_acHits[j].time * 13.0f;
+        Math::Vector x = (right * cosf(turn) + up * sinf(turn)) * size, y = (up * cosf(turn) - right * sinf(turn)) * size;
+        at -= fwd * Math::Min(7.0f, dist * 0.5f);      // in front of the unit it struck
+        if (!drawn)
+        {
+            m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+            Math::Matrix identity;
+            identity.LoadIdentity();
+            m_device->SetTransform(TRANSFORM_WORLD, identity);
+            drawn = true;
+        }
+        // (kind 5 with z = 2: the flash alone, no shock ring; w = progress on the blast's clock, flash over at 1/6)
+        m_device->SetLookParam("uni_Look", look, 5.0f, 2.0f, age / LIFE / 6.0f);
+        Math::Vector n(0.0f, 0.0f, -1.0f);
+        Vertex vertex[4];
+        vertex[0] = Vertex(at - x + y, n, Math::Point(0.0f, 0.0f));
+        vertex[1] = Vertex(at + x + y, n, Math::Point(1.0f, 0.0f));
+        vertex[2] = Vertex(at - x - y, n, Math::Point(0.0f, 1.0f));
+        vertex[3] = Vertex(at + x - y, n, Math::Point(1.0f, 1.0f));
+        m_device->DrawPrimitive(PRIMITIVE_TRIANGLE_STRIP, vertex, 4, Color(1.0f, 1.0f, 1.0f, 1.0f));
+        m_engine->AddStatisticTriangle(2);
+    }
+    if (drawn) m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
+}
+
+void CParticle::AcDrawSparks()
+{
+    const float LIFE = 1.3f, G = 48.0f;
+    const int PER = 28;
+    static VertexTex2 vertex[6 * PER * 6];
+    float now = CRobotMain::GetInstancePointer()->GetGameTime();
+    Math::Vector eye = m_engine->GetEyePt();
+    Math::Vector col = Normalize(Math::Vector(1.0f, 0.50f, 0.14f));
+    int count = 0;
+    for (int j = 0; j < 6; j++)
+    {
+        float age = now - m_acBlasts[j].time;
+        if (age < 0.02f || age >= LIFE) continue;
+        Math::Vector base = m_acBlasts[j].pos + Math::Vector(0.0f, 2.0f, 0.0f);
+        if (m_water != nullptr && base.y < m_water->GetLevel()) continue;       // (no sparks out of the lake)
+        float scale = Math::Min(1.6f, Math::Max(0.7f, m_acBlasts[j].size / 22.0f));
+        for (int k = 0; k < PER; k++)
+        {
+            // a fixed fan per blast: directions and speeds from the slot and the spark's number
+            float h1 = fmodf(fabsf(sinf(k * 12.9898f + j * 78.233f + m_acBlasts[j].time * 3.7f)) * 43758.5453f, 1.0f);
+            float h2 = fmodf(fabsf(sinf(k * 39.3468f + j * 11.135f + m_acBlasts[j].time * 1.3f)) * 24634.6345f, 1.0f);
+            float az = (k + h1) * (2.0f * Math::PI / PER), el = 0.45f + 1.0f * h2;
+            float v = (15.0f + 30.0f * h1 * h1) * scale;
+            float life = LIFE * (0.55f + 0.45f * h2);
+            if (age >= life) continue;
+            Math::Vector vel(cosf(az) * cosf(el) * v, sinf(el) * v, sinf(az) * cosf(el) * v);
+            float t0 = Math::Max(0.0f, age - 0.10f);
+            Math::Vector head = base + vel * age + Math::Vector(0.0f, -0.5f * G * age * age, 0.0f);
+            Math::Vector tail = base + vel * t0 + Math::Vector(0.0f, -0.5f * G * t0 * t0, 0.0f);
+            Math::Vector side = CrossProduct(head - tail, eye - head);
+            if (side.Length() < 0.0001f) continue;
+            float dist = Math::Distance(eye, head);
+            side = Normalize(side) * Math::Max(0.85f, dist * 0.0036f);
+            float f = 1.0f - age / life;
+            Math::Point bright(3.2f * f * f + 0.3f, 0.0f);
+            VertexTex2* q = vertex + count * 6;
+            q[0] = VertexTex2(head + side, col, Math::Point(0.0f, 0.0f), bright);
+            q[1] = VertexTex2(head - side, col, Math::Point(0.0f, 1.0f), bright);
+            q[2] = VertexTex2(tail + side, col, Math::Point(1.0f, 0.0f), bright);
+            q[3] = q[2];
+            q[4] = q[1];
+            q[5] = VertexTex2(tail - side, col, Math::Point(1.0f, 1.0f), bright);
+            count++;
+        }
+    }
+    if (count == 0) return;
+    m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+    Math::Matrix identity;
+    identity.LoadIdentity();
+    m_device->SetTransform(TRANSFORM_WORLD, identity);
+    float look = LookGet("look", 0.0f);
+    m_device->SetLookParam("uni_Look", look, 7.0f, 2.0f, 1.0f);      // kind 7, z = 2: streaks whose brightness rides on the vertex
+    m_device->DrawPrimitive(PRIMITIVE_TRIANGLES, vertex, count * 6);
+    m_engine->AddStatisticTriangle(count * 2);
+    m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
 }
 
 void CParticle::AcNoteBlast(const Math::Vector& pos, float size)
@@ -4206,6 +4336,8 @@ void CParticle::AcDrawSmoke()
         float age = now - m_acBlasts[j].time;
         if (age >= 0.0f && age < 1.4f) AcDrawBlast(m_acBlasts[j].pos, m_acBlasts[j].size, age / 2.0f);
     }
+    AcDrawSparks();
+    AcDrawHits();
 }
 
 void CParticle::AcDumpState(long long step) const

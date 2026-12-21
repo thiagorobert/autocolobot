@@ -328,6 +328,14 @@ public:
         float time = -1000.0f;     //!< game time it went off
     };
     AcBlastMark m_acBlasts[6];
+    //! Look 2 (render only), hits: where a shot struck a unit or a building in the last instants (CPyro::Create,
+    //! PT_SHOTT): a short flash brighter than white and a light on the scene, so a hit lands from any distance
+    AcBlastMark m_acHits[8];
+    void        AcNoteHit(const Math::Vector& pos);
+    void        AcDrawHits();
+    //! Look 2 (render only), deaths: sparks thrown out of a fresh blast on ballistic arcs (no particle is created:
+    //! their places follow from the blast's slot and age), one draw call for all
+    void        AcDrawSparks();
     //! Autocolobot look 2 (render only): a shot's tracer streak and its muzzle flash, drawn with the shot's state
     void        AcDrawShotExtras(int i);
     //! Autocolobot look 2 (render only): an explosion's flash and shock ring (drawn by the shader, kind 5)

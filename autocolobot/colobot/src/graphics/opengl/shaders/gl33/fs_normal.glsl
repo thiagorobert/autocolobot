@@ -638,7 +638,12 @@ void main()
         float ang = atan(q.y, q.x);
         float rays = pow(abs(sin(ang * 5.0f + 1.3f)), 10.0f) * 0.6f + pow(abs(sin(ang * 3.0f + 0.4f)), 6.0f) * 0.4f;
         float core = exp(-r * r * 9.0f) * 1.8f + exp(-r * 4.5f) * rays * 0.9f;
-        float lying = uni_Look.z;      // 1: the ring lying on the ground (no flash); 0: the camera-facing flash, a fainter ring
+        // z = 1: the ring lying on the ground (no flash); 0: the camera-facing flash, a fainter ring;
+        // 2: a shot striking home (CParticle::AcDrawHits): the flash alone, with longer rays
+        float hit = step(1.5f, uni_Look.z);
+        float lying = uni_Look.z * (1.0f - hit);
+        ring *= 1.0f - hit;
+        core = mix(core, exp(-r * r * 20.0f) * 1.1f + exp(-r * 3.2f) * rays * 1.3f, hit);
         float hdr = step(1.5f, LOOK_WHITE);     // HDR: the flash is brighter than white (it blooms and rolls off)
         vec3 c = vec3(1.0f, 0.80f, 0.52f) * ring * mix(0.40f, 1.0f, lying) * (1.0f + 0.3f * hdr) + vec3(1.0f, 0.93f, 0.80f) * core * fl * fl * (1.0f - lying) * (1.0f + 2.0f * hdr);
         c *= 1.0f - smoothstep(0.88f, 1.0f, r);
@@ -689,9 +694,11 @@ void main()
         else
         {
             // a shot's streak: bright at the head, fading to the tail, soft across; a white-hot line in the middle
+            // (z = 2: a spark out of a blast, CParticle::AcDrawSparks: its brightness rides on the vertex)
             float across = 1.0f - abs(data.TexCoord0.y * 2.0f - 1.0f), along = data.TexCoord0.x;
             float a = across * across * pow(1.0f - along, 1.5f) * smoothstep(0.0f, 0.06f, along);
             c = team * a * 1.25f + vec3(1.0f, 0.95f, 0.85f) * pow(a, 6.0f) * 0.8f;
+            if (uni_Look.z > 1.5f) c *= data.TexCoord1.x * (LOOK_WHITE > 1.5f ? 2.0f : 1.0f);
             if (uni_LookDepthP.x > 0.0f) c *= clamp((LSceneZ() - data.Distance) * 0.6f, 0.0f, 1.0f);
             color = vec4(min(c, vec3(LOOK_WHITE)), 1.0f);
         }

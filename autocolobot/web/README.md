@@ -331,6 +331,10 @@ with `?variant=` (only their `data.sav` differs).
     under water; needs the depth pass, so not on the rungs without post-processing); under each shot's tracer a
     longer streak in the shooter's team colour, never thinner than ~2 pixels (who shoots at whom); a rim of
     team-coloured light on the kit's models from 25 m out (the palette's first swatch is the team's colour).
+    Hits and deaths: a shot striking home (`CPyro` `PT_SHOTT` -> `CParticle::AcNoteHit`) gives a 0.2 s star flash
+    brighter than white, never smaller than ~10 pixels, and a light on what is around it (at most ~8 a second per
+    target); a blast on land throws 28 sparks on ballistic arcs (`AcDrawSparks`: one draw call, their places follow
+    from the blast's age, nothing is simulated).
     Knobs (`?lk=name:0`): `sky`, `depth`, `ao`, `aoradius`, `dof`, `dofradius`, `fxlights`, `fxsmoke`, `marks`.
   - `?post=2` (look knob `post`, `gl33post.cpp`, `fs_post_*.glsl`): FXAA, bloom, contrast curve, split toning, vignette,
     dither. 1 = grade + vignette only, 0 = off (the low preset). `?lk=name:value,...` sets the other knobs
