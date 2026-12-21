@@ -8,7 +8,11 @@
 //                    [--query 'quality=high&foo=1'] [--fps 20:60] [--to-end] [--discover files.txt]
 //                    [--chrome <binary>] [--angle gl-egl|gl|vulkan|swiftshader] [--chrome-flags '...'] [--timeout 600]
 //                    [--seek 8] [--label text] [--dump-frames frames.json] [--no-shots] [--pin ex,ey,ez,lx,ly,lz] [--gl-stats]
-//                    [--fill] [--cpu-throttle N]
+//                    [--fill] [--cpu-throttle N] [--mobile WxH@DPR] [--page-shot name.png]
+//
+//   --mobile    a phone: viewport WxH in CSS pixels at that devicePixelRatio (a Pixel 8: 412x915@2.625; landscape
+//               915x412@2.625), touch and a phone's user agent; implies --fill. --res is then only the fps label.
+//   --page-shot a screenshot of the whole page (bar and overlays included) at the end of the run
 //
 //   --angle     ANGLE backend (default gl-egl: the GPU through EGL, the fastest headless path here, RTX 3090: frame time
 //               = the engine's own CPU time. vulkan also uses the GPU but headless Chrome then spends ~25 ms per
@@ -166,7 +170,18 @@ async function waitFor(expression, what, maxS = timeoutS) {
 
 await cdp('Page.enable');
 await cdp('Runtime.enable');
-await cdp('Emulation.setDeviceMetricsOverride', { width: resW, height: resH + 120, deviceScaleFactor: 1, mobile: false });
+const mobile = args.mobile ? /^(\d+)x(\d+)@([\d.]+)$/.exec(args.mobile) : null;
+if (args.mobile && !mobile) { console.error('--mobile WxH@DPR'); process.exit(2); }
+if (mobile) {
+  args.fill = true;
+  await cdp('Emulation.setDeviceMetricsOverride', { width: Number(mobile[1]), height: Number(mobile[2]), deviceScaleFactor: Number(mobile[3]), mobile: true,
+    screenOrientation: Number(mobile[1]) > Number(mobile[2]) ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    platform: 'Linux armv81', userAgentMetadata: { platform: 'Android', platformVersion: '14', architecture: '', model: 'Pixel 8a', mobile: true } });
+} else {
+  await cdp('Emulation.setDeviceMetricsOverride', { width: resW, height: resH + 120, deviceScaleFactor: 1, mobile: false });
+}
 // Before any page script: record every animation frame (time, frozen or not, game time), and (--discover) every
 // file the engine opens.
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
@@ -210,6 +225,19 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
       for (const n of ['texImage2D', 'texSubImage2D', 'clear', 'useProgram', 'bindFramebuffer', 'blitFramebuffer', 'readPixels', 'getError', 'getParameter',
                        'finish', 'flush', 'bindTexture', 'bindVertexArray', 'uniform1i', 'uniform1f', 'uniform2fv', 'uniform3fv', 'uniform4f', 'uniform4fv', 'uniformMatrix4fv',
                        'enable', 'disable', 'viewport', 'generateMipmap', 'isEnabled']) wrap(P, n);
+      // rare, costly calls after the level has loaded (first-use work that shows as a hitch): [game-s, call, detail]
+      const ev = window.__cap.glEvents = [];
+      const rare = function (name, detail) {
+        const f = P[name];
+        P[name] = function () {
+          const a = window.acweb, m = window.__capModule;
+          if (a && a.levelLoaded && ev.length < 400) ev.push([Math.round(m._acweb_gametime() * 10) / 10, name, detail ? detail.apply(null, arguments) : '']);
+          return f.apply(this, arguments);
+        };
+      };
+      for (const n of ['compileShader', 'linkProgram', 'renderbufferStorageMultisample', 'renderbufferStorage', 'texStorage2D', 'compressedTexImage2D']) rare(n);
+      rare('texImage2D', function (t, l, i, w, h) { return l === 0 ? w + 'x' + h : null; });
+      rare('bufferData', function (t, d) { const n = typeof d === 'number' ? d : (d && d.byteLength) || 0; return n >= 65536 ? n : null; });
       const getExt = P.getExtension;
       P.getExtension = function (name) {
         const e = getExt.apply(this, arguments);
@@ -347,9 +375,14 @@ if (args['gl-stats']) {
   const hist = Object.entries(JSON.parse(await evaluate('JSON.stringify(__cap.glHist)'))).map(([k, v]) => [k, Math.round(v / Math.max(g.n, 1) * 10) / 10]).sort((x, y) => y[1] - x[1]);
   glStats.drawArraysByModeAndCount = hist.slice(0, 25);
   console.log('capture: drawArrays per frame by mode:vertices (top 25 of ' + hist.length + '): ' + hist.slice(0, 25).map((h) => h[0] + ' x' + h[1]).join(', '));
+  glStats.events = JSON.parse(await evaluate('JSON.stringify(__cap.glEvents)')).filter((e) => e[2] !== null);
   console.log('capture: WebGL per frame [calls, amount] over ' + g.n + ' frames: ' + JSON.stringify(glStats.perFrame));
 }
-const end = JSON.parse(await evaluate('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, rtf: acweb.rtf, state: acweb.state, size: acweb.size, scale: acweb.scale, look: acweb.look, post: acweb.post, autoQuality: acweb.autoQuality })'));
+if (args['page-shot']) {
+  const png = await cdp('Page.captureScreenshot', { format: 'png' });
+  fs.writeFileSync(path.join(out, args['page-shot']), Buffer.from(png.data, 'base64'));
+}
+const end = JSON.parse(await evaluate('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, rtf: acweb.rtf, state: acweb.state, size: acweb.size, scale: acweb.scale, look: acweb.look, post: acweb.post, autoQuality: acweb.autoQuality, preset: acweb.preset, phone: acweb.phone, auto: acweb.auto, bench: acweb.bench })'));
 if (end.autoQuality && end.autoQuality.length) console.log('capture: auto quality steps: ' + end.autoQuality.map((q) => q.step + ' (at ' + q.frameMs + ' ms)').join('; ') + ' -> ' + end.size);
 if (args.discover) {
   const opened = Object.keys(JSON.parse(await evaluate('JSON.stringify(__cap.opened)'))).filter((p) => p.startsWith('/data/')).map((p) => p.slice(6)).sort();

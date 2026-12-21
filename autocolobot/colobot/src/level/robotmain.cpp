@@ -7088,6 +7088,18 @@ EMSCRIPTEN_KEEPALIVE void acweb_look(const char* name, double value)
 {
     if (name != nullptr) Gfx::LookSet(name, static_cast<float>(value));
 }
+// An engine setting the page's automatic quality changes while the game runs (render only): "shadows" (0/1, the
+// shadow map), "shadowres" (its size), "msaa" (samples, 1 = off), "particles" (density, 0..2).
+EMSCRIPTEN_KEEPALIVE void acweb_setting(const char* name, double value)
+{
+    Gfx::CEngine* engine = Gfx::CEngine::GetInstancePointer();
+    if (name == nullptr || engine == nullptr) return;
+    const std::string n = name;
+    if (n == "shadows") engine->SetShadowMapping(value != 0.0);
+    else if (n == "shadowres") engine->SetShadowMappingOffscreenResolution(static_cast<int>(value));
+    else if (n == "msaa") engine->SetMultiSample(static_cast<int>(value) < 1 ? 1 : static_cast<int>(value));
+    else if (n == "particles") engine->SetParticleDensity(static_cast<float>(value));
+}
 EMSCRIPTEN_KEEPALIVE double acweb_gametime()
 {
     return CRobotMain::GetInstancePointer() != nullptr ? CRobotMain::GetInstancePointer()->AcGameTime() : -1.0;
