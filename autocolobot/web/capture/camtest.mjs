@@ -32,6 +32,7 @@ const seed = Number(args.seed || 1001);
 const [resW, resH] = (args.res || '1280x720').split('x').map(Number);
 const out = path.resolve(args.out);
 fs.mkdirSync(out, { recursive: true });
+const plain = !!args.plain;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const consoleLog = fs.createWriteStream(path.join(out, 'console.log'));
 
@@ -218,14 +219,14 @@ const info = JSON.parse(await ev('JSON.stringify({ renderer: acweb.renderer, qua
 console.log('camtest: renderer ' + info.renderer + ', quality ' + info.quality + ', ' + info.size + ', loaded after ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
 rect = JSON.parse(await ev('(function () { var r = document.getElementById("canvas").getBoundingClientRect(); return JSON.stringify({ x: r.x, y: r.y, width: r.width, height: r.height }); })()'));
 const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
-check('the page has the free camera', info.cam, { button: await ev('document.getElementById("cam").textContent') });
+if (plain && !info.cam) console.log('  info  a page without the free camera (an older build): reference run');
+else check('the page has the free camera', info.cam, { button: await ev('(document.getElementById("cam") || {}).textContent || ""') });
 await drv.mouse('move', cx, cy);
 await drv.mouse('down', cx, cy); await drv.mouse('up', cx, cy);          // a click on the canvas: focus (no camera yet)
 
 // Seek to the first shooters' march (seed 1001: they leave at ~88 game-s, first firefight at 95-104).
 const seekTo = async (t) => { await ev('Module._acweb_speed(8), 1'); await waitFor('acweb.result != null || Module._acweb_gametime() >= ' + t, 'game time ' + t); await ev('Module._acweb_speed(acweb.speed), 1'); };
 await seekTo(Number(args.start || 94));
-const plain = !!args.plain;
 if (!plain) {
 // The camera flies in real time whatever the game's speed: run the game slowly during the checks, so that the
 // first firefight is still on for F and the duel doesn't end under them.
@@ -457,7 +458,7 @@ if (!args['no-end']) {
   }
   await pad(null);
   await sleep(800);
-  end = JSON.parse(await ev('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, state: acweb.state, mode: acweb.cam.mode, frames: acweb.cam.frames })'));
+  end = JSON.parse(await ev('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, state: acweb.state, mode: (acweb.cam || {}).mode, frames: (acweb.cam || {}).frames })'));
   end.referee = (/CBRESULT.*/.exec(fs.readFileSync(path.join(out, 'console.log'), 'utf8')) || [''])[0];
   const wantW = Number(args['expect-winner'] || 1), wantT = Number(args['expect-seconds'] || 280.4);
   check('the duel ends as without the camera (seed ' + seed + ': team ' + wantW + ' by KO at ~' + wantT + ' game-s)',
