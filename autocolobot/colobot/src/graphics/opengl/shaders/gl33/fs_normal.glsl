@@ -258,7 +258,32 @@ void main()
             float clump = LFbm(P.xz * 0.045f);
             float fine = mix(0.5f, LNoise(P.xz * 0.9f) * 0.6f + LNoise(P.xz * 3.7f) * 0.4f, near);
             float slope = 1.0f - normal.y;
-            float grassK = smoothstep(0.04f, 0.20f, albedo.g - max(albedo.r, albedo.b));
+            // Far ground (knob edges): where two grounds meet, the stock tile's border is one motif of teeth and
+            // drips repeated along every ridge. From a distance the tile is blurred inside its cell of the 4 x 4
+            // sheet (6 taps a fifth of a tile out), which leaves a slope from one ground to the other, and the
+            // border is drawn again where that slope crosses a noise laid on the world: an irregular line
+            float farE = smoothstep(110.0f, 320.0f, data.Distance) * uni_Look.w;
+            float edgeN = 0.0f;
+            vec3 blurA = albedo;
+            if (farE > 0.0f && uni_PrimaryTextureEnabled)
+            {
+                vec2 uv = data.TexCoord0, cell = floor(uv * 4.0f) * 0.25f;
+                vec2 lo = cell + 0.006f, hi = cell + 0.244f;
+                vec3 b = albedo;
+                b += textureLod(uni_PrimaryTexture, clamp(uv + vec2( 0.050f,  0.000f), lo, hi), 2.0f).rgb;
+                b += textureLod(uni_PrimaryTexture, clamp(uv + vec2(-0.050f,  0.000f), lo, hi), 2.0f).rgb;
+                b += textureLod(uni_PrimaryTexture, clamp(uv + vec2( 0.025f,  0.043f), lo, hi), 2.0f).rgb;
+                b += textureLod(uni_PrimaryTexture, clamp(uv + vec2(-0.025f,  0.043f), lo, hi), 2.0f).rgb;
+                b += textureLod(uni_PrimaryTexture, clamp(uv + vec2( 0.025f, -0.043f), lo, hi), 2.0f).rgb;
+                b += textureLod(uni_PrimaryTexture, clamp(uv + vec2(-0.025f, -0.043f), lo, hi), 2.0f).rgb;
+                blurA = b * (1.0f / 7.0f);
+                edgeN = (LFbm(P.xz * 0.11f + vec2(P.y * 0.07f, 0.0f)) - 0.5f) * farE;
+            }
+            float lumB = dot(blurA, vec3(0.299f, 0.587f, 0.114f));
+            float greenT = albedo.g - max(albedo.r, albedo.b), greenB = blurA.g - max(blurA.r, blurA.b);
+            // (the blurred border, sharpened again around its middle and moved by the noise)
+            float grassFar = smoothstep(0.085f, 0.125f, greenB + edgeN * 0.16f);
+            float grassK = mix(smoothstep(0.04f, 0.20f, greenT), grassFar, farE);
             // grass: lush, dark and dry patches at three scales instead of one painted green
             vec3 g = mix(vec3(0.11f, 0.26f, 0.06f), vec3(0.29f, 0.49f, 0.11f), smoothstep(0.25f, 0.75f, clump));
             g = mix(g, vec3(0.50f, 0.48f, 0.18f), smoothstep(0.48f, 0.72f, macro) * 0.65f);
@@ -283,6 +308,14 @@ void main()
             // the stock rock is a blurred grey from near: it takes the strata and their colour, keeping its own
             // brightness; the snow stays smooth, with wind drift and a cold tint
             snowK = smoothstep(0.60f, 0.80f, lum) * (1.0f - smoothstep(0.10f, 0.26f, mx - mn));
+            if (farE > 0.0f)
+            {
+                float snowFar = smoothstep(0.62f, 0.68f, lumB + edgeN * 0.38f) * (1.0f - grassFar);
+                // the texel may be the other ground's now: snow is drawn white, rock takes a rock's brightness
+                albedo = mix(albedo, mix(min(albedo, vec3(0.42f, 0.40f, 0.38f)), max(albedo, vec3(0.86f, 0.88f, 0.90f)), snowFar), farE * (1.0f - grassFar));
+                lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
+                snowK = mix(snowK, snowFar, farE);
+            }
             float crack = smoothstep(0.36f, 0.52f, LFbm(vec2(dot(P.xz, vec2(0.8f, -0.6f)) * 0.035f, P.y * 0.22f) + clump * 0.8f));
             // (one 128-pixel stock tile covers a whole terrain square: its highlights and creases would show as
             // orange lines and dark bands across the cliffs, so only part of its brightness and hue is kept)

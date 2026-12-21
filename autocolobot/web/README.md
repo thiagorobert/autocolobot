@@ -335,7 +335,11 @@ with `?variant=` (only their `data.sav` differs).
     brighter than white, never smaller than ~10 pixels, and a light on what is around it (at most ~8 a second per
     target); a blast on land throws 28 sparks on ballistic arcs (`AcDrawSparks`: one draw call, their places follow
     from the blast's age, nothing is simulated).
-    Knobs (`?lk=name:0`): `sky`, `depth`, `ao`, `aoradius`, `dof`, `dofradius`, `fxlights`, `fxsmoke`, `marks`.
+    Far ground (look knob `edges`, 0 = off): the stock tiles draw the border between two grounds as one motif of
+    teeth and drips, repeated along every ridge. Beyond 110 m (full at 320 m) the terrain shader blurs the tile
+    inside its cell of the 4 x 4 sheet (6 more fetches) and draws the border again where that slope crosses a
+    noise laid on the world: snow lies in drifts, grass ends in an irregular line.
+    Knobs (`?lk=name:0`): `sky`, `depth`, `ao`, `aoradius`, `dof`, `dofradius`, `fxlights`, `fxsmoke`, `marks`, `edges`.
   - `?post=2` (look knob `post`, `gl33post.cpp`, `fs_post_*.glsl`): FXAA, bloom, contrast curve, split toning, vignette,
     dither. 1 = grade + vignette only, 0 = off (the low preset). `?lk=name:value,...` sets the other knobs
     (`graphics/engine/look.h`); `Module.ccall('acweb_look', null, ['string', 'number'], [name, value])` at run time.

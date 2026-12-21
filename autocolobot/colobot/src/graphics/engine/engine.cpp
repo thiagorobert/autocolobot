@@ -3352,7 +3352,7 @@ void CEngine::Draw3DScene()
     // Look 2 (2026-12-20): z = the game time (foam, caustics, ripples); uni_LookEnv = the water level; uni_LookSun =
     // the direction to the sun (the shadow map's light).
     const float lookTime = CRobotMain::GetInstancePointer()->GetGameTime();
-    m_device->SetLookParam("uni_Look", lookLevel, 1.0f, lookTime, 0.0f);
+    m_device->SetLookParam("uni_Look", lookLevel, 1.0f, lookTime, LookGet("edges", 1.0f));   // w: far ground edges redrawn (fs_normal.glsl)
     // (z = the brightest value the scene target holds: 1 for RGBA8, more for an HDR target; see UseMSAA)
     m_device->SetLookParam("uni_LookEnv", m_water->GetLevel(), m_water->GetLevel() > 0.01f ? 1.0f : 0.0f, m_lookHdr != 0 ? 16.0f : 1.0f, m_lookHdr == 1 ? 1.0f : 0.0f);
     {
