@@ -7,7 +7,7 @@
 //   node capture.mjs --site <built site dir> --out <dir> [--shots shots-duel.json] [--seed N] [--res 1920x1080]
 //                    [--query 'quality=high&foo=1'] [--fps 20:60] [--to-end] [--discover files.txt]
 //                    [--chrome <binary>] [--angle gl-egl|gl|vulkan|swiftshader] [--chrome-flags '...'] [--timeout 600]
-//                    [--seek 8] [--label text]
+//                    [--seek 8] [--label text] [--dump-frames frames.json] [--no-shots] [--pin ex,ey,ez,lx,ly,lz] [--gl-stats]
 //
 //   --angle     ANGLE backend (default gl-egl: the GPU through EGL, the fastest headless path here, RTX 3090: frame time
 //               = the engine's own CPU time. vulkan also uses the GPU but headless Chrome then spends ~25 ms per
@@ -37,7 +37,7 @@ for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (!a.startsWith('--')) { console.error('unexpected argument ' + a); process.exit(2); }
   const k = a.slice(2);
-  if (['to-end'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
+  if (['to-end', 'no-shots', 'gl-stats'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
 }
 if (!args.site || !args.out) { console.error('usage: capture.mjs --site <dir> --out <dir> [options] (see the header)'); process.exit(2); }
 const spec = JSON.parse(fs.readFileSync(args.shots || path.join(HERE, 'shots-duel.json'), 'utf8'));
@@ -182,9 +182,45 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
         const fr = window.__cap.frames;
         if (window.__cap.lastT === t && fr.length) { fr[fr.length - 1][3] += c1 - c0; return; }
         window.__cap.lastT = t;
+        if (window.__cap.gl && a && a.levelLoaded && a.frozenAt == null && !window.__cap.seeking) window.__cap.glFrames = (window.__cap.glFrames || 0) + 1;
         if (a && a.levelLoaded && m && m._acweb_gametime) fr.push([c1, a.frozenAt == null && !window.__cap.seeking ? 0 : 1, m._acweb_gametime(), c1 - c0]);
       });
     };
+    // --gl-stats: what the engine sends to WebGL per frame (calls and amounts: vertices, bytes), outside the seeking
+    if (${args['gl-stats'] ? 'true' : 'false'}) {
+      const st = window.__cap.gl = {}, P = WebGL2RenderingContext.prototype;
+      const on = function () { const a = window.acweb; return a && a.levelLoaded && a.frozenAt == null && !window.__cap.seeking; };
+      const wrap = function (obj, name, amount) {
+        const f = obj[name];
+        if (typeof f !== 'function') return;
+        obj[name] = function () {
+          if (on()) { const e = st[name] || (st[name] = [0, 0]); e[0]++; if (amount) e[1] += amount.apply(null, arguments) || 0; }
+          return f.apply(this, arguments);
+        };
+      };
+      const bytes = function (t, d, u, so, len) { return typeof d === 'number' ? d : len || (d && d.byteLength) || 0; };
+      const hist = window.__cap.glHist = {};     // drawArrays by "mode:vertex count"
+      wrap(P, 'drawArrays', function (m, f, c) { const k = m + ':' + c; hist[k] = (hist[k] || 0) + 1; return c; });
+      wrap(P, 'drawElements', function (m, c) { return c; });
+      wrap(P, 'drawArraysInstanced', function (m, f, c, n) { return c * n; });
+      wrap(P, 'drawElementsInstanced', function (m, c, t, o, n) { return c * n; });
+      wrap(P, 'bufferData', bytes);
+      wrap(P, 'bufferSubData', function (t, o, d, so, len) { return len || (d && d.byteLength) || 0; });
+      for (const n of ['texImage2D', 'texSubImage2D', 'clear', 'useProgram', 'bindFramebuffer', 'blitFramebuffer', 'readPixels', 'getError', 'getParameter',
+                       'finish', 'flush', 'bindTexture', 'bindVertexArray', 'uniform1i', 'uniform1f', 'uniform2fv', 'uniform3fv', 'uniform4f', 'uniform4fv', 'uniformMatrix4fv',
+                       'enable', 'disable', 'viewport', 'generateMipmap', 'isEnabled']) wrap(P, n);
+      const getExt = P.getExtension;
+      P.getExtension = function (name) {
+        const e = getExt.apply(this, arguments);
+        if (e && name === 'WEBGL_multi_draw' && !e.__capWrapped) {
+          e.__capWrapped = true;
+          const sum = function (list, off, n) { let t = 0; for (let i = 0; i < n; i++) t += list[off + i]; return t; };
+          wrap(e, 'multiDrawArraysWEBGL', function (m, firsts, fo, counts, co, n) { return sum(counts, co, n); });
+          wrap(e, 'multiDrawElementsWEBGL', function (m, counts, co, t, offs, oo, n) { return sum(counts, co, n); });
+        }
+        return e;
+      };
+    }
     let mod;
     Object.defineProperty(window, 'Module', { configurable: true, enumerable: true,
       get: function () { return mod; },
@@ -210,7 +246,7 @@ if (/swiftshader|llvmpipe/i.test(page.renderer) && angle !== 'swiftshader') cons
 // At one freeze the director's own view comes first: the engine's director doesn't run while frozen, so after a
 // pinned view the camera would stay where the pin left it.
 const isDirector = (x) => (x.cam && x.cam.director ? 0 : 1);
-const shots = (spec.shots || []).slice().sort((a, b) => a.t - b.t || isDirector(a) - isDirector(b));
+const shots = (args['no-shots'] ? [] : spec.shots || []).slice().sort((a, b) => a.t - b.t || isDirector(a) - isDirector(b));
 const D = Math.PI / 180;
 function cameraFor(shot, objects) {
   const c = shot.cam || {};
@@ -248,6 +284,8 @@ await evaluate(`(function () {
     window.__cap.seeking = !inWin;
   }, 20);
   return 1; })()`);
+// --pin ex,ey,ez,lx,ly,lz: the camera stays there for the whole run (metres), e.g. to time one view
+if (args.pin) await evaluate('__capModule._acweb_camera(1,' + args.pin.split(',').map(Number).join(',') + '); 1');
 const results = [];
 const rect = JSON.parse(await evaluate('(function () { var r = document.getElementById("canvas").getBoundingClientRect(); return JSON.stringify({ x: r.x, y: r.y, width: r.width, height: r.height }); })()'));
 let i = 0;
@@ -277,6 +315,7 @@ await evaluate('acweb.frozenAt = null; __capModule._acweb_freeze(0); 1');
 const until = args['to-end'] ? Infinity : (fpsWin ? fpsWin[1] : 0);
 await waitFor('acweb.result != null || __capModule._acweb_gametime() >= ' + (until === Infinity ? '1e12' : until + 0.5), 'the end of the run');
 const fr = JSON.parse(await evaluate('JSON.stringify(__cap.frames)'));
+if (args['dump-frames']) fs.writeFileSync(args['dump-frames'], JSON.stringify(fr));   // [time ms, frozen/seeking, game-s, callback ms] per frame
 let fps = null;
 if (fpsWin) {
   const dts = [];
@@ -289,9 +328,22 @@ if (fpsWin) {
   const q = (p) => dts.length ? dts[Math.min(dts.length - 1, Math.floor(p * dts.length))] : NaN;
   const cpu = fr.filter((f) => !f[1] && f[2] >= fpsWin[0] && f[2] <= fpsWin[1]).map((f) => f[3]).sort((x, y) => x - y);
   const r1 = (x) => Math.round(x * 10) / 10;
-  fps = { window: fpsWin, frames: dts.length, medianFps: r1(1000 / q(0.5)), p5Fps: r1(1000 / q(0.95)), p1Fps: r1(1000 / q(0.99)),
+  const total = dts.reduce((x, y) => x + y, 0);
+  // meanFps = frames per second of wall time: the honest figure on a software renderer, where most frames return at
+  // once (the GL commands are queued) and every few block for the lot, so the median flatters it
+  fps = { window: fpsWin, frames: dts.length, meanFps: r1(1000 * dts.length / Math.max(total, 1e-6)), medianFps: r1(1000 / q(0.5)), p5Fps: r1(1000 / q(0.95)), p1Fps: r1(1000 / q(0.99)),
           medianMs: Math.round(q(0.5) * 100) / 100, p95Ms: Math.round(q(0.95) * 100) / 100, maxMs: r1(dts[dts.length - 1]),
           cpuMedianMs: Math.round((cpu[Math.floor(cpu.length / 2)] || 0) * 100) / 100, speed: page.speed };
+}
+let glStats = null;
+if (args['gl-stats']) {
+  const g = JSON.parse(await evaluate('JSON.stringify({ gl: __cap.gl, n: __cap.glFrames || 0 })'));
+  glStats = { frames: g.n, perFrame: {} };
+  for (const [k, v] of Object.entries(g.gl)) glStats.perFrame[k] = [Math.round(v[0] / Math.max(g.n, 1) * 10) / 10, Math.round(v[1] / Math.max(g.n, 1))];
+  const hist = Object.entries(JSON.parse(await evaluate('JSON.stringify(__cap.glHist)'))).map(([k, v]) => [k, Math.round(v / Math.max(g.n, 1) * 10) / 10]).sort((x, y) => y[1] - x[1]);
+  glStats.drawArraysByModeAndCount = hist.slice(0, 25);
+  console.log('capture: drawArrays per frame by mode:vertices (top 25 of ' + hist.length + '): ' + hist.slice(0, 25).map((h) => h[0] + ' x' + h[1]).join(', '));
+  console.log('capture: WebGL per frame [calls, amount] over ' + g.n + ' frames: ' + JSON.stringify(glStats.perFrame));
 }
 const end = JSON.parse(await evaluate('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, rtf: acweb.rtf, state: acweb.state })'));
 if (args.discover) {
@@ -301,10 +353,10 @@ if (args.discover) {
 }
 const build = page.build || {};
 const summary = { label: args.label || null, url, seed, res: resW + 'x' + resH, angle, renderer: page.renderer, quality: page.quality, mode: page.mode,
-                  variant: page.variant, speed: page.speed, commit: build.commit, dirty: build.dirty, wireMB: build.wireMB, sizes: build.sizes,
+                  variant: page.variant, speed: page.speed, glStats, commit: build.commit, dirty: build.dirty, wireMB: build.wireMB, sizes: build.sizes,
                   fps, loadavg: os.loadavg().map((x) => Math.round(x * 100) / 100), shots: results, end, wallSeconds: Math.round((Date.now() - t0) / 100) / 10 };
 fs.writeFileSync(path.join(out, 'capture.json'), JSON.stringify(summary, null, 1));
-console.log('capture: ' + (fps ? 'fps median ' + fps.medianFps + ', 5th percentile ' + fps.p5Fps + ' (' + fps.frames + ' frames, game-s ' + fpsWin.join('-') + ', ' + resW + 'x' + resH + ', uncapped)' : 'no fps window')
+console.log('capture: ' + (fps ? 'fps median ' + fps.medianFps + ', mean ' + fps.meanFps + ', 5th percentile ' + fps.p5Fps + ' (' + fps.frames + ' frames, game-s ' + fpsWin.join('-') + ', ' + resW + 'x' + resH + ', uncapped)' : 'no fps window')
   + '; wire ' + (build.wireMB || '?') + ' MB; ' + results.length + ' shots; ' + summary.wallSeconds + ' s');
 consoleLog.end();
 cleanup();

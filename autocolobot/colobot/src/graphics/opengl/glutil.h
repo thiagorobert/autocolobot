@@ -97,7 +97,8 @@ GLenum TranslateType(Type type);
 
 std::string GetLastShaderError();
 
-GLint LoadShader(GLint type, const char* filename);
+//! Autocolobot: \a defines ("#define A 1\n...") go in right after the source's #version line
+GLint LoadShader(GLint type, const char* filename, const char* defines = nullptr);
 
 GLint LinkProgram(int count, GLint shaders[]);
 

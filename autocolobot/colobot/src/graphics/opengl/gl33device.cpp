@@ -29,6 +29,7 @@
 #include "graphics/core/light.h"
 
 #include "graphics/engine/engine.h"
+#include "graphics/engine/look.h"
 
 #include "graphics/opengl/glframebuffer.h"
 
@@ -308,8 +309,15 @@ bool CGL33Device::Create()
     GLint shaders[2];
     char filename[64];
 
+    // Autocolobot (2026-12-21): the look code the program is compiled with (look knobs "shadermax", default 2 = all
+    // of it, and "lite" = lit per vertex, no shadow map code): a software renderer pays for every branch, taken or not.
+    char defines[96];
+    snprintf(defines, sizeof(defines), "#define LOOK_MAX %d\n%s", static_cast<int>(LookGet("shadermax", 2.0f)),
+             LookGet("lite", 0.0f) > 0.5f ? "#define LOOK_LITE 1\n" : "");
+    GetLogger()->Info("Normal shader: look code up to level %d%s\n", static_cast<int>(LookGet("shadermax", 2.0f)),
+                      LookGet("lite", 0.0f) > 0.5f ? ", lite (lit per vertex, no shadow map)" : "");
     strcpy(filename, "shaders/gl33/vs_normal.glsl");
-    shaders[0] = LoadShader(GL_VERTEX_SHADER, filename);
+    shaders[0] = LoadShader(GL_VERTEX_SHADER, filename, defines);
     if (shaders[0] == 0)
     {
         m_errorMessage = GetLastShaderError();
@@ -318,7 +326,7 @@ bool CGL33Device::Create()
     }
 
     strcpy(filename, "shaders/gl33/fs_normal.glsl");
-    shaders[1] = LoadShader(GL_FRAGMENT_SHADER, filename);
+    shaders[1] = LoadShader(GL_FRAGMENT_SHADER, filename, defines);
     if (shaders[1] == 0)
     {
         m_errorMessage = GetLastShaderError();

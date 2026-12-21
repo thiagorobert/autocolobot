@@ -22,6 +22,14 @@
 
 #define CONFIG_QUALITY_SHADOWS 1
 
+// Autocolobot (2026-12-21): what the device compiles in (CGL33Device::Create puts the #defines after the #version
+// line; look knobs "shadermax" and "lite"). LOOK_MAX = the highest look level this program can draw: a software
+// renderer (SwiftShader) pays for every branch of a shader, taken or not, so the page's low preset compiles the
+// look's code out (see autocolobot/web/README.md). LOOK_LITE = lit per vertex (vs_normal.glsl), no shadow map.
+#ifndef LOOK_MAX
+#define LOOK_MAX 2
+#endif
+
 uniform sampler2D uni_PrimaryTexture;
 uniform sampler2D uni_SecondaryTexture;
 uniform sampler2DShadow uni_ShadowTexture;
@@ -84,6 +92,7 @@ const vec3 LOOK_SHADOW_TINT = vec3(0.74, 0.84, 1.06);    // shadows lean blue
 
 out vec4 out_FragColor;
 
+#if LOOK_MAX >= 2
 // ---- Autocolobot look 2 (2026-12-20; uni_Look.x >= 2): procedural terrain detail, shoreline, water, physically
 // based object shading with sky reflections. Distances are engine units (4 units = 1 m).
 uniform vec4 uni_LookEnv;   // x = water level, y = 1 when the level has water
@@ -181,6 +190,7 @@ vec3 LUnderwater(vec3 c, vec3 P, float t, float k)
     c = mix(vec3(0.03f, 0.23f, 0.31f), c, exp(-d * vec3(0.15f, 0.065f, 0.055f)));
     return c;
 }
+#endif
 
 void main()
 {
@@ -194,6 +204,7 @@ void main()
     float ao = 1.0f, metal = 0.0f, rough = 0.6f, foam = 0.0f;
     float lookT = uni_Look.z;
 
+#if LOOK_MAX >= 2
     if (look2 && uni_LightCount > 0 && (kind == 1 || kind == 2))
     {
         own = true;
@@ -275,13 +286,19 @@ void main()
             if (uni_SecondaryTextureEnabled) ao = dot(texture(uni_SecondaryTexture, data.TexCoord1).rgb, vec3(0.3333f));
         }
     }
+#endif
 
+#ifdef LOOK_LITE
+    // lit per vertex (vs_normal.glsl)
+    if (uni_LightCount > 0) color = vec4(min(vec3(1.0f), data.LightColor.rgb), 1.0f);
+#else
     if (uni_LightCount > 0)
     {
         vec4 ambient = vec4(0.0f);
         vec4 diffuse = vec4(0.0f);
         vec4 specular = vec4(0.0f);
 
+#if LOOK_MAX >= 1
         bool look = uni_Look.x > 0.5f;
         vec3 lookNeg = vec3(0.0f);       // the scene's negative ("shading") lights, kept apart
         vec3 lookSpec = vec3(0.0f);
@@ -307,6 +324,9 @@ void main()
                 lookSpec += pow(max(dot(normal, H), 0.0f), 48.0f) * step(0.0f, nl) * d;
             }
         }
+#else
+        const bool look = false;
+#endif
 
         for (int i = 0; i < uni_LightCount && !look; i++)
         {
@@ -336,6 +356,7 @@ void main()
                    + textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2( 0,-1));
             value = value * (1.0f / 5.0f);
 #endif
+#if LOOK_MAX >= 1
             if (uni_Look.x > 0.5f)
             {
                 // Autocolobot look: a wider, softer penumbra (4 more taps at 2 texels on the diagonals)
@@ -345,6 +366,7 @@ void main()
                            + textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2(-2,-2));
                 value = (value * 5.0f + wide) * (1.0f / 9.0f);
             }
+#endif
 #ifdef GL_ES
             // Autocolobot web: WebGL 2 has no CLAMP_TO_BORDER, so the shadow map is clamped to its
             // edge; outside the map count as lit, as the native white border does.
@@ -358,6 +380,7 @@ void main()
         vec4 result = uni_AmbientColor * (ambient + uni_GlobalAmbient)
                 + uni_DiffuseColor * diffuse * shadow
                 + uni_SpecularColor * specular * shadow;
+#if LOOK_MAX >= 1
         if (look)
         {
             // Hemisphere ambient (sky above, ground bounce below); a warm key light against cool shadows; the
@@ -382,6 +405,7 @@ void main()
                 sum = max(sum, uni_DiffuseColor.rgb * 0.20f * hemi);
             }
             result = vec4(sum, 1.0f);
+#if LOOK_MAX >= 2
             if (own)
             {
                 vec3 irr = amb * ao + uni_DiffuseColor.rgb * lit * shade;
@@ -414,10 +438,13 @@ void main()
                 c = LUnderwater(c, data.WorldPos, lookT, kind == 2 ? 0.45f : 1.0f);
                 result = vec4(c, 1.0f);
             }
+#endif
         }
+#endif
 
         color = vec4(min(vec3(1.0f), result.rgb), 1.0f);
     }
+#endif
 
     if (own)
     {
@@ -445,6 +472,7 @@ void main()
     if (own)
     {
     }
+#if LOOK_MAX >= 2
     else if (uni_Look.x > 1.5f && kind == 3)
     {
         // Look 2, water: blended by alpha (water.cpp). Clear looking down (the ground under it carries the depth
@@ -480,6 +508,8 @@ void main()
             color.a = max(color.a, edge * 0.8f) * smoothstep(0.0f, 0.5f, thick);
         }
     }
+#endif
+#if LOOK_MAX >= 1
     else if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 1.5f)
     {
         // Autocolobot look, terrain: the stock grass is a neon green. Less saturation, a warmer hue, and broad
@@ -518,6 +548,7 @@ void main()
         float haze = 1.0f - exp(-data.Distance * 0.00042f);
         color.rgb = mix(color.rgb, vec3(0.78f, 0.80f, 0.90f), haze * 0.55f);
     }
+#endif
     if (uni_FogEnabled)
     {
         float interpolate = (data.Distance - uni_FogRange.x) / (uni_FogRange.y - uni_FogRange.x);
@@ -527,6 +558,7 @@ void main()
         color = mix(color, fogColor, clamp(interpolate, 0.0f, 1.0f));
     }
 
+#if LOOK_MAX >= 2
     if (uni_Look.x > 1.5f && kind == 5)
     {
         // Look 2, an explosion's blast (CParticle::AcDrawBlast; w = its progress): a white-hot flash with rays for
@@ -568,6 +600,7 @@ void main()
         if (uni_TextureMixMode != 0) color.rgb *= soft;
         else color.a *= soft;
     }
+#endif
 
     if (uni_AlphaTestEnabled)
     {

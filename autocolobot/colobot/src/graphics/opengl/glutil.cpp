@@ -486,7 +486,7 @@ std::string GetLastShaderError()
     return lastShaderError;
 }
 
-GLint LoadShader(GLint type, const char* filename)
+GLint LoadShader(GLint type, const char* filename, const char* defines)
 {
     PHYSFS_file *file = PHYSFS_openRead(filename);
     if (file == nullptr)
@@ -504,6 +504,17 @@ GLint LoadShader(GLint type, const char* filename)
     PHYSFS_close(file);
 
     GLuint shader = glCreateShader(type);
+    // Autocolobot: the caller's #defines, after the #version line (which must stay the first directive)
+    const char* version = (defines != nullptr && *defines != 0) ? strstr(source, "#version") : nullptr;
+    const char* versionEnd = (version != nullptr) ? strchr(version, '\n') : nullptr;
+    if (versionEnd != nullptr)
+    {
+        const GLchar* parts[] = { source, defines, versionEnd + 1 };
+        const GLint lengths[] = { static_cast<GLint>(versionEnd + 1 - source), static_cast<GLint>(strlen(defines)),
+                                  static_cast<GLint>(strlen(versionEnd + 1)) };
+        glShaderSource(shader, 3, parts, lengths);
+    }
+    else
     glShaderSource(shader, 1, const_cast<const GLchar**>(sources), nullptr);
     glCompileShader(shader);
 

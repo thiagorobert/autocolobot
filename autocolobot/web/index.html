@@ -527,7 +527,10 @@
       // Post-processing (look knob "post"): 0 = off, 1 = grade + vignette, 2 = + FXAA and bloom. Duel: 2, low preset 0.
       // ?lk=name:value,... sets any other look knob (graphics/engine/look.h: bloom, contrast, saturation, vignette, ...).
       acweb.post = params.has('post') ? num('post', 2, 0, 2) : (duel && !low ? 2 : 0);
-      const knobs = ['post=' + acweb.post];
+      // The normal shader is compiled with the look's code only up to the level in use ("shadermax"), and on the low
+      // preset it lights per vertex ("lite"): a software renderer pays for every branch of a shader, taken or not
+      // (SwiftShader, 640x360, 12 cores: 5 fps with all of it, 30 with this).
+      const knobs = ['post=' + acweb.post, 'shadermax=' + Math.min(acweb.look, 2), 'lite=' + (low ? 1 : 0)];
       for (const kv of (params.get('lk') || '').split(',')) {
         const m2 = /^([a-z]+):(-?[\d.]+)$/.exec(kv);
         if (m2) knobs.push(m2[1] + '=' + m2[2]);

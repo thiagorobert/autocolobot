@@ -607,6 +607,14 @@ bool CTerrain::CreateMosaic(int ox, int oy, int step, int objRank,
 
     Math::Point uv;
 
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web (2026-12-21): the squares of this patch that share their textures also go into one strip
+    // (joined the same way; every square's strip has an even vertex count). A texture square is 2 x 2 bricks on the
+    // maps that use terrain materials, so the per-square strips were still ~1,700 of the duel's ~1,900 draws per
+    // frame, each 12 triangles: what a software renderer and a slow CPU pay for is the calls, not the triangles.
+    std::vector<std::pair<std::pair<std::string, std::string>, EngineBaseObjDataTier>> perTexture;
+#endif
+
     for (int my = 0; my < m_textureSubdivCount; my++)
     {
         for (int mx = 0; mx < m_textureSubdivCount; mx++)
@@ -755,10 +763,27 @@ bool CTerrain::CreateMosaic(int ox, int oy, int step, int objRank,
             }
 #ifdef __EMSCRIPTEN__
             if (!merged.vertices.empty())
-                m_engine->AddBaseObjQuick(baseObjRank, merged, texName1, texName2, true);
+            {
+                auto key = std::make_pair(texName1, texName2);
+                auto it = perTexture.begin();
+                while (it != perTexture.end() && it->first != key) ++it;
+                if (it == perTexture.end())
+                    perTexture.emplace_back(key, std::move(merged));
+                else
+                {
+                    auto& all = it->second.vertices;
+                    all.push_back(all.back());
+                    all.push_back(merged.vertices.front());
+                    all.insert(all.end(), merged.vertices.begin(), merged.vertices.end());
+                }
+            }
 #endif
         }
     }
+#ifdef __EMSCRIPTEN__
+    for (auto& t : perTexture)
+        m_engine->AddBaseObjQuick(baseObjRank, t.second, t.first.first, t.first.second, true);
+#endif
 
     Math::Matrix transform;
     transform.LoadIdentity();
