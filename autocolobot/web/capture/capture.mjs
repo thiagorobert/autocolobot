@@ -8,6 +8,7 @@
 //                    [--query 'quality=high&foo=1'] [--fps 20:60] [--to-end] [--discover files.txt]
 //                    [--chrome <binary>] [--angle gl-egl|gl|vulkan|swiftshader] [--chrome-flags '...'] [--timeout 600]
 //                    [--seek 8] [--label text] [--dump-frames frames.json] [--no-shots] [--pin ex,ey,ez,lx,ly,lz] [--gl-stats]
+//                    [--fill] [--cpu-throttle N]
 //
 //   --angle     ANGLE backend (default gl-egl: the GPU through EGL, the fastest headless path here, RTX 3090: frame time
 //               = the engine's own CPU time. vulkan also uses the GPU but headless Chrome then spends ~25 ms per
@@ -37,7 +38,7 @@ for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (!a.startsWith('--')) { console.error('unexpected argument ' + a); process.exit(2); }
   const k = a.slice(2);
-  if (['to-end', 'no-shots', 'gl-stats'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
+  if (['to-end', 'no-shots', 'gl-stats', 'fill'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
 }
 if (!args.site || !args.out) { console.error('usage: capture.mjs --site <dir> --out <dir> [options] (see the header)'); process.exit(2); }
 const spec = JSON.parse(fs.readFileSync(args.shots || path.join(HERE, 'shots-duel.json'), 'utf8'));
@@ -233,7 +234,10 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
       } });
   })();` });
 
-const url = 'http://127.0.0.1:' + port + '/?seed=' + seed + '&res=' + resW + 'x' + resH + (query ? '&' + query : '');
+// --fill: no fixed resolution; the page sizes the canvas to the window (--res + its status line), as for a visitor,
+// so its render scale and automatic quality are free to act. --cpu-throttle N: the page's thread runs N times slower.
+const url = 'http://127.0.0.1:' + port + '/?seed=' + seed + (args.fill ? '' : '&res=' + resW + 'x' + resH) + (query ? '&' + query : '');
+if (args['cpu-throttle']) await cdp('Emulation.setCPUThrottlingRate', { rate: Number(args['cpu-throttle']) });
 console.log('capture: ' + url + ' -> ' + out);
 await cdp('Page.navigate', { url });
 await waitFor('window.acweb && window.acweb.levelLoaded', 'the level to load', 180);
@@ -345,7 +349,8 @@ if (args['gl-stats']) {
   console.log('capture: drawArrays per frame by mode:vertices (top 25 of ' + hist.length + '): ' + hist.slice(0, 25).map((h) => h[0] + ' x' + h[1]).join(', '));
   console.log('capture: WebGL per frame [calls, amount] over ' + g.n + ' frames: ' + JSON.stringify(glStats.perFrame));
 }
-const end = JSON.parse(await evaluate('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, rtf: acweb.rtf, state: acweb.state })'));
+const end = JSON.parse(await evaluate('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, rtf: acweb.rtf, state: acweb.state, size: acweb.size, scale: acweb.scale, look: acweb.look, post: acweb.post, autoQuality: acweb.autoQuality })'));
+if (end.autoQuality && end.autoQuality.length) console.log('capture: auto quality steps: ' + end.autoQuality.map((q) => q.step + ' (at ' + q.frameMs + ' ms)').join('; ') + ' -> ' + end.size);
 if (args.discover) {
   const opened = Object.keys(JSON.parse(await evaluate('JSON.stringify(__cap.opened)'))).filter((p) => p.startsWith('/data/')).map((p) => p.slice(6)).sort();
   fs.writeFileSync(args.discover, opened.join('\n') + '\n');

@@ -34,8 +34,12 @@
     speed=<f>        battle game speed (default 4, duel 2; with step=auto 2 on the low preset; COLOBOT_SPEED)
     quality=auto|low|high  settings preset (default auto: low on a software renderer such as
                      SwiftShader or llvmpipe, i.e. no GPU, where the high preset runs at ~3 fps). Duel, auto: the
-                     page also watches the frame time and steps the post-processing down (2 -> 1 -> 0) while the
-                     frame rate stays under 40 (acweb.autoQuality lists the steps); quality=high never steps down
+                     page also watches the frame time and, while the frame rate stays under 40, steps down a ladder:
+                     resolution 75 % -> no ambient occlusion / depth of field -> resolution 50 % -> look 1 ->
+                     resolution 35 %, no post-processing (low preset: resolution 75 / 60 / 50 %);
+                     acweb.autoQuality lists the steps taken; quality=high or low never steps
+    scale=<f>        render scale, 0.2..1 (default 1): the game is drawn at this fraction of the canvas size per axis
+                     and stretched (the automatic quality's first tool; given here, it stays as given)
     res=WxH          fixed game resolution in device pixels (default: the canvas size x devicePixelRatio)
     maxpx=<n>        cap on width x height in fill mode (default 3686400 = 2560x1440; low: 640x360)
     shadows=0|1      dynamic shadows (default 1; low: 0)
@@ -271,11 +275,15 @@
   // Resolution: fixed (?res=WxH) or the canvas's CSS size x devicePixelRatio, capped at maxpx pixels.
   const fixedRes = /^\d+x\d+$/.test(params.get('res') || '') ? params.get('res').split('x').map(Number) : null;
   const maxPixels = num('maxpx', low ? 640 * 360 : 2560 * 1440, 320 * 240, 7680 * 4320);
+  // The render scale (?scale=, and the duel's automatic quality): the game is drawn at this fraction of the size
+  // above, per axis, and the browser stretches the canvas over the same area.
+  acweb.scale = num('scale', 1, 0.2, 1);
   function wantedSize() {
     if (fixedRes) return fixedRes;
     const r = canvas.getBoundingClientRect();
     let scale = window.devicePixelRatio || 1;
     if (r.width * r.height * scale * scale > maxPixels) scale = Math.sqrt(maxPixels / (r.width * r.height));
+    scale *= acweb.scale;
     return [Math.max(64, Math.round(r.width * scale)), Math.max(64, Math.round(r.height * scale))];
   }
   if (fixedRes) {
@@ -644,27 +652,70 @@
   };
   window.addEventListener('error', function (e) { setStatus('Error: ' + e.message); });
 
-  // Duel, quality=auto: step the post-processing down while the machine can't hold 40 fps. Windows of 90 frames
-  // (the first one is skipped: shaders compile); two slow windows in a row = one step (post 2 -> 1 -> 0).
+  // Duel, quality=auto: step the quality down while the machine can't hold 40 fps (28 on the low preset; never back
+  // up: no see-sawing).
+  // Windows of 60 frames (the first one is skipped: shaders compile); two slow windows in a row = one step of the
+  // ladder below. Resolution goes first: a weak GPU is bound by the pixels it shades, and 75 % per axis (56 % of the
+  // pixels) is hard to see behind the anti-aliasing; then the costly extras, then more resolution, then round 1's
+  // look, which needs about half the GPU time per pixel. The low preset (no GPU) only has resolution to give.
+  // A knob the URL sets (?scale=, ?post=, ?look=, ?lk=) is left alone; ?quality=low|high switches the ladder off.
   acweb.autoQuality = [];
   function watchFrameTime() {
-    if (params.has('quality') || params.has('post')) return;
-    let last = performance.now(), n = 0, sum = 0, slow = 0, windows = 0;
+    if (params.has('quality')) return;
+    const look = function (name, value) { if (Module._acweb_look) Module.ccall('acweb_look', null, ['string', 'number'], [name, value]); };
+    const scale = function (f) { if (fixedRes || params.has('scale')) return false; acweb.scale = f; onResize(); return true; };
+    const knob = function (name) { return params.has(name) || new RegExp('(^|,)' + name + ':').test(params.get('lk') || ''); };
+    const ladder = low ? [
+      ['resolution 75%', function () { return scale(0.75); }],
+      ['resolution 60%', function () { return scale(0.6); }],
+      ['resolution 50%', function () { return scale(0.5); }],
+    ] : [
+      ['resolution 75%', function () { return scale(0.75); }],
+      ['no ambient occlusion, no depth of field', function () {
+        if (acweb.post < 2 || acweb.look < 2 || (knob('ao') && knob('dof'))) return false;
+        if (!knob('ao')) look('ao', 0);
+        if (!knob('dof')) look('dof', 0);
+        return true; }],
+      ['resolution 50%', function () { return scale(0.5); }],
+      ['the simpler look', function () {
+        if (acweb.look < 2 || knob('look') || knob('post')) return false;
+        acweb.look = 1; acweb.post = 1;
+        look('look', 1); look('post', 1);
+        return true; }],
+      ['resolution 35%, no post-processing', function () {
+        const a = scale(0.35), b = !knob('post') && acweb.post > 0;
+        if (b) { acweb.post = 0; look('post', 0); }
+        return a || b; }],
+    ];
+    const slowMs = low ? 36 : 25;     // under 40 fps with a GPU; without one the aim is ~30, at a size still worth watching
+    let last = performance.now(), n = 0, sum = 0, slow = 0, windows = 0, next = 0, before = null;
     (function tick(now) {
-      if (acweb.result || !acweb.post) return;
+      if (acweb.result || next >= ladder.length) return;
       const dt = now - last;
       last = now;
-      if (!acweb.paused && dt < 500) { n++; sum += dt; }
-      if (n >= 90) {
+      if (!acweb.paused && !document.hidden && dt < 1000) { n++; sum += dt; }
+      if (n >= 60) {
         const ms = sum / n;
         n = 0; sum = 0;
-        if (windows++ > 0) slow = ms > 25 ? slow + 1 : 0;
-        if (slow >= 2 && Module._acweb_look) {
+        if (windows++ > 0) slow = ms > slowMs ? slow + 1 : 0;
+        if (slow >= 2) {
           slow = 0;
-          acweb.post--;
-          Module.ccall('acweb_look', null, ['string', 'number'], ['post', acweb.post]);
-          acweb.autoQuality.push({ post: acweb.post, frameMs: Math.round(ms * 10) / 10 });
-          addLog('auto quality: ' + ms.toFixed(1) + ' ms per frame, post-processing -> ' + acweb.post);
+          windows = 0;      // the next window has the change itself in it (a resize): skip it
+          // A resolution step that gained under 5 %: pixels are not what is slow here (a slow CPU, or a software
+          // renderer bound by the scene's geometry). Take it back and stop.
+          if (before && before.scale !== acweb.scale && ms > before.ms * 0.95) {
+            scale(before.scale);
+            acweb.autoQuality.push({ step: 'resolution back to ' + Math.round(before.scale * 100) + '% (no gain), done', frameMs: Math.round(ms * 10) / 10, post: acweb.post, look: acweb.look, scale: acweb.scale });
+            addLog('auto quality: ' + ms.toFixed(1) + ' ms per frame, no gain from the last resolution step: taken back');
+            return;
+          }
+          before = { ms: ms, scale: acweb.scale };
+          while (next < ladder.length && !ladder[next][1]()) next++;
+          if (next < ladder.length) {
+            acweb.autoQuality.push({ step: ladder[next][0], frameMs: Math.round(ms * 10) / 10, post: acweb.post, look: acweb.look, scale: acweb.scale });
+            addLog('auto quality: ' + ms.toFixed(1) + ' ms per frame -> ' + ladder[next][0]);
+            next++;
+          }
         }
       }
       requestAnimationFrame(tick);
