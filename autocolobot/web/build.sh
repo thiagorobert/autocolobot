@@ -30,6 +30,7 @@
 #   JOBS       parallel compile jobs (default 4); everything runs under nice -n 19
 #   BUILD_TYPE CMake build type (default Release)
 #   STAGE_ALL  1 = stage the whole data dir instead of the manifest subset (to find missing files)
+#   OPT_TEXTURES  0 = leave the duel pack's textures as they are (default 1: opt_textures.py, needs Pillow)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -210,6 +211,8 @@ build_duel_data() {
   fi
   python3 "$HERE/gl33_to_es3.py" "$ENGINE_SRC/src/graphics/opengl/shaders/gl33" "$data/shaders/gl33"
   install_duel "$DUEL_VARIANT" "$data"
+  # The big opaque textures as 256-colour PNGs: ~2.9 MB less on the wire (OPT_TEXTURES=0: as they are).
+  [ "${OPT_TEXTURES:-1}" = 0 ] || python3 "$HERE/opt_textures.py" "$data"
   echo "   staged: $(find "$data" -type f | wc -l) files, $(du -sh "$data" | cut -f1)"
   local b=$BUILD_DIR/pack-duel
   rm -rf "$b/variants"; mkdir -p "$b/variants"

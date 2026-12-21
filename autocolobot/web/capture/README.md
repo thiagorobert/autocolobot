@@ -29,6 +29,12 @@ python3 autocolobot/web/capture/compare.py <before dir> <after dir> <out dir> [-
   `--angle swiftshader` = no GPU (the page picks its low preset).
 - **Sandbox:** Chrome runs with `--no-sandbox` (Ubuntu's AppArmor blocks the user-namespace sandbox; the page is
   this build's own, served from 127.0.0.1). `CHROME_SANDBOX=1` keeps the sandbox on.
+- **Weak machines:** `--angle swiftshader` is the floor (no GPU): read `meanFps` there (frames per second of wall
+  time), not the median: most frames return at once and every few block. `--fill` drops the fixed resolution, so the
+  page sizes the canvas as for a visitor and its automatic quality acts (`end.autoQuality` in `capture.json`);
+  `--cpu-throttle N` slows the page's thread N times (the level then takes minutes to load); `--gl-stats` counts the
+  WebGL calls per frame (draws by vertex count, uniforms, buffer uploads); `--pin ex,ey,ez,lx,ly,lz` holds one
+  camera for the run; `--no-shots`; `--dump-frames file.json`.
 - `--discover files.txt`: lists the files the engine opened under `/data` (build with `STAGE_ALL=1` first) to
   make a data manifest. `--to-end`: play to the end and record the result.
 

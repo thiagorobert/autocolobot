@@ -162,7 +162,7 @@ The page:
 Page parameters (all optional; the full list is at the top of `index.html`):
 `variant=<name>`, `autocam=0|1`, `intro=<s>`, `substeps=auto|N`, `ipf=0|1`, `speed=<f>`,
 `quality=auto|low|high`, `res=WxH` (fixed resolution), `maxpx=<n>`, `shadows=0|1`, `shadowres=<n>`,
-`msaa=<n>`, `particles=<f>`, `log=0|1`, `loglevel=...`.
+`msaa=<n>`, `particles=<f>`, `scale=<f>` (render scale), `log=0|1`, `loglevel=...`.
 `quality=auto` (default) picks the low preset (about 640x360, no shadows, no MSAA, half the
 particles) when WebGL runs on a software renderer (SwiftShader, llvmpipe), i.e. without a GPU.
 
@@ -238,7 +238,8 @@ engine uses its defaults. The log file goes to `./saves/log.txt` under the worki
 
 ## The duel page (2026-12-19)
 
-`build.sh duel` stages `data-manifest-duel.txt` plus what `codebattle/tools/install_cb.sh` installs (the save, the
+`build.sh duel` stages `data-manifest-duel.txt` (its big opaque textures as 256-colour PNGs: `opt_textures.py`, needs
+Pillow, `OPT_TEXTURES=0` = off; 9.8 → 6.8 MB on the wire) plus what `codebattle/tools/install_cb.sh` installs (the save, the
 level, `ai/cb_*.txt`) and writes the page (mode duel) to `$BUILD_DIR/duel`. `DUEL_VARIANT` (default `quick-A1`, Blitz
 vs Hawk with pre-built bases) is the pack's game; `DUEL_VARIANTS` (`quick-B1 quick-CA quick-BC stock-A1`) are offered
 with `?variant=` (only their `data.sav` differs).
@@ -269,7 +270,22 @@ with `?variant=` (only their `data.sav` differs).
   - `?post=2` (look knob `post`, `gl33post.cpp`, `fs_post_*.glsl`): FXAA, bloom, contrast curve, split toning, vignette,
     dither. 1 = grade + vignette only, 0 = off (the low preset). `?lk=name:value,...` sets the other knobs
     (`graphics/engine/look.h`); `Module.ccall('acweb_look', null, ['string', 'number'], [name, value])` at run time.
-  - `quality=auto` steps `post` down (2 → 1 → 0) while the frame rate stays under 40 (`acweb.autoQuality`).
+  - `quality=auto` steps down a ladder while the frame rate stays under 40 (28 on the low preset; two slow windows of
+    60 frames per step, never back up): resolution 75 % → no ambient occlusion / depth of field → resolution 50 % →
+    look 1 + post 1 → resolution 35 %, no post-processing. Low preset: resolution 75 / 60 / 50 %. A resolution step
+    that gains under 5 % is taken back and the ladder stops. `acweb.autoQuality` lists the steps; a knob the URL sets
+    is left alone, `quality=high|low` switches the ladder off. `?scale=<0.2..1>` is the render scale by hand.
+  - **Weak machines (2026-12-21).** Measured with `capture.mjs --angle swiftshader` (no GPU) and `--cpu-throttle`:
+    - The terrain is one strip per texture per patch (`terrain.cpp`, web only; it was one draw per 2x2 squares: 1,741
+      of the duel's 1,908 draws per frame). 309 draws per frame now.
+    - The normal shader is compiled with the look's code only up to the level in use (look knob `shadermax`, set by
+      the page; `#define LOOK_MAX` in `fs_normal.glsl`): a software renderer pays for every branch of a shader, taken
+      or not. So the look level can only go down at run time, not up past `shadermax`.
+    - Low preset: lit per vertex (look knob `lite`, `#define LOOK_LITE` in `vs_normal.glsl` / `fs_normal.glsl`), incl.
+      look 1's ambient and key light; no shadow map code.
+    - The look's passes take the render state from the device's own record (`m_acBlend...`), not from `glGet*`: a
+      query mid-frame waits for the GPU.
+    - SwiftShader, 640x360, 12 cores: 5 → 21-31 fps (31 at 480x270); RTX 3090, high preset, 1080p: 172 → ~430 fps.
 - **Capture harness:** `capture/` (reference screenshots at fixed game times with pinned cameras, fps, wire size).
 - Cost on an RTX 3090 at 1920x1080 (headless Chrome, uncapped, back to back): 222 fps median with the look, 227 stock.
 
