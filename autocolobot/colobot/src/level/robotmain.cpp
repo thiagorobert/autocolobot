@@ -644,6 +644,7 @@ void CRobotMain::ChangePhase(Phase phase)
         }
         m_autocam->Reset();  // Autocolobot
         m_duelcam->Reset();  // Autocolobot
+        m_acStayed = false;  m_acStayPause = nullptr;  // Autocolobot web (the pause manager was flushed with the level)
         m_acGameTime0 = m_gameTime;  // Autocolobot web: battle duration for the page
         WebLevelLoaded();  // Autocolobot web
         // Autocolobot: every level starts the autonomous battle, in autocolobot mode only
@@ -1260,6 +1261,7 @@ bool CRobotMain::ProcessEvent(Event &event)
 
             case EVENT_WIN:
                 m_missionTimerEnabled = m_missionTimerStarted = false;
+                if (AcStay(true)) break;  // Autocolobot web: the battlefield stays
                 ChangePhase(PHASE_WIN);
                 break;
 
@@ -1282,6 +1284,7 @@ bool CRobotMain::ProcessEvent(Event &event)
 //				       m_app->SetMouseMode(oldMouseMode);
 
                 m_missionTimerEnabled = m_missionTimerStarted = false;
+                if (AcStay(false)) break;  // Autocolobot web: the battlefield stays
                 ChangePhase(PHASE_LOST);
                 break;
 
@@ -3057,13 +3060,15 @@ bool CRobotMain::EventFrame(const Event &event)
 
     if (m_phase == PHASE_SIMUL)
     {
-        if (!m_editLock && !m_engine->GetPause())
+        if (!m_editLock && !m_engine->GetPause() && !m_acStayed)
         {
             CheckEndMission(true);
             UpdateAudio(true);
             if (m_scoreboard)
                 m_scoreboard->UpdateObjectCount();
         }
+
+        if (m_acStayed) m_winDelay = m_lostDelay = 0.0f;  // Autocolobot web: the result is in
 
         if (m_winDelay > 0.0f && !m_editLock)
         {
@@ -7059,6 +7064,91 @@ void CRobotMain::AcShotCamera(bool pin, Math::Vector eye, Math::Vector look)
     m_acCamLook = look;
 }
 
+// Autocolobot web, COLOBOT_STAY=1 (the duel page): when the battle is decided the game does not quit and the world is
+// not torn down. The result is logged and handed to the page as before (same step, same lines), then the objects
+// stop (no object updates: no scripts, no physics, no new shots) while the engine keeps drawing: smoke drifts, the
+// water moves, the director keeps cutting and the free camera flies. Nothing after this point can change the
+// outcome: it has been reported. Native builds and pages without COLOBOT_STAY: unchanged (quit).
+bool CRobotMain::AcStay(bool win)
+{
+#ifdef __EMSCRIPTEN__
+    static const bool stay = [] { const char* e = getenv("COLOBOT_STAY"); return e != nullptr && std::string(e) == "1"; }();
+    if (!stay || !m_app->IsAutocolobotMode()) return false;
+    if (m_acStayed) return true;
+    m_acStayed = true;
+    m_winDelay = m_lostDelay = 0.0f;
+    LogAcGun();
+    GetLogger()->Info(win ? "YOU WIN\n" : "YOU LOSE\n");
+    WebGameResult(win, m_gameTime - m_acGameTime0);
+    m_sound->StopAll();   // the motors' loops (the page's music and ambience are its own)
+    m_acStayPause = m_pause->ActivatePause(PAUSE_OBJECT_UPDATES | PAUSE_HIDE_SHORTCUTS);
+    m_app->SetSimulationSpeed(1.0f);   // what still moves (smoke, water, the director's clock) moves in real time
+    m_duelcam->Finale(win ? 1 : 2);    // the director circles the winners
+    GetLogger()->Info("ACSTAY t=%.4f the world stays (objects stopped, the engine draws on)\n", m_gameTime);
+    return true;
+#else
+    (void)win;
+    return false;
+#endif
+}
+
+// The follow camera's list: [[id, type, team, x, y, z, screen x, screen y, depth, shield, "Name", mobile], ...]
+// (metres; screen 0..1 from the top left, depth < 0 = behind the camera; y = a little above the object's origin).
+std::string CRobotMain::AcUnitsJson()
+{
+    std::string out;
+    char buf[240];
+    Math::Matrix view = m_engine->GetMatView();
+    Math::Matrix proj = m_engine->GetMatProj();
+    for (CObject* obj : m_objMan->GetAllObjects())
+    {
+        int team = obj->GetTeam();
+        if (team != 1 && team != 2) continue;
+        if (!obj->GetDetectable() || IsObjectBeingTransported(obj)) continue;
+        if (obj->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(obj)->IsDying()) continue;
+        const char* name = GetObjectName(obj->GetType());
+        if (name == nullptr || name[0] == 0) continue;
+        bool mobile = obj->Implements(ObjectInterfaceType::Movable);
+        Math::Vector p = obj->GetPosition();
+        p.y += mobile ? 2.0f : 6.0f;
+        Math::Vector v = Math::Transform(view, p);
+        float sx = 0.0f, sy = 0.0f, depth = -1.0f;
+        if (v.z > 2.0f)
+        {
+            sx = ((v.x / v.z) * proj.Get(1, 1) + 1.0f) / 2.0f;
+            sy = 1.0f - ((v.y / v.z) * proj.Get(2, 2) + 1.0f) / 2.0f;
+            depth = v.z / 4.0f;
+        }
+        float shield = obj->Implements(ObjectInterfaceType::Shielded) ? dynamic_cast<CShieldedObject*>(obj)->GetShield() : -1.0f;
+        snprintf(buf, sizeof(buf), "%s[%d,%d,%d,%.2f,%.2f,%.2f,%.4f,%.4f,%.2f,%.3f,\"%s\",%d]", out.empty() ? "" : ",",
+                 obj->GetID(), static_cast<int>(obj->GetType()), team, p.x / 4.0f, p.y / 4.0f, p.z / 4.0f,
+                 sx, sy, depth, shield, name, mobile ? 1 : 0);
+        out += buf;
+    }
+    return out;
+}
+
+// The free camera returns the view: unpin, and the duel's director glides there from the pinned view.
+void CRobotMain::AcCameraHandBack()
+{
+    if (!m_acCamPinned) return;
+    m_acCamPinned = false;
+    m_duelcam->GlideFrom(m_acCamEye, m_acCamLook);
+}
+
+std::string CRobotMain::AcFightsJson(Math::Vector from)
+{
+    std::string out;
+    char buf[160];
+    for (const CDuelCam::Fight& f : m_duelcam->Fights(from))
+    {
+        snprintf(buf, sizeof(buf), "%s[%.2f,%.2f,%.2f,%.2f,%.2f]", out.empty() ? "" : ",",
+                 f.pos.x / 4.0f, f.pos.y / 4.0f, f.pos.z / 4.0f, f.size / 4.0f, f.heat);
+        out += buf;
+    }
+    return out;
+}
+
 #ifdef __EMSCRIPTEN__
 extern "C"
 {
@@ -7075,6 +7165,92 @@ EMSCRIPTEN_KEEPALIVE void acweb_camera(int pin, double ex, double ey, double ez,
     if (CRobotMain::GetInstancePointer() == nullptr) return;
     const float M = 4.0f;
     CRobotMain::GetInstancePointer()->AcShotCamera(pin != 0, Math::Vector(ex * M, ey * M, ez * M), Math::Vector(lx * M, ly * M, lz * M));
+}
+// The free camera (web/accam.js, the duel page; render only). acweb_camera_get: Module.acwebCam = [eye x, y, z,
+// look-at x, y, z] of the view being drawn (metres), so the free camera starts exactly there. acweb_ground: the
+// height of the ground or the water at (x, z). acweb_raydist: how far along a ray the ground or the water is (max
+// if not within max). acweb_bounds: half the terrain's side. acweb_fights: Module.acwebFights = [[x, y, z, size,
+// heat], ...], nearest to the given point first (CDuelCam::Fights). acweb_camera_handback: unpin, and the duel's
+// director glides from the pinned view to its shot (acweb_camera(0, ...) cuts, as the capture harness expects).
+static float AcwebGround(const Math::Vector& p)
+{
+    Gfx::CEngine* engine = Gfx::CEngine::GetInstancePointer();
+    if (engine == nullptr || engine->GetTerrain() == nullptr) return 0.0f;
+    float h = engine->GetTerrain()->GetFloorLevel(p, true);
+    if (engine->GetWater() != nullptr) h = std::max(h, engine->GetWater()->GetLevel());
+    return h;
+}
+EMSCRIPTEN_KEEPALIVE void acweb_camera_get()
+{
+    Gfx::CEngine* engine = Gfx::CEngine::GetInstancePointer();
+    if (engine == nullptr) return;
+    Math::Vector e = engine->GetEyePt(), l = engine->GetLookatPt();
+    EM_ASM({ Module['acwebCam'] = Array.of($0, $1, $2, $3, $4, $5); }, e.x / 4.0, e.y / 4.0, e.z / 4.0, l.x / 4.0, l.y / 4.0, l.z / 4.0);
+}
+EMSCRIPTEN_KEEPALIVE double acweb_ground(double x, double z)
+{
+    return AcwebGround(Math::Vector(x * 4.0f, 0.0f, z * 4.0f)) / 4.0f;
+}
+EMSCRIPTEN_KEEPALIVE double acweb_raydist(double ex, double ey, double ez, double dx, double dy, double dz, double max)
+{
+    const double step = 2.0;   // metres
+    double prev = 0.0;
+    for (double d = step; d <= max; d += step)
+    {
+        Math::Vector q((ex + dx * d) * 4.0f, 0.0f, (ez + dz * d) * 4.0f);
+        if ((ey + dy * d) * 4.0 <= AcwebGround(q)) return (prev + d) * 0.5;
+        prev = d;
+    }
+    return max;
+}
+EMSCRIPTEN_KEEPALIVE double acweb_bounds()
+{
+    Gfx::CEngine* engine = Gfx::CEngine::GetInstancePointer();
+    if (engine == nullptr || engine->GetTerrain() == nullptr) return 0.0;
+    Gfx::CTerrain* t = engine->GetTerrain();
+    return t->GetMosaicCount() * t->GetBrickCount() * t->GetBrickSize() / 2.0 / 4.0;
+}
+EMSCRIPTEN_KEEPALIVE void acweb_fights(double x, double y, double z)
+{
+    static std::string out;
+    out = "[";
+    if (CRobotMain::GetInstancePointer() != nullptr)
+        out += CRobotMain::GetInstancePointer()->AcFightsJson(Math::Vector(x * 4.0f, y * 4.0f, z * 4.0f));
+    out += "]";
+    EM_ASM({ Module['acwebFights'] = JSON.parse(UTF8ToString($0)); }, out.c_str());
+}
+EMSCRIPTEN_KEEPALIVE void acweb_camera_handback()
+{
+    if (CRobotMain::GetInstancePointer() != nullptr) CRobotMain::GetInstancePointer()->AcCameraHandBack();
+}
+// Follow a unit (web/accam.js). acweb_units: Module.acwebUnits = CRobotMain::AcUnitsJson(). acweb_unit(id):
+// Module.acwebUnit = [x, y, z, shield, heading (rad, as the camera's yaw)] or null once it is gone or dying.
+// acweb_stayed: 1 once the result is in and the world stays (COLOBOT_STAY=1).
+EMSCRIPTEN_KEEPALIVE void acweb_units()
+{
+    static std::string out;
+    out = "[";
+    if (CRobotMain::GetInstancePointer() != nullptr) out += CRobotMain::GetInstancePointer()->AcUnitsJson();
+    out += "]";
+    EM_ASM({ Module['acwebUnits'] = JSON.parse(UTF8ToString($0)); }, out.c_str());
+}
+EMSCRIPTEN_KEEPALIVE void acweb_unit(int id)
+{
+    CObjectManager* objMan = CObjectManager::GetInstancePointer();
+    CObject* obj = objMan != nullptr ? objMan->GetObjectById(id) : nullptr;
+    if (obj != nullptr && obj->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(obj)->IsDying())
+        obj = nullptr;
+    if (obj == nullptr) { EM_ASM({ Module['acwebUnit'] = null; }); return; }
+    Math::Vector p = obj->GetPosition();
+    float shield = obj->Implements(ObjectInterfaceType::Shielded) ? dynamic_cast<CShieldedObject*>(obj)->GetShield() : -1.0f;
+    // the object's angle: 0 faces +x, growing turns left (towards +z seen from above: x = cos, z = -sin)
+    float a = obj->GetRotationY();
+    EM_ASM({ Module['acwebUnit'] = Array.of($0, $1, $2, $3, $4); }, p.x / 4.0, p.y / 4.0, p.z / 4.0, shield,
+           std::atan2(std::cos(a), -std::sin(a)));
+}
+EMSCRIPTEN_KEEPALIVE int acweb_stayed()
+{
+    return (CRobotMain::GetInstancePointer() != nullptr && CRobotMain::GetInstancePointer()->AcStayed()) ? 1 : 0;
 }
 // Game speed (as the "speed" cheat): the capture harness seeks at a high speed between its shots. On the fixed step the
 // simulation is the same at any speed.

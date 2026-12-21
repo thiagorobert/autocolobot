@@ -64,6 +64,7 @@ const float MAX_SHOT = 11.0f;
 const float ESTABLISH_LEN = 5.0f;
 const float BASE_LEN = 7.0f;
 const float AFTERMATH_LEN = 2.6f;
+const float FINALE_LEN = 13.0f;        // one unit's orbit after the result
 const float CALM_LEN = 2.5f;           // duel -> chase after this long without an enemy near
 const float LOOK_TAU = 0.35f;          // real s
 const float EYE_TAU = 0.55f;
@@ -96,8 +97,8 @@ Math::Vector Flat(Math::Vector v) { v.y = 0.0f; return v; }
 
 const char* CDuelCam::ShotName(int s)
 {
-    static const char* names[] = { "none", "establish", "base", "chase", "duel", "aftermath" };
-    return (s >= 0 && s <= SH_AFTERMATH) ? names[s] : "?";
+    static const char* names[] = { "none", "establish", "base", "chase", "duel", "aftermath", "finale" };
+    return (s >= 0 && s <= SH_FINALE) ? names[s] : "?";
 }
 
 CDuelCam::CDuelCam()
@@ -107,6 +108,9 @@ CDuelCam::CDuelCam()
 
 void CDuelCam::Reset()
 {
+    m_finale = false;
+    m_finaleTeam = 0;
+    m_glideUntil = 0.0f;
     m_units.clear();
     m_nextSample = m_lastSample = 0.0f;
     m_realClock = 0.0f;
@@ -233,9 +237,45 @@ void CDuelCam::StartShot(int shot, int subj, const char* why, float gameTime)
     GetLogger()->Info("DUELCAM t=%.1f shot=%s subj=%d opp=%d why=%s\n", gameTime, ShotName(shot), subj, m_opp, why);
 }
 
+void CDuelCam::Finale(int team)
+{
+    if (!m_enabled || m_finale) return;
+    m_finale = true;
+    m_finaleTeam = team;
+    m_nextSample = 0.0f;   // choose at the next step
+}
+
 void CDuelCam::Choose(float gameTime)
 {
     float age = m_realClock - m_shotReal0;
+    if (m_finale)
+    {
+        // The winners, one after the other: the bots (shooters first), then their buildings; the losers' if none.
+        bool onOne = m_shot == SH_FINALE && m_units.find(m_subj) != m_units.end();
+        if (onOne && age < FINALE_LEN) return;
+        std::vector<int> ids;
+        for (int pass = 0; pass < 3 && ids.empty(); pass++)
+            for (int kind = 0; kind <= 3; kind++)
+                for (const auto& it : m_units)
+                    if (it.second.kind == kind && (pass == 2 || it.second.team == m_finaleTeam) && (pass >= 1 || kind <= 2))
+                        ids.push_back(it.first);
+        if (ids.empty()) return;
+        if (m_shot != SH_FINALE)
+        {
+            // first the unit in shot, if it is a winner (no cut: the springs carry the view onto the orbit)
+            auto cur = m_units.find(m_subj);
+            int first = (cur != m_units.end() && cur->second.team == m_finaleTeam) ? m_subj : ids[0];
+            bool glide = m_applied;
+            StartShot(SH_FINALE, first, "result", gameTime);
+            if (glide) m_snap = false;
+            return;
+        }
+        if (onOne && ids.size() == 1 && ids[0] == m_subj) return;   // the only one left: keep circling
+        size_t i = 0;
+        while (i < ids.size() && ids[i] != m_subj) i++;
+        StartShot(SH_FINALE, ids[(i + 1) % ids.size()], "next", gameTime);
+        return;
+    }
     if (m_shot == SH_NONE)
     {
         StartShot(SH_ESTABLISH, -1, "start", gameTime);
@@ -367,6 +407,13 @@ bool CDuelCam::Wanted(Math::Vector& eye, Math::Vector& look, float realAge)
     const Unit& u = it->second;
     m_subjPos = u.pos;
     Math::Vector toCentre = Flat(Math::Vector(0.0f, 0.0f, 0.0f) - u.pos);
+    if (m_shot == SH_FINALE)
+    {
+        // a slow circle around a winner, starting on the river side
+        float dist = (u.kind == 3 ? 30.0f : (u.kind == 1 ? 14.0f : 11.0f)) * M;
+        orbit(u.pos + up * ((u.kind == 3 ? 2.0f : 1.2f) * M), dist, atan2f(toCentre.z, toCentre.x) + m_side * (25.0f + 9.0f * realAge) * DEG, 16.0f * DEG);
+        return true;
+    }
     if (m_shot == SH_BASE)
     {
         // from the river side, orbiting slowly
@@ -467,7 +514,8 @@ void CDuelCam::Frame(float rTime, float gameTime)
     if (!Wanted(eye, look, m_realClock - m_shotReal0)) return;   // the next sample re-picks
     m_wEye = eye;
     m_wLook = look;
-    bool snap = m_snap || !m_applied;
+    // A shot that starts while the hand-back glide is under way does not cut: the springs carry the view to it.
+    bool snap = (m_snap && m_realClock >= m_glideUntil) || !m_applied;
     m_snap = false;
     if (snap)
     {
@@ -489,4 +537,47 @@ void CDuelCam::Frame(float rTime, float gameTime)
         spring(m_eye, m_eyeVel, eye, EYE_TAU);
     }
     Apply(dtReal, snap);
+}
+
+void CDuelCam::GlideFrom(const Math::Vector& eye, const Math::Vector& look)
+{
+    if (!m_enabled || m_shot == SH_NONE) return;
+    // The shown framing starts at the free camera's view (Apply adds the lift) and the springs carry it to the shot's.
+    m_eye = eye;
+    m_eye.y -= m_lift;
+    m_look = look;
+    m_eyeVel = m_lookVel = Math::Vector(0.0f, 0.0f, 0.0f);
+    m_snap = false;
+    m_applied = true;
+    m_glideUntil = m_realClock + 1.5f;
+}
+
+std::vector<CDuelCam::Fight> CDuelCam::Fights(const Math::Vector& from) const
+{
+    std::vector<Fight> out;
+    for (const auto& it : m_units)
+    {
+        const Unit& u = it.second;
+        if (u.kind > 1 || u.enemyDist > ENGAGE_R) continue;
+        auto e = m_units.find(u.enemy);
+        if (e == m_units.end()) continue;
+        // a pair of armed units shows up from both sides: keep one
+        if (e->second.kind <= 1 && e->second.enemy == it.first && e->first < it.first) continue;
+        Fight f;
+        f.pos = (u.pos + e->second.pos) * 0.5f;
+        f.size = u.enemyDist;
+        f.heat = u.heat + e->second.heat;
+        out.push_back(f);
+    }
+    if (out.empty())
+    {
+        int best = BestSubject(nullptr);
+        auto b = m_units.find(best);
+        if (b != m_units.end()) out.push_back(Fight{ b->second.pos, 0.0f, 0.0f });
+    }
+    std::sort(out.begin(), out.end(), [&from](const Fight& a, const Fight& b)
+    {
+        return Math::Distance(a.pos, from) < Math::Distance(b.pos, from);
+    });
+    return out;
 }

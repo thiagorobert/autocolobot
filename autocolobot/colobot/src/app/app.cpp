@@ -1358,6 +1358,17 @@ bool CApplication::Frame()
         {
             haveEvent = true;
 
+            // Autocolobot: COLOBOT_INPUT=0 (the duel page: watch-only) drops every keyboard, text, mouse, joystick,
+            // controller and touch event here, so no input reaches the interface, the camera or the simulation;
+            // the page flies its own camera through acweb_camera (web/accam.js). Original: every event is handled.
+            static const bool noInput = [] { const char* e = getenv("COLOBOT_INPUT"); return e != nullptr && std::string(e) == "0"; }();
+            if (noInput)
+            {
+                Uint32 t = m_private->currentEvent.type;
+                if ((t >= SDL_KEYDOWN && t < SDL_CLIPBOARDUPDATE) || (t >= SDL_DROPFILE && t <= SDL_DROPCOMPLETE))
+                    continue;
+            }
+
             // Skip mouse motion events, for now
             if (m_private->currentEvent.type == SDL_MOUSEMOTION)
             {

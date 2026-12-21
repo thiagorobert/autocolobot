@@ -677,12 +677,22 @@ public:
     void AcShotFreezeAt(float t) { m_acShotPauseAt = t; }
     void AcShotCamera(bool pin, Math::Vector eye, Math::Vector look);
     float AcGameTime() const { return m_gameTime; }
+    //! The free camera (web/accam.js): unpin with a glide back to the duel's director; the fights for its focus key
+    void AcCameraHandBack();
+    std::string AcFightsJson(Math::Vector from);
     bool AcShotFrozen() const { return m_acShotPause != nullptr; }
+    //! Autocolobot web (COLOBOT_STAY=1, the duel page): the result is in, the world stays to be looked at.
+    bool AcStayed() const { return m_acStayed; }
+    //! The units and buildings of the two teams, with where each is on the screen (web/accam.js: follow a unit).
+    std::string AcUnitsJson();
 protected:
     std::unique_ptr<CAutoCam> m_autocam;          // Autocolobot: aerial follow-the-battle camera
     std::unique_ptr<CDuelCam> m_duelcam;          // Autocolobot: the duel's camera director (COLOBOT_AUTOCAM=duel)
     // Autocolobot capture hooks (render only; web exports acweb_freeze_at / acweb_freeze / acweb_camera, see robotmain.cpp)
     ActivePause*    m_acShotPause = nullptr;       // the capture freeze
+    bool            AcStay(bool win);              // true: stayed (the caller skips the phase change)
+    bool            m_acStayed = false;
+    ActivePause*    m_acStayPause = nullptr;
     float           m_acShotPauseAt = -1.0f;       // freeze when the game time reaches this (< 0 = no)
     bool            m_acCamPinned = false;
     Math::Vector    m_acCamEye, m_acCamLook;

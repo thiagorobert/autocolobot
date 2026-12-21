@@ -250,9 +250,54 @@ with `?variant=` (only their `data.sav` differs).
   replays the same duel on any machine. Speed 2 by default (`?speed=`).
 - **Result:** from the referee's log lines (`CBTEAM`, `CBRESULT winner= reason=`): who won and how, "Watch another
   duel" (a new seed) and "Replay this one".
+- **The battlefield stays** (2026-12-21): the page sets `COLOBOT_STAY=1`, and at the result the engine no longer quits
+  (`CRobotMain::AcStay`): it logs and reports the result at the same step as before, then stops the objects (no object
+  updates: no scripts, no physics, no new shots) and keeps drawing at speed 1, so smoke drifts, the water moves, the
+  director circles the winners one after the other (`CDuelCam::Finale`, 13 s each), and the free camera can fly over the final scene or follow a unit. The result overlay gets a third button,
+  "Fly over the battlefield", and shrinks to a card in the top right corner after 7 s or when the camera is taken.
+  `acweb.state` stays `running` (`acweb.result` and `acweb.stayed` are set; `Module.onExit` is not called). `?stay=0`
+  = quit at the result, as before. Other pages and the native game: unchanged.
 - **Camera:** `level/duelcam.cpp` (`COLOBOT_AUTOCAM=duel`): establishing shot, base orbit, chase, over-the-shoulder
   duel shot, aftermath hold; cuts on contact, on a hotter fight and on a death; swings around buildings in the way.
   `?autocam=0` = the referee script's `camerafocus()`.
+- **Free camera** (`accam.js`, 2026-12-20): **Tab** (or the bar's Camera button, a gamepad's A, a double-tap) takes the
+  camera from the director, exactly where its view is, and gives it back (the director then glides from the free view
+  to its shot: `CDuelCam::GlideFrom`). Keyboard: W A S D / arrows fly along the view, Q / Shift down, E / Space up,
+  F jumps to the nearest fight (again within 6 s: the next one; `CDuelCam::Fights`), `?` shows the controls panel
+  (it also shows at the take-over, and fades). Mouse: drag to look, a click captures the pointer (Esc frees it), the
+  wheel sets the fly speed (3-240 m/s, 22 at first). Gamepad (the browser's Gamepad API, polled every frame): left
+  stick fly, right stick look, LT / RT down / up, A toggle, Y fight, LB / RB speed, Start the panel; radial dead zone
+  0.18. Touch: one finger looks, two fingers dragged fly, a double-tap toggles. The eye stays 1.6 m above the ground and the water,
+  under 220 m and 6 m inside the terrain's edge (a view taken over beyond a limit is not snapped back). The camera
+  moves in real time, whatever the game's speed. `?freecam=0`: none.
+  **Follow a unit** (2026-12-21): a click or a tap on a bot or a building (also with the automatic camera), **N** (the
+  unit nearest the middle of the view; again: the next bot, **B** the previous one; Blue first, by id) or the pad's X
+  (then LB / RB, d-pad left / right). The camera glides onto an orbit around the unit and stays on it: look input
+  (drag, right stick, one finger, A / D) turns the orbit, the wheel, W / S, the triggers, the left stick and two
+  fingers zoom (4-110 m, 9 at first; a building: x 2.4), Q / E lower and raise it. The chip names the unit in its
+  team's colour with its shield. **Esc** (pad B) lets go: the free camera flies on from that view; **Tab** gives the
+  camera back to the director. A followed unit that dies: the camera holds for 2.4 s, then is free.
+  **C** rides behind the followed bot: the orbit turns with its heading (look input then looks around from there);
+  C again = the free orbit.
+  **Game speed:** `-` / `+` (d-pad down / up) step the duel through 0.25, 0.5, 1, 2 (the page's default), 4: slow
+  motion for a firefight, fast forward for the build-up. On the fixed step the duel is the same at any speed.
+  **Remembered** in `localStorage` (`acweb.cam`): the fly speed, the follow distance and that the controls panel has
+  been shown (after the first time a take-over shows a one-line hint instead; `?` always shows the panel). Without
+  storage everything works from the defaults.
+  **Gamepads:** one pad drives the camera: the one a button was last pressed on, or whose left stick was pushed from
+  rest (a device that only reports odd resting axes never takes over). `mapping === "standard"`: the W3C layout. Any
+  other pad is handled conservatively: the left stick (axes 0 / 1) and buttons 0-5 work at once; the other axes only
+  once they have shown what they are (a stick rests at 0, a trigger axis rests at -1 and reads 0 until first touched):
+  triggers on 2 / 5 -> right stick 3 / 4 (Linux raw xpad / DualShock), triggers on 3 / 4 -> right stick 2 / 5
+  (DirectInput), sticks on 2 / 3 -> buttons 6 / 7 as triggers. The controls panel says which. `?paddebug=1` shows
+  what every connected pad reports (id, mapping, axes, buttons down, the layout in use): the first thing to open
+  when a real pad misbehaves.
+  **Watch-only:** the duel page sets `COLOBOT_INPUT=0`, and the engine then drops every keyboard, mouse, joystick and
+  touch event (`CApplication`'s event loop), so nothing typed or clicked reaches the interface or the simulation
+  (`?input=1` lets them through, as before). The free camera is the capture harness's pinned script camera
+  (`acweb_camera`), render-only; its engine queries are `acweb_camera_get`, `acweb_ground`, `acweb_raydist`,
+  `acweb_bounds`, `acweb_fights`, `acweb_camera_handback`, `acweb_units` (each unit with its place on the screen),
+  `acweb_unit(id)`, `acweb_stayed`. Test: `capture/camtest.mjs` (capture/README.md).
 - **Look** (duel defaults; the battle and play pages and the native game keep the stock look):
   - `?look=1` (`COLOBOT_LOOK`, `fs_normal.glsl`): hemisphere ambient, warm key light / cool shadows, the scene's negative
     lights no longer black out slopes, highlights and rim light on objects, softer shadows, grass less neon, water with
