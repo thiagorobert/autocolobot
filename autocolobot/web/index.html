@@ -138,9 +138,9 @@
   #log.hidden { display: none; }
   /* ?stats=1 and ?bench=1: frame rate, quality rung and render size over the picture (for reports from a phone). */
   #stats { position: absolute; left: 6px; top: 6px; z-index: 7; margin: 0; padding: 4px 8px; border-radius: 4px; background: #000b;
-           color: #dfd; font: 11px/1.35 monospace; white-space: pre; pointer-events: none; max-width: calc(100% - 28px); overflow: hidden; }
+           color: #dfd; font: 11px/1.35 monospace; white-space: pre-wrap; pointer-events: none; max-width: calc(100% - 28px); overflow: hidden; }
   #stats.hidden { display: none; }
-  #stats.table { pointer-events: auto; user-select: text; -webkit-user-select: text; overflow: auto; max-height: calc(100% - 28px); }
+  #stats.table { white-space: pre; pointer-events: auto; user-select: text; -webkit-user-select: text; overflow: auto; max-height: calc(100% - 28px); }
   /* A narrow window (a phone held upright): the bar wraps, the status line gets its own row, nothing is cut off. */
   @media (max-width: 760px) {
     #bar { flex-wrap: wrap; gap: 4px 8px; padding: 3px 6px; }
@@ -307,7 +307,7 @@
     } catch (e) { return false; }
   }
   const askedQuality = ['low', 'high', 'phone'].includes(params.get('quality')) ? params.get('quality') : 'auto';
-  const quality = askedQuality === 'low' || askedQuality === 'high' ? askedQuality : (software ? 'low' : 'high');
+  const quality = askedQuality === 'low' || askedQuality === 'high' ? askedQuality : (software && askedQuality !== 'phone' ? 'low' : 'high');
   acweb.quality = quality;
   const low = quality === 'low';
   const phone = !low && askedQuality !== 'high' && (askedQuality === 'phone' || (params.has('phone') ? params.get('phone') !== '0' : isPhone()));
@@ -319,7 +319,8 @@
   // bloom + grade, 1 = grade, 0 = none), look (2 or 1), fxlights (shots light the scene), particles (density).
   // The order follows what each costs (RTX 3090 at 3840x2160, first firefight, ms per frame of 9.7: look 2 -> 1 3.1,
   // half the particles 1.0, FXAA + bloom 0.9, ambient occlusion 0.7, shadows 0.6, MSAA / depth of field / shadow
-  // size / effect lights under 0.1; ?bench=1 measures them on the machine at hand) and what is missed least:
+  // size / effect lights under 0.1; on a software renderer 2x MSAA is the largest: 247 -> 145 ms at 263x534;
+  // ?bench=1 measures them on the machine at hand) and what is missed least:
   // pixels first (a weak GPU is bound by the pixels it shades, and 75 % per axis is hard to see behind the
   // anti-aliasing), then the extra full-screen passes (each one is a framebuffer switch, which a phone's tiled GPU
   // pays for), then more pixels, then the look itself. The low preset (no GPU) only has resolution to give: its
@@ -331,8 +332,8 @@
     rung('low', 1), rung('low, resolution 75%', 0.75), rung('low, resolution 60%', 0.6), rung('low, resolution 50%', 0.5),
   ] : [
     rung('everything', 1),
-    rung('resolution 75%', 0.75),
-    rung('75%, no ambient occlusion / depth of field, FXAA only, shadow map 1024', 0.75, { msaa: 1, shadowres: 1024, ao: 0, dof: 0 }),
+    rung('resolution 75%, FXAA only', 0.75, { msaa: 1 }),
+    rung('75%, no ambient occlusion / depth of field, shadow map 1024', 0.75, { msaa: 1, shadowres: 1024, ao: 0, dof: 0 }),
     rung('resolution 60%, fewer particles', 0.6, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6 }),
     rung('resolution 50%, no FXAA / bloom', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, post: 1 }),
     rung('50%, the simpler look', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.5, post: 1, look: 1 }),
@@ -687,7 +688,7 @@
       gate.preRun = true;
       startGate();
     }],
-    postRun: [function () { if (mode === 'play' || acweb.levelLoaded) hideLoading(); }],
+    postRun: [function () { if (mode === 'play') hideLoading(); }],   // battle, duel: onLevelLoaded hides it
     print: function (text) { console.log(text); addLog(text); trackPace(text); if (duel) trackDuel(text); },
     printErr: function (text) { console.log(text); addLog(text); trackPace(text); if (duel) trackDuel(text); },
     setStatus: function (text) {
@@ -716,7 +717,29 @@
       return true;
     },
     // Called by the engine when a level has loaded (CRobotMain, PHASE_SIMUL).
-    onLevelLoaded: function () { acweb.levelLoaded = true; acweb.levelLoads++; hideLoading(); if (duel) { watchFrameTime(); runBench(); } },
+    // The first frames after a load are slow: the browser compiles the shaders at their first draw and the engine
+    // makes its buffers and render targets (65 ms on a desktop GPU, far more on a phone). The battle and the duel
+    // keep the overlay over them: until 3 frames in a row took under 50 ms (at least 6 frames, at most 2.5 s).
+    onLevelLoaded: function () {
+      acweb.levelLoaded = true;
+      acweb.levelLoads++;
+      if (!auto) { hideLoading(); return; }
+      const t0 = performance.now();
+      let last = t0, n = 0, good = 0;
+      (function warm(now) {
+        const dt = now - last;
+        last = now;
+        n++;
+        good = dt < 50 ? good + 1 : 0;
+        if ((n >= 6 && good >= 3) || now - t0 > 2500) {
+          acweb.warmMs = Math.round(now - t0);
+          hideLoading();
+          if (duel) { watchFrameTime(); runBench(); }
+          return;
+        }
+        requestAnimationFrame(warm);
+      })(t0);
+    },
     // Called by the engine when the battle ends (CRobotMain, PHASE_WIN / PHASE_LOST; autocolobot mode only).
     // Capture (autocolobot/web/capture): the engine froze the simulation at this game time (acweb_freeze_at).
     onShotFreeze: function (gameSeconds) { acweb.frozenAt = gameSeconds; },
@@ -862,7 +885,7 @@
   startStats();
 
   // ?bench=1: time every rung, then every costly setting on its own, on one frozen moment of the duel (seed 1001 at
-  // benchat game-s, the director's view), 0.7 s to settle + 2.5 s each. The table stays over the picture (select and
+  // benchat game-s, the director's view), 0.7 s to settle + 2.5 s each (at least 15 frames, up to 12 s). The table stays over the picture (select and
   // copy it, or read acweb.bench); the duel then plays on at the start rung.
   acweb.benchState = params.has('bench') ? 'waiting' : 'off';
   function runBench() {
@@ -890,6 +913,7 @@
       }).join('\n');
     };
     acweb.benchState = 'seeking';
+    applySettings(Object.assign({}, RUNGS[RUNGS.length - 1], { scale: 0.25 }), true);   // get there fast, on any machine
     if (Module._acweb_speed) Module._acweb_speed(8);
     Module._acweb_freeze_at(at);
     const seek = setInterval(function () {
@@ -926,7 +950,7 @@
         // meter.cpu is reset by the one-second readings: add up its increases
         cpuAcc += meter.cpu >= cpuLast ? meter.cpu - cpuLast : meter.cpu;
         cpuLast = meter.cpu;
-        if (now - t0 < 2500 && dts.length < 4000) return;
+        if ((now - t0 < 2500 || (dts.length < 15 && now - t0 < 12000)) && dts.length < 4000) return;   // a slow machine: 15 frames, 12 s at most
         const sorted = dts.slice().sort(function (x, y) { return x - y; }), total = dts.reduce(function (x, y) { return x + y; }, 0);
         rows.push({ name: cases[k][0], size: acweb.size, frames: dts.length, fps: 1000 * dts.length / total, ms: total / dts.length,
                     p95: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))], cpu: cpuAcc / dts.length, settings: Object.assign({}, cases[k][1], { name: undefined }) });

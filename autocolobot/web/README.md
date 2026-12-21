@@ -161,10 +161,12 @@ The page:
 
 Page parameters (all optional; the full list is at the top of `index.html`):
 `variant=<name>`, `autocam=0|1`, `intro=<s>`, `substeps=auto|N`, `ipf=0|1`, `speed=<f>`,
-`quality=auto|low|high`, `res=WxH` (fixed resolution), `maxpx=<n>`, `shadows=0|1`, `shadowres=<n>`,
-`msaa=<n>`, `particles=<f>`, `scale=<f>` (render scale), `log=0|1`, `loglevel=...`.
+`quality=auto|low|high|phone`, `phone=0|1`, `rung=<n>`, `auto=0|1`, `stats=1`, `bench=1`, `res=WxH` (fixed
+resolution), `maxpx=<n>`, `shadows=0|1`, `shadowres=<n>`, `msaa=<n>`, `particles=<f>`, `scale=<f>` (render scale),
+`log=0|1`, `loglevel=...`.
 `quality=auto` (default) picks the low preset (about 640x360, no shadows, no MSAA, half the
-particles) when WebGL runs on a software renderer (SwiftShader, llvmpipe), i.e. without a GPU.
+particles) when WebGL runs on a software renderer (SwiftShader, llvmpipe), i.e. without a GPU, and the phone
+preset (at most 1.0 megapixel) on a phone or tablet.
 
 - The page passes the engine its command line in `Module.arguments` (battle: `--runscene missions303
   --autocolobot --datadir /data --savedir /save --windowed --resolution <W>x<H> -graphics gl33`) and the
@@ -270,11 +272,29 @@ with `?variant=` (only their `data.sav` differs).
   - `?post=2` (look knob `post`, `gl33post.cpp`, `fs_post_*.glsl`): FXAA, bloom, contrast curve, split toning, vignette,
     dither. 1 = grade + vignette only, 0 = off (the low preset). `?lk=name:value,...` sets the other knobs
     (`graphics/engine/look.h`); `Module.ccall('acweb_look', null, ['string', 'number'], [name, value])` at run time.
-  - `quality=auto` steps down a ladder while the frame rate stays under 40 (28 on the low preset; two slow windows of
-    60 frames per step, never back up): resolution 75 % → no ambient occlusion / depth of field → resolution 50 % →
-    look 1 + post 1 → resolution 35 %, no post-processing. Low preset: resolution 75 / 60 / 50 %. A resolution step
-    that gains under 5 % is taken back and the ladder stops. `acweb.autoQuality` lists the steps; a knob the URL sets
-    is left alone, `quality=high|low` switches the ladder off. `?scale=<0.2..1>` is the render scale by hand.
+  - `quality=auto` (duel) moves along a ladder of rungs by the measured frame rate (`RUNGS` in `index.html`; one
+    reading per second of frames). A rung is a full set of settings: 0 everything → 1 resolution 75 %, FXAA only (no
+    MSAA) → 2 no ambient occlusion / depth of field, shadow map 1024 → 3 resolution 60 %, fewer particles → 4
+    resolution 50 %, no FXAA / bloom → 5 look 1 → 6 resolution 40 %, no shadows, no post-processing, no effect
+    lights → 7 resolution 30 %. Low preset (no GPU): resolution 100 / 75 / 60 / 50 %.
+    Down: two readings in a row under 40 fps (30 on the low preset), or one reading under 20 fps (then two rungs at
+    once, three under 10 fps). Up: five readings in a row at 54 fps or more; a rung that had to be left is tried
+    again only after 20 s, then 60 s, 3 min. A step down that only cut pixels and gained under 5 % is taken back
+    (pixels are not what is slow) and the resolution stays. `acweb.autoQuality` lists the steps, `acweb.rung` is the
+    rung in use; a setting the URL gives is left alone; `quality=high|low`, `rung=<n>`, `auto=0` and `res=` switch
+    the ladder off. Shadows, shadow map size, MSAA and particle density change at run time through
+    `acweb_setting(name, value)` (`robotmain.cpp`), the look knobs through `acweb_look`.
+  - **Phones (2026-12-21).** A phone's screen has more pixels than a 1080p monitor (a Pixel 8: 1080x2400) on a GPU
+    many times slower, and the page fills the window. The phone preset (detected: UA client hints "mobile",
+    Android / iPhone / iPad in the user agent, or a touch-only small screen; `phone=0|1`, `quality=phone`) caps the
+    picture at 1.0 megapixel (`maxpx`) and starts on rung 2 (0.56 megapixel); the ladder takes it up or down from
+    there. `stats=1` shows frame rate, frame time, rung, render size and the renderer over the picture; `bench=1`
+    times every rung and every costly setting on a frozen moment of the duel and shows the table (`capture.mjs
+    --bench` runs it headless; `--mobile 412x915@2.625` emulates a Pixel 8's window). The loading overlay stays
+    over the first frames after a load (shaders compile at their first draw). The bar wraps on a narrow window.
+    Fixed with it: the page changes look knobs at run time through `Module.ccall`, which the engine did not export
+    (`EXPORTED_RUNTIME_METHODS`), so every automatic step beyond resolution threw an exception; the published
+    `77970ef` page's post-processing step-down never worked.
   - **Weak machines (2026-12-21).** Measured with `capture.mjs --angle swiftshader` (no GPU) and `--cpu-throttle`:
     - The terrain is one strip per texture per patch (`terrain.cpp`, web only; it was one draw per 2x2 squares: 1,741
       of the duel's 1,908 draws per frame). 309 draws per frame now.

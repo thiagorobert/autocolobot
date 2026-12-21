@@ -12,6 +12,8 @@
 //
 //   --mobile    a phone: viewport WxH in CSS pixels at that devicePixelRatio (a Pixel 8: 412x915@2.625; landscape
 //               915x412@2.625), touch and a phone's user agent; implies --fill. --res is then only the fps label.
+//   --bench     run the page's own benchmark (?bench=1: every rung of its quality ladder and every costly setting, on
+//               one frozen moment of the duel), write bench.json and print the table; nothing else is captured
 //   --page-shot a screenshot of the whole page (bar and overlays included) at the end of the run
 //
 //   --angle     ANGLE backend (default gl-egl: the GPU through EGL, the fastest headless path here, RTX 3090: frame time
@@ -42,7 +44,7 @@ for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (!a.startsWith('--')) { console.error('unexpected argument ' + a); process.exit(2); }
   const k = a.slice(2);
-  if (['to-end', 'no-shots', 'gl-stats', 'fill'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
+  if (['to-end', 'no-shots', 'gl-stats', 'fill', 'bench'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
 }
 if (!args.site || !args.out) { console.error('usage: capture.mjs --site <dir> --out <dir> [options] (see the header)'); process.exit(2); }
 const spec = JSON.parse(fs.readFileSync(args.shots || path.join(HERE, 'shots-duel.json'), 'utf8'));
@@ -237,7 +239,7 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
       };
       for (const n of ['compileShader', 'linkProgram', 'renderbufferStorageMultisample', 'renderbufferStorage', 'texStorage2D', 'compressedTexImage2D']) rare(n);
       rare('texImage2D', function (t, l, i, w, h) { return l === 0 ? w + 'x' + h : null; });
-      rare('bufferData', function (t, d) { const n = typeof d === 'number' ? d : (d && d.byteLength) || 0; return n >= 65536 ? n : null; });
+      rare('bufferData', function (t, d, u, so, len) { return typeof d === 'number' ? d : len || (d && d.byteLength) || 0; });
       const getExt = P.getExtension;
       P.getExtension = function (name) {
         const e = getExt.apply(this, arguments);
@@ -264,11 +266,20 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
 
 // --fill: no fixed resolution; the page sizes the canvas to the window (--res + its status line), as for a visitor,
 // so its render scale and automatic quality are free to act. --cpu-throttle N: the page's thread runs N times slower.
-const url = 'http://127.0.0.1:' + port + '/?seed=' + seed + (args.fill ? '' : '&res=' + resW + 'x' + resH) + (query ? '&' + query : '');
+const url = 'http://127.0.0.1:' + port + '/?seed=' + seed + (args.fill ? '' : '&res=' + resW + 'x' + resH) + (args.bench ? '&bench=1' : '') + (query ? '&' + query : '');
 if (args['cpu-throttle']) await cdp('Emulation.setCPUThrottlingRate', { rate: Number(args['cpu-throttle']) });
 console.log('capture: ' + url + ' -> ' + out);
 await cdp('Page.navigate', { url });
 await waitFor('window.acweb && window.acweb.levelLoaded', 'the level to load', 180);
+if (args.bench) {
+  await waitFor('acweb.bench && acweb.bench.done', 'the benchmark', timeoutS);
+  const bench = JSON.parse(await evaluate('JSON.stringify(acweb.bench)'));
+  bench.url = url; bench.loadavg = os.loadavg(); bench.cpuThrottle = args['cpu-throttle'] || null;
+  fs.writeFileSync(path.join(out, 'bench.json'), JSON.stringify(bench, null, 1));
+  console.log(await evaluate('document.getElementById("stats").textContent'));
+  if (args['page-shot']) fs.writeFileSync(path.join(out, args['page-shot']), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  consoleLog.end(); cleanup(); process.exit(0);
+}
 const info = await evaluate('JSON.stringify({ renderer: acweb.renderer, quality: acweb.quality, size: acweb.size, mode: acweb.mode, variant: acweb.variant, seed: acweb.seed, speed: acweb.speed, build: window.ACWEB_BUILD })');
 const page = JSON.parse(info);
 console.log('capture: renderer ' + page.renderer + ', quality ' + page.quality + ', ' + page.size + ', level loaded after ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');

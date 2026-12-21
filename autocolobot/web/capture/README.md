@@ -35,6 +35,12 @@ python3 autocolobot/web/capture/compare.py <before dir> <after dir> <out dir> [-
   `--cpu-throttle N` slows the page's thread N times (the level then takes minutes to load); `--gl-stats` counts the
   WebGL calls per frame (draws by vertex count, uniforms, buffer uploads); `--pin ex,ey,ez,lx,ly,lz` holds one
   camera for the run; `--no-shots`; `--dump-frames file.json`.
+- **Phones:** `--mobile 412x915@2.625` = a Pixel 8's window (CSS size @ devicePixelRatio; `915x412@2.625` = held
+  sideways), with touch and a phone's user agent, so the page picks its phone preset; implies `--fill`.
+  `--page-shot name.png` = the whole page at the end. `--bench` runs the page's own benchmark (`?bench=1`: every rung
+  of its quality ladder and every costly setting on one frozen moment) and writes `bench.json`. With `--gl-stats`,
+  `capture.json` also lists the rare, costly WebGL calls after the load by game time (`glStats.events`: shader
+  compiles, texture and buffer creation): first-use work that shows as a hitch.
 - `--discover files.txt`: lists the files the engine opened under `/data` (build with `STAGE_ALL=1` first) to
   make a data manifest. `--to-end`: play to the end and record the result.
 
