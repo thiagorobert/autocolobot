@@ -100,3 +100,12 @@ Firefox (`npm install playwright-core`, `PLAYWRIGHT_BROWSERS_PATH=<dir>/browsers
 node_modules/playwright-core/cli.js install firefox`; on this host under `/workspace/autocolobot-gfx-cache/playwright`).
 The end time moves by a few steps from run to run (280.37-280.45 seen before the camera existed), and the referee's
 `CBRESULT` line shows `live=1 weak=1` or `live=2 weak=0` for the winner on the same seed, also before it.
+
+## A real phone: `phonelab.mjs`
+
+`node phonelab.mjs --serial <adb serial> --url 'http://<lan host>:<port>/<build>/?stats=1&seed=1001' --out <dir>
+[--seconds 120]` plays the page in Chrome on an Android phone over USB (adb + Chrome's remote debugging) and prints the
+frame rate, the frames over 33 / 50 / 100 ms, whether the slow frames were the page's own work, and the quality
+ladder's steps; with `bench=1` in the address it waits for the benchmark and writes its table (`bench.txt`,
+`phonelab.json`). It opens one tab of its own, never looks at the phone's other tabs, closes its tab at the end, and
+reads heat and battery before and after. The LAN must serve the build (the phone cannot reach 127.0.0.1).

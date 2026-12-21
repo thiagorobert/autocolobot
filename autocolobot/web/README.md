@@ -367,11 +367,19 @@ with `?variant=` (only their `data.sav` differs).
     once, three under 10 fps). Up: five readings in a row at 54 fps or more; a rung that had to be left is tried
     again only after 20 s, then 60 s, 3 min. A step up is a trial (2026-12-21; a Pixel 8a climbed to rung 0, ran at
     39-46 fps there and stayed, as 40-54 fps moved nothing): a rung climbed to must hold 54 fps; one of the first three
-    readings under it takes the step back at once (no new try for 10 minutes), later three in a row do. A step down that only cut pixels and gained under 5 % is taken back
+    readings under it takes the step back at once (no new try for 10 minutes), later three in a row do. Three of the last ten do too (the same phone dipped to 41 fps every few seconds, never three seconds in a row). A step down that only cut pixels and gained under 5 % is taken back
     (pixels are not what is slow) and the resolution stays. `acweb.autoQuality` lists the steps, `acweb.rung` is the
     rung in use; a setting the URL gives is left alone; `quality=high|low`, `rung=<n>`, `auto=0` and `res=` switch
     the ladder off. Shadows, shadow map size, MSAA and the share of particles drawn change at run time through
     `acweb_setting(name, value)` (`robotmain.cpp`), the look knobs through `acweb_look`.
+  - **Frame pacing (2026-12-21, phone preset; `pace=0|1`).** Measured on a Mali-G610 phone: where the GPU is the
+    limit, the browser lets the page queue frames and then blocks it, so 30 frames a second came 11, 11, 11, 56 ms
+    apart and read as hitches (51 frames over 100 ms in 40 s). The page puts a fence after every frame and starts no
+    new one while three are unfinished: the same 30 fps, evenly spaced (none over 100 ms). `?bench=1` uses the same
+    fences for its draw column (one frame at a time, from its start to its fence), holds one fixed camera on the
+    fight for all rows, and has a row for each part of look 2 (look knobs `qterrain`, `qbump`, `qshadow`, `qobj`,
+    `qwater`, `sky`, `marks`, `edges`, `depth`; `inval` = `glInvalidateFramebuffer` after the scene's resolve and
+    before each full-screen pass: no gain measured on that phone).
   - **Phones (2026-12-21).** A phone's screen has more pixels than a 1080p monitor (a Pixel 8: 1080x2400) on a GPU
     many times slower, and the page fills the window. The phone preset (detected: UA client hints "mobile",
     Android / iPhone / iPad in the user agent, or a touch-only small screen; `phone=0|1`, `quality=phone`) caps the

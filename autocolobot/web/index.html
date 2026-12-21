@@ -60,7 +60,11 @@
     stats=1          frame rate, frame time, rung, render size and renderer over the picture
     bench=1          measure every rung and every costly setting on this machine: plays seed 1001 to benchat=<game-s>
                      (default 100.5, the first firefight), freezes it, times each for 2.5 s and shows the table
-                     (acweb.bench); a display's refresh rate caps the readings
+                     (acweb.bench) on one fixed view of the fight; a display's refresh rate caps fps, the draw column
+                     (page + GPU ms per frame) is not capped. benchonly=<regexp>: only the matching rows; benchms=<ms>
+                     per row; benchcam=0: the director's view
+    pace=0|1         frame pacing off / on (default: on with the phone preset): no new frame while the GPU has three
+                     unfinished, so a GPU-bound phone shows its frames evenly instead of in bursts
     scale=<f>        render scale, 0.2..1 (default 1): the game is drawn at this fraction of the canvas size per axis
                      and stretched (the automatic quality's first tool; given here, it stays as given)
     res=WxH          fixed game resolution in device pixels (default: the canvas size x devicePixelRatio); the
@@ -843,28 +847,71 @@
   // frame callbacks (the engine's own work: simulation steps + issuing the draw calls) when ?stats=1 / ?bench=1.
   const statsOn = params.get('stats') === '1' || params.has('bench');
   const meter = { listeners: [], cpu: 0, frameListeners: [], sync: false, syncMs: 0, syncN: 0 };
-  if (statsOn) {
+  // Frame pacing (2026-12-21, measured on a Mali-G610 phone): where the GPU is slower than the page, the browser lets
+  // the page queue several frames and then blocks it until the GPU has caught up: frames came 11, 11, 11, 56 ms apart
+  // (30 a second, shown in bursts), and what looked like hitches was this queue. A fence after every frame tells when
+  // the GPU has finished it; a frame is not started while three are unfinished (two gave even frames but 13 % fewer; the page works ahead while the GPU
+  // draws the one before: nothing is lost, the frames come evenly). Where the GPU keeps up, nothing waits. pace=0: off.
+  const pace = { on: params.has('pace') ? params.get('pace') !== '0' : phone, depth: Math.round(num('pacedepth', 3, 1, 6)), q: [], t: -1, skip: false, drew: false, skipped: 0, waits: 0, frames: 0 };
+  acweb.pace = pace;
+  {
     const raf = window.requestAnimationFrame.bind(window);
+    const context = function () { return Module.ctx || null; };
+    const signaled = function (gl, f) { try { return gl.getSyncParameter(f, gl.SYNC_STATUS) === gl.SIGNALED; } catch (e) { return true; } };
+    // once per animation frame, before its first callback: true = the GPU is behind, this frame is not drawn
+    const behind = function (t) {
+      if (t === pace.t) return pace.skip;
+      pace.t = t; pace.skip = false;
+      const gl = context();
+      if (!gl || !gl.fenceSync || !(pace.on || meter.sync) || gl.isContextLost()) { pace.drew = false; return false; }
+      try {
+        if (pace.drew) { pace.q.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush(); pace.drew = false; }
+        while (pace.q.length && signaled(gl, pace.q[0])) gl.deleteSync(pace.q.shift());
+        // (the benchmark's draw time: one frame at a time)
+        if (pace.q.length >= (meter.sync ? 1 : pace.depth)) {
+          // a fence that never comes (a lost context, a driver): give up on pacing rather than freeze
+          if (++pace.skipped > 120) { pace.on = false; meter.sync = false; while (pace.q.length) gl.deleteSync(pace.q.shift()); addLog('frame pacing: off (the GPU did not answer)'); return false; }
+          pace.skip = true; pace.waits++;
+          return true;
+        }
+      } catch (e) { pace.on = false; return false; }
+      pace.skipped = 0; pace.drew = true; pace.frames++;
+      if (meter.sync) timeFrame(gl);
+      return false;
+    };
     window.requestAnimationFrame = function (cb) {
-      return raf(function (t) {
+      return raf(function run(t) {
+        if (behind(t)) { raf(run); return; }
         const t0 = performance.now();
         cb(t);
-        const t1 = performance.now();
-        meter.cpu += t1 - t0;
-        // meter.sync (the benchmark): wait for the GPU to finish the frame (reading one pixel back does that), so the
-        // time says what the frame costs to draw even where the display's refresh rate caps the frame rate
-        if (meter.sync) {
-          try {
-            const gl = meter.gl || (meter.gl = document.getElementById('canvas').getContext('webgl2'));
-            const fb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
-            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, meter.px || (meter.px = new Uint8Array(4)));
-            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
-            meter.syncMs += performance.now() - t0; meter.syncN++;
-          } catch (e) { meter.sync = false; }
-        }
+        if (statsOn) meter.cpu += performance.now() - t0;
       });
     };
+    // meter.sync (the benchmark): what a frame costs to draw, even where the display's refresh rate caps the frame
+    // rate: frames are drawn one at a time (above), and the time is taken from a frame's start to the moment its
+    // fence is seen done (looked at between tasks, about every millisecond)
+    const chan = new MessageChannel();
+    let watch = null;
+    chan.port1.onmessage = function () {
+      if (!watch) return;
+      const gl = context();
+      if (!meter.sync || !gl) { if (gl) gl.deleteSync(watch.f); watch = null; return; }
+      if (signaled(gl, watch.f)) { meter.syncMs += performance.now() - watch.t0; meter.syncN++; gl.deleteSync(watch.f); watch = null; return; }
+      if (performance.now() - watch.t0 > 5000) { gl.deleteSync(watch.f); watch = null; return; }
+      setTimeout(function () { chan.port2.postMessage(0); }, 0);
+    };
+    // (called before a drawn frame's first callback; the fence goes in once all of them are through: a zero timeout)
+    function timeFrame() {
+      if (watch) return;
+      const t0 = performance.now();
+      setTimeout(function () {
+        const gl = context();
+        if (!gl || !meter.sync || watch) return;
+        watch = { f: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t0: t0 };
+        gl.flush();
+        chan.port2.postMessage(0);
+      }, 0);
+    }
   }
   function startMeter() {
     if (meter.started) return;
@@ -914,7 +961,7 @@
     if (!acweb.auto) return;
     const downMs = low ? 36 : 25, upMs = low ? 26 : 18.5;
     const retryAt = RUNGS.map(function () { return 0; }), left = RUNGS.map(function () { return 0; });
-    let settle = 1, slow = 0, fast = 0, check = null, trial = 0, sag = 0;
+    let settle = 1, slow = 0, fast = 0, check = null, trial = 0, sag = 0, sags = [];
     const climbed = RUNGS.map(function () { return false; });
     const others = function (r) { return JSON.stringify(Object.assign({}, r, { name: 0, scale: 0 })); };
     // acweb.ladderFeed(ms, now): a made-up reading, for tests; the real ones are ignored from then on
@@ -941,15 +988,19 @@
       }
       if (ms > downMs) { slow++; fast = 0; } else if (ms < upMs) { fast++; slow = 0; } else { slow = 0; fast = 0; }
       const far = ms > 2 * downMs, i = acweb.rung;
-      // a rung climbed to must hold what let the page climb
+      // a rung climbed to must hold what let the page climb: not three readings in a row under it, and not three of
+      // the last ten (a Pixel 8a sat on rung 0 dipping to 41 fps every few seconds, never three seconds in a row)
       sag = climbed[i] && ms >= upMs ? sag + 1 : 0;
+      sags.push(climbed[i] && ms >= upMs ? 1 : 0);
+      if (sags.length > 10) sags.shift();
+      const often = sags.reduce(function (a, b) { return a + b; }, 0) >= 3;
       const failed = trial > 0 && sag > 0;
       if (trial > 0) trial--;
-      if (climbed[i] && (failed || sag >= 3) && !far && slow < 2 && i < RUNGS.length - 1) {
+      if (climbed[i] && (failed || sag >= 3 || often) && !far && slow < 2 && i < RUNGS.length - 1) {
         retryAt[i] = r.now + (failed ? 600000 : 60000 * Math.pow(3, Math.min(left[i], 3)));
         left[i]++;
         goToRung(i + 1, failed ? 'the step up did not hold' : 'did not hold', ms);
-        settle = 1; slow = 0; fast = 0; sag = 0; trial = 0;
+        settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0;
         return;
       }
       if ((slow >= 2 || far) && i < RUNGS.length - 1) {
@@ -959,11 +1010,11 @@
         const before = { ms: ms, scale: acweb.scale };
         goToRung(to, far ? 'far too slow' : 'slow', ms);
         check = scaleOnly && acweb.scale < before.scale ? before : null;
-        settle = 1; slow = 0; fast = 0; sag = 0; trial = 0;
+        settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0;
       } else if (fast >= 5 && i > 0 && r.now >= retryAt[i - 1]) {
         goToRung(i - 1, 'headroom', ms);
         climbed[i - 1] = true;
-        settle = 1; slow = 0; fast = 0; sag = 0; trial = 3;
+        settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 3;
       }
     }
   }
@@ -978,8 +1029,8 @@
       statsEl.textContent = (1000 / r.ms).toFixed(0) + ' fps  ' + r.ms.toFixed(1) + ' ms (worst ' + r.worst.toFixed(0) + ', engine ' + r.cpu.toFixed(1) + ')'
         + (acweb.rtf != null && acweb.rtf < 0.9 ? '  SLOW MOTION ' + Math.round(acweb.rtf * 100) + '%' : '') + '\n'
         + 'rung ' + acweb.rung + '/' + (RUNGS.length - 1) + (acweb.auto ? ' auto' : ' fixed') + ' \u00b7 ' + acweb.preset + ' \u00b7 ' + acweb.size
-        + ' \u00b7 look ' + acweb.look + ' post ' + acweb.post + ' hdr ' + cur.hdr + ' msaa ' + cur.msaa + ' shadows ' + (cur.shadows ? cur.shadowres : 'off') + '\n'
-        + acweb.renderer.replace(/^ANGLE \(|\)$/g, '').slice(0, 60) + ' \u00b7 dpr ' + (window.devicePixelRatio || 1).toFixed(2)
+        + '\nlook ' + acweb.look + ' post ' + acweb.post + ' hdr ' + cur.hdr + ' msaa ' + cur.msaa + ' shadows ' + (cur.shadows ? cur.shadowres : 'off') + '\n'
+        + acweb.renderer.replace(/^ANGLE \(|\)$/g, '').slice(0, 46) + ' \u00b7 dpr ' + (window.devicePixelRatio || 1).toFixed(2)
         + '\nload: ' + ['downloaded', 'main', 'level', 'shown'].map(function (k) { return k + ' ' + ((acweb.times[k] || 0) / 1000).toFixed(1); }).join(', ') + ' s'
         + (acweb.autoQuality.length ? '\n' + acweb.autoQuality.slice(-3).map(function (q) { return q.t + ' s: ' + q.step.slice(0, 44); }).join('\n') : '');
       // the hint, the camera's chip and the result card go under this box (their CSS adds --ovTop)
@@ -997,7 +1048,7 @@
   acweb.benchState = params.has('bench') ? 'waiting' : 'off';
   function runBench() {
     if (!params.has('bench') || !Module._acweb_freeze_at) return;
-    const at = num('benchat', 100.5, 0, 3000), own = acweb.speed || 2;
+    const at = num('benchat', 100.5, 0, 3000), own = acweb.speed || 2, benchMs = num('benchms', 1500, 500, 20000);
     const top = Object.assign({}, RUNGS[0]);
     const cases = RUNGS.map(function (r, i) { return ['rung ' + i, r]; });
     if (!low) {
@@ -1006,17 +1057,30 @@
       one('all on, 75%', {}); one('  msaa off', { msaa: 1 }); one('  shadows off', { shadows: 0 }); one('  shadow map 1024', { shadowres: 1024 });
       one('  ao off', { ao: 0 }); one('  dof off', { dof: 0 }); one('  ao + dof off', { ao: 0, dof: 0 }); one('  fx lights off', { fxlights: 0 }); one('  hdr off', { hdr: 0 }); one('  hdr ' + (3 - top.hdr), { hdr: 3 - top.hdr });
       one('  post 1', { post: 1 }); one('  post 0', { post: 0 }); one('  look 1', { look: 1 }); one('  look 1, post 0', { look: 1, post: 0 });
+      // look 2's parts, each switched off on its own (look knobs, see graphics/engine/look.h)
+      const part = function (name, lk) { cases.push([name, Object.assign({}, b, { lk: lk })]); };
+      part('  ground as look 1', { qterrain: 0 }); part('  ground: no bump', { qbump: 0 }); part('  ground: no far edges', { edges: 0 });
+      part('  objects as look 1', { qobj: 0 }); part('  water as look 1', { qwater: 0 }); part('  shadows: 1 tap', { qshadow: 0 });
+      part('  stock sky', { sky: 0 }); part('  no team marks', { marks: 0 }); part('  no depth pass', { depth: 0 });
       one('  all off', { msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 100%', { scale: 1, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 50%', { scale: 0.5, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 25%', { scale: 0.25, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
     }
+    // benchonly=<regular expression>: only the cases whose name matches (a quick comparison of two builds)
+    if (params.get('benchonly')) { const re = new RegExp(params.get('benchonly')); for (let i = cases.length - 1; i >= 0; i--) if (!re.test(cases[i][0])) cases.splice(i, 1); }
     const rows = [], start = Object.assign({}, cur);
+    // a case's look knobs (lk) hold for that case only
+    const knobs = {};
+    for (const c of cases) for (const k in (c[1].lk || {})) knobs[k] = lkNum(k, 1);
+    const setKnobs = function (lk) {
+      for (const k in knobs) Module.ccall('acweb_look', null, ['string', 'number'], [k, lk && lk[k] !== undefined ? lk[k] : knobs[k]]);
+    };
     acweb.bench = { at: at, renderer: acweb.renderer, dpr: window.devicePixelRatio || 1, preset: acweb.preset, rows: rows, done: false };
     const show = function (head) {
-      statsEl.textContent = head + '\n' + 'case                 size       fps    ms   p95  engine  draw\n' + rows.map(function (r) {
-        return (r.name + '                    ').slice(0, 20) + ' ' + (r.size + '          ').slice(0, 10) + ' ' + ('     ' + r.fps.toFixed(1)).slice(-5) + ' '
-          + ('     ' + r.ms.toFixed(1)).slice(-5) + ' ' + ('     ' + r.p95.toFixed(0)).slice(-5) + ' ' + ('     ' + r.cpu.toFixed(1)).slice(-6)
+      statsEl.textContent = head + '\n' + 'case                   size       fps    ms   med   p95  engine  draw\n' + rows.map(function (r) {
+        return (r.name + '                      ').slice(0, 22) + ' ' + (r.size + '          ').slice(0, 10) + ' ' + ('      ' + r.fps.toFixed(r.fps < 1000 ? 1 : 0)).slice(-5) + ' '
+          + ('     ' + r.ms.toFixed(1)).slice(-5) + ' ' + ('     ' + r.med.toFixed(1)).slice(-5) + ' ' + ('     ' + r.p95.toFixed(0)).slice(-5) + ' ' + ('     ' + r.cpu.toFixed(1)).slice(-6)
           + ' ' + ('     ' + (r.draw == null ? '-' : r.draw.toFixed(1))).slice(-5);
       }).join('\n');
     };
@@ -1034,6 +1098,36 @@
       clearInterval(seek);
       document.getElementById('stage').classList.remove('benchseek');
       if (Module._acweb_speed) Module._acweb_speed(own);
+      // one view for every row: a fixed camera on the fight (the director's camera glides on while the game is
+      // frozen, and showed grass and river for the first rows): behind and above the bot on land nearest the hottest
+      // fight, looking across it at the fight (ground, units, shots and water in one picture)
+      if (Module._acweb_fights && Module._acweb_units && Module._acweb_camera && Module._acweb_ground && params.get('benchcam') !== '0') {
+        try {
+          Module._acweb_fights(0, 0, 0);
+          Module._acweb_units();
+          const f = (Module.acwebFights || []).slice().sort(function (x, y) { return y[4] - x[4]; })[0];
+          const bots = (Module.acwebUnits || []).filter(function (u) { return u[11] === 1; }).map(function (u) {
+            return { x: u[3], y: u[4] - 0.5, z: u[5], wet: u[4] - 0.5 < Module._acweb_ground(u[3], u[5]) - 0.3 };
+          });
+          let pose = null;
+          if (f && bots.length) {
+            const d = function (u) { return Math.hypot(u.x - f[0], u.z - f[2]) + (u.wet ? 1000 : 0); };
+            const a = bots.slice().sort(function (x, y) { return d(x) - d(y); })[0];
+            let dx = a.x - f[0], dz = a.z - f[2];
+            const len = Math.hypot(dx, dz) || 1, back = num('benchdist', 13, 3, 400);
+            dx /= len; dz /= len;
+            const ex = a.x + dx * back, ez = a.z + dz * back;
+            pose = [ex, Math.max(a.y + back * 0.42, Module._acweb_ground(ex, ez) + 2.5), ez, a.x - dx * len * 0.3, a.y + 0.8, a.z - dz * len * 0.3];
+          } else {
+            Module._acweb_camera_get();
+            pose = Module.acwebCam || null;
+          }
+          if (pose) {
+            Module._acweb_camera(1, pose[0], pose[1], pose[2], pose[3], pose[4], pose[5]);
+            acweb.bench.camera = pose.map(function (v) { return Math.round(v * 10) / 10; });
+          }
+        } catch (e) { addLog('benchmark: no fixed camera (' + e + ')'); }
+      }
       acweb.benchState = 'running';
       let k = -1, phase = 0, t0 = 0, dts = [], cpu0 = 0;
       const next = function () {
@@ -1041,16 +1135,19 @@
         if (k >= cases.length) {
           meter.frameListeners.splice(meter.frameListeners.indexOf(frame), 1);
           applySettings(start, true);
+          setKnobs(null);
+          if (acweb.bench.camera && Module._acweb_camera_handback) Module._acweb_camera_handback();
           acweb.frozenAt = null;
           Module._acweb_freeze(0);
           acweb.bench.done = true;
           acweb.benchState = 'done';
           statsEl.classList.add('table');
           show('benchmark done \u00b7 ' + acweb.renderer.replace(/^ANGLE \(|\)$/g, '').slice(0, 50) + ' \u00b7 dpr ' + acweb.bench.dpr.toFixed(2) + ' \u00b7 ' + acweb.preset
-            + '\n(a display caps fps at its refresh rate; engine = ms inside the page per frame;\ndraw = engine + GPU ms per frame, not capped)');
+            + '\n(a display caps fps at its refresh rate; ms / med = mean / median frame;\nengine = ms inside the page per frame; draw = engine + GPU ms, not capped)');
           return;
         }
         applySettings(cases[k][1], true);
+        setKnobs(cases[k][1].lk);
         phase = 0; t0 = performance.now(); dts = [];
       };
       let row = null;
@@ -1059,13 +1156,11 @@
         const now = performance.now();
         if (phase === 0) { if (now - t0 >= 700) { phase = 1; t0 = now; dts = []; cpuAcc = 0; cpuLast = meter.cpu; } return; }
         if (phase === 2) {
-          // the first frame after switching has the frames queued before it in its wait
-          // (meter.syncMs adds up every callback of a frame, so the frames are counted here)
-          if (!row.skipped) { row.skipped = true; meter.syncMs = 0; row.drawFrames = 0; return; }
-          row.drawFrames++;
-          if (row.drawFrames < 8 && now - t0 < 6000 || now - t0 < 1000) return;
+          // (the first frame after switching still has the frames queued before it)
+          if (!row.skipped) { row.skipped = true; meter.syncMs = 0; meter.syncN = 0; return; }
+          if (meter.syncN < 8 && now - t0 < 6000 || now - t0 < 1000) return;
           meter.sync = false;
-          row.draw = meter.syncMs / row.drawFrames;
+          row.draw = meter.syncN ? meter.syncMs / meter.syncN : null;
           delete row.skipped;
           rows.push(row);
           show('benchmark: ' + (k + 1) + ' of ' + cases.length + ' ...');
@@ -1076,9 +1171,9 @@
         // meter.cpu is reset by the one-second readings: add up its increases
         cpuAcc += meter.cpu >= cpuLast ? meter.cpu - cpuLast : meter.cpu;
         cpuLast = meter.cpu;
-        if ((now - t0 < 1500 || (dts.length < 15 && now - t0 < 12000)) && dts.length < 4000) return;   // a slow machine: 15 frames, 12 s at most
+        if ((now - t0 < benchMs || (dts.length < 40 && now - t0 < 6000)) && dts.length < 4000) return;   // a slow machine: 40 frames, 6 s at most
         const sorted = dts.slice().sort(function (x, y) { return x - y; }), total = dts.reduce(function (x, y) { return x + y; }, 0);
-        row = { name: cases[k][0], size: acweb.size, frames: dts.length, fps: 1000 * dts.length / total, ms: total / dts.length,
+        row = { name: cases[k][0], size: acweb.size, frames: dts.length, fps: 1000 * dts.length / total, ms: total / dts.length, med: sorted[Math.floor(sorted.length / 2)],
                 p95: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))], cpu: cpuAcc / dts.length, settings: Object.assign({}, cases[k][1], { name: undefined }) };
         phase = 2; t0 = now; meter.syncMs = 0; meter.syncN = 0; meter.sync = true;
       };

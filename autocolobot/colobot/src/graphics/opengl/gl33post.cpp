@@ -12,6 +12,8 @@
 #include "graphics/opengl/glframebuffer.h"
 #include "graphics/opengl/glutil.h"
 
+#include "graphics/engine/look.h"
+
 // Autocolobot perf: the device remembers the active texture unit (gl33device.cpp), so changes go through it
 #define glActiveTexture(unit) AcActiveTexture(unit)
 
@@ -97,9 +99,37 @@ bool PostResize(PostTarget& t, int w, int h, int fmt = 0)
     return ok;
 }
 
+// Autocolobot (2026-12-21), phones: a tiled GPU keeps a framebuffer's pixels in memory between passes: it reads them
+// back in when a pass starts on a target that was not cleared, and writes all of them out when it ends, the depth
+// and every sample of a multisampled buffer too. glInvalidateFramebuffer says which of them nobody needs (WebGL 2 /
+// GLES 3; a desktop GPU ignores it). Look knob "inval": 0 = off, to compare.
+bool PostInvalidate()
+{
+#ifdef __EMSCRIPTEN__
+    return LookGet("inval", 1.0f) > 0.5f;
+#else
+    return false;
+#endif
+}
+
+void PostDiscard(GLenum target, bool color, bool depth)
+{
+#ifdef __EMSCRIPTEN__
+    GLenum list[2];
+    int n = 0;
+    if (color) list[n++] = GL_COLOR_ATTACHMENT0;
+    if (depth) list[n++] = GL_DEPTH_ATTACHMENT;
+    if (n > 0 && PostInvalidate()) glInvalidateFramebuffer(target, n, list);
+#else
+    (void)target; (void)color; (void)depth;
+#endif
+}
+
 void PostPass(const PostTarget* target, int screenW, int screenH)
 {
     glBindFramebuffer(GL_FRAMEBUFFER, target != nullptr ? target->fbo : 0);
+    // (the pass draws every pixel of its target: what the target held need not be read back in)
+    if (target != nullptr) PostDiscard(GL_FRAMEBUFFER, true, false);
     glViewport(0, 0, target != nullptr ? target->w : screenW, target != nullptr ? target->h : screenH);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
@@ -164,7 +194,10 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
     // the scene (resolved if multisampled) -> a texture
     glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<CGLFramebuffer*>(source)->GetFBO());
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, p.scene.fbo);
+    // (the scene is finished: its depth is not kept, and after the copy neither are its colour samples)
+    PostDiscard(GL_READ_FRAMEBUFFER, false, true);
     glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    PostDiscard(GL_READ_FRAMEBUFFER, true, false);
 
     const bool depthTest = m_acDepthTest, blend = m_acBlend, cull = m_acCull;     // not glIsEnabled: see m_acBlend
     glDisable(GL_DEPTH_TEST);

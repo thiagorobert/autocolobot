@@ -86,6 +86,12 @@ in VertexData
 // Autocolobot look (2026-12-19): x = level (0 = the stock shading below, unchanged), y = kind of surface being
 // drawn (0 other, 1 terrain, 2 object), z = time (s)
 uniform vec4 uni_Look;
+// Autocolobot look, parts with a knob of their own (2026-12-21: what each costs a phone's GPU, ?bench=1; a cheaper
+// look 2 for the phone rungs): x = terrain (look knob qterrain: 1 = look 2's procedural ground, 0 = as look 1),
+// y = bump mapping of the ground (qbump), z = soft shadows (qshadow: 1 = 9 taps, 0 = 1), w = objects (qobj: 1 = look
+// 2's materials and sky reflections, 0 = as look 1)
+uniform vec4 uni_LookQ;
+uniform vec4 uni_LookQ2;    // x = water (qwater: 1 = look 2's, 0 = as look 1)
 
 const vec3 LOOK_SUN_TINT = vec3(1.10, 1.00, 0.86);       // warm key light
 const vec3 LOOK_SKY_TINT = vec3(0.86, 0.98, 1.22);       // cool ambient from above
@@ -242,7 +248,7 @@ void main()
     float lookT = uni_Look.z;
 
 #if LOOK_MAX >= 2
-    if (look2 && uni_LightCount > 0 && (kind == 1 || kind == 2))
+    if (look2 && uni_LightCount > 0 && ((kind == 1 && uni_LookQ.x > 0.5f) || (kind == 2 && uni_LookQ.w > 0.5f)))
     {
         own = true;
         if (uni_PrimaryTextureEnabled) texel0 = texture(uni_PrimaryTexture, data.TexCoord0);
@@ -349,7 +355,7 @@ void main()
                 float k = uni_LookScorch[i].w * (1.0f - smoothstep(0.35f, 1.0f, rr + (fine - 0.5f) * 0.35f + (clump - 0.5f) * 0.5f));
                 albedo = mix(albedo, vec3(0.045f, 0.040f, 0.036f) * (0.7f + 0.6f * fine), k * 0.88f);
             }
-            normal = LBump(P, normal, h, 0.55f);
+            if (uni_LookQ.y > 0.5f) normal = LBump(P, normal, h, 0.55f);
         }
         else
         {
@@ -431,14 +437,17 @@ void main()
         {
             float value = texture(uni_ShadowTexture, data.ShadowCoord.xyz);
 #ifdef CONFIG_QUALITY_SHADOWS
+            if (uni_LookQ.z > 0.5f || uni_Look.x < 0.5f)
+            {
             value += textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2( 1, 0))
                    + textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2(-1, 0))
                    + textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2( 0, 1))
                    + textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2( 0,-1));
             value = value * (1.0f / 5.0f);
+            }
 #endif
 #if LOOK_MAX >= 1
-            if (uni_Look.x > 0.5f)
+            if (uni_Look.x > 0.5f && uni_LookQ.z > 0.5f)
             {
                 // Autocolobot look: a wider, softer penumbra (4 more taps at 2 texels on the diagonals)
                 float wide = textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2( 2, 2))
@@ -577,7 +586,7 @@ void main()
     {
     }
 #if LOOK_MAX >= 2
-    else if (uni_Look.x > 1.5f && kind == 3)
+    else if (uni_Look.x > 1.5f && kind == 3 && uni_LookQ2.x > 0.5f)
     {
         // Look 2, water: blended by alpha (water.cpp). Clear looking down (the ground under it carries the depth
         // colour), a mirror of the sky at grazing angles, small moving waves, the sun's glitter.
