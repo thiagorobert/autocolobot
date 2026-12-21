@@ -302,6 +302,10 @@ with `?variant=` (only their `data.sav` differs).
     load with the level (`CEngine::AcPreload`, +0.1 s; the log says `ACPRELOAD-MISS ...` for anything it lacks), and
     an editor without a size skips the measuring. `capture.mjs --cpu-profile` + `capture/profile.py --hitch <ms>`
     on a build configured with `ACWEB_PROFILING=1` name what runs in a slow frame.
+    Particles (2026-12-21): every particle, tracer, smoke and blast sprite was a draw call of its own with two
+    matrix uniforms, a quarter of the frame's CPU time. The GL device now holds such quads back and draws them
+    together (`gl33device.cpp`: the batch; `batch=0` on the page = one draw each, to compare): 4,300 -> 1,600
+    WebGL calls per frame in the firefight.
     Start-up: `acweb.times` (ms since the page opened: downloaded, main, level, shown; `stats=1` shows them). The
     level load was 2.4 s on a desktop, 1.6 s of it the team colours: `CEngine::ChangeTextureColor` converted every
     pixel of 10 object textures x 3 teams to HSV and back. It now works out each distinct colour once (the web

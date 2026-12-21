@@ -207,6 +207,9 @@ std::string CGL33Device::GetName()
 
 bool CGL33Device::Create()
 {
+    // Autocolobot perf: COLOBOT_BATCH=0 draws every particle on its own again (the page's ?batch=0), to compare
+    if (const char* v = getenv("COLOBOT_BATCH")) m_acBatchAllowed = std::string(v) != "0";
+
     GetLogger()->Info("Creating CDevice - OpenGL 3.3\n");
 
     if (!InitializeGLEW())
@@ -664,12 +667,17 @@ void CGL33Device::EndScene()
 
 void CGL33Device::Clear()
 {
+    if (!m_acBatch.empty()) AcBatchFlush();
     AcDepthMask(true);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
 void CGL33Device::SetRenderMode(RenderMode mode)
 {
+    // Autocolobot perf: what is held back or unsent belongs to the program in use until now
+    if (!m_acBatch.empty()) AcBatchFlush();
+    if (m_uni != nullptr) AcApplyDeferred();
+
     switch (mode)
     {
     case RENDER_MODE_NORMAL:
@@ -703,18 +711,13 @@ void CGL33Device::SetTransform(TransformType type, const Math::Matrix &matrix)
     if      (type == TRANSFORM_WORLD)
     {
         m_worldMat = matrix;
-        AcUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, m_worldMat.Array());
 
         m_modelviewMat = Math::MultiplyMatrices(m_viewMat, m_worldMat);
         m_combinedMatrixOutdated = true;
 
-        // normal transform
-        Math::Matrix normalMat = matrix;
-
-        if (fabs(normalMat.Det()) > 1e-6)
-            normalMat = normalMat.Inverse();
-
-        AcUniformMatrix4fv(m_uni->normalMatrix, 1, GL_TRUE, normalMat.Array());
+        // Autocolobot perf: the two uniforms (model and normal matrix) are sent by the next draw that needs them
+        // (AcApplyDeferred). Original: sent here, also for every quad that now goes into the batch.
+        m_acWorldDirty = true;
     }
     else if (type == TRANSFORM_VIEW)
     {
@@ -1069,9 +1072,139 @@ void CGL33Device::UpdateTextureMix()
         if (params.colorOperation == TEX_MIX_OPER_MODULATE) mode = 1;
         else if (params.colorOperation == TEX_MIX_OPER_ADD) mode = 2;
     }
+    (void)mode;
+    m_acMixDirty = true;    // Autocolobot perf: sent by the next draw that needs it (AcApplyDeferred)
+}
+
+namespace
+{
+// The texture mix of stage 0 as the shader knows it: 0 vertex colour x texture, 1 texture x factor, 2 texture + factor
+int AcTextureMixMode(const TextureStageParams& params)
+{
+    if (params.colorArg1 == TEX_MIX_ARG_TEXTURE && params.colorArg2 == TEX_MIX_ARG_FACTOR)
+    {
+        if (params.colorOperation == TEX_MIX_OPER_MODULATE) return 1;
+        if (params.colorOperation == TEX_MIX_OPER_ADD) return 2;
+    }
+    return 0;
+}
+} // namespace
+
+// Autocolobot perf: what SetTransform(TRANSFORM_WORLD) and the texture mix left unsent, into the program's uniforms
+void CGL33Device::AcApplyDeferred()
+{
     if (m_uni == nullptr) return;
-    AcUniform1i(m_uni->textureMixMode, mode);
-    AcUniform4fv(m_uni->textureFactor, 1, params.factor.Array());
+    if (m_acWorldDirty)
+    {
+        m_acWorldDirty = false;
+        AcUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, m_worldMat.Array());
+
+        // normal transform
+        Math::Matrix normalMat = m_worldMat;
+
+        if (fabs(normalMat.Det()) > 1e-6)
+            normalMat = normalMat.Inverse();
+
+        AcUniformMatrix4fv(m_uni->normalMatrix, 1, GL_TRUE, normalMat.Array());
+    }
+    if (m_acMixDirty)
+    {
+        m_acMixDirty = false;
+        const TextureStageParams &params = m_textureStageParams[0];
+        AcUniform1i(m_uni->textureMixMode, AcTextureMixMode(params));
+        AcUniform4fv(m_uni->textureFactor, 1, params.factor.Array());
+    }
+}
+
+// Before a draw that is not held back: the batch first (order matters under blending), then the state left unsent
+void CGL33Device::AcBeforeDraw()
+{
+    if (!m_acBatch.empty()) AcBatchFlush();
+    if (m_updateLights) UpdateLights();
+    AcApplyDeferred();
+}
+
+// Autocolobot perf (round 3, phones): the batch. Particles, shot tracers, smoke and blast sprites were one draw
+// call each: a quad with its own world matrix (two matrix uniforms), its own fade (the texture factor, another
+// uniform), a buffer upload and a draw, ~260 times per frame in a firefight and a quarter of the frame's CPU time.
+// Between AcBatchBegin and AcBatchEnd such a quad is held back instead: its corners are moved to world space here,
+// its fade goes into its vertex colour (the shader's mix modes 3 and 4 read the factor from there), and the quads
+// are drawn together as triangles, in the order they came. Anything that changes what a draw depends on (a uniform
+// that really changes, a render state, a texture, another draw) draws the held quads first.
+void CGL33Device::AcBatchBegin()
+{
+    m_acBatchOn = m_acBatchAllowed;
+}
+
+void CGL33Device::AcBatchEnd()
+{
+    if (!m_acBatch.empty()) AcBatchFlush();
+    m_acBatchOn = false;
+}
+
+bool CGL33Device::AcBatchQuad(const Vertex* vertices, const Color& color)
+{
+    if (!m_acBatchOn || m_mode != 0 || m_lighting) return false;
+    if (m_updateLights)
+    {
+        if (!m_acBatch.empty()) AcBatchFlush();
+        UpdateLights();
+    }
+    const TextureStageParams &params = m_textureStageParams[0];
+    const int mix = AcTextureMixMode(params);
+    if (!m_acBatch.empty() && mix != m_acBatchMix) AcBatchFlush();
+    m_acBatchMix = mix;
+
+    AcBatchVertex q[4];
+    for (int i = 0; i < 4; i++)
+    {
+        const Math::Vector p = Math::MatrixVectorMultiply(m_worldMat, vertices[i].coord);
+        q[i].x = p.x; q[i].y = p.y; q[i].z = p.z;
+        if (mix == 0) { q[i].r = color.r; q[i].g = color.g; q[i].b = color.b; }
+        else          { q[i].r = params.factor.r; q[i].g = params.factor.g; q[i].b = params.factor.b; }
+        q[i].a = color.a;
+        q[i].u = vertices[i].texCoord.x; q[i].v = vertices[i].texCoord.y;
+    }
+    // the strip 0 1 2 3 as the triangles 0 1 2 and 2 1 3 (the same winding)
+    static const int ORDER[6] = { 0, 1, 2, 2, 1, 3 };
+    for (int k : ORDER) m_acBatch.push_back(q[k]);
+    if (m_acBatch.size() >= 6 * 1024) AcBatchFlush();
+    return true;
+}
+
+void CGL33Device::AcBatchFlush()
+{
+    if (m_acBatch.empty()) return;
+    m_acBatchOut.clear();
+    m_acBatchOut.swap(m_acBatch);       // empty first: the uniforms set below must not come back here
+
+    Math::Matrix identity;
+    identity.LoadIdentity();
+    AcUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, identity.Array());
+    AcUniformMatrix4fv(m_uni->normalMatrix, 1, GL_TRUE, identity.Array());
+    AcUniform1i(m_uni->textureMixMode, m_acBatchMix == 0 ? 0 : m_acBatchMix + 2);
+    m_acWorldDirty = true;
+    m_acMixDirty = true;
+
+    if (m_acBatchVao == 0)
+    {
+        glGenVertexArrays(1, &m_acBatchVao);
+        glGenBuffers(1, &m_acBatchVbo);
+        BindVAO(m_acBatchVao);
+        BindVBO(m_acBatchVbo);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(AcBatchVertex), reinterpret_cast<void*>(offsetof(AcBatchVertex, x)));
+        glDisableVertexAttribArray(1);
+        glEnableVertexAttribArray(2);
+        glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(AcBatchVertex), reinterpret_cast<void*>(offsetof(AcBatchVertex, r)));
+        glEnableVertexAttribArray(3);
+        glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(AcBatchVertex), reinterpret_cast<void*>(offsetof(AcBatchVertex, u)));
+        glDisableVertexAttribArray(4);
+    }
+    BindVAO(m_acBatchVao);
+    BindVBO(m_acBatchVbo);
+    glBufferData(GL_ARRAY_BUFFER, m_acBatchOut.size() * sizeof(AcBatchVertex), m_acBatchOut.data(), GL_STREAM_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(m_acBatchOut.size()));
 }
 
 void CGL33Device::UpdateTextureParams(int index)
@@ -1191,8 +1324,9 @@ bool CGL33Device::AcUniformChanged(int mode, GLint location, const void* data, u
         if (location >= 4096) return true;      // not cached
         cache.resize(location + 1);
     }
+    if (cache[location].tag == tag && memcmp(cache[location].data, data, bytes) == 0) return false;
+    if (!m_acBatch.empty()) AcBatchFlush();     // the quads held back were meant for the old value
     AcUniformValue& u = cache[location];
-    if (u.tag == tag && memcmp(u.data, data, bytes) == 0) return false;
     u.tag = tag;
     memcpy(u.data, data, bytes);
     return true;
@@ -1243,6 +1377,7 @@ void CGL33Device::AcActiveTexture(GLenum unit)
 void CGL33Device::AcDepthMask(bool enabled)
 {
     if (m_acDepthMask == enabled) return;
+    if (!m_acBatch.empty()) AcBatchFlush();
     m_acDepthMask = enabled;
     glDepthMask(enabled ? GL_TRUE : GL_FALSE);
 }
@@ -1254,6 +1389,7 @@ void CGL33Device::AcTextureWrap(int index, TexWrapMode wrapS, TexWrapMode wrapT)
     unsigned int wanted = 0x10000u | (static_cast<unsigned int>(wrapS) << 8) | static_cast<unsigned int>(wrapT);
     unsigned int& current = m_acTexWrap[m_currentTextures[index].id];
     if (current == wanted) return;
+    if (!m_acBatch.empty()) AcBatchFlush();
     current = wanted;
 
     AcActiveTexture(GL_TEXTURE0 + index);
@@ -1313,7 +1449,8 @@ void CGL33Device::AcDynamicUpload(const Vertex* vertices, int vertexCount)
 
 void CGL33Device::DrawPrimitive(PrimitiveType type, const Vertex *vertices, int vertexCount, Color color)
 {
-    if (m_updateLights) UpdateLights();
+    if (type == PRIMITIVE_TRIANGLE_STRIP && vertexCount == 4 && AcBatchQuad(vertices, color)) return;
+    AcBeforeDraw();
 
     AcDynamicUpload<Vertex>(vertices, vertexCount);
     AcAttrColor(color);
@@ -1323,7 +1460,7 @@ void CGL33Device::DrawPrimitive(PrimitiveType type, const Vertex *vertices, int 
 
 void CGL33Device::DrawPrimitive(PrimitiveType type, const VertexTex2 *vertices, int vertexCount, Color color)
 {
-    if (m_updateLights) UpdateLights();
+    AcBeforeDraw();
 
     AcDynamicUpload<VertexTex2>(vertices, vertexCount);
     AcAttrColor(color);
@@ -1333,7 +1470,7 @@ void CGL33Device::DrawPrimitive(PrimitiveType type, const VertexTex2 *vertices, 
 
 void CGL33Device::DrawPrimitive(PrimitiveType type, const VertexCol *vertices, int vertexCount)
 {
-    if (m_updateLights) UpdateLights();
+    AcBeforeDraw();
 
     AcDynamicUpload<VertexCol>(vertices, vertexCount);
 
@@ -1343,7 +1480,7 @@ void CGL33Device::DrawPrimitive(PrimitiveType type, const VertexCol *vertices, i
 void CGL33Device::DrawPrimitives(PrimitiveType type, const Vertex *vertices,
     int first[], int count[], int drawCount, Color color)
 {
-    if (m_updateLights) UpdateLights();
+    AcBeforeDraw();
 
     int vertexCount = 0;
 
@@ -1364,7 +1501,7 @@ void CGL33Device::DrawPrimitives(PrimitiveType type, const Vertex *vertices,
 void CGL33Device::DrawPrimitives(PrimitiveType type, const VertexTex2 *vertices,
     int first[], int count[], int drawCount, Color color)
 {
-    if (m_updateLights) UpdateLights();
+    AcBeforeDraw();
 
     int vertexCount = 0;
 
@@ -1385,7 +1522,7 @@ void CGL33Device::DrawPrimitives(PrimitiveType type, const VertexTex2 *vertices,
 void CGL33Device::DrawPrimitives(PrimitiveType type, const VertexCol *vertices,
     int first[], int count[], int drawCount)
 {
-    if (m_updateLights) UpdateLights();
+    AcBeforeDraw();
 
     int vertexCount = 0;
 
@@ -1478,7 +1615,7 @@ void CGL33Device::UpdateStaticBufferImpl(unsigned int bufferId, PrimitiveType pr
 
 void CGL33Device::DrawStaticBuffer(unsigned int bufferId)
 {
-    if (m_updateLights) UpdateLights();
+    AcBeforeDraw();
 
     auto it = m_vboObjects.find(bufferId);
     if (it == m_vboObjects.end())
@@ -1599,6 +1736,7 @@ int CGL33Device::ComputeSphereVisibility(const Math::Vector &center, float radiu
 
 void CGL33Device::SetViewport(int x, int y, int width, int height)
 {
+    if (!m_acBatch.empty()) AcBatchFlush();
     glViewport(x, y, width, height);
 }
 
@@ -1611,6 +1749,7 @@ void CGL33Device::SetRenderState(RenderState state, bool enabled)
     }
     else if (state == RENDER_STATE_LIGHTING)
     {
+        if (m_lighting != enabled && !m_acBatch.empty()) AcBatchFlush();
         m_lighting = enabled;
 
         m_updateLights = true;
@@ -1651,6 +1790,7 @@ void CGL33Device::SetRenderState(RenderState state, bool enabled)
     }
 
     if (*current == enabled) return;
+    if (!m_acBatch.empty()) AcBatchFlush();
     *current = enabled;
 
     if (enabled)
@@ -1661,16 +1801,19 @@ void CGL33Device::SetRenderState(RenderState state, bool enabled)
 
 void CGL33Device::SetColorMask(bool red, bool green, bool blue, bool alpha)
 {
+    if (!m_acBatch.empty()) AcBatchFlush();
     glColorMask(red, green, blue, alpha);
 }
 
 void CGL33Device::SetDepthTestFunc(CompFunc func)
 {
+    if (!m_acBatch.empty()) AcBatchFlush();
     glDepthFunc(TranslateGfxCompFunc(func));
 }
 
 void CGL33Device::SetDepthBias(float factor, float units)
 {
+    if (!m_acBatch.empty()) AcBatchFlush();
     glPolygonOffset(factor, units);
 }
 
@@ -1683,6 +1826,7 @@ void CGL33Device::SetBlendFunc(BlendFunc srcBlend, BlendFunc dstBlend)
 {
     GLenum src = TranslateGfxBlendFunc(srcBlend), dst = TranslateGfxBlendFunc(dstBlend);
     if (src == m_acBlendSrc && dst == m_acBlendDst) return;
+    if (!m_acBatch.empty()) AcBatchFlush();
     m_acBlendSrc = src;
     m_acBlendDst = dst;
     glBlendFunc(m_acBlendSrc, m_acBlendDst);
@@ -1733,6 +1877,7 @@ void CGL33Device::SetCullMode(CullMode mode)
     else if (mode == CULL_CCW) face = GL_CW;
     else assert(false);
     if (face == m_acFrontFace) return;
+    if (!m_acBatch.empty()) AcBatchFlush();
     m_acFrontFace = face;
     glFrontFace(face);
 }
@@ -1900,6 +2045,7 @@ inline void CGL33Device::BindVAO(GLuint vao)
 
 inline void CGL33Device::BindTexture(int index, GLuint texture)
 {
+    if (!m_acBatch.empty()) AcBatchFlush();
     AcActiveTexture(GL_TEXTURE0 + index);
     glBindTexture(GL_TEXTURE_2D, texture);
 }

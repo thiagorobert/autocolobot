@@ -417,6 +417,11 @@ public:
     virtual void SetTextureStageWrap(int index, TexWrapMode wrapS, TexWrapMode wrapT) = 0;
 
     //! Renders primitive composed of vertices with single texture
+    //! Autocolobot perf: between these two calls a device may hold back textured quads (DrawPrimitive of a 4-vertex
+    //! triangle strip of Vertex) and draw them together, in order (gl33device.cpp: the batch). Default: nothing.
+    virtual void AcBatchBegin() {}
+    virtual void AcBatchEnd() {}
+
     virtual void DrawPrimitive(PrimitiveType type, const Vertex *vertices    , int vertexCount,
                                Color color = Color(1.0f, 1.0f, 1.0f, 1.0f)) = 0;
     //! Renders primitive composed of vertices with multitexturing (2 textures)

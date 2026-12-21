@@ -3654,8 +3654,10 @@ void CEngine::Draw3DScene()
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_PARTICLE_WORLD);
     m_device->SetLookParam("uni_Look", lookLevel, 4.0f, lookTime, 0.0f);   // Autocolobot look 2: kind 4 = effects (soft where they meet the world)
+    m_device->AcBatchBegin();   // Autocolobot perf: the particles' quads are drawn together (gl33device.cpp: the batch)
     m_particle->DrawParticle(SH_WORLD); // draws the particles of the 3D world
     if (lookLevel > 1.5f && LookGet("fxsmoke", 1.0f) > 0.5f) m_particle->AcDrawSmoke();   // Autocolobot look 2: smoke where units blew up
+    m_device->AcBatchEnd();
     m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
     CProfiler::StopPerformanceCounter(PCNT_RENDER_PARTICLE_WORLD);
 
@@ -4399,7 +4401,9 @@ void CEngine::DrawInterface()
             }
         }
 
+        m_device->AcBatchBegin();   // Autocolobot perf
         m_particle->DrawParticle(SH_FRONT);  // draws the particles of the 3D world
+        m_device->AcBatchEnd();
 
         m_device->SetRenderState(RENDER_STATE_DEPTH_TEST, false);
         m_device->SetRenderState(RENDER_STATE_LIGHTING, false);

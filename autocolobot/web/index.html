@@ -632,6 +632,7 @@
       // The look (engine env COLOBOT_LOOK; fs_normal.glsl): 0 = the stock shading, 1 = the duel's lighting.
       acweb.look = cur.look;
       if (acweb.look) m.ENV.COLOBOT_LOOK = String(acweb.look);
+      if (params.get('batch') === '0') m.ENV.COLOBOT_BATCH = '0';     // every particle its own draw call, as before step 304
       // Post-processing (look knob "post"): 0 = off, 1 = grade + vignette, 2 = + FXAA and bloom. Duel: 2, low preset 0.
       // ?lk=name:value,... sets any other look knob (graphics/engine/look.h: bloom, contrast, saturation, vignette, ...).
       acweb.post = cur.post;
