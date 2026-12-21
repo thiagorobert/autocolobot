@@ -645,6 +645,7 @@ void CRobotMain::ChangePhase(Phase phase)
         m_autocam->Reset();  // Autocolobot
         m_duelcam->Reset();  // Autocolobot
         m_acGameTime0 = m_gameTime;  // Autocolobot web: battle duration for the page
+        m_engine->AcPreload();  // Autocolobot web: later units' models and textures, before the first frame
         WebLevelLoaded();  // Autocolobot web
         // Autocolobot: every level starts the autonomous battle, in autocolobot mode only
         // (--autocolobot / COLOBOT_AUTOCOLOBOT=1; before 2026-12-09 always). Original: none.

@@ -48,6 +48,8 @@ COldModelManager::~COldModelManager()
 bool COldModelManager::LoadModel(const std::string& fileName, bool mirrored, int variant)
 {
     GetLogger()->Debug("Loading model '%s'\n", fileName.c_str());
+    if (m_engine->AcPreloadActive())    // Autocolobot web: a model the preload list lacks (CEngine::AcPreload)
+        GetLogger()->Info("ACPRELOAD-MISS model %s %d %d\n", fileName.c_str(), mirrored ? 1 : 0, variant);
 
     CModel model;
     try

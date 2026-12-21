@@ -9,7 +9,7 @@
 //                    [--chrome <binary>] [--angle gl-egl|gl|vulkan|swiftshader] [--chrome-flags '...'] [--timeout 600]
 //                    [--seek 8] [--label text] [--dump-frames frames.json] [--no-shots] [--pin ex,ey,ez,lx,ly,lz] [--gl-stats]
 //                    [--fill] [--cpu-throttle N [--throttle-from game-s]] [--mobile WxH@DPR] [--page-shot name.png]
-//                    [--state-at game-s] [--eval file.js]
+//                    [--state-at game-s] [--eval file.js] [--cpu-profile out.cpuprofile]
 //
 //   --cpu-throttle N  the page's thread runs N times slower (DevTools), from 4 game-s before the fps window
 //   --frame-delay ms  every frame in the fps window takes that much longer (a busy wait): a slow GPU's frame rate
@@ -254,7 +254,10 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
         const f = P[name];
         P[name] = function () {
           const a = window.acweb, m = window.__capModule;
-          if (a && a.levelLoaded && ev.length < 400) ev.push([Math.round(m._acweb_gametime() * 10) / 10, name, detail ? detail.apply(null, arguments) : '']);
+          if (a && a.levelLoaded && ev.length < 5000) {
+            const d = detail ? detail.apply(null, arguments) : '';
+            if (d !== null) ev.push([Math.round(m._acweb_gametime() * 10) / 10, name, d]);
+          }
           return f.apply(this, arguments);
         };
       };
@@ -263,7 +266,7 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
       rare('texSubImage2D', function (t, l, x, y, w, h) { return w + 'x' + h; });
       rare('generateMipmap');
       rare('bufferSubData', function (t, o, d, so, len) { const n = len || (d && d.byteLength) || 0; return n >= 100000 ? n : null; });
-      rare('bufferData', function (t, d, u, so, len) { return typeof d === 'number' ? d : len || (d && d.byteLength) || 0; });
+      rare('bufferData', function (t, d, u, so, len) { const n = typeof d === 'number' ? d : len || (d && d.byteLength) || 0; return n >= 16384 ? n : null; });
       const getExt = P.getExtension;
       P.getExtension = function (name) {
         const e = getExt.apply(this, arguments);
@@ -369,6 +372,12 @@ if (args['cpu-throttle']) {
     } catch (e) { /* the page is closing */ }
   }, 100);
 }
+// --cpu-profile file: Chrome's sampling profiler over the whole run after the load (0.2 ms samples); profile.py reads it
+if (args['cpu-profile']) {
+  await cdp('Profiler.enable');
+  await cdp('Profiler.setSamplingInterval', { interval: 200 });
+  await cdp('Profiler.start');
+}
 // --pin ex,ey,ez,lx,ly,lz: the camera stays there for the whole run (metres), e.g. to time one view
 if (args.pin) await evaluate('__capModule._acweb_camera(1,' + args.pin.split(',').map(Number).join(',') + '); 1');
 const results = [];
@@ -399,6 +408,7 @@ await evaluate('acweb.frozenAt = null; __capModule._acweb_freeze(0); 1');
 // Play on to the end of the fps window (or the end of the game).
 const until = args['to-end'] && !args['state-at'] ? Infinity : (fpsWin ? fpsWin[1] : 0);
 await waitFor('acweb.result != null || __capModule._acweb_gametime() >= ' + (until === Infinity ? '1e12' : until + 0.5), 'the end of the run');
+if (args['cpu-profile']) fs.writeFileSync(args['cpu-profile'], JSON.stringify((await cdp('Profiler.stop')).profile));
 if (args['cpu-throttle'] && fpsWin) { if (throttleTimer) clearInterval(throttleTimer); await cdp('Emulation.setCPUThrottlingRate', { rate: 1 }); }
 const fr = JSON.parse(await evaluate('JSON.stringify(__cap.frames)'));
 if (args['dump-frames']) fs.writeFileSync(args['dump-frames'], JSON.stringify(fr));   // [time ms, frozen/seeking, game-s, callback ms] per frame

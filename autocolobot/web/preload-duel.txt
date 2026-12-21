@@ -1,0 +1,36 @@
+# What the duel loads from a file only when a unit type or an effect first appears, for the engine to load with the
+# level (CEngine::AcPreload; build.sh duel packs it as preload.txt). Made by capture/preload-list.sh over the five
+# variants (seed 1001); the engine logs "ACPRELOAD-MISS ..." for anything this list lacks.
+# model <file> <mirrored 0|1> <variant: the team>   |   texture <name>
+model canon.mod 0 1
+model canon.mod 0 2
+model convert1.mod 0 1
+model convert1.mod 0 2
+model convert2.mod 0 1
+model convert2.mod 0 2
+model convert3.mod 0 1
+model convert3.mod 0 2
+model energy.mod 0 1
+model energy.mod 0 2
+model factory1.mod 0 1
+model factory1.mod 0 2
+model factory2.mod 0 1
+model factory2.mod 0 2
+model lem1f.mod 0 1
+model lem1f.mod 0 2
+model lem1t.mod 0 1
+model lem1t.mod 0 2
+model lem2f.mod 0 1
+model lem2f.mod 0 2
+model lem2t.mod 0 1
+model lem2t.mod 0 2
+model lem3t.mod 0 1
+model lem3t.mod 0 2
+model station.mod 0 1
+model station.mod 0 2
+model stone.mod 0 0
+texture textures/dirty04.png
+texture textures/dirty62.png
+texture textures/dirty63.png
+texture textures/dirty64.png
+texture textures/dirty65.png

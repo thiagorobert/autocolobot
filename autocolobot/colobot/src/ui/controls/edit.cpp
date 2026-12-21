@@ -2442,6 +2442,15 @@ void CEdit::ColumnFix()
     float   indentLength;
     int     line;
 
+    // Autocolobot (2026-12-21): an editor without a size is a text buffer nobody sees (CScript::ReadScript reads
+    // every bot's program through one). Its cursor column is the width of the text from the cursor's line to the
+    // end of the whole program: 20-35 ms of text shaping whenever a bot left the factory. Original: always measured.
+    if (m_dim.x == 0.0f && m_dim.y == 0.0f)
+    {
+        m_column = 0.0f;
+        return;
+    }
+
     line = GetCursorLine(m_cursor1);
 
     if ( m_format.empty() )

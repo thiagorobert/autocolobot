@@ -596,6 +596,14 @@ public:
     //! Returns the text rendering engine
     CText*          GetText();
     COldModelManager* GetModelManager();
+
+    //! Autocolobot web (2026-12-21): load what the level will need later, now. Reads preload.txt (one "model <file>
+    //! <mirrored 0|1> <variant>" or "texture <name>" per line; the web build's duel pack has one): a unit type's model
+    //! file was parsed and its textures decoded when the first unit of that type appeared, a 20-60 ms frame on a
+    //! desktop. Called once the level has loaded. Loads only: nothing is drawn or animated, so no frame costs more.
+    void AcPreload();
+    //! True once AcPreload() found a list: a model or texture loaded from a file after that is logged (ACPRELOAD-MISS)
+    bool AcPreloadActive() const { return m_acPreloadActive; }
     CPyroManager*   GetPyroManager();
     //! Returns the light manager
     CLightManager*  GetLightManager();
@@ -1386,6 +1394,8 @@ protected:
     Math::Vector    m_statisticPos;
     bool            m_updateGeometry;
     bool            m_updateStaticBuffers;
+    //! Autocolobot: see AcPreload()
+    bool            m_acPreloadActive = false;
     bool            m_firstGroundSpot;
     std::string     m_secondTex;
     bool            m_backgroundFull;

@@ -26,6 +26,7 @@
 #include "common/image.h"
 #include "common/key.h"
 #include "common/logger.h"
+#include "common/resources/inputstream.h"
 #include "common/make_unique.h"
 #include "common/profiler.h"
 #include "common/stringutils.h"
@@ -740,8 +741,13 @@ void CEngine::CopyBaseObject(int sourceBaseObjRank, int destBaseObjRank)
         {
             EngineBaseObjDataTier& p3 = p2.next[l3];
             p3.staticBufferId = 0;
+            // Autocolobot (2026-12-21): the copy needs a buffer of its own. Original: left to the flag copied from
+            // the source, which is only set while the source has no buffer yet (a model loaded and copied at once).
+            // With the model preloaded (AcPreload) the copy never got one, and every frame sent all its vertices again.
+            p3.updateStaticBuffer = true;
         }
     }
+    m_updateStaticBuffers = true;
 }
 
 void CEngine::AddBaseObjTriangles(int baseObjRank, const std::vector<VertexTex2>& vertices,
@@ -2257,6 +2263,8 @@ Texture CEngine::CreateTexture(const std::string& texName, const TextureCreatePa
 
     if (image == nullptr)
     {
+        if (m_acPreloadActive)
+            GetLogger()->Info("ACPRELOAD-MISS texture %s\n", texName.c_str());
         if (!img.Load(texName))
         {
             std::string error = img.GetError();
@@ -2304,6 +2312,36 @@ Texture CEngine::LoadTexture(const std::string& name, const TextureCreateParams&
         return (*it).second;
 
     return CreateTexture(name, params);
+}
+
+// Autocolobot web: see engine.h
+void CEngine::AcPreload()
+{
+    CInputStream stream;
+    stream.open("preload.txt");
+    if (!stream.is_open())
+        return;
+    m_acPreloadActive = false;      // what the list names is not a miss
+    int models = 0, textures = 0;
+    std::string kind, name;
+    while (stream >> kind >> name)
+    {
+        if (kind == "model")
+        {
+            int mirrored = 0, variant = 0;
+            stream >> mirrored >> variant;
+            if (!m_modelManager->IsModelLoaded(name, mirrored != 0, variant) && m_modelManager->LoadModel(name, mirrored != 0, variant))
+                models++;
+        }
+        else if (kind == "texture")
+        {
+            if (m_texNameMap.find(name) == m_texNameMap.end() && LoadTexture(name).Valid())
+                textures++;
+        }
+    }
+    UpdateStaticBuffers();      // the models' vertex buffers, now
+    m_acPreloadActive = true;
+    GetLogger()->Info("ACPRELOAD %d models, %d textures\n", models, textures);
 }
 
 bool CEngine::LoadAllTextures()

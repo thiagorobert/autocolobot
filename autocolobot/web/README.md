@@ -296,6 +296,12 @@ with `?variant=` (only their `data.sav` differs).
     fixed cost of the wait, so compare rows; the picture is hidden while it fast-forwards to that moment) (`capture.mjs
     --bench` runs it headless; `--mobile 412x915@2.625` emulates a Pixel 8's window). The loading overlay stays
     over the first frames after a load (shaders compile at their first draw). The bar wraps on a narrow window.
+    First-use hitches (2026-12-21): a unit type's model file was parsed when its first unit appeared (20-60 ms on
+    a desktop), and every bot's program was read through a hidden editor that measured the whole text's width
+    (20-35 ms). Now `preload-duel.txt` (made by `capture/preload-list.sh`; packed as `preload.txt`) names what to
+    load with the level (`CEngine::AcPreload`, +0.1 s; the log says `ACPRELOAD-MISS ...` for anything it lacks), and
+    an editor without a size skips the measuring. `capture.mjs --cpu-profile` + `capture/profile.py --hitch <ms>`
+    on a build configured with `ACWEB_PROFILING=1` name what runs in a slow frame.
     Start-up: `acweb.times` (ms since the page opened: downloaded, main, level, shown; `stats=1` shows them). The
     level load was 2.4 s on a desktop, 1.6 s of it the team colours: `CEngine::ChangeTextureColor` converted every
     pixel of 10 object textures x 3 teams to HSV and back. It now works out each distinct colour once (the web
