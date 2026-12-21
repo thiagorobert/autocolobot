@@ -321,6 +321,72 @@ bool CGL33Device::LookSky(const LookSkyParams& params)
     return true;
 }
 
+// Autocolobot look 2 for phones: the ground's noise as a texture on unit 4 (fs_post_noise.glsl draws it, once;
+// fs_normal.glsl uni_LookNoise reads it where uni_LookQ.x is 2). False = not available: the shader computes it.
+bool CGL33Device::LookNoise()
+{
+    static bool tried = false, ok = false;
+    if (tried) return ok;
+    tried = true;
+    const int SIZE = 512;
+    GLuint program = PostProgram("shaders/gl33/fs_post_noise.glsl");
+    if (program != 0)
+    {
+        GLuint tex = 0, fbo = 0, noiseVao = 0;
+        glGenTextures(1, &tex);
+        glGenFramebuffers(1, &fbo);
+        glGenVertexArrays(1, &noiseVao);
+        glActiveTexture(GL_TEXTURE4);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        GLint bound = 0;     // (once: the scene's framebuffer is bound when the engine asks)
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
+        {
+            const bool depthTest = m_acDepthTest, blend = m_acBlend, cull = m_acCull;
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_BLEND);
+            glDisable(GL_CULL_FACE);
+            glDepthMask(GL_FALSE);
+            GLuint vao = m_currentVAO;
+            glBindVertexArray(noiseVao);
+            glUseProgram(program);
+            GLint viewport[4];
+            glGetIntegerv(GL_VIEWPORT, viewport);
+            glViewport(0, 0, SIZE, SIZE);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+            glGenerateMipmap(GL_TEXTURE_2D);
+            glBindVertexArray(vao);
+            if (depthTest) glEnable(GL_DEPTH_TEST);
+            if (blend) glEnable(GL_BLEND);
+            if (cull) glEnable(GL_CULL_FACE);
+            glDepthMask(m_acDepthMask ? GL_TRUE : GL_FALSE);
+            glUseProgram(m_normalProgram);
+            glUniform1i(glGetUniformLocation(m_normalProgram, "uni_LookNoise"), 4);
+            ok = true;
+            GetLogger()->Info("Look: the ground's noise as a texture (%d x %d)\n", SIZE, SIZE);
+        }
+        else
+            GetLogger()->Error("Look: no noise texture (framebuffer incomplete); the shader computes the noise\n");
+        glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(bound));
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteVertexArrays(1, &noiseVao);
+        glDeleteProgram(program);
+        glActiveTexture(GL_TEXTURE0);
+    }
+    if (m_mode == 0) glUseProgram(m_normalProgram);
+    else if (m_mode == 1) glUseProgram(m_interfaceProgram);
+    else glUseProgram(m_shadowProgram);
+    return ok;
+}
+
 bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& params)
 {
     DepthState& p = g_depth;

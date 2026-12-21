@@ -173,6 +173,52 @@ float LFbm(vec2 p)
     return s * 1.0667f;
 }
 
+// Look 2 for phones (2026-12-21; uni_LookQ.x = 2): the same noise read from a texture (fs_post_noise.glsl draws it
+// once: r and b = LFbm over 32 x 32 cells, g = LNoise over 64 x 64, repeating). One fetch instead of 16 or 4 hash
+// evaluations; the ground uses ~25 of these per pixel, half of a frame on a Mali-G610.
+uniform sampler2D uni_LookNoise;
+
+// (smooth between texels: plain bilinear leaves facets in the bump mapping)
+vec4 TTex(vec2 uv)
+{
+    uv = uv * 512.0f + 0.5f;
+    vec2 i = floor(uv), f = fract(uv);
+    f = f * f * (3.0f - 2.0f * f);
+    return texture(uni_LookNoise, (i + f - 0.5f) * (1.0f / 512.0f));
+}
+
+float TFbm(vec2 p)
+{
+    if (uni_LookQ.x > 1.5f) return TTex(p * (1.0f / 32.0f)).r;
+    return LFbm(p);
+}
+
+// (a second field: where two noises must not follow each other)
+float TFbm2(vec2 p)
+{
+    if (uni_LookQ.x > 1.5f) return TTex(p * (1.0f / 32.0f)).b;
+    return LFbm(p);
+}
+
+float TNoise(vec2 p)
+{
+    if (uni_LookQ.x > 1.5f) return texture(uni_LookNoise, p * (1.0f / 64.0f)).g;
+    return LNoise(p);
+}
+
+// The patches of the ground (5 m): from the texture it would repeat every 180 m, so two fields are laid across each
+// other, the second turned and a little larger
+float TClump(vec2 p)
+{
+    if (uni_LookQ.x > 1.5f)
+    {
+        float a = TTex(p * (1.0f / 32.0f)).r;
+        float b = TTex(vec2(p.x * 0.8f + p.y * 0.6f, p.y * 0.8f - p.x * 0.6f) * (0.83f / 32.0f) + 0.37f).b;
+        return clamp(0.5f + (a + b - 1.0f) * 0.7071f, 0.0f, 1.0f);
+    }
+    return LFbm(p);
+}
+
 // The sky seen in direction d (reflections, ambient): horizon to zenith, the ground below, the sun's glow.
 vec3 LSky(vec3 d, float rough)
 {
@@ -227,7 +273,7 @@ vec3 LUnderwater(vec3 c, vec3 P, float t, float k)
     float d = (uni_LookEnv.x - P.y) * k;
     if (uni_LookEnv.y < 0.5f || d <= 0.0f) return c;
     vec2 q = P.xz * 0.22f;
-    float ca = LNoise(q + vec2(t * 0.35f, t * 0.21f)) + LNoise(q * 1.7f - vec2(t * 0.27f, t * 0.4f));
+    float ca = TNoise(q + vec2(t * 0.35f, t * 0.21f)) + TNoise(q * 1.7f - vec2(t * 0.27f, t * 0.4f));
     ca = pow(1.0f - abs(ca - 1.0f), 6.0f);
     c += vec3(0.55f, 0.62f, 0.50f) * ca * exp(-d * 0.22f) * smoothstep(0.0f, 0.6f, d) * 0.5f;
     c = mix(vec3(0.03f, 0.23f, 0.31f), c, exp(-d * vec3(0.15f, 0.065f, 0.055f)));
@@ -260,9 +306,9 @@ void main()
             vec3 P = data.WorldPos;
             float near = 1.0f - smoothstep(60.0f, 260.0f, data.Distance);
             float mid = 1.0f - smoothstep(300.0f, 900.0f, data.Distance);
-            float macro = LFbm(P.xz * 0.0045f);
-            float clump = LFbm(P.xz * 0.045f);
-            float fine = mix(0.5f, LNoise(P.xz * 0.9f) * 0.6f + LNoise(P.xz * 3.7f) * 0.4f, near);
+            float macro = TFbm(P.xz * 0.0045f);
+            float clump = TClump(P.xz * 0.045f);
+            float fine = mix(0.5f, TNoise(P.xz * 0.9f) * 0.6f + TNoise(P.xz * 3.7f) * 0.4f, near);
             float slope = 1.0f - normal.y;
             // Far ground (knob edges): where two grounds meet, the stock tile's border is one motif of teeth and
             // drips repeated along every ridge. From a distance the tile is blurred inside its cell of the 4 x 4
@@ -283,7 +329,7 @@ void main()
                 b += textureLod(uni_PrimaryTexture, clamp(uv + vec2( 0.025f, -0.043f), lo, hi), 2.0f).rgb;
                 b += textureLod(uni_PrimaryTexture, clamp(uv + vec2(-0.025f, -0.043f), lo, hi), 2.0f).rgb;
                 blurA = b * (1.0f / 7.0f);
-                edgeN = (LFbm(P.xz * 0.11f + vec2(P.y * 0.07f, 0.0f)) - 0.5f) * farE;
+                edgeN = (TFbm2(P.xz * 0.11f + vec2(P.y * 0.07f, 0.0f)) - 0.5f) * farE;
             }
             float lumB = dot(blurA, vec3(0.299f, 0.587f, 0.114f));
             float greenT = albedo.g - max(albedo.r, albedo.b), greenB = blurA.g - max(blurA.r, blurA.b);
@@ -300,14 +346,14 @@ void main()
             if (close > 0.0f)
             {
                 vec2 q = P.xz + (clump - 0.5f) * 3.0f;
-                blade = LNoise(vec2(q.x * 0.8f + q.y * 0.6f, q.y * 0.8f - q.x * 0.6f) * vec2(14.0f, 3.5f)) * 0.55f
-                      + LNoise(vec2(q.x * 0.6f - q.y * 0.8f, q.y * 0.6f + q.x * 0.8f) * vec2(4.0f, 17.0f)) * 0.45f;
-                float tuft = smoothstep(0.35f, 0.75f, LNoise(P.xz * 2.1f));
+                blade = TNoise(vec2(q.x * 0.8f + q.y * 0.6f, q.y * 0.8f - q.x * 0.6f) * vec2(14.0f, 3.5f)) * 0.55f
+                      + TNoise(vec2(q.x * 0.6f - q.y * 0.8f, q.y * 0.6f + q.x * 0.8f) * vec2(4.0f, 17.0f)) * 0.45f;
+                float tuft = smoothstep(0.35f, 0.75f, TNoise(P.xz * 2.1f));
                 g *= 1.0f + close * ((blade - 0.5f) * 0.55f + (tuft - 0.5f) * 0.22f);
                 g = mix(g, g * vec3(1.18f, 1.10f, 0.62f), close * smoothstep(0.62f, 0.85f, blade) * 0.5f);
             }
             // rock where the ground is steep: strata along the height, cracks from the noise
-            float strata = LFbm(vec2(dot(P.xz, vec2(0.6f, 0.8f)) * 0.012f, P.y * 0.05f) + clump * 0.6f);
+            float strata = TFbm(vec2(dot(P.xz, vec2(0.6f, 0.8f)) * 0.012f, P.y * 0.05f) + clump * 0.6f);
             vec3 rock = mix(vec3(0.36f, 0.31f, 0.27f), vec3(0.66f, 0.60f, 0.52f), strata) * (0.80f + 0.40f * fine);
             float rockK = smoothstep(0.30f, 0.44f, slope + (clump - 0.5f) * 0.18f);
             g = mix(g, rock, rockK);
@@ -322,14 +368,14 @@ void main()
                 lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
                 snowK = mix(snowK, snowFar, farE);
             }
-            float crack = smoothstep(0.36f, 0.52f, LFbm(vec2(dot(P.xz, vec2(0.8f, -0.6f)) * 0.035f, P.y * 0.22f) + clump * 0.8f));
+            float crack = smoothstep(0.36f, 0.52f, TFbm2(vec2(dot(P.xz, vec2(0.8f, -0.6f)) * 0.035f, P.y * 0.22f) + clump * 0.8f));
             // (one 128-pixel stock tile covers a whole terrain square: its highlights and creases would show as
             // orange lines and dark bands across the cliffs, so only part of its brightness and hue is kept)
             float lumS = mix(0.36f, lum, 0.40f);
             vec3 stock = mix(vec3(lumS) * vec3(1.06f, 1.0f, 0.92f), albedo * (lumS / max(lum, 0.05f)), 0.30f);
             vec3 stone = rock * (0.85f + 1.0f * lumS) * mix(0.72f, 1.0f, crack);
             stone = mix(stone, stone * vec3(0.62f, 0.78f, 0.45f), smoothstep(0.55f, 0.75f, macro) * (1.0f - smoothstep(0.15f, 0.40f, slope)) * 0.6f);
-            vec3 snow = albedo * vec3(0.95f, 0.98f, 1.03f) * (0.93f + 0.10f * LFbm(P.xz * 0.02f + vec2(P.y * 0.03f, 0.0f)));
+            vec3 snow = albedo * vec3(0.95f, 0.98f, 1.03f) * (0.93f + 0.10f * TFbm2(P.xz * 0.02f + vec2(P.y * 0.03f, 0.0f)));
             vec3 other = mix(mix(stock * (0.90f + 0.20f * fine), stone, 0.72f), snow, snowK);
             albedo = mix(other, g, grassK);
             float h = clump * 2.4f * mid + fine * 0.30f * near + blade * 0.22f * close * grassK + (clump * 2.0f + crack * 0.45f) * mid * max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK);
@@ -343,7 +389,7 @@ void main()
                 float e2 = P.y - uni_LookEnv.x;
                 albedo *= mix(0.62f, 1.0f, smoothstep(0.0f, 1.6f, e2));
                 float wave = 0.25f * sin(lookT * 1.1f + clump * 40.0f);
-                foam = smoothstep(0.55f, 0.0f, abs(e2 - 0.10f - wave)) * smoothstep(0.25f, 0.6f, LNoise(P.xz * 0.8f + vec2(lookT * 0.2f, 0.0f)) * 0.6f + clump * 0.5f);
+                foam = smoothstep(0.55f, 0.0f, abs(e2 - 0.10f - wave)) * smoothstep(0.25f, 0.6f, TNoise(P.xz * 0.8f + vec2(lookT * 0.2f, 0.0f)) * 0.6f + clump * 0.5f);
                 h *= 1.0f - 0.7f * sandK;
             }
             // scorch marks: burnt ground with a ragged edge where a unit blew up

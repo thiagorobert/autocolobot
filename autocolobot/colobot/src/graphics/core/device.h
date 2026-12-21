@@ -573,6 +573,12 @@ public:
         return false;
     }
 
+    //! Autocolobot look 2 for phones: makes the ground's noise texture available to the normal shader (true = it is)
+    virtual bool LookNoise()
+    {
+        return false;
+    }
+
     //! Autocolobot look (2026-12-19): sets a named vec4 parameter of the normal render mode's shader
     //! (uni_Look* uniforms in fs_normal.glsl). Devices without such shaders ignore it.
     virtual void SetLookParam(const char* name, float x, float y = 0.0f, float z = 0.0f, float w = 0.0f)

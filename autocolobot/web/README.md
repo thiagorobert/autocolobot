@@ -380,6 +380,12 @@ with `?variant=` (only their `data.sav` differs).
     fight for all rows, and has a row for each part of look 2 (look knobs `qterrain`, `qbump`, `qshadow`, `qobj`,
     `qwater`, `sky`, `marks`, `edges`, `depth`; `inval` = `glInvalidateFramebuffer` after the scene's resolve and
     before each full-screen pass: no gain measured on that phone).
+  - **The ground's noise from a texture (2026-12-21; look knob `qterrain` 2, the phone preset and desktop rungs 3-4).**
+    Look 2's ground builds its detail from ~110 hash evaluations per pixel. `fs_post_noise.glsl` draws the same noise
+    once into a repeating 512 x 512 texture (no download) and the shader reads it: the same picture in kind (other
+    patches), on a Mali-G610 at 0.56 megapixels 55 -> 38 ms of page + GPU work per frame. Desktop rungs 0-2 keep
+    the computed noise (their picture is unchanged). `?bench=1&benchbase=<rung>&benchrep=<n>`: the single-setting
+    rows from a rung's settings, the list n times over (a phone's readings drift: compare rows measured in turns).
   - **Phones (2026-12-21).** A phone's screen has more pixels than a 1080p monitor (a Pixel 8: 1080x2400) on a GPU
     many times slower, and the page fills the window. The phone preset (detected: UA client hints "mobile",
     Android / iPhone / iPad in the user agent, or a touch-only small screen; `phone=0|1`, `quality=phone`) caps the

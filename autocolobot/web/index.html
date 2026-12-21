@@ -354,7 +354,9 @@
 
   // The quality ladder, best first. A rung is a full set of settings: scale (render scale per axis), msaa (samples),
   // shadows + shadowres (the shadow map), ao / dof (look 2's ambient occlusion and depth of field), post (2 = FXAA +
-  // bloom + grade, 1 = grade, 0 = none), look (2 or 1), fxlights (shots light the scene), particles (the share drawn).
+  // bloom + grade, 1 = grade, 0 = none), look (2 or 1), fxlights (shots light the scene), particles (the share drawn),
+  // qterrain (look 2's ground: 1 = its noise computed per pixel, 2 = read from a texture: the same picture in kind,
+  // half the frame on a phone's GPU; the phone preset and the rungs a slow desktop steps down to).
   // The order follows what each costs (RTX 3090 at 3840x2160, first firefight, ms per frame of 9.7: look 2 -> 1 3.1,
   // half the particles 1.0, FXAA + bloom 0.9, ambient occlusion 0.7, shadows 0.6, MSAA / depth of field / shadow
   // size / effect lights under 0.1; on a software renderer 2x MSAA is the largest: 247 -> 145 ms at 263x534;
@@ -363,8 +365,8 @@
   // anti-aliasing), then the extra full-screen passes (each one is a framebuffer switch, which a phone's tiled GPU
   // pays for), then more pixels, then the look itself. The low preset (no GPU) only has resolution to give: its
   // shader is compiled without look 2 and lights per vertex.
-  const rungBase = low ? { msaa: 1, shadows: 0, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: 0, look: duel ? 1 : 0, fxlights: 1, particles: 0.5, hdr: 0 }
-                       : { msaa: 2, shadows: 1, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: duel ? 2 : 0, look: duel ? 2 : 0, fxlights: 1, particles: 1, hdr: !duel ? 0 : phone ? 1 : 2 };
+  const rungBase = low ? { msaa: 1, shadows: 0, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: 0, look: duel ? 1 : 0, fxlights: 1, particles: 0.5, hdr: 0, qterrain: 1 }
+                       : { msaa: 2, shadows: 1, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: duel ? 2 : 0, look: duel ? 2 : 0, fxlights: 1, particles: 1, hdr: !duel ? 0 : phone ? 1 : 2, qterrain: phone ? 2 : 1 };
   const rung = function (name, scale, over) { return Object.assign({ name: name, scale: scale }, rungBase, over || {}); };
   const RUNGS = !duel ? [rung('fixed', 1)] : low ? [
     rung('low', 1), rung('low, resolution 75%', 0.75), rung('low, resolution 60%', 0.6), rung('low, resolution 50%', 0.5),
@@ -372,8 +374,8 @@
     rung('everything', 1),
     rung('resolution 75%, FXAA only', 0.75, { msaa: 1 }),
     rung('75%, no ambient occlusion / depth of field, shadow map 1024', 0.75, { msaa: 1, shadowres: 1024, ao: 0, dof: 0 }),
-    rung('resolution 60%, fewer particles', 0.6, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6 }),
-    rung('resolution 50%, no FXAA / bloom', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, post: 1 }),
+    rung('resolution 60%, fewer particles', 0.6, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, qterrain: 2 }),
+    rung('resolution 50%, no FXAA / bloom', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, post: 1, qterrain: 2 }),
     rung('50%, the simpler look', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.5, post: 1, look: 1 }),
     rung('resolution 40%, no shadows, no post-processing', 0.4, { msaa: 1, shadows: 0, ao: 0, dof: 0, particles: 0.5, post: 0, look: 1, fxlights: 0 }),
     rung('resolution 30%', 0.3, { msaa: 1, shadows: 0, ao: 0, dof: 0, particles: 0.4, post: 0, look: 1, fxlights: 0 }),
@@ -384,7 +386,7 @@
   // What the URL sets stays as set.
   const pin = { scale: params.has('scale'), msaa: params.has('msaa'), shadows: params.has('shadows'), shadowres: params.has('shadowres'),
                 particles: params.has('particles'), post: params.has('post') || !!lkHas('post'), look: params.has('look'),
-                ao: !!lkHas('ao'), dof: !!lkHas('dof'), fxlights: !!lkHas('fxlights'), hdr: !!lkHas('hdr') };
+                ao: !!lkHas('ao'), dof: !!lkHas('dof'), fxlights: !!lkHas('fxlights'), hdr: !!lkHas('hdr'), qterrain: !!lkHas('qterrain') };
   const startRung = params.has('rung') ? Math.round(num('rung', 0, 0, RUNGS.length - 1)) : Math.min(RUNGS.length - 1, phone && duel ? PHONE_RUNG : 0);
   acweb.rung = startRung;
   // The settings in use: the start rung's, with the URL's on top.
@@ -396,7 +398,7 @@
   if (pin.particles) cur.particles = num('particles', 1, 0, 1);
   if (pin.look) cur.look = num('look', 2, 0, 9);
   if (pin.post) cur.post = params.has('post') ? num('post', 2, 0, 2) : lkNum('post', 2);
-  for (const k of ['ao', 'dof', 'fxlights', 'hdr']) if (pin[k]) cur[k] = lkNum(k, 1);
+  for (const k of ['ao', 'dof', 'fxlights', 'hdr', 'qterrain']) if (pin[k]) cur[k] = lkNum(k, 1);
 
   // Resolution: fixed (?res=WxH) or the canvas's CSS size x devicePixelRatio, capped at maxpx pixels.
   const fixedRes = /^\d+x\d+$/.test(params.get('res') || '') ? params.get('res').split('x').map(Number) : null;
@@ -680,6 +682,7 @@
       // preset: RGBA8's 4 bytes per pixel, so the same memory traffic on a tiled GPU), 0 = RGBA8 as before. A device
       // without EXT_color_buffer_float falls back by itself.
       if (cur.hdr && !pin.hdr) knobs.push('hdr=' + cur.hdr);
+      if (cur.qterrain !== 1 && !pin.qterrain) knobs.push('qterrain=' + cur.qterrain);
       for (const kv of (params.get('lk') || '').split(',')) {
         const m2 = /^([a-z]+):(-?[\d.]+)$/.exec(kv);
         if (m2) knobs.push(m2[1] + '=' + m2[2]);
@@ -834,12 +837,12 @@
   function applySettings(want, force) {
     const look = function (name, value) { if (Module._acweb_look) Module.ccall('acweb_look', null, ['string', 'number'], [name, value]); };
     const setting = function (name, value) { if (Module._acweb_setting) Module.ccall('acweb_setting', null, ['string', 'number'], [name, value]); };
-    for (const k of ['msaa', 'shadowres', 'shadows', 'particles', 'ao', 'dof', 'fxlights', 'hdr', 'look', 'post', 'scale']) {
+    for (const k of ['msaa', 'shadowres', 'shadows', 'particles', 'ao', 'dof', 'fxlights', 'hdr', 'qterrain', 'look', 'post', 'scale']) {
       if (want[k] === undefined || want[k] === cur[k] || (pin[k] && !force)) continue;
       cur[k] = want[k];
       if (k === 'scale') { acweb.scale = cur.scale; onResize(); }
       else if (k === 'look' || k === 'post') { acweb[k] = cur[k]; look(k, cur[k]); }
-      else if (k === 'ao' || k === 'dof' || k === 'fxlights' || k === 'hdr') look(k, cur[k]);
+      else if (k === 'ao' || k === 'dof' || k === 'fxlights' || k === 'hdr' || k === 'qterrain') look(k, cur[k]);
       else setting(k, cur[k]);
     }
   }
@@ -1052,14 +1055,15 @@
     const top = Object.assign({}, RUNGS[0]);
     const cases = RUNGS.map(function (r, i) { return ['rung ' + i, r]; });
     if (!low) {
-      const b = Object.assign({}, top, { scale: 0.75 });
+      // (benchbase=<rung>: the single-setting rows start from that rung instead of everything at 75 %)
+      const b = params.has('benchbase') ? Object.assign({}, RUNGS[Math.round(num('benchbase', 2, 0, RUNGS.length - 1))]) : Object.assign({}, top, { scale: 0.75 });
       const one = function (name, over) { cases.push([name, Object.assign({}, b, over)]); };
-      one('all on, 75%', {}); one('  msaa off', { msaa: 1 }); one('  shadows off', { shadows: 0 }); one('  shadow map 1024', { shadowres: 1024 });
+      one(params.has('benchbase') ? 'base: rung ' + params.get('benchbase') : 'all on, 75%', {}); one('  msaa off', { msaa: 1 }); one('  shadows off', { shadows: 0 }); one('  shadow map 1024', { shadowres: 1024 });
       one('  ao off', { ao: 0 }); one('  dof off', { dof: 0 }); one('  ao + dof off', { ao: 0, dof: 0 }); one('  fx lights off', { fxlights: 0 }); one('  hdr off', { hdr: 0 }); one('  hdr ' + (3 - top.hdr), { hdr: 3 - top.hdr });
       one('  post 1', { post: 1 }); one('  post 0', { post: 0 }); one('  look 1', { look: 1 }); one('  look 1, post 0', { look: 1, post: 0 });
       // look 2's parts, each switched off on its own (look knobs, see graphics/engine/look.h)
       const part = function (name, lk) { cases.push([name, Object.assign({}, b, { lk: lk })]); };
-      part('  ground as look 1', { qterrain: 0 }); part('  ground: no bump', { qbump: 0 }); part('  ground: no far edges', { edges: 0 });
+      one('  ground as look 1', { qterrain: 0 }); one('  ground: noise ' + (top.qterrain > 1.5 ? 'computed' : 'from texture'), { qterrain: 3 - top.qterrain }); part('  ground: no bump', { qbump: 0 }); part('  ground: no far edges', { edges: 0 });
       part('  objects as look 1', { qobj: 0 }); part('  water as look 1', { qwater: 0 }); part('  shadows: 1 tap', { qshadow: 0 });
       part('  stock sky', { sky: 0 }); part('  no team marks', { marks: 0 }); part('  no depth pass', { depth: 0 });
       one('  all off', { msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
@@ -1069,6 +1073,9 @@
     }
     // benchonly=<regular expression>: only the cases whose name matches (a quick comparison of two builds)
     if (params.get('benchonly')) { const re = new RegExp(params.get('benchonly')); for (let i = cases.length - 1; i >= 0; i--) if (!re.test(cases[i][0])) cases.splice(i, 1); }
+    // benchrep=<n>: the list n times over, one after the other (a phone's readings drift with its heat and its
+    // governor: only rows measured in turns compare)
+    { const once = cases.slice(), rep = Math.round(num('benchrep', 1, 1, 10)); for (let r = 1; r < rep; r++) for (const c of once) cases.push(c); }
     const rows = [], start = Object.assign({}, cur);
     // a case's look knobs (lk) hold for that case only
     const knobs = {};
