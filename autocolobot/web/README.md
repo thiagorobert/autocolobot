@@ -394,6 +394,12 @@ with `?variant=` (only their `data.sav` differs).
     WebGL calls per frame at 1080p, high: the firefight 1,656 -> 1,155 (draws 395 -> 289), a corner view of the whole
     map (1300 m) 3,511 -> 1,450 (draws 884 -> 383), the page's work per frame there 1.4 -> 0.7 ms. The reference
     views are the same pixels.
+  - **The ground's computed noise only where it counts (2026-12-21; desktop rungs 0-2).** Look 2's ground works out
+    the rock's strata and cracks, the snow's drift and the grass blades for every pixel; now only where their weight
+    is not zero (pure grass: 48 hash evaluations fewer). The same pixels; GPU-bound (4K, RTX 3090, the firefight):
+    935 -> 1,065 frames in 10 s. Not with the noise from a texture: there the skipped reads gained nothing on a
+    Mali-G610 (rung 2: 34.1 vs 35.9 ms, six rows each, in turns) and a texture read inside a condition needs its mip
+    level given by hand, which changed the grass a little.
   - **Phones (2026-12-21).** A phone's screen has more pixels than a 1080p monitor (a Pixel 8: 1080x2400) on a GPU
     many times slower, and the page fills the window. The phone preset (detected: UA client hints "mobile",
     Android / iPhone / iPad in the user agent, or a touch-only small screen; `phone=0|1`, `quality=phone`) caps the

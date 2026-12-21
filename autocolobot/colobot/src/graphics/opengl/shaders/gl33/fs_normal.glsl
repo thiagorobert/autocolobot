@@ -308,7 +308,13 @@ void main()
             float mid = 1.0f - smoothstep(300.0f, 900.0f, data.Distance);
             float macro = TFbm(P.xz * 0.0045f);
             float clump = TClump(P.xz * 0.045f);
-            float fine = mix(0.5f, TNoise(P.xz * 0.9f) * 0.6f + TNoise(P.xz * 3.7f) * 0.4f, near);
+            // (2026-12-21: with the noise computed, it is only worked out where its weight is not zero: pure grass
+            // needs nothing of the rock and the snow, bare rock nothing of the blades. The same pixels. Not with the
+            // noise from a texture ("all"): a texture read inside a condition cannot tell its mip level along the
+            // condition's border, and on a Mali-G610 the reads saved gained nothing measurable)
+            bool all = uni_LookQ.x > 1.5f;
+            float fine = 0.5f;
+            if (all || near > 0.0f) fine = mix(0.5f, TNoise(P.xz * 0.9f) * 0.6f + TNoise(P.xz * 3.7f) * 0.4f, near);
             float slope = 1.0f - normal.y;
             // Far ground (knob edges): where two grounds meet, the stock tile's border is one motif of teeth and
             // drips repeated along every ridge. From a distance the tile is blurred inside its cell of the 4 x 4
@@ -343,7 +349,7 @@ void main()
             // close to the camera: tufts and blades (two fine, stretched layers turned against each other)
             float close = 1.0f - smoothstep(25.0f, 110.0f, data.Distance);
             float blade = 0.0f;
-            if (close > 0.0f)
+            if (close > 0.0f && (all || grassK > 0.0f))
             {
                 vec2 q = P.xz + (clump - 0.5f) * 3.0f;
                 blade = TNoise(vec2(q.x * 0.8f + q.y * 0.6f, q.y * 0.8f - q.x * 0.6f) * vec2(14.0f, 3.5f)) * 0.55f
@@ -353,9 +359,11 @@ void main()
                 g = mix(g, g * vec3(1.18f, 1.10f, 0.62f), close * smoothstep(0.62f, 0.85f, blade) * 0.5f);
             }
             // rock where the ground is steep: strata along the height, cracks from the noise
-            float strata = TFbm(vec2(dot(P.xz, vec2(0.6f, 0.8f)) * 0.012f, P.y * 0.05f) + clump * 0.6f);
-            vec3 rock = mix(vec3(0.36f, 0.31f, 0.27f), vec3(0.66f, 0.60f, 0.52f), strata) * (0.80f + 0.40f * fine);
             float rockK = smoothstep(0.30f, 0.44f, slope + (clump - 0.5f) * 0.18f);
+            bool rocky = all || rockK > 0.0f || grassK < 0.9995f;
+            float strata = 0.5f;
+            if (rocky) strata = TFbm(vec2(dot(P.xz, vec2(0.6f, 0.8f)) * 0.012f, P.y * 0.05f) + clump * 0.6f);
+            vec3 rock = mix(vec3(0.36f, 0.31f, 0.27f), vec3(0.66f, 0.60f, 0.52f), strata) * (0.80f + 0.40f * fine);
             g = mix(g, rock, rockK);
             // the stock rock is a blurred grey from near: it takes the strata and their colour, keeping its own
             // brightness; the snow stays smooth, with wind drift and a cold tint
@@ -368,14 +376,17 @@ void main()
                 lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
                 snowK = mix(snowK, snowFar, farE);
             }
-            float crack = smoothstep(0.36f, 0.52f, TFbm2(vec2(dot(P.xz, vec2(0.8f, -0.6f)) * 0.035f, P.y * 0.22f) + clump * 0.8f));
+            float crack = 0.0f;
+            if (rocky) crack = smoothstep(0.36f, 0.52f, TFbm2(vec2(dot(P.xz, vec2(0.8f, -0.6f)) * 0.035f, P.y * 0.22f) + clump * 0.8f));
             // (one 128-pixel stock tile covers a whole terrain square: its highlights and creases would show as
             // orange lines and dark bands across the cliffs, so only part of its brightness and hue is kept)
             float lumS = mix(0.36f, lum, 0.40f);
             vec3 stock = mix(vec3(lumS) * vec3(1.06f, 1.0f, 0.92f), albedo * (lumS / max(lum, 0.05f)), 0.30f);
             vec3 stone = rock * (0.85f + 1.0f * lumS) * mix(0.72f, 1.0f, crack);
             stone = mix(stone, stone * vec3(0.62f, 0.78f, 0.45f), smoothstep(0.55f, 0.75f, macro) * (1.0f - smoothstep(0.15f, 0.40f, slope)) * 0.6f);
-            vec3 snow = albedo * vec3(0.95f, 0.98f, 1.03f) * (0.93f + 0.10f * TFbm2(P.xz * 0.02f + vec2(P.y * 0.03f, 0.0f)));
+            float drift = 0.5f;
+            if (all || (snowK > 0.0f && grassK < 0.9995f)) drift = TFbm2(P.xz * 0.02f + vec2(P.y * 0.03f, 0.0f));
+            vec3 snow = albedo * vec3(0.95f, 0.98f, 1.03f) * (0.93f + 0.10f * drift);
             vec3 other = mix(mix(stock * (0.90f + 0.20f * fine), stone, 0.72f), snow, snowK);
             albedo = mix(other, g, grassK);
             float h = clump * 2.4f * mid + fine * 0.30f * near + blade * 0.22f * close * grassK + (clump * 2.0f + crack * 0.45f) * mid * max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK);
