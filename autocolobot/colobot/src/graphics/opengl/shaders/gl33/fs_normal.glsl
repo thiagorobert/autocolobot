@@ -178,6 +178,33 @@ vec3 LSky(vec3 d, float rough)
     return c;
 }
 
+// The material table (2026-12-21) of the remodelled kit: its models take their colour from flat swatches of one
+// palette texture (objects/ackit.png, 8 x 8 cells; tools/blender/remodel/kit.py PALETTE, same order), so the cell
+// a texture coordinate falls in names the material. x = roughness, y = metalness, z = self-light (times the
+// swatch's colour, above white on an HDR target), w = reflectance of the coating at normal incidence (non-metals).
+const vec4 LOOK_KIT[21] = vec4[21](
+    vec4(0.30f, 0.00f, 0.0f, 0.085f),   // team: glossy paint under a clear coat
+    vec4(0.34f, 0.00f, 0.0f, 0.075f),   // team_dk
+    vec4(0.30f, 0.95f, 0.0f, 0.045f),   // white: bright sheet metal (as the guess above made it)
+    vec4(0.33f, 1.00f, 0.0f, 0.045f),   // lgrey: brushed aluminium
+    vec4(0.40f, 0.85f, 0.0f, 0.045f),   // mgrey: bare metal
+    vec4(0.46f, 0.80f, 0.0f, 0.045f),   // dark: gun metal
+    vec4(0.72f, 0.00f, 0.0f, 0.035f),   // black: matte
+    vec4(0.38f, 0.00f, 0.0f, 0.060f),   // yellow: paint
+    vec4(0.38f, 0.00f, 0.0f, 0.060f),   // orange
+    vec4(0.38f, 0.00f, 0.0f, 0.060f),   // red
+    vec4(0.50f, 0.00f, 2.2f, 0.040f),   // glow: lamps
+    vec4(0.50f, 0.00f, 2.0f, 0.040f),   // glow_g: energy
+    vec4(0.50f, 0.00f, 2.2f, 0.040f),   // glow_o
+    vec4(0.30f, 1.00f, 0.0f, 0.045f),   // copper
+    vec4(0.70f, 0.50f, 0.0f, 0.040f),   // vent
+    vec4(0.42f, 0.85f, 0.0f, 0.045f),   // vent_l
+    vec4(0.07f, 0.00f, 0.0f, 0.100f),   // glass: a dark mirror of the sky
+    vec4(0.92f, 0.00f, 0.0f, 0.025f),   // rubber
+    vec4(0.22f, 1.00f, 0.0f, 0.045f),   // steel: polished
+    vec4(0.58f, 0.50f, 0.0f, 0.040f),   // floor: worn plate
+    vec4(0.50f, 0.00f, 0.0f, 0.045f));  // (unused cells)
+
 // Bump mapping from a height value without tangents (M. Mikkelsen, "Bump mapping unparametrized surfaces").
 vec3 LBump(vec3 P, vec3 N, float h, float strength)
 {
@@ -211,7 +238,7 @@ void main()
     bool own = false;                 // look 2 worked the textures in already
     vec4 texel0 = vec4(1.0f);
     vec3 albedo = vec3(1.0f);
-    float ao = 1.0f, metal = 0.0f, rough = 0.6f, foam = 0.0f, snowK = 0.0f;
+    float ao = 1.0f, metal = 0.0f, rough = 0.6f, foam = 0.0f, snowK = 0.0f, emis = 0.0f, coat = 0.045f;
     float lookT = uni_Look.z;
 
 #if LOOK_MAX >= 2
@@ -297,6 +324,13 @@ void main()
             float sat = mx - mn;
             metal = (1.0f - smoothstep(0.08f, 0.28f, sat)) * smoothstep(0.30f, 0.60f, lum);
             rough = mix(mix(0.38f, 0.30f, metal), 0.85f, 1.0f - smoothstep(0.05f, 0.22f, lum));
+            if (uni_Look.w > 0.5f)
+            {
+                // ... or, on the kit's palette (CEngine::Draw3DScene sets w), read from the material table
+                ivec2 cell = ivec2(clamp(data.TexCoord0 * 8.0f, vec2(0.0f), vec2(7.5f)));
+                vec4 m = LOOK_KIT[min(cell.x + cell.y * 8, 20)];
+                rough = m.x; metal = m.y; emis = m.z; coat = m.w;
+            }
             if (uni_SecondaryTextureEnabled) ao = dot(texture(uni_SecondaryTexture, data.TexCoord1).rgb, vec3(0.3333f));
         }
     }
@@ -445,13 +479,15 @@ void main()
                     float a2 = rough * rough * rough * rough;
                     float dd = nh * nh * (a2 - 1.0f) + 1.0f;
                     float ggx = a2 / (3.14159f * dd * dd) / (4.0f * lh * lh * (rough + 0.5f) + 0.001f);
-                    vec3 f0 = mix(vec3(0.045f), albedo, metal);
+                    // (a metal mirrors more than its painted swatch is bright: grey steel is not a dark mirror)
+                    vec3 f0 = mix(vec3(coat), uni_Look.w > 0.5f ? albedo * 0.60f + 0.34f : albedo, metal);
                     vec3 fr = f0 + (max(vec3(1.0f - rough), f0) - f0) * pow(1.0f - nv, 5.0f);
                     vec3 env = LSky(reflect(-viewDir, normal), rough);
                     vec3 fx = LEffectLights(data.WorldPos, normal);
                     c = (irr + fx) * albedo * (1.0f - 0.75f * metal) + fx * f0 * 0.6f;
                     c += f0 * min(ggx, 8.0f) * nl * sh * LOOK_SUN_TINT * 1.3f;
                     c += env * fr * ao * (0.55f + 0.45f * sh) * mix(0.55f, 1.0f, metal);
+                    c += albedo * emis;
                 }
                 c = LUnderwater(c, data.WorldPos, lookT, kind == 2 ? 0.45f : 1.0f);
                 result = vec4(c, 1.0f);

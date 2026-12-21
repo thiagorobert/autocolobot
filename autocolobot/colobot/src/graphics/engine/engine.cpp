@@ -3483,6 +3483,10 @@ void CEngine::Draw3DScene()
 
             SetTexture(p2.tex1, 0);
             SetTexture(p2.tex2, 1);
+            // Autocolobot look 2: on the remodelled kit's palette texture (ackit.png, and its team-coloured copies)
+            // the shader reads the material from its table (fs_normal.glsl LOOK_KIT): w = 1
+            if (lookLevel > 1.5f)
+                m_device->SetLookParam("uni_Look", lookLevel, 2.0f, lookTime, p2.tex1Name.find("objects/ackit.png") != std::string::npos ? 1.0f : 0.0f);
 
             for (int l3 = 0; l3 < static_cast<int>( p2.next.size() ); l3++)
             {

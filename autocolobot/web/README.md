@@ -315,7 +315,10 @@ with `?variant=` (only their `data.sav` differs).
     procedural terrain (grass at three scales, rock on steep ground, bump mapping), a shore (sand, wet edge, foam),
     alpha-blended water (sky mirrored by Fresnel, ripples from drifting noise, clear and soft-edged in the shallows; the
     ground under it takes a depth colour and caustics), physically based units (GGX sun highlight, Fresnel sky
-    reflection, material guessed from the texel, the models' baked AO), the look's own sky (`fs_post_sky.glsl`: gradient,
+    reflection, the models' baked AO; the material comes from a table for the remodelled kit, whose models take their
+    colour from flat swatches of one palette texture, `objects/ackit.png`: the swatch a texture coordinate falls in
+    names the material, `LOOK_KIT` in `fs_normal.glsl`, in the order of `tools/blender/remodel/kit.py` `PALETTE`:
+    roughness, metalness, self-light, coating; no texture fetch, no file. Other textures: guessed from the texel), the look's own sky (`fs_post_sky.glsl`: gradient,
     sun, drifting clouds; the level's image, cloud plane and planets are not drawn), effect lights (up to 8: shots in
     flight and explosions light ground, water and units), tracers, muzzle flashes and, where a unit is destroyed, a
     flash, a shock ring, rising smoke and a scorch mark on the ground (`CPyro::Create` only notes the place:
