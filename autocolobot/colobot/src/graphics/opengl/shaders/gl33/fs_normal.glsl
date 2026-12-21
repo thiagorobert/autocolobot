@@ -605,8 +605,16 @@ void main()
     {
         // Look 2, effects: fade where the sprite meets the ground or a unit (no hard line where it cuts in)
         float soft = clamp((LSceneZ() - data.Distance) * 0.30f, 0.0f, 1.0f);
-        if (uni_TextureMixMode != 0) color.rgb *= soft;
-        else color.a *= soft;
+        // ... and sink into the water's colour below the surface (they are drawn over the water: a fire on the lake
+        // bed showed at full strength, as a glowing shape cut off straight where it met the bed)
+        vec3 sunk = vec3(1.0f);
+        float deep = uni_LookEnv.x - data.WorldPos.y;
+        if (uni_LookEnv.y > 0.5f && deep > 1.5f)
+            sunk = exp(-(deep - 1.5f) * vec3(0.45f, 0.28f, 0.24f));
+        // (mix mode 1: sprites added to the scene, black = nothing; 2: sprites that darken it, white = nothing)
+        if (uni_TextureMixMode == 1) color.rgb *= soft * sunk;
+        else if (uni_TextureMixMode == 2) color.rgb = mix(vec3(1.0f), color.rgb, soft * sunk.g);
+        else color.a *= soft * sunk.g;
     }
 #endif
 
