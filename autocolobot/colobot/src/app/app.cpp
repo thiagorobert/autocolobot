@@ -220,6 +220,14 @@ CApplication::CApplication(CSystemUtils* systemUtils)
         m_fixedStepMax = std::max(1, atoi(v));
     if (const char* v = getenv("COLOBOT_FIXED_STEP_BUDGET_MS"))
         m_fixedStepBudgetMs = std::max(0.0f, static_cast<float>(atof(v)));
+    // COLOBOT_FIXED_STEP_BUDGET_SHARE (2026-12-21): the budget is at least this share of the frame's real time, so a
+    // machine whose frames are slow because drawing is slow (a phone, a software renderer) still gets all its steps
+    // and the game keeps its speed; only a machine too slow for the simulation itself runs in slow motion.
+    if (const char* v = getenv("COLOBOT_FIXED_STEP_BUDGET_SHARE"))
+        m_fixedStepBudgetShare = std::min(0.9f, std::max(0.0f, static_cast<float>(atof(v))));
+    // COLOBOT_FRAME_CAP_MS (web): the longest real time one frame may stand for (see CreateUpdateEvent).
+    if (const char* v = getenv("COLOBOT_FRAME_CAP_MS"))
+        m_frameCapNs = static_cast<long long>(std::min(2000.0, std::max(20.0, atof(v))) * 1e6);
     // COLOBOT_MAX_FPS=<n> (native): at most n frames per real second, e.g. 60 to pace a headless game like a 60-Hz
     // display. Original: none (vsync only).
     if (const char* v = getenv("COLOBOT_MAX_FPS"))
@@ -1541,6 +1549,7 @@ void CApplication::UpdateSimulation(Event& event)
         const long long exactAbsEnd = m_exactAbsTime, realAbsEnd = m_realAbsTime;
         const float relTime = m_relTime, absTime = m_absTime;
         const auto start = std::chrono::steady_clock::now();
+        const float budgetMs = std::max(m_fixedStepBudgetMs, m_fixedStepBudgetShare * static_cast<float>(realRel / 1e6));
         int done = n;
         for (int i = 0; i < n; i++)
         {
@@ -1561,7 +1570,7 @@ void CApplication::UpdateSimulation(Event& event)
             // Fixed step over its wall-time budget (COLOBOT_FIXED_STEP_BUDGET_MS): drop the frame's other steps.
             // Every step is still exactly the fixed step, so this changes only how fast the game runs, not the game.
             if (m_fixedStepNs > 0 && m_fixedStepBudgetMs > 0.0f && i < n - 1 &&
-                std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count() > m_fixedStepBudgetMs)
+                std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count() > budgetMs)
             {
                 done = i + 1;
                 break;
@@ -1989,8 +1998,9 @@ Event CApplication::CreateUpdateEvent()
     // Autocolobot web: a hidden tab stops requestAnimationFrame, and on return one frame would
     // advance the game by the whole gap. Cap a frame at 0.1 s real time; the rest of the gap counts
     // as a pause (the time base moves forward, so absolute and relative times stay consistent).
-    // Original: no cap.
-    const long long maxRealRelTime = 100000000LL;
+    // Original: no cap. COLOBOT_FRAME_CAP_MS changes it: under 10 frames per second every frame is over 0.1 s and
+    // the game ran in slow motion (the duel page sets 250).
+    const long long maxRealRelTime = m_frameCapNs;
     if (newRealRelTime > maxRealRelTime)
     {
         newRealRelTime = maxRealRelTime;

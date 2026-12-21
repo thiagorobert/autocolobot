@@ -212,6 +212,9 @@ build_duel_data() {
   fi
   python3 "$HERE/gl33_to_es3.py" "$ENGINE_SRC/src/graphics/opengl/shaders/gl33" "$data/shaders/gl33"
   install_duel "$DUEL_VARIANT" "$data"
+  # What the duel loads only once a unit type or an effect first appears (models, textures), for the engine to load
+  # with the level instead (CEngine::AcPreload; capture/preload-list.sh makes the list from the engine's log).
+  grep -v '^#' "$HERE/preload-duel.txt" > "$data/preload.txt"
   # The big opaque textures as 256-colour PNGs: ~2.9 MB less on the wire (OPT_TEXTURES=0: as they are).
   [ "${OPT_TEXTURES:-1}" = 0 ] || python3 "$HERE/opt_textures.py" "$data"
   # Fonts: the engine opens all its faces at start-up, but the duel has no interface (the page's own HTML shows the

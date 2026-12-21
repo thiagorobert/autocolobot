@@ -8,7 +8,13 @@
 //                    [--query 'quality=high&foo=1'] [--fps 20:60] [--to-end] [--discover files.txt]
 //                    [--chrome <binary>] [--angle gl-egl|gl|vulkan|swiftshader] [--chrome-flags '...'] [--timeout 600]
 //                    [--seek 8] [--label text] [--dump-frames frames.json] [--no-shots] [--pin ex,ey,ez,lx,ly,lz] [--gl-stats]
-//                    [--fill] [--cpu-throttle N [--throttle-late]] [--mobile WxH@DPR] [--page-shot name.png] [--view m]
+//                    [--fill] [--cpu-throttle N [--throttle-from game-s | --throttle-late]] [--mobile WxH@DPR] [--page-shot name.png] [--view m]
+//                    [--state-at game-s] [--eval file.js] [--cpu-profile out.cpuprofile]
+//
+//   --cpu-throttle N  the page's thread runs N times slower (DevTools), from 4 game-s before the fps window
+//   --frame-delay ms  every frame in the fps window takes that much longer (a busy wait): a slow GPU's frame rate
+//   --state-at T      freeze on the step that reaches game-s T, write every object's place and shield (state.json)
+//                     and print a hash: one seed must give one state at any frame rate
 //
 //   --mobile    a phone: viewport WxH in CSS pixels at that devicePixelRatio (a Pixel 8: 412x915@2.625; landscape
 //               915x412@2.625), touch and a phone's user agent; implies --fill. --res is then only the fps label.
@@ -200,6 +206,12 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
       return raf(function (t) {
         const c0 = performance.now();
         cb(t);
+        // --frame-delay ms: every frame takes that much longer (a busy wait, in the fps window only): frames as slow as
+        // a slow GPU's at an exact rate, to see what the game's pace does at 15, 10 or 5 frames per second
+        if (${Number(args['frame-delay'] || 0)} > 0 && window.__cap.lastT !== t && window.acweb && window.acweb.levelLoaded && !window.__cap.seeking) {
+          const until = performance.now() + ${Number(args['frame-delay'] || 0)};
+          while (performance.now() < until) { /* wait */ }
+        }
         const c1 = performance.now();
         const a = window.acweb, m = window.__capModule;
         // one entry per animation frame (every callback of a frame gets the same timestamp t)
@@ -248,7 +260,10 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
         const f = P[name];
         P[name] = function () {
           const a = window.acweb, m = window.__capModule;
-          if (a && a.levelLoaded && ev.length < 400) ev.push([Math.round(m._acweb_gametime() * 10) / 10, name, detail ? detail.apply(null, arguments) : '']);
+          if (a && a.levelLoaded && ev.length < 5000) {
+            const d = detail ? detail.apply(null, arguments) : '';
+            if (d !== null) ev.push([Math.round(m._acweb_gametime() * 10) / 10, name, d]);
+          }
           return f.apply(this, arguments);
         };
       };
@@ -257,7 +272,7 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
       rare('texSubImage2D', function (t, l, x, y, w, h) { return w + 'x' + h; });
       rare('generateMipmap');
       rare('bufferSubData', function (t, o, d, so, len) { const n = len || (d && d.byteLength) || 0; return n >= 100000 ? n : null; });
-      rare('bufferData', function (t, d, u, so, len) { return typeof d === 'number' ? d : len || (d && d.byteLength) || 0; });
+      rare('bufferData', function (t, d, u, so, len) { const n = typeof d === 'number' ? d : len || (d && d.byteLength) || 0; return n >= 16384 ? n : null; });
       const getExt = P.getExtension;
       P.getExtension = function (name) {
         const e = getExt.apply(this, arguments);
@@ -285,7 +300,6 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
 // --fill: no fixed resolution; the page sizes the canvas to the window (--res + its status line), as for a visitor,
 // so its render scale and automatic quality are free to act. --cpu-throttle N: the page's thread runs N times slower.
 const url = 'http://127.0.0.1:' + port + '/?seed=' + seed + (args.fill ? '' : '&res=' + resW + 'x' + resH) + (args.bench ? '&bench=1' : '') + (query ? '&' + query : '');
-if (args['cpu-throttle'] && !args['throttle-late']) await cdp('Emulation.setCPUThrottlingRate', { rate: Number(args['cpu-throttle']) });
 console.log('capture: ' + url + ' -> ' + out);
 await cdp('Page.navigate', { url });
 await waitFor('window.acweb && window.acweb.levelLoaded', 'the level to load', 180);
@@ -296,6 +310,12 @@ if (args.bench) {
   fs.writeFileSync(path.join(out, 'bench.json'), JSON.stringify(bench, null, 1));
   console.log(await evaluate('document.getElementById("stats").textContent'));
   if (args['page-shot']) fs.writeFileSync(path.join(out, args['page-shot']), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  consoleLog.end(); cleanup(); process.exit(0);
+}
+// --eval file.js: run the file's expression in the page once the level has loaded (a promise is awaited), print what
+// it returns and stop. For tests of the page's own logic (e.g. the quality ladder through acweb.ladderFeed).
+if (args.eval) {
+  console.log('capture: eval -> ' + await evaluate(fs.readFileSync(args.eval, 'utf8')));
   consoleLog.end(); cleanup(); process.exit(0);
 }
 const info = await evaluate('JSON.stringify({ renderer: acweb.renderer, quality: acweb.quality, size: acweb.size, mode: acweb.mode, variant: acweb.variant, seed: acweb.seed, speed: acweb.speed, build: window.ACWEB_BUILD })');
@@ -345,6 +365,25 @@ await evaluate(`(function () {
     window.__cap.seeking = !inWin;
   }, 20);
   return 1; })()`);
+// --cpu-throttle N: from 4 game-s before the fps window (or from the loaded level when there is none). Not during the
+// load or the seek to the window: DevTools throttling makes the load take many minutes, which no real slow CPU does.
+let throttleTimer = null;
+if (args['cpu-throttle'] && !args['throttle-late']) {
+  const from = args['throttle-from'] !== undefined ? Number(args['throttle-from']) : (fpsWin ? fpsWin[0] - 4 : 0);
+  throttleTimer = setInterval(async function () {
+    try {
+      if (Number(await evaluate('__capModule._acweb_gametime()')) < from) return;
+      clearInterval(throttleTimer); throttleTimer = null;
+      await cdp('Emulation.setCPUThrottlingRate', { rate: Number(args['cpu-throttle']) });
+    } catch (e) { /* the page is closing */ }
+  }, 100);
+}
+// --cpu-profile file: Chrome's sampling profiler over the whole run after the load (0.2 ms samples); profile.py reads it
+if (args['cpu-profile']) {
+  await cdp('Profiler.enable');
+  await cdp('Profiler.setSamplingInterval', { interval: 200 });
+  await cdp('Profiler.start');
+}
 // --pin ex,ey,ez,lx,ly,lz: the camera stays there for the whole run (metres), e.g. to time one view
 if (args.pin) await evaluate('__capModule._acweb_camera(1,' + args.pin.split(',').map(Number).join(',') + '); 1');
 // --view m: how far the view reaches (the free camera's 1300 m; the director's shots see 600)
@@ -377,8 +416,10 @@ while (i < shots.length) {
 await evaluate('acweb.frozenAt = null; __capModule._acweb_freeze(0); 1');
 
 // Play on to the end of the fps window (or the end of the game).
-const until = args['to-end'] ? Infinity : (fpsWin ? fpsWin[1] : 0);
+const until = args['to-end'] && !args['state-at'] ? Infinity : (fpsWin ? fpsWin[1] : 0);
 await waitFor('acweb.result != null || __capModule._acweb_gametime() >= ' + (until === Infinity ? '1e12' : until + 0.5), 'the end of the run');
+if (args['cpu-profile']) fs.writeFileSync(args['cpu-profile'], JSON.stringify((await cdp('Profiler.stop')).profile));
+if (args['cpu-throttle'] && fpsWin) { if (throttleTimer) clearInterval(throttleTimer); await cdp('Emulation.setCPUThrottlingRate', { rate: 1 }); }
 const fr = JSON.parse(await evaluate('JSON.stringify(__cap.frames)'));
 if (args['dump-frames']) fs.writeFileSync(args['dump-frames'], JSON.stringify(fr));   // [time ms, frozen/seeking, game-s, callback ms] per frame
 let fps = null;
@@ -399,6 +440,31 @@ if (fpsWin) {
   fps = { window: fpsWin, frames: dts.length, meanFps: r1(1000 * dts.length / Math.max(total, 1e-6)), medianFps: r1(1000 / q(0.5)), p5Fps: r1(1000 / q(0.95)), p1Fps: r1(1000 / q(0.99)),
           medianMs: Math.round(q(0.5) * 100) / 100, p95Ms: Math.round(q(0.95) * 100) / 100, maxMs: r1(dts[dts.length - 1]),
           cpuMedianMs: Math.round((cpu[Math.floor(cpu.length / 2)] || 0) * 100) / 100, speed: page.speed };
+  // pace: game-s per wall-s over the window / the page's speed (1 = on time, under 1 = slow motion); hitches: frames
+  // over 33 and over 100 ms; cpuMeanMs: mean time inside the frame callbacks
+  let game = 0;
+  for (let k = 1; k < fr.length; k++) {
+    const a = fr[k - 1], b = fr[k];
+    if (!(a[1] || b[1] || a[2] < fpsWin[0] || b[2] > fpsWin[1])) game += b[2] - a[2];   // the same frame pairs as dts (none frozen for a shot)
+  }
+  fps.pace = Math.round(game / Math.max(total / 1000, 1e-6) / (page.speed || 1) * 1000) / 1000;
+  fps.wallS = r1(total / 1000);
+  fps.over33 = dts.filter((d) => d > 33.4).length; fps.over100 = dts.filter((d) => d > 100).length;
+  fps.cpuMeanMs = Math.round(cpu.reduce((x, y) => x + y, 0) / Math.max(cpu.length, 1) * 100) / 100;
+}
+// --state-at T: play on to game-s T, freeze on the step that reaches it and write every object's place and shield
+// (state.json) with a hash: the same seed must give the same state whatever the frame rate.
+let state = null;
+if (args['state-at']) {
+  await evaluate('acweb.frozenAt = null; __capModule._acweb_freeze_at(' + Number(args['state-at']) + '); 1');
+  await waitFor('acweb.frozenAt != null || acweb.result != null', 'game time ' + args['state-at']);
+  const objs = await evaluate('__capModule._acweb_objects(), JSON.stringify(__capModule.acwebObjects)');
+  const { createHash } = await import('node:crypto');
+  state = { at: Number(args['state-at']), gameTime: await evaluate('__capModule._acweb_gametime()'), objects: JSON.parse(objs).length, sha1: createHash('sha1').update(objs).digest('hex') };
+  fs.writeFileSync(path.join(out, 'state.json'), objs);
+  console.log('capture: state at game-s ' + state.gameTime + ': ' + state.objects + ' objects, sha1 ' + state.sha1);
+  await evaluate('acweb.frozenAt = null; __capModule._acweb_freeze(0); 1');
+  if (args['to-end']) await waitFor('acweb.result != null', 'the end of the game');
 }
 let glStats = null;
 if (args['gl-stats']) {
@@ -429,9 +495,9 @@ if (args.discover) {
 const build = page.build || {};
 const summary = { label: args.label || null, url, seed, res: resW + 'x' + resH, angle, renderer: page.renderer, quality: page.quality, mode: page.mode,
                   variant: page.variant, speed: page.speed, glStats, commit: build.commit, dirty: build.dirty, wireMB: build.wireMB, sizes: build.sizes,
-                  fps, loadavg: os.loadavg().map((x) => Math.round(x * 100) / 100), shots: results, end, wallSeconds: Math.round((Date.now() - t0) / 100) / 10 };
+                  fps, state, loadavg: os.loadavg().map((x) => Math.round(x * 100) / 100), shots: results, end, wallSeconds: Math.round((Date.now() - t0) / 100) / 10 };
 fs.writeFileSync(path.join(out, 'capture.json'), JSON.stringify(summary, null, 1));
-console.log('capture: ' + (fps ? 'fps median ' + fps.medianFps + ', mean ' + fps.meanFps + ', 5th percentile ' + fps.p5Fps + ' (' + fps.frames + ' frames, game-s ' + fpsWin.join('-') + ', ' + resW + 'x' + resH + ', uncapped)' : 'no fps window')
+console.log('capture: ' + (fps ? 'fps median ' + fps.medianFps + ', mean ' + fps.meanFps + ', 5th percentile ' + fps.p5Fps + ' (' + fps.frames + ' frames, game-s ' + fpsWin.join('-') + ', ' + resW + 'x' + resH + ', uncapped); pace ' + fps.pace + ', frames over 33 ms ' + fps.over33 + ', over 100 ms ' + fps.over100 + ', worst ' + fps.maxMs + ' ms, in the frame callback median ' + fps.cpuMedianMs + ' / mean ' + fps.cpuMeanMs + ' ms' : 'no fps window')
   + '; wire ' + (build.wireMB || '?') + ' MB; ' + results.length + ' shots; ' + summary.wallSeconds + ' s');
 consoleLog.end();
 cleanup();

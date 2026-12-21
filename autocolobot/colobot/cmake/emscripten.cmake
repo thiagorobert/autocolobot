@@ -43,6 +43,11 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${WEB_COMMON_FLAGS}")
 set(WEB_LINK_FLAGS "${WEB_COMMON_FLAGS} -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2")
 set(WEB_LINK_FLAGS "${WEB_LINK_FLAGS} -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=256MB -sMAXIMUM_MEMORY=2GB -sSTACK_SIZE=4MB")
 set(WEB_LINK_FLAGS "${WEB_LINK_FLAGS} -sEXPORTED_RUNTIME_METHODS=FS,ENV,ccall")
+# ACWEB_PROFILING=1 in the environment at configure time: keep the C++ function names in the .wasm, so a browser's
+# CPU profile (capture.mjs --cpu-profile) names them. About 1 MB more on the wire: not for a published build.
+if(DEFINED ENV{ACWEB_PROFILING})
+    set(WEB_LINK_FLAGS "${WEB_LINK_FLAGS} --profiling-funcs")
+endif()
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${WEB_LINK_FLAGS}")
 
 # Port headers live in the Emscripten sysroot (the ports install them there).

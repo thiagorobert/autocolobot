@@ -116,6 +116,9 @@ public:
 
     void SetTextureStageWrap(int index, Gfx::TexWrapMode wrapS, Gfx::TexWrapMode wrapT) override;
 
+    void AcBatchBegin() override;
+    void AcBatchEnd() override;
+
     virtual void DrawPrimitive(PrimitiveType type, const Vertex *vertices    , int vertexCount,
                                Color color = Color(1.0f, 1.0f, 1.0f, 1.0f)) override;
     virtual void DrawPrimitive(PrimitiveType type, const VertexTex2 *vertices, int vertexCount,
@@ -243,6 +246,11 @@ private:
     void AcDepthMask(bool enabled);
     void AcTextureWrap(int index, TexWrapMode wrapS, TexWrapMode wrapT);
     void AcAttrColor(const Color& color);
+    //! Autocolobot perf: the batch (see gl33device.cpp)
+    bool AcBatchQuad(const Vertex* vertices, const Color& color);
+    void AcBatchFlush();
+    void AcApplyDeferred();
+    void AcBeforeDraw();
     //! Autocolobot perf: the vertices of a DrawPrimitive* call into that vertex type's own buffer, its vertex array bound
     template <typename Vertex>
     void AcDynamicUpload(const Vertex* vertices, int vertexCount);
@@ -352,6 +360,20 @@ private:
     bool m_acDepthBias = false;
     bool m_acAttrColorKnown = false;
     Color m_acAttrColor;
+    //! Autocolobot perf: the batch. Quads held back between AcBatchBegin and AcBatchEnd, as triangles in world space
+    struct AcBatchVertex
+    {
+        float x, y, z;
+        float r, g, b, a;
+        float u, v;
+    };
+    std::vector<AcBatchVertex> m_acBatch, m_acBatchOut;
+    bool m_acBatchAllowed = true;       // COLOBOT_BATCH=0 switches it off
+    bool m_acBatchOn = false;           // between AcBatchBegin and AcBatchEnd
+    int m_acBatchMix = 0;               // the texture mix mode of the quads held back
+    GLuint m_acBatchVao = 0, m_acBatchVbo = 0;
+    //! The world matrix / the texture mix of stage 0 as last set are not in the program's uniforms yet
+    bool m_acWorldDirty = false, m_acMixDirty = false;
 
     //! Current mode
     unsigned int m_mode = 0;

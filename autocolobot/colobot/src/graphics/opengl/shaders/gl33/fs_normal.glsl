@@ -555,10 +555,15 @@ void main()
         // Autocolobot (#741): the fixed-function texture-factor operations the engine fades particles with
         // Look 2: the effect sprites' backgrounds are not quite black, which shows as squares on dark water
         if (uni_Look.x > 1.5f && uni_TextureMixMode != 0) texel.rgb = max(texel.rgb - 0.035f, vec3(0.0f)) * 1.036f;
+        // (modes 3 and 4: the same two for quads drawn as one batch, each with its factor in its vertex colour)
         if (uni_TextureMixMode == 1)
             color = vec4(texel.rgb * uni_TextureFactor.rgb, color.a * texel.a);
         else if (uni_TextureMixMode == 2)
             color = vec4(min(texel.rgb + uni_TextureFactor.rgb, vec3(1.0f)), color.a * texel.a);
+        else if (uni_TextureMixMode == 3)
+            color = vec4(texel.rgb * data.Color.rgb, color.a * texel.a);
+        else if (uni_TextureMixMode == 4)
+            color = vec4(min(texel.rgb + data.Color.rgb, vec3(1.0f)), color.a * texel.a);
         else
             color = color * texel;
     }
@@ -748,8 +753,9 @@ void main()
             sunk = exp(-(deep - 1.5f) * vec3(0.45f, 0.28f, 0.24f));
         // (mix mode 1: sprites added to the scene, black = nothing; 2: sprites that darken it, white = nothing)
         // (HDR: fire, shots and sparks are light sources: half as bright again, so they glow and layers of them go to white)
-        if (uni_TextureMixMode == 1) color.rgb *= soft * sunk * (LOOK_WHITE > 1.5f ? 1.5f : 1.0f);
-        else if (uni_TextureMixMode == 2) color.rgb = mix(vec3(1.0f), color.rgb, soft * sunk.g);
+        // (modes 3 and 4: the same two, drawn as one batch)
+        if (uni_TextureMixMode == 1 || uni_TextureMixMode == 3) color.rgb *= soft * sunk * (LOOK_WHITE > 1.5f ? 1.5f : 1.0f);
+        else if (uni_TextureMixMode == 2 || uni_TextureMixMode == 4) color.rgb = mix(vec3(1.0f), color.rgb, soft * sunk.g);
         else color.a *= soft * sunk.g;
     }
 #endif

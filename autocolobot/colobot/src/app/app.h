@@ -426,6 +426,10 @@ protected:
     //! COLOBOT_FIXED_STEP_BUDGET_MS: wall ms of steps per frame; once over it, the frame's other steps are dropped
     //! too (0 = no budget, the default; the web battle page sets one so a slow machine keeps a usable frame rate)
     float           m_fixedStepBudgetMs = 0.0f;
+    //! COLOBOT_FIXED_STEP_BUDGET_SHARE: the budget is at least this share of the frame's real time (0 = off)
+    float           m_fixedStepBudgetShare = 0.0f;
+    //! COLOBOT_FRAME_CAP_MS (web): the longest real time one frame stands for; the rest counts as a pause
+    long long       m_frameCapNs = 100000000LL;
     //! Autocolobot: COLOBOT_MAX_FPS, frames per real second at most (native; 0 = no cap)
     float           m_maxFps = 0.0f;
     //! Autocolobot: COLOBOT_CLOCK_CARRY (default on, everywhere; 0 = off, the stock float sum)

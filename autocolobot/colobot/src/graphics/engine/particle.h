@@ -338,6 +338,9 @@ public:
     void        AcDrawSparks();
     //! Autocolobot look 2 (render only): a shot's tracer streak and its muzzle flash, drawn with the shot's state
     void        AcDrawShotExtras(int i);
+    //! Autocolobot look 2: the team streaks of this frame's shots, drawn together after the particles
+    std::vector<Vertex> m_acStreaks;
+    void        AcDrawStreaks();
     //! Autocolobot look 2 (render only): an explosion's flash and shock ring (drawn by the shader, kind 5)
     void        AcDrawBlast(const Math::Vector& pos, float size, float progress);
     //! Autocolobot look 2: a unit or building blows up here (CPyro::Create). Only noted for the renderer: the blast,

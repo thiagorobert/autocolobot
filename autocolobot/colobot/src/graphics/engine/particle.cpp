@@ -3583,6 +3583,23 @@ void CParticle::DrawParticle(int sheet)
             }
         }
     }
+    AcDrawStreaks();
+}
+
+// Autocolobot look 2: the shots' team streaks noted by AcDrawShotExtras, in one draw call (fs_normal.glsl kind 7, z = 1)
+void CParticle::AcDrawStreaks()
+{
+    if (m_acStreaks.empty()) return;
+    m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK, Color(1.0f, 1.0f, 1.0f, 1.0f));
+    Math::Matrix identity;
+    identity.LoadIdentity();
+    m_device->SetTransform(TRANSFORM_WORLD, identity);
+    float look = LookGet("look", 0.0f);
+    m_device->SetLookParam("uni_Look", look, 7.0f, 1.0f, 1.0f);
+    m_device->DrawPrimitive(PRIMITIVE_TRIANGLES, m_acStreaks.data(), static_cast<int>(m_acStreaks.size()));
+    m_engine->AddStatisticTriangle(static_cast<int>(m_acStreaks.size()) / 3);
+    m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
+    m_acStreaks.clear();
 }
 
 CObject* CParticle::SearchObjectGun(Math::Vector old, Math::Vector pos,
@@ -3975,15 +3992,12 @@ void CParticle::AcDrawShotExtras(int i)
             Math::Vector w = Normalize(side) * Math::Max(p.dim.x * p.zoom * 0.9f, dist * 0.0030f);
             Math::Vector col = AcTeamLight(p.objFather->GetTeam());
             Math::Vector head = p.pos + dir * (w.Length() * 0.6f), tail = p.pos - dir * len2;
-            float look = LookGet("look", 0.0f);
-            m_device->SetLookParam("uni_Look", look, 7.0f, 1.0f, 1.0f);
-            vertex[0] = Vertex(head + w, col, Math::Point(0.0f, 0.0f));
-            vertex[1] = Vertex(head - w, col, Math::Point(0.0f, 1.0f));
-            vertex[2] = Vertex(tail + w, col, Math::Point(1.0f, 0.0f));
-            vertex[3] = Vertex(tail - w, col, Math::Point(1.0f, 1.0f));
-            m_device->DrawPrimitive(PRIMITIVE_TRIANGLE_STRIP, vertex, 4, p.color);
-            m_engine->AddStatisticTriangle(2);
-            m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
+            // (held back and drawn together after the particles, AcDrawStreaks: a uniform set around each one
+            // would cut the device's batch of quads twice per shot; they are added light, so the order is free)
+            const Vertex q[4] = { Vertex(head + w, col, Math::Point(0.0f, 0.0f)), Vertex(head - w, col, Math::Point(0.0f, 1.0f)),
+                                  Vertex(tail + w, col, Math::Point(1.0f, 0.0f)), Vertex(tail - w, col, Math::Point(1.0f, 1.0f)) };
+            static const int ORDER[6] = { 0, 1, 2, 2, 1, 3 };
+            for (int k : ORDER) m_acStreaks.push_back(q[k]);
         }
     }
     if (len > 0.5f && side.Length() > 0.001f)
