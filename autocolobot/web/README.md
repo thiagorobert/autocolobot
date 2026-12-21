@@ -250,6 +250,22 @@ with `?variant=` (only their `data.sav` differs).
 - **Camera:** `level/duelcam.cpp` (`COLOBOT_AUTOCAM=duel`): establishing shot, base orbit, chase, over-the-shoulder
   duel shot, aftermath hold; cuts on contact, on a hotter fight and on a death; swings around buildings in the way.
   `?autocam=0` = the referee script's `camerafocus()`.
+- **Free camera** (`accam.js`, 2026-12-20): **Tab** (or the bar's Camera button, a gamepad's A, a double-tap) takes the
+  camera from the director, exactly where its view is, and gives it back (the director then glides from the free view
+  to its shot: `CDuelCam::GlideFrom`). Keyboard: W A S D / arrows fly along the view, Q / Shift down, E / Space up,
+  F jumps to the nearest fight (again within 6 s: the next one; `CDuelCam::Fights`), `?` shows the controls panel
+  (it also shows at the take-over, and fades). Mouse: drag to look, a click captures the pointer (Esc frees it), the
+  wheel sets the fly speed (3-240 m/s, 22 at first). Gamepad (the browser's Gamepad API, polled every frame): left
+  stick fly, right stick look, LT / RT down / up, A toggle, Y fight, LB / RB speed, Start the panel; radial dead zone
+  0.18; a pad without the standard mapping is read as right stick on axes 3/4 and triggers on axes 2/5. Touch: one
+  finger looks, two fingers dragged fly, a double-tap toggles. The eye stays 1.6 m above the ground and the water,
+  under 220 m and 6 m inside the terrain's edge (a view taken over beyond a limit is not snapped back). The camera
+  moves in real time, whatever the game's speed. `?freecam=0`: none.
+  **Watch-only:** the duel page sets `COLOBOT_INPUT=0`, and the engine then drops every keyboard, mouse, joystick and
+  touch event (`CApplication`'s event loop), so nothing typed or clicked reaches the interface or the simulation
+  (`?input=1` lets them through, as before). The free camera is the capture harness's pinned script camera
+  (`acweb_camera`), render-only; its engine queries are `acweb_camera_get`, `acweb_ground`, `acweb_raydist`,
+  `acweb_bounds`, `acweb_fights`, `acweb_camera_handback`. Test: `capture/camtest.mjs` (capture/README.md).
 - **Look** (duel defaults; the battle and play pages and the native game keep the stock look):
   - `?look=1` (`COLOBOT_LOOK`, `fs_normal.glsl`): hemisphere ambient, warm key light / cool shadows, the scene's negative
     lights no longer black out slopes, highlights and rim light on objects, softer shadows, grass less neon, water with

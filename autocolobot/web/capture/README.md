@@ -35,3 +35,26 @@ python3 autocolobot/web/capture/compare.py <before dir> <after dir> <out dir> [-
 Engine hooks it uses (web exports, render only; `level/robotmain.cpp`): `_acweb_freeze_at(t)` (freeze at that game
 time, then `Module.onShotFreeze(t)`), `_acweb_freeze(0|1)`, `_acweb_camera(pin, ex, ey, ez, lx, ly, lz)` (metres),
 `_acweb_objects()` (sets `Module.acwebObjects`), `_acweb_gametime()`, `_acweb_speed(f)`.
+
+## Free camera test (`camtest.mjs`)
+
+```bash
+$NODE autocolobot/web/capture/camtest.mjs --site $BUILD_DIR/duel --out <dir> --state-at 250            # Chrome
+$NODE autocolobot/web/capture/camtest.mjs --site $BUILD_DIR/duel --out <dir> --state-at 250 --plain    # no camera, no input
+$NODE autocolobot/web/capture/camtest.mjs --browser firefox --playwright <dir> --browsers <dir>/browsers ...
+```
+
+Drives the duel page's free camera (`web/accam.js`) with real key, mouse, wheel and touch events and a synthetic
+gamepad (a `navigator.getGamepads` shim), with the game slowed to speed 0.25 meanwhile, and checks what the camera did:
+the take-over without a jump (frozen, the engine's view before and after), every key's direction, the drag's angles,
+the wheel, the ground / ceiling / map-edge limits, F on the first firefight (seed 1001, 98.5 game-s), the controls
+panel, the pad's sticks, triggers, dead zone and buttons (standard and non-standard mapping), the hand-back glide,
+touch (Chrome only). Then it plays to the end at speed 8 with keys, mouse and pad still going and checks the result
+(seed 1001: Blue by KO at ~280.4 game-s) and the result overlay. `--state-at T` writes every object's position and
+shield at game time T to `state.json`; the `--plain` run (no camera, no input) must give the same file (`cmp`).
+Out: numbered PNGs (before/after views), `camtest.json` (each check with its numbers), `console.log`; exit 1 if a
+check failed. Chrome needs nothing (DevTools protocol, as `capture.mjs`); Firefox needs `playwright-core` and its
+Firefox (`npm install playwright-core`, `PLAYWRIGHT_BROWSERS_PATH=<dir>/browsers node
+node_modules/playwright-core/cli.js install firefox`; on this host under `/workspace/autocolobot-gfx-cache/playwright`).
+The end time moves by a few steps from run to run (280.37-280.45 seen before the camera existed), and the referee's
+`CBRESULT` line shows `live=1 weak=1` or `live=2 weak=0` for the winner on the same seed, also before it.

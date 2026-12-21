@@ -50,18 +50,20 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const url = 'http://127.0.0.1:' + server.address().port + '/?seed=' + seed + (args.query ? '&' + args.query : '');
 
-// Before any page script: the synthetic gamepad (window.__pad: null or {axes, buttons: [0..1], mapping}), and a
-// handle on Module (a top-level var of the page).
+// Before any page script: the synthetic gamepad (window.__pad: null or {axes, buttons: [0..1], mapping}).
+// The engine is reached as window.Module (a top-level var of the page).
 const INIT = `
   window.__pad = null;
-  navigator.getGamepads = function () {
-    const p = window.__pad;
-    if (!p) return [null, null, null, null];
-    return [{ id: 'camtest pad', index: 0, connected: true, mapping: p.mapping === undefined ? 'standard' : p.mapping, axes: p.axes,
-              timestamp: performance.now(), buttons: p.buttons.map(function (v) { return { pressed: v > 0.5, touched: v > 0, value: v }; }) }, null, null, null];
-  };
-  (function () { let mod; Object.defineProperty(window, 'Module', { configurable: true, enumerable: true,
-    get: function () { return mod; }, set: function (m) { mod = m; window.__m = m; } }); })();`;
+  (function () {
+    const get = function () {
+      const p = window.__pad;
+      if (!p) return [null, null, null, null];
+      return [{ id: 'camtest pad', index: 0, connected: true, mapping: p.mapping === undefined ? 'standard' : p.mapping, axes: p.axes,
+                timestamp: performance.now(), buttons: p.buttons.map(function (v) { return { pressed: v > 0.5, touched: v > 0, value: v }; }) }, null, null, null];
+    };
+    try { Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, writable: true, value: get }); } catch (e) { /* next */ }
+    try { Object.defineProperty(navigator, 'getGamepads', { configurable: true, writable: true, value: get }); } catch (e) { /* the prototype's */ }
+  })();`;
 
 // ---- drivers: evaluate(expr), key(type, code), mouse(type, x, y, button), wheel(x, y, dy), shot(file, clip) ------
 const KEYS = { Tab: ['Tab', 9], KeyW: ['w', 87], KeyA: ['a', 65], KeyS: ['s', 83], KeyD: ['d', 68], KeyQ: ['q', 81], KeyE: ['e', 69], KeyF: ['f', 70],
@@ -170,8 +172,8 @@ async function waitFor(expression, what, maxS = 300) {
 }
 const frames = (n) => ev('new Promise(function (r) { var n = ' + n + '; (function f() { if (n-- <= 0) r(1); else requestAnimationFrame(f); })(); })');
 const cam = async () => JSON.parse(await ev('JSON.stringify(acweb.cam)'));
-const engineCam = async () => JSON.parse(await ev('__m._acweb_camera_get(), JSON.stringify(__m.acwebCam)'));
-const gameTime = () => ev('__m._acweb_gametime()');
+const engineCam = async () => JSON.parse(await ev('Module._acweb_camera_get(), JSON.stringify(Module.acwebCam)'));
+const gameTime = () => ev('Module._acweb_gametime()');
 const pad = (axes, buttons, mapping) => ev('window.__pad = ' + JSON.stringify(axes ? { axes, buttons: buttons || new Array(17).fill(0), mapping } : null) + '; 1');
 const btn = (i, v = 1) => { const b = new Array(17).fill(0); b[i] = v; return b; };
 const sub = (a, b) => a.map((x, i) => x - b[i]);
@@ -211,7 +213,7 @@ async function tap(code) { await drv.key('down', code); await sleep(40); await d
 const t0 = Date.now();
 console.log('camtest: ' + drv.name + ', ' + url + ' -> ' + out);
 await drv.goto(url);
-await waitFor('window.acweb && acweb.levelLoaded && window.__m && __m._acweb_gametime', 'the level to load', 240);
+await waitFor('!!(window.acweb && acweb.levelLoaded && window.Module && Module._acweb_gametime)', 'the level to load', 240);
 const info = JSON.parse(await ev('JSON.stringify({ renderer: acweb.renderer, quality: acweb.quality, size: acweb.size, speed: acweb.speed, commit: (window.ACWEB_BUILD || {}).commit, dirty: (window.ACWEB_BUILD || {}).dirty, cam: !!acweb.camApi, ua: navigator.userAgent })'));
 console.log('camtest: renderer ' + info.renderer + ', quality ' + info.quality + ', ' + info.size + ', loaded after ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
 rect = JSON.parse(await ev('(function () { var r = document.getElementById("canvas").getBoundingClientRect(); return JSON.stringify({ x: r.x, y: r.y, width: r.width, height: r.height }); })()'));
@@ -221,13 +223,13 @@ await drv.mouse('move', cx, cy);
 await drv.mouse('down', cx, cy); await drv.mouse('up', cx, cy);          // a click on the canvas: focus (no camera yet)
 
 // Seek to the first shooters' march (seed 1001: they leave at ~88 game-s, first firefight at 95-104).
-const seekTo = async (t) => { await ev('__m._acweb_speed(8), 1'); await waitFor('acweb.result != null || __m._acweb_gametime() >= ' + t, 'game time ' + t); await ev('__m._acweb_speed(acweb.speed), 1'); };
+const seekTo = async (t) => { await ev('Module._acweb_speed(8), 1'); await waitFor('acweb.result != null || Module._acweb_gametime() >= ' + t, 'game time ' + t); await ev('Module._acweb_speed(acweb.speed), 1'); };
 await seekTo(Number(args.start || 94));
 const plain = !!args.plain;
 if (!plain) {
 // The camera flies in real time whatever the game's speed: run the game slowly during the checks, so that the
 // first firefight is still on for F and the duel doesn't end under them.
-await ev('__m._acweb_speed(0.25), 1');
+await ev('Module._acweb_speed(0.25), 1');
 
 // 1. automatic: movement keys do nothing, the director keeps the camera
 await shot('director');
@@ -236,7 +238,7 @@ await drv.key('down', 'KeyW'); await sleep(300); await drv.key('up', 'KeyW');
 check('auto: W does not take the camera', (await cam()).mode === 'auto' && (await cam()).frames === 0, { mode: c.mode });
 
 // 2. Tab: the free camera starts exactly on the director's view. Frozen for the comparison (the director's view moves).
-await ev('__m._acweb_freeze(1), 1'); await frames(3);
+await ev('Module._acweb_freeze(1), 1'); await frames(3);
 const before = await engineCam();
 const fileBefore = await shot('takeover-before');
 await tap('Tab');
@@ -251,7 +253,7 @@ const turned = Math.acos(Math.min(1, dot(dirA, dirB))) * 180 / Math.PI;
 check('no jump at the take-over (engine view before vs after: eye in metres, direction in degrees)', len(sub(before.slice(0, 3), after.slice(0, 3))) < 0.01 && turned < 0.05,
       { eyeMoved: len(sub(before.slice(0, 3), after.slice(0, 3))), turnedDeg: turned, startView: c.start, before, after, files: [fileBefore, fileAfter] });
 check('the controls show at the take-over', await ev('document.getElementById("camHelp").classList.contains("shown")'), { text: (await ev('document.getElementById("camHelp").textContent')).slice(0, 80) });
-await ev('__m._acweb_freeze(0), 1');
+await ev('Module._acweb_freeze(0), 1');
 
 // 3. keys: W A S D, arrows, Q/E, Shift/Space
 let [a, b] = await hold(['KeyW'], 1000);
@@ -269,11 +271,11 @@ for (const [codes, axis, sign, label] of [[['KeyS'], 'f', -1, 'S back'], [['KeyD
 }
 
 // 3b. F: the nearest fight (the first shooters meet at 95-104 game-s on seed 1001; the game runs slowly meanwhile)
-await waitFor('__m._acweb_gametime() >= ' + Number(args.fight || 98.5), 'the first fight', 120);
+await waitFor('Module._acweb_gametime() >= ' + Number(args.fight || 98.5), 'the first fight', 120);
 await tap('KeyF');
 await sleep(1800);
 b = await cam();
-let fights = JSON.parse(await ev('JSON.stringify(__m.acwebFights || [])'));
+let fights = JSON.parse(await ev('JSON.stringify(Module.acwebFights || [])'));
 if (b.lastFight) {
   const to = sub([b.lastFight[0], b.lastFight[1] + 1.5, b.lastFight[2]], b.pos);
   const ang = Math.acos(Math.min(1, dot(to, dirOf(b)) / len(to))) * 180 / Math.PI;
@@ -307,16 +309,16 @@ if (locked) { await ev('document.exitPointerLock(), 1'); await sleep(200); }
 await ev('acweb.camApi.setSpeed(60, true), 1');
 await ev('acweb.camApi.state.pitch = -0.3, 1');
 [a, b] = await hold(['KeyQ'], 2500);
-let ground = await ev('__m._acweb_ground(' + b.pos[0] + ',' + b.pos[2] + ')');
+let ground = await ev('Module._acweb_ground(' + b.pos[0] + ',' + b.pos[2] + ')');
 check('Q held: stops above the ground', b.pos[1] - ground > 1.55 && b.pos[1] - ground < 6, { height: b.pos[1], ground, above: b.pos[1] - ground });
 await shot('at-the-ground');
 [a, b] = await hold(['KeyW'], 1500);       // along the ground: never under it
-ground = await ev('__m._acweb_ground(' + b.pos[0] + ',' + b.pos[2] + ')');
+ground = await ev('Module._acweb_ground(' + b.pos[0] + ',' + b.pos[2] + ')');
 check('skimming the ground stays above it', b.pos[1] - ground > 1.55, { above: b.pos[1] - ground });
 await ev('acweb.camApi.setSpeed(240, true), 1');
 [a, b] = await hold(['KeyE'], 2500);
 check('E held: stops at the ceiling', b.pos[1] <= 220.01 && b.pos[1] > 150, { height: b.pos[1] });
-const bounds = await ev('__m._acweb_bounds()');
+const bounds = await ev('Module._acweb_bounds()');
 // level the view, then fly out: W for a long while
 await ev('acweb.camApi.state.pitch = 0, 1');
 [a, b] = await hold(['KeyW'], 7000);
@@ -420,7 +422,7 @@ if (drv.touch && browser === 'chrome') {
 
 // 11. frame rate, free camera vs director (the same stretch of game can't be had twice in one run: an indication only)
 const fpsOver = (ms) => ev('new Promise(function (r) { var n = 0, t0 = performance.now(); (function f(t) { n++; if (t - t0 >= ' + ms + ') r(Math.round(n * 10000 / (t - t0)) / 10); else requestAnimationFrame(f); })(t0); })');
-await ev('__m._acweb_speed(acweb.speed), 1');
+await ev('Module._acweb_speed(acweb.speed), 1');
 if ((await cam()).mode !== 'free') await tap('Tab');
 const fpsFree = await fpsOver(3000);
 await tap('Tab');
@@ -434,18 +436,18 @@ console.log('  info  fps free ' + fpsFree + ', director ' + fpsAuto);
 let end = null, stateFile = null;
 if (!args['no-end']) {
   if (!plain) await tap('Tab');
-  if (args['state-at']) await ev('acweb.frozenAt = null, __m._acweb_freeze_at(' + Number(args['state-at']) + '), 1');
-  await ev('__m._acweb_speed(8), 1');
+  if (args['state-at']) await ev('acweb.frozenAt = null, Module._acweb_freeze_at(' + Number(args['state-at']) + '), 1');
+  await ev('Module._acweb_speed(8), 1');
   if (!plain) await pad([0.4, -0.7, 0.35, 0]);
   let k = 0;
   const deadline = Date.now() + 400000;
   while (!(await ev('acweb.result != null')) && Date.now() < deadline) {
     if (args['state-at'] && !stateFile && await ev('acweb.frozenAt != null')) {
       stateFile = path.join(out, 'state.json');
-      const objs = JSON.parse(await ev('__m._acweb_objects(), JSON.stringify(__m.acwebObjects)'));
+      const objs = JSON.parse(await ev('Module._acweb_objects(), JSON.stringify(Module.acwebObjects)'));
       fs.writeFileSync(stateFile, JSON.stringify({ t: await ev('acweb.frozenAt'), objects: objs }, null, 1));
       console.log('  info  state at game time ' + (await ev('acweb.frozenAt')) + ': ' + objs.length + ' objects -> state.json');
-      await ev('acweb.frozenAt = null, __m._acweb_freeze(0), 1');
+      await ev('acweb.frozenAt = null, Module._acweb_freeze(0), 1');
     }
     if (plain) { await sleep(250); continue; }
     const code = ['KeyW', 'KeyD', 'KeyE', 'KeyA', 'KeyS', 'KeyQ', 'KeyF', 'KeyP', 'Enter', 'Space'][k++ % 10];
