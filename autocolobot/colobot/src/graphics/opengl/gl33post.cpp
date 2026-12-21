@@ -12,6 +12,9 @@
 #include "graphics/opengl/glframebuffer.h"
 #include "graphics/opengl/glutil.h"
 
+// Autocolobot perf: the device remembers the active texture unit (gl33device.cpp), so changes go through it
+#define glActiveTexture(unit) AcActiveTexture(unit)
+
 namespace Gfx
 {
 

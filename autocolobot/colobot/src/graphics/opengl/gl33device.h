@@ -37,6 +37,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 
@@ -229,8 +230,21 @@ private:
     //! Binds texture
     inline void BindTexture(int index, GLuint texture);
 
-    //! Uploads data to dynamic buffer and returns offset to it
-    unsigned int UploadVertexData(DynamicBuffer& buffer, const void* data, unsigned int size);
+    //! Autocolobot perf: calls that change nothing are not sent (see the helpers in gl33device.cpp)
+    bool AcUniformChanged(int mode, GLint location, const void* data, unsigned int bytes, unsigned char tag);
+    void AcUniform1i(GLint location, GLint value);
+    void AcUniform1f(GLint location, GLfloat value);
+    void AcUniform2f(GLint location, GLfloat x, GLfloat y);
+    void AcUniform4f(GLint location, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+    void AcUniform4fv(GLint location, GLsizei count, const GLfloat* value);
+    void AcUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat* value);
+    void AcActiveTexture(GLenum unit);
+    void AcDepthMask(bool enabled);
+    void AcTextureWrap(int index, TexWrapMode wrapS, TexWrapMode wrapT);
+    void AcAttrColor(const Color& color);
+    //! Autocolobot perf: the vertices of a DrawPrimitive* call into that vertex type's own buffer, its vertex array bound
+    template <typename Vertex>
+    void AcDynamicUpload(const Vertex* vertices, int vertexCount);
 
     template <typename Vertex>
     unsigned int CreateStaticBufferImpl(PrimitiveType primitiveType, const Vertex* vertices, int vertexCount);
@@ -321,7 +335,21 @@ private:
     //! Shader program for shadow rendering
     GLuint m_shadowProgram = 0;
 
-    DynamicBuffer m_dynamicBuffer;
+    //! Autocolobot perf: one buffer + vertex array per vertex type for DrawPrimitive* (was: one 4 MB buffer for all)
+    DynamicBuffer m_acDynamic[3];
+    //! Autocolobot perf: what was last sent, so that an unchanged value is not sent again
+    struct AcUniformValue
+    {
+        unsigned char tag = 0;      // 0 = not sent yet; otherwise the kind of value
+        unsigned char data[64] = {};
+    };
+    std::vector<AcUniformValue> m_acUniforms[3];        // per program (m_mode), by uniform location
+    std::unordered_map<GLuint, unsigned int> m_acTexWrap;       // texture -> its wrap modes
+    GLenum m_acActiveTexture = GL_TEXTURE0;
+    GLenum m_acFrontFace = GL_CCW;
+    bool m_acDepthBias = false;
+    bool m_acAttrColorKnown = false;
+    Color m_acAttrColor;
 
     //! Current mode
     unsigned int m_mode = 0;

@@ -36,10 +36,11 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${WEB_COMMON_FLAGS}")
 
 # Link flags shared by both web executables (colobot = browser, colobot-node = headless under Node;
 # see src/CMakeLists.txt for the per-target flags).
-#  - WebGL 2 only (the GL 3.3 device); FULL_ES3 emulates glMapBufferRange/glUnmapBuffer.
+#  - WebGL 2 only (the GL 3.3 device). No FULL_ES3: the device maps no buffers and uses no client-side arrays, and with it
+#    Emscripten asks WebGL for the element buffer (getParameter) on every glBindVertexArray, ~300 times per frame.
 #  - Memory: a native headless Volcano game is ~380 MB RSS, the wasm one ~200 MB; start at 256 MB, grow.
 #  - CBOT and the level parser recurse; the default 64 KB stack is too small.
-set(WEB_LINK_FLAGS "${WEB_COMMON_FLAGS} -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sFULL_ES3=1")
+set(WEB_LINK_FLAGS "${WEB_COMMON_FLAGS} -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2")
 set(WEB_LINK_FLAGS "${WEB_LINK_FLAGS} -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=256MB -sMAXIMUM_MEMORY=2GB -sSTACK_SIZE=4MB")
 set(WEB_LINK_FLAGS "${WEB_LINK_FLAGS} -sEXPORTED_RUNTIME_METHODS=FS,ENV,ccall")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${WEB_LINK_FLAGS}")

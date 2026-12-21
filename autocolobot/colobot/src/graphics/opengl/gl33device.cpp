@@ -44,6 +44,7 @@
 #endif
 
 #include <cassert>
+#include <cstring>
 
 
 // Graphics module namespace
@@ -582,19 +583,6 @@ bool CGL33Device::Create()
 
     m_framebuffers["default"] = MakeUnique<CDefaultFramebuffer>(framebufferParams);
 
-    // create dynamic buffer
-    glGenVertexArrays(1, &m_dynamicBuffer.vao);
-
-    m_dynamicBuffer.size = 4 * 1024 * 1024;
-    m_dynamicBuffer.offset = 0;
-
-    glGenBuffers(1, &m_dynamicBuffer.vbo);
-    glBindBuffer(GL_ARRAY_BUFFER, m_dynamicBuffer.vbo);
-    glBufferData(GL_ARRAY_BUFFER, m_dynamicBuffer.size, nullptr, GL_STREAM_DRAW);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-
-    m_vboMemory += m_dynamicBuffer.size;
-
     GetLogger()->Info("CDevice created successfully\n");
 
     return true;
@@ -619,10 +607,17 @@ void CGL33Device::Destroy()
     DestroyAllTextures();
 
     // delete dynamic buffer
-    glDeleteVertexArrays(1, &m_dynamicBuffer.vao);
-    glDeleteBuffers(1, &m_dynamicBuffer.vbo);
-
-    m_vboMemory -= m_dynamicBuffer.size;
+    for (DynamicBuffer& buffer : m_acDynamic)
+    {
+        if (buffer.vao != 0) glDeleteVertexArrays(1, &buffer.vao);
+        if (buffer.vbo != 0) glDeleteBuffers(1, &buffer.vbo);
+        buffer = DynamicBuffer();
+    }
+    m_currentVAO = 0;
+    m_currentVBO = 0;
+    for (auto& cache : m_acUniforms) cache.clear();
+    m_acTexWrap.clear();
+    m_acAttrColorKnown = false;
 
     m_lights.clear();
     m_lightsEnabled.clear();
@@ -655,9 +650,9 @@ void CGL33Device::BeginScene()
 {
     Clear();
 
-    glUniformMatrix4fv(m_uni->projectionMatrix, 1, GL_FALSE, m_projectionMat.Array());
-    glUniformMatrix4fv(m_uni->viewMatrix, 1, GL_FALSE, m_viewMat.Array());
-    glUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, m_worldMat.Array());
+    AcUniformMatrix4fv(m_uni->projectionMatrix, 1, GL_FALSE, m_projectionMat.Array());
+    AcUniformMatrix4fv(m_uni->viewMatrix, 1, GL_FALSE, m_viewMat.Array());
+    AcUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, m_worldMat.Array());
 }
 
 void CGL33Device::EndScene()
@@ -669,8 +664,7 @@ void CGL33Device::EndScene()
 
 void CGL33Device::Clear()
 {
-    glDepthMask(GL_TRUE);
-    m_acDepthMask = true;
+    AcDepthMask(true);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
@@ -701,7 +695,7 @@ void CGL33Device::SetRenderMode(RenderMode mode)
     UpdateTextureState(1);
     UpdateTextureState(2);
     UpdateTextureMix();  // Autocolobot (#741)
-    glUniform4fv(m_uni->globalAmbient, 1, m_globalAmbient.Array());  // Autocolobot
+    AcUniform4fv(m_uni->globalAmbient, 1, m_globalAmbient.Array());  // Autocolobot
 }
 
 void CGL33Device::SetTransform(TransformType type, const Math::Matrix &matrix)
@@ -709,7 +703,7 @@ void CGL33Device::SetTransform(TransformType type, const Math::Matrix &matrix)
     if      (type == TRANSFORM_WORLD)
     {
         m_worldMat = matrix;
-        glUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, m_worldMat.Array());
+        AcUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, m_worldMat.Array());
 
         m_modelviewMat = Math::MultiplyMatrices(m_viewMat, m_worldMat);
         m_combinedMatrixOutdated = true;
@@ -720,7 +714,7 @@ void CGL33Device::SetTransform(TransformType type, const Math::Matrix &matrix)
         if (fabs(normalMat.Det()) > 1e-6)
             normalMat = normalMat.Inverse();
 
-        glUniformMatrix4fv(m_uni->normalMatrix, 1, GL_TRUE, normalMat.Array());
+        AcUniformMatrix4fv(m_uni->normalMatrix, 1, GL_TRUE, normalMat.Array());
     }
     else if (type == TRANSFORM_VIEW)
     {
@@ -731,19 +725,19 @@ void CGL33Device::SetTransform(TransformType type, const Math::Matrix &matrix)
         m_modelviewMat = Math::MultiplyMatrices(m_viewMat, m_worldMat);
         m_combinedMatrixOutdated = true;
 
-        glUniformMatrix4fv(m_uni->viewMatrix, 1, GL_FALSE, m_viewMat.Array());
+        AcUniformMatrix4fv(m_uni->viewMatrix, 1, GL_FALSE, m_viewMat.Array());
     }
     else if (type == TRANSFORM_PROJECTION)
     {
         m_projectionMat = matrix;
         m_combinedMatrixOutdated = true;
 
-        glUniformMatrix4fv(m_uni->projectionMatrix, 1, GL_FALSE, m_projectionMat.Array());
+        AcUniformMatrix4fv(m_uni->projectionMatrix, 1, GL_FALSE, m_projectionMat.Array());
     }
     else if (type == TRANSFORM_SHADOW)
     {
         Math::Matrix temp = matrix;
-        glUniformMatrix4fv(m_uni->shadowMatrix, 1, GL_FALSE, temp.Array());
+        AcUniformMatrix4fv(m_uni->shadowMatrix, 1, GL_FALSE, temp.Array());
     }
     else
     {
@@ -755,9 +749,9 @@ void CGL33Device::SetMaterial(const Material &material)
 {
     m_material = material;
 
-    glUniform4fv(m_uni->ambientColor, 1, m_material.ambient.Array());
-    glUniform4fv(m_uni->diffuseColor, 1, m_material.diffuse.Array());
-    glUniform4fv(m_uni->specularColor, 1, m_material.specular.Array());
+    AcUniform4fv(m_uni->ambientColor, 1, m_material.ambient.Array());
+    AcUniform4fv(m_uni->diffuseColor, 1, m_material.diffuse.Array());
+    AcUniform4fv(m_uni->specularColor, 1, m_material.specular.Array());
 }
 
 int CGL33Device::GetMaxLightCount()
@@ -973,6 +967,7 @@ void CGL33Device::DestroyTexture(const Texture &texture)
     auto it = m_allTextures.find(texture);
     if (it != m_allTextures.end())
     {
+        m_acTexWrap.clear();
         glDeleteTextures(1, &texture.id);
         m_allTextures.erase(it);
     }
@@ -988,6 +983,7 @@ void CGL33Device::DestroyAllTextures()
         glDeleteTextures(1, &(*it).id);
 
     m_allTextures.clear();
+    m_acTexWrap.clear();
 }
 
 int CGL33Device::GetMaxTextureStageCount()
@@ -1074,8 +1070,8 @@ void CGL33Device::UpdateTextureMix()
         else if (params.colorOperation == TEX_MIX_OPER_ADD) mode = 2;
     }
     if (m_uni == nullptr) return;
-    glUniform1i(m_uni->textureMixMode, mode);
-    glUniform4fv(m_uni->textureFactor, 1, params.factor.Array());
+    AcUniform1i(m_uni->textureMixMode, mode);
+    AcUniform4fv(m_uni->textureFactor, 1, params.factor.Array());
 }
 
 void CGL33Device::UpdateTextureParams(int index)
@@ -1088,23 +1084,7 @@ void CGL33Device::UpdateTextureParams(int index)
 
     const TextureStageParams &params = m_textureStageParams[index];
 
-    glActiveTexture(GL_TEXTURE0 + index);
-
-    if      (params.wrapS == TEX_WRAP_CLAMP)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    else if (params.wrapS == TEX_WRAP_CLAMP_TO_BORDER)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, WRAP_CLAMP_TO_BORDER);
-    else if (params.wrapS == TEX_WRAP_REPEAT)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    else  assert(false);
-
-    if      (params.wrapT == TEX_WRAP_CLAMP)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    else if (params.wrapT == TEX_WRAP_CLAMP_TO_BORDER)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, WRAP_CLAMP_TO_BORDER);
-    else if (params.wrapT == TEX_WRAP_REPEAT)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    else  assert(false);
+    AcTextureWrap(index, params.wrapS, params.wrapT);
 }
 
 void CGL33Device::SetTextureStageWrap(int index, TexWrapMode wrapS, TexWrapMode wrapT)
@@ -1119,302 +1099,7 @@ void CGL33Device::SetTextureStageWrap(int index, TexWrapMode wrapS, TexWrapMode 
     if (! m_currentTextures[index].Valid())
         return;
 
-    glActiveTexture(GL_TEXTURE0 + index);
-
-    if      (wrapS == TEX_WRAP_CLAMP)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    else if (wrapS == TEX_WRAP_CLAMP_TO_BORDER)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, WRAP_CLAMP_TO_BORDER);
-    else if (wrapS == TEX_WRAP_REPEAT)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    else  assert(false);
-
-    if      (wrapT == TEX_WRAP_CLAMP)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    else if (wrapT == TEX_WRAP_CLAMP_TO_BORDER)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, WRAP_CLAMP_TO_BORDER);
-    else if (wrapT == TEX_WRAP_REPEAT)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    else  assert(false);
-}
-
-void CGL33Device::DrawPrimitive(PrimitiveType type, const Vertex *vertices, int vertexCount, Color color)
-{
-    if (m_updateLights) UpdateLights();
-
-    Vertex* vs = const_cast<Vertex*>(vertices);
-
-    unsigned int size = vertexCount * sizeof(Vertex);
-
-    DynamicBuffer& buffer = m_dynamicBuffer;
-
-    BindVAO(buffer.vao);
-    BindVBO(buffer.vbo);
-
-    unsigned int offset = UploadVertexData(buffer, vs, size);
-
-    // Vertex coordinate
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-        reinterpret_cast<void*>(offset + offsetof(Vertex, coord)));
-
-    // Normal
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-        reinterpret_cast<void*>(offset + offsetof(Vertex, normal)));
-
-    // Color
-    glDisableVertexAttribArray(2);
-    glVertexAttrib4fv(2, color.Array());
-
-    // Texture coordinate 0
-    glEnableVertexAttribArray(3);
-    glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-        reinterpret_cast<void*>(offset + offsetof(Vertex, texCoord)));
-
-    // Texture coordinate 1
-    glDisableVertexAttribArray(4);
-    glVertexAttrib2f(4, 0.0f, 0.0f);
-
-    glDrawArrays(TranslateGfxPrimitive(type), 0, vertexCount);
-}
-
-void CGL33Device::DrawPrimitive(PrimitiveType type, const VertexTex2 *vertices, int vertexCount, Color color)
-{
-    if (m_updateLights) UpdateLights();
-
-    VertexTex2* vs = const_cast<VertexTex2*>(vertices);
-
-    unsigned int size = vertexCount * sizeof(VertexTex2);
-
-    DynamicBuffer& buffer = m_dynamicBuffer;
-
-    BindVAO(buffer.vao);
-    BindVBO(buffer.vbo);
-
-    unsigned int offset = UploadVertexData(buffer, vs, size);
-
-    // Vertex coordinate
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(VertexTex2),
-        reinterpret_cast<void*>(offset + offsetof(VertexTex2, coord)));
-
-    // Normal
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(VertexTex2),
-        reinterpret_cast<void*>(offset + offsetof(VertexTex2, normal)));
-
-    // Color
-    glDisableVertexAttribArray(2);
-    glVertexAttrib4fv(2, color.Array());
-
-    // Texture coordinate 0
-    glEnableVertexAttribArray(3);
-    glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(VertexTex2),
-        reinterpret_cast<void*>(offset + offsetof(VertexTex2, texCoord)));
-
-    // Texture coordinate 1
-    glEnableVertexAttribArray(4);
-    glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(VertexTex2),
-        reinterpret_cast<void*>(offset + offsetof(VertexTex2, texCoord2)));
-
-    glDrawArrays(TranslateGfxPrimitive(type), 0, vertexCount);
-}
-
-void CGL33Device::DrawPrimitive(PrimitiveType type, const VertexCol *vertices, int vertexCount)
-{
-    if (m_updateLights) UpdateLights();
-
-    VertexCol* vs = const_cast<VertexCol*>(vertices);
-
-    unsigned int size = vertexCount * sizeof(VertexCol);
-
-    DynamicBuffer& buffer = m_dynamicBuffer;
-
-    BindVAO(buffer.vao);
-    BindVBO(buffer.vbo);
-
-    unsigned int offset = UploadVertexData(buffer, vs, size);
-
-    // Vertex coordinate
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(VertexCol),
-        reinterpret_cast<void*>(offset + offsetof(VertexCol, coord)));
-
-    // Normal
-    glDisableVertexAttribArray(1);
-    glVertexAttrib3f(1, 0.0f, 0.0f, 1.0f);
-
-    // Color
-    glEnableVertexAttribArray(2);
-    glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(VertexCol),
-        reinterpret_cast<void*>(offset + offsetof(VertexCol, color)));
-
-    // Texture coordinate 0
-    glDisableVertexAttribArray(3);
-    glVertexAttrib2f(3, 0.0f, 0.0f);
-
-    // Texture coordinate 1
-    glDisableVertexAttribArray(4);
-    glVertexAttrib2f(4, 0.0f, 0.0f);
-
-    glDrawArrays(TranslateGfxPrimitive(type), 0, vertexCount);
-}
-
-void CGL33Device::DrawPrimitives(PrimitiveType type, const Vertex *vertices,
-    int first[], int count[], int drawCount, Color color)
-{
-    if (m_updateLights) UpdateLights();
-
-    Vertex* vs = const_cast<Vertex*>(vertices);
-
-    int vertexCount = 0;
-
-    for (int i = 0; i < drawCount; i++)
-    {
-        int currentCount = first[i] + count[i];
-
-        if (currentCount > vertexCount)
-            vertexCount = currentCount;
-    }
-
-    unsigned int size = vertexCount * sizeof(Vertex);
-
-    DynamicBuffer& buffer = m_dynamicBuffer;
-
-    BindVAO(buffer.vao);
-    BindVBO(buffer.vbo);
-
-    unsigned int offset = UploadVertexData(buffer, vs, size);
-
-    // Vertex coordinate
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-        reinterpret_cast<void*>(offset + offsetof(Vertex, coord)));
-
-    // Normal
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-        reinterpret_cast<void*>(offset + offsetof(Vertex, normal)));
-
-    // Color
-    glDisableVertexAttribArray(2);
-    glVertexAttrib4fv(2, color.Array());
-
-    // Texture coordinate 0
-    glEnableVertexAttribArray(3);
-    glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-        reinterpret_cast<void*>(offset + offsetof(Vertex, texCoord)));
-
-    // Texture coordinate 1
-    glDisableVertexAttribArray(4);
-    glVertexAttrib2f(4, 0.0f, 0.0f);
-
-    MultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
-}
-
-void CGL33Device::DrawPrimitives(PrimitiveType type, const VertexTex2 *vertices,
-    int first[], int count[], int drawCount, Color color)
-{
-    if (m_updateLights) UpdateLights();
-
-    VertexTex2* vs = const_cast<VertexTex2*>(vertices);
-
-    int vertexCount = 0;
-
-    for (int i = 0; i < drawCount; i++)
-    {
-        int currentCount = first[i] + count[i];
-
-        if (currentCount > vertexCount)
-            vertexCount = currentCount;
-    }
-
-    unsigned int size = vertexCount * sizeof(VertexTex2);
-
-    DynamicBuffer& buffer = m_dynamicBuffer;
-
-    BindVAO(buffer.vao);
-    BindVBO(buffer.vbo);
-
-    unsigned int offset = UploadVertexData(buffer, vs, size);
-
-    // Vertex coordinate
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(VertexTex2),
-        reinterpret_cast<void*>(offset + offsetof(VertexTex2, coord)));
-
-    // Normal
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(VertexTex2),
-        reinterpret_cast<void*>(offset + offsetof(VertexTex2, normal)));
-
-    // Color
-    glDisableVertexAttribArray(2);
-    glVertexAttrib4fv(2, color.Array());
-
-    // Texture coordinate 0
-    glEnableVertexAttribArray(3);
-    glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(VertexTex2),
-        reinterpret_cast<void*>(offset + offsetof(VertexTex2, texCoord)));
-
-    // Texture coordinate 1
-    glEnableVertexAttribArray(4);
-    glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(VertexTex2),
-        reinterpret_cast<void*>(offset + offsetof(VertexTex2, texCoord2)));
-
-    MultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
-}
-
-void CGL33Device::DrawPrimitives(PrimitiveType type, const VertexCol *vertices,
-    int first[], int count[], int drawCount)
-{
-    if (m_updateLights) UpdateLights();
-
-    VertexCol* vs = const_cast<VertexCol*>(vertices);
-
-    int vertexCount = 0;
-
-    for (int i = 0; i < drawCount; i++)
-    {
-        int currentCount = first[i] + count[i];
-
-        if (currentCount > vertexCount)
-            vertexCount = currentCount;
-    }
-
-    unsigned int size = vertexCount * sizeof(VertexCol);
-
-    DynamicBuffer& buffer = m_dynamicBuffer;
-
-    BindVAO(buffer.vao);
-    BindVBO(buffer.vbo);
-
-    unsigned int offset = UploadVertexData(buffer, vs, size);
-
-    // Vertex coordinate
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(VertexCol),
-        reinterpret_cast<void*>(offset + offsetof(VertexCol, coord)));
-
-    // Normal
-    glDisableVertexAttribArray(1);
-    glVertexAttrib3f(1, 0.0f, 0.0f, 1.0f);
-
-    // Color
-    glEnableVertexAttribArray(2);
-    glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(VertexCol),
-        reinterpret_cast<void*>(offset + offsetof(VertexCol, color)));
-
-    // Texture coordinate 0
-    glDisableVertexAttribArray(3);
-    glVertexAttrib2f(3, 0.0f, 0.0f);
-
-    // Texture coordinate 1
-    glDisableVertexAttribArray(4);
-    glVertexAttrib2f(4, 0.0f, 0.0f);
-
-    MultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
+    AcTextureWrap(index, wrapS, wrapT);
 }
 
 namespace
@@ -1491,6 +1176,233 @@ template <> void SetVertexAttributes<VertexCol>()
 }
 } // namespace
 
+// Autocolobot perf (round 3, phones). Every WebGL call crosses from wasm to JavaScript to the browser's GPU process, and
+// on a phone each crossing is expensive; the engine set the same state over and over (13,800 calls for 750 draws per
+// frame in the duel's firefight). The helpers below drop the calls that change nothing. They mirror what this device
+// last sent; gl33post.cpp puts the same state back after its passes, so the mirrors stay true.
+
+// A uniform of one of the three programs: true (and remembered) when the value differs from the one last sent.
+bool CGL33Device::AcUniformChanged(int mode, GLint location, const void* data, unsigned int bytes, unsigned char tag)
+{
+    if (location < 0) return false;     // not in this program: glUniform* would ignore it
+    std::vector<AcUniformValue>& cache = m_acUniforms[mode];
+    if (location >= static_cast<GLint>(cache.size()))
+    {
+        if (location >= 4096) return true;      // not cached
+        cache.resize(location + 1);
+    }
+    AcUniformValue& u = cache[location];
+    if (u.tag == tag && memcmp(u.data, data, bytes) == 0) return false;
+    u.tag = tag;
+    memcpy(u.data, data, bytes);
+    return true;
+}
+
+void CGL33Device::AcUniform1i(GLint location, GLint value)
+{
+    if (AcUniformChanged(m_mode, location, &value, sizeof(value), 1)) glUniform1i(location, value);
+}
+
+void CGL33Device::AcUniform1f(GLint location, GLfloat value)
+{
+    if (AcUniformChanged(m_mode, location, &value, sizeof(value), 2)) glUniform1f(location, value);
+}
+
+void CGL33Device::AcUniform2f(GLint location, GLfloat x, GLfloat y)
+{
+    const GLfloat v[2] = { x, y };
+    if (AcUniformChanged(m_mode, location, v, sizeof(v), 3)) glUniform2f(location, x, y);
+}
+
+void CGL33Device::AcUniform4f(GLint location, GLfloat x, GLfloat y, GLfloat z, GLfloat w)
+{
+    const GLfloat v[4] = { x, y, z, w };
+    if (AcUniformChanged(m_mode, location, v, sizeof(v), 4)) glUniform4f(location, x, y, z, w);
+}
+
+void CGL33Device::AcUniform4fv(GLint location, GLsizei count, const GLfloat* value)
+{
+    assert(count == 1);
+    if (AcUniformChanged(m_mode, location, value, 4 * sizeof(GLfloat), 4)) glUniform4fv(location, count, value);
+}
+
+void CGL33Device::AcUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat* value)
+{
+    assert(count == 1);
+    if (AcUniformChanged(m_mode, location, value, 16 * sizeof(GLfloat), transpose ? 6 : 5))
+        glUniformMatrix4fv(location, count, transpose, value);
+}
+
+void CGL33Device::AcActiveTexture(GLenum unit)
+{
+    if (m_acActiveTexture == unit) return;
+    m_acActiveTexture = unit;
+    glActiveTexture(unit);
+}
+
+void CGL33Device::AcDepthMask(bool enabled)
+{
+    if (m_acDepthMask == enabled) return;
+    m_acDepthMask = enabled;
+    glDepthMask(enabled ? GL_TRUE : GL_FALSE);
+}
+
+// The wrap modes of the texture bound to a stage. They belong to the texture, so they are sent only when they differ
+// from what that texture was last given (the engine sets them again for every object it draws).
+void CGL33Device::AcTextureWrap(int index, TexWrapMode wrapS, TexWrapMode wrapT)
+{
+    unsigned int wanted = 0x10000u | (static_cast<unsigned int>(wrapS) << 8) | static_cast<unsigned int>(wrapT);
+    unsigned int& current = m_acTexWrap[m_currentTextures[index].id];
+    if (current == wanted) return;
+    current = wanted;
+
+    AcActiveTexture(GL_TEXTURE0 + index);
+
+    if      (wrapS == TEX_WRAP_CLAMP)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    else if (wrapS == TEX_WRAP_CLAMP_TO_BORDER)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, WRAP_CLAMP_TO_BORDER);
+    else if (wrapS == TEX_WRAP_REPEAT)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    else  assert(false);
+
+    if      (wrapT == TEX_WRAP_CLAMP)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    else if (wrapT == TEX_WRAP_CLAMP_TO_BORDER)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, WRAP_CLAMP_TO_BORDER);
+    else if (wrapT == TEX_WRAP_REPEAT)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    else  assert(false);
+}
+
+// The colour of vertices that carry none (a constant vertex attribute, shared by every vertex array).
+void CGL33Device::AcAttrColor(const Color& color)
+{
+    if (m_acAttrColorKnown && memcmp(&m_acAttrColor, &color, sizeof(Color)) == 0) return;
+    m_acAttrColorKnown = true;
+    m_acAttrColor = color;
+    glVertexAttrib4fv(2, m_acAttrColor.Array());
+}
+
+// Vertices drawn straight from memory (DrawPrimitive*: particles, shadow spots, water, the interface).
+// Original: one 4 MB stream buffer for every vertex type; each draw wrote its vertices at the next free offset
+// (glBufferSubData; glMapBufferRange where it exists) and pointed the five attributes there, 12-14 calls per draw.
+// Worse, on a phone's tile-based GPU a write to a buffer that draws of the same frame still read from makes the driver
+// copy the buffer or close the render pass (ANGLE on Vulkan), ~390 times per frame here.
+// Now: one small buffer and one vertex array per vertex type, with the attributes set up once. A draw replaces the
+// buffer's whole content (the driver hands out fresh storage, nothing waits or is copied) and draws: 2 calls.
+template <typename Vertex>
+void CGL33Device::AcDynamicUpload(const Vertex* vertices, int vertexCount)
+{
+    DynamicBuffer& buffer = m_acDynamic[static_cast<int>(Vertex::VERTEX_TYPE) % 3];
+
+    if (buffer.vao == 0)
+    {
+        glGenVertexArrays(1, &buffer.vao);
+        glGenBuffers(1, &buffer.vbo);
+        BindVAO(buffer.vao);
+        BindVBO(buffer.vbo);
+        SetVertexAttributes<Vertex>();
+        m_acAttrColorKnown = false;
+    }
+
+    BindVAO(buffer.vao);
+    BindVBO(buffer.vbo);
+    glBufferData(GL_ARRAY_BUFFER, vertexCount * sizeof(Vertex), vertices, GL_STREAM_DRAW);
+}
+
+void CGL33Device::DrawPrimitive(PrimitiveType type, const Vertex *vertices, int vertexCount, Color color)
+{
+    if (m_updateLights) UpdateLights();
+
+    AcDynamicUpload<Vertex>(vertices, vertexCount);
+    AcAttrColor(color);
+
+    glDrawArrays(TranslateGfxPrimitive(type), 0, vertexCount);
+}
+
+void CGL33Device::DrawPrimitive(PrimitiveType type, const VertexTex2 *vertices, int vertexCount, Color color)
+{
+    if (m_updateLights) UpdateLights();
+
+    AcDynamicUpload<VertexTex2>(vertices, vertexCount);
+    AcAttrColor(color);
+
+    glDrawArrays(TranslateGfxPrimitive(type), 0, vertexCount);
+}
+
+void CGL33Device::DrawPrimitive(PrimitiveType type, const VertexCol *vertices, int vertexCount)
+{
+    if (m_updateLights) UpdateLights();
+
+    AcDynamicUpload<VertexCol>(vertices, vertexCount);
+
+    glDrawArrays(TranslateGfxPrimitive(type), 0, vertexCount);
+}
+
+void CGL33Device::DrawPrimitives(PrimitiveType type, const Vertex *vertices,
+    int first[], int count[], int drawCount, Color color)
+{
+    if (m_updateLights) UpdateLights();
+
+    int vertexCount = 0;
+
+    for (int i = 0; i < drawCount; i++)
+    {
+        int currentCount = first[i] + count[i];
+
+        if (currentCount > vertexCount)
+            vertexCount = currentCount;
+    }
+
+    AcDynamicUpload<Vertex>(vertices, vertexCount);
+    AcAttrColor(color);
+
+    MultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
+}
+
+void CGL33Device::DrawPrimitives(PrimitiveType type, const VertexTex2 *vertices,
+    int first[], int count[], int drawCount, Color color)
+{
+    if (m_updateLights) UpdateLights();
+
+    int vertexCount = 0;
+
+    for (int i = 0; i < drawCount; i++)
+    {
+        int currentCount = first[i] + count[i];
+
+        if (currentCount > vertexCount)
+            vertexCount = currentCount;
+    }
+
+    AcDynamicUpload<VertexTex2>(vertices, vertexCount);
+    AcAttrColor(color);
+
+    MultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
+}
+
+void CGL33Device::DrawPrimitives(PrimitiveType type, const VertexCol *vertices,
+    int first[], int count[], int drawCount)
+{
+    if (m_updateLights) UpdateLights();
+
+    int vertexCount = 0;
+
+    for (int i = 0; i < drawCount; i++)
+    {
+        int currentCount = first[i] + count[i];
+
+        if (currentCount > vertexCount)
+            vertexCount = currentCount;
+    }
+
+    AcDynamicUpload<VertexCol>(vertices, vertexCount);
+
+    MultiDrawArrays(TranslateGfxPrimitive(type), first, count, drawCount);
+}
+
+
 template <typename Vertex>
 unsigned int CGL33Device::CreateStaticBufferImpl(PrimitiveType primitiveType, const Vertex* vertices, int vertexCount)
 {
@@ -1514,6 +1426,7 @@ unsigned int CGL33Device::CreateStaticBufferImpl(PrimitiveType primitiveType, co
     m_vboMemory += info.size;
 
     SetVertexAttributes<Vertex>();
+    m_acAttrColorKnown = false;
 
     m_vboObjects[id] = info;
 
@@ -1559,6 +1472,7 @@ void CGL33Device::UpdateStaticBufferImpl(unsigned int bufferId, PrimitiveType pr
         BindVAO(info.vao);
 
         SetVertexAttributes<Vertex>();
+        m_acAttrColorKnown = false;
     }
 }
 
@@ -1692,8 +1606,7 @@ void CGL33Device::SetRenderState(RenderState state, bool enabled)
 {
     if (state == RENDER_STATE_DEPTH_WRITE)
     {
-        glDepthMask(enabled ? GL_TRUE : GL_FALSE);
-        m_acDepthMask = enabled;
+        AcDepthMask(enabled);
         return;
     }
     else if (state == RENDER_STATE_LIGHTING)
@@ -1702,19 +1615,19 @@ void CGL33Device::SetRenderState(RenderState state, bool enabled)
 
         m_updateLights = true;
 
-        //glUniform1i(m_uni->lightingEnabled, enabled ? 1 : 0);
+        //AcUniform1i(m_uni->lightingEnabled, enabled ? 1 : 0);
 
         return;
     }
     else if (state == RENDER_STATE_FOG)
     {
-        glUniform1i(m_uni->fogEnabled, enabled ? 1 : 0);
+        AcUniform1i(m_uni->fogEnabled, enabled ? 1 : 0);
 
         return;
     }
     else if (state == RENDER_STATE_ALPHA_TEST)
     {
-        glUniform1i(m_uni->alphaTestEnabled, enabled ? 1 : 0);
+        AcUniform1i(m_uni->alphaTestEnabled, enabled ? 1 : 0);
 
         return;
     }
@@ -1726,15 +1639,19 @@ void CGL33Device::SetRenderState(RenderState state, bool enabled)
     }
 
     GLenum flag = 0;
+    bool* current = nullptr;    // Autocolobot perf: the flag as this device last set it; an unchanged one is not sent
 
     switch (state)
     {
-        case RENDER_STATE_BLENDING:    flag = GL_BLEND; m_acBlend = enabled; break;
-        case RENDER_STATE_DEPTH_TEST:  flag = GL_DEPTH_TEST; m_acDepthTest = enabled; break;
-        case RENDER_STATE_CULLING:     flag = GL_CULL_FACE; m_acCull = enabled; break;
-        case RENDER_STATE_DEPTH_BIAS:  flag = GL_POLYGON_OFFSET_FILL; break;
-        default: assert(false); break;
+        case RENDER_STATE_BLENDING:    flag = GL_BLEND; current = &m_acBlend; break;
+        case RENDER_STATE_DEPTH_TEST:  flag = GL_DEPTH_TEST; current = &m_acDepthTest; break;
+        case RENDER_STATE_CULLING:     flag = GL_CULL_FACE; current = &m_acCull; break;
+        case RENDER_STATE_DEPTH_BIAS:  flag = GL_POLYGON_OFFSET_FILL; current = &m_acDepthBias; break;
+        default: assert(false); return;
     }
+
+    if (*current == enabled) return;
+    *current = enabled;
 
     if (enabled)
         glEnable(flag);
@@ -1759,13 +1676,15 @@ void CGL33Device::SetDepthBias(float factor, float units)
 
 void CGL33Device::SetAlphaTestFunc(CompFunc func, float refValue)
 {
-    glUniform1f(m_uni->alphaReference, refValue);
+    AcUniform1f(m_uni->alphaReference, refValue);
 }
 
 void CGL33Device::SetBlendFunc(BlendFunc srcBlend, BlendFunc dstBlend)
 {
-    m_acBlendSrc = TranslateGfxBlendFunc(srcBlend);
-    m_acBlendDst = TranslateGfxBlendFunc(dstBlend);
+    GLenum src = TranslateGfxBlendFunc(srcBlend), dst = TranslateGfxBlendFunc(dstBlend);
+    if (src == m_acBlendSrc && dst == m_acBlendDst) return;
+    m_acBlendSrc = src;
+    m_acBlendDst = dst;
     glBlendFunc(m_acBlendSrc, m_acBlendDst);
 }
 
@@ -1782,15 +1701,15 @@ void CGL33Device::SetGlobalAmbient(const Color &color)
     // the lights' ambient, as the fixed-function lighting does.
     m_globalAmbient = color;
     if (m_uni != nullptr)  // -1 (a no-op) outside the normal program
-        glUniform4fv(m_uni->globalAmbient, 1, m_globalAmbient.Array());
+        AcUniform4fv(m_uni->globalAmbient, 1, m_globalAmbient.Array());
 }
 
 void CGL33Device::SetFogParams(FogMode mode, const Color &color, float start, float end, float density)
 {
     // TODO: reimplement
 
-    glUniform2f(m_uni->fogRange, start, end);
-    glUniform4f(m_uni->fogColor, color.r, color.g, color.b, color.a);
+    AcUniform2f(m_uni->fogRange, start, end);
+    AcUniform4f(m_uni->fogColor, color.r, color.g, color.b, color.a);
 
     /*
     if      (mode == FOG_LINEAR) glFogi(GL_FOG_MODE, GL_LINEAR);
@@ -1809,19 +1728,23 @@ void CGL33Device::SetCullMode(CullMode mode)
 {
     // Cull clockwise back faces, so front face is the opposite
     // (assuming GL_CULL_FACE is GL_BACK)
-    if      (mode == CULL_CW ) glFrontFace(GL_CCW);
-    else if (mode == CULL_CCW) glFrontFace(GL_CW);
+    GLenum face = GL_CCW;
+    if      (mode == CULL_CW ) face = GL_CCW;
+    else if (mode == CULL_CCW) face = GL_CW;
     else assert(false);
+    if (face == m_acFrontFace) return;
+    m_acFrontFace = face;
+    glFrontFace(face);
 }
 
 void CGL33Device::SetShadeModel(ShadeModel model)
 {
-    //glUniform1i(uni_SmoothShading, (model == SHADE_SMOOTH ? 1 : 0));
+    //AcUniform1i(uni_SmoothShading, (model == SHADE_SMOOTH ? 1 : 0));
 }
 
 void CGL33Device::SetShadowColor(float value)
 {
-    glUniform1f(m_uni->shadowColor, value);
+    AcUniform1f(m_uni->shadowColor, value);
 }
 
 void CGL33Device::SetLookParam(const char* name, float x, float y, float z, float w)
@@ -1830,6 +1753,8 @@ void CGL33Device::SetLookParam(const char* name, float x, float y, float z, floa
     if (it == m_lookUniforms.end())
         it = m_lookUniforms.emplace(name, glGetUniformLocation(m_normalProgram, name)).first;
     if (it->second < 0) return;
+    const float v[4] = { x, y, z, w };
+    if (!AcUniformChanged(0, it->second, v, sizeof(v), 4)) return;
     if (m_mode != 0) glUseProgram(m_normalProgram);
     glUniform4f(it->second, x, y, z, w);
     if (m_mode == 1) glUseProgram(m_interfaceProgram);
@@ -1879,6 +1804,7 @@ CFramebuffer* CGL33Device::CreateFramebuffer(std::string name, const Framebuffer
         return nullptr;
     }
 
+    m_acTexWrap.clear();    // texture names may be reused
     auto framebuffer = MakeUnique<CGLFramebuffer>(params);
     if (!framebuffer->Create()) return nullptr;
 
@@ -1897,13 +1823,14 @@ void CGL33Device::DeleteFramebuffer(std::string name)
     {
         it->second->Destroy();
         m_framebuffers.erase(it);
+        m_acTexWrap.clear();
     }
 }
 
 inline void CGL33Device::UpdateTextureState(int index)
 {
     bool enabled = m_texturesEnabled[index] && (m_currentTextures[index].id != 0);
-    glUniform1i(m_uni->textureEnabled[index], enabled ? 1 : 0);
+    AcUniform1i(m_uni->textureEnabled[index], enabled ? 1 : 0);
 }
 
 void CGL33Device::UpdateLights()
@@ -1930,9 +1857,9 @@ void CGL33Device::UpdateLights()
             Light &light = m_lights[i];
             LightLocations &uni = m_uni->lights[index];
 
-            glUniform4fv(uni.ambient, 1, light.ambient.Array());
-            glUniform4fv(uni.diffuse, 1, light.diffuse.Array());
-            glUniform4fv(uni.specular, 1, light.specular.Array());
+            AcUniform4fv(uni.ambient, 1, light.ambient.Array());
+            AcUniform4fv(uni.diffuse, 1, light.diffuse.Array());
+            AcUniform4fv(uni.specular, 1, light.specular.Array());
 
             // Autocolobot: fixed-function lighting (gl14) normalizes a directional light's direction;
             // the shader used it as given, so a light set as (1,0,-1) weighed up to 1.41x more. In
@@ -1941,17 +1868,17 @@ void CGL33Device::UpdateLights()
             Math::Vector dir = light.direction;
             float length = dir.Length();
             if (length > 0.0f) dir = dir * (1.0f / length);
-            glUniform4f(uni.position, -dir.x, -dir.y, -dir.z, 0.0f);
+            AcUniform4f(uni.position, -dir.x, -dir.y, -dir.z, 0.0f);
 
             index++;
         }
 
-        glUniform1i(m_uni->lightCount, index);
+        AcUniform1i(m_uni->lightCount, index);
     }
     // Lighting disabled
     else
     {
-        glUniform1i(m_uni->lightCount, 0);
+        AcUniform1i(m_uni->lightCount, 0);
     }
 }
 
@@ -1973,53 +1900,8 @@ inline void CGL33Device::BindVAO(GLuint vao)
 
 inline void CGL33Device::BindTexture(int index, GLuint texture)
 {
-    glActiveTexture(GL_TEXTURE0 + index);
+    AcActiveTexture(GL_TEXTURE0 + index);
     glBindTexture(GL_TEXTURE_2D, texture);
-}
-
-unsigned int CGL33Device::UploadVertexData(DynamicBuffer& buffer, const void* data, unsigned int size)
-{
-    unsigned int nextOffset = buffer.offset + size;
-
-    // buffer limit exceeded
-    // invalidate buffer for the next round of buffer streaming
-    if (nextOffset > buffer.size)
-    {
-        glBufferData(GL_ARRAY_BUFFER, buffer.size, nullptr, GL_STREAM_DRAW);
-
-        buffer.offset = 0;
-        nextOffset = size;
-    }
-
-    unsigned int currentOffset = buffer.offset;
-
-#ifdef __EMSCRIPTEN__
-    // Autocolobot web: WebGL 2 cannot map buffers. Emscripten's glMapBufferRange emulation refuses
-    // GL_MAP_UNSYNCHRONIZED_BIT (and logs a console message on every call), so go straight to the
-    // glBufferSubData path below. Original: always try the mapping first.
-    void* ptr = nullptr;
-#else
-    // map buffer for unsynchronized copying
-    void* ptr = glMapBufferRange(GL_ARRAY_BUFFER, currentOffset, size,
-        GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
-#endif
-
-    if (ptr != nullptr)
-    {
-        memcpy(ptr, data, size);
-
-        glUnmapBuffer(GL_ARRAY_BUFFER);
-    }
-    // mapping failed, we must upload data with glBufferSubData
-    else
-    {
-        GetLogger()->Debug("Buffer mapping failed (offset %d, size %d)\n", currentOffset, size);
-        glBufferSubData(GL_ARRAY_BUFFER, currentOffset, size, data);
-    }
-
-    buffer.offset = nextOffset;
-
-    return currentOffset;
 }
 
 bool CGL33Device::IsAnisotropySupported()

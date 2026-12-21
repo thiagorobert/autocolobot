@@ -227,6 +227,15 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
       for (const n of ['texImage2D', 'texSubImage2D', 'clear', 'useProgram', 'bindFramebuffer', 'blitFramebuffer', 'readPixels', 'getError', 'getParameter',
                        'finish', 'flush', 'bindTexture', 'bindVertexArray', 'uniform1i', 'uniform1f', 'uniform2fv', 'uniform3fv', 'uniform4f', 'uniform4fv', 'uniformMatrix4fv',
                        'enable', 'disable', 'viewport', 'generateMipmap', 'isEnabled']) wrap(P, n);
+      // every other call is counted too (the total is what a slow CPU pays for)
+      const named = new Set(['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D', 'clear', 'useProgram', 'bindFramebuffer', 'blitFramebuffer', 'readPixels', 'getError', 'getParameter',
+                       'finish', 'flush', 'bindTexture', 'bindVertexArray', 'uniform1i', 'uniform1f', 'uniform2fv', 'uniform3fv', 'uniform4f', 'uniform4fv', 'uniformMatrix4fv',
+                       'enable', 'disable', 'viewport', 'generateMipmap', 'isEnabled']);
+      for (const n of Object.getOwnPropertyNames(P)) {
+        if (named.has(n) || n === 'constructor') continue;
+        const d = Object.getOwnPropertyDescriptor(P, n);
+        if (d && typeof d.value === 'function') wrap(P, n);
+      }
       // rare, costly calls after the level has loaded (first-use work that shows as a hitch): [game-s, call, detail]
       const ev = window.__cap.glEvents = [];
       const rare = function (name, detail) {
@@ -390,7 +399,9 @@ if (args['gl-stats']) {
   glStats.drawArraysByModeAndCount = hist.slice(0, 25);
   console.log('capture: drawArrays per frame by mode:vertices (top 25 of ' + hist.length + '): ' + hist.slice(0, 25).map((h) => h[0] + ' x' + h[1]).join(', '));
   glStats.events = JSON.parse(await evaluate('JSON.stringify(__cap.glEvents)')).filter((e) => e[2] !== null);
-  console.log('capture: WebGL per frame [calls, amount] over ' + g.n + ' frames: ' + JSON.stringify(glStats.perFrame));
+  glStats.callsPerFrame = Math.round(Object.values(g.gl).reduce((t, v) => t + v[0], 0) / Math.max(g.n, 1));
+  const top = Object.entries(glStats.perFrame).sort((x, y) => y[1][0] - x[1][0]).filter((e) => e[1][0] >= 0.05 || e[1][1] > 0);
+  console.log('capture: WebGL per frame over ' + g.n + ' frames: ' + glStats.callsPerFrame + ' calls; [calls, amount]: ' + JSON.stringify(Object.fromEntries(top)));
 }
 if (args['page-shot']) {
   const png = await cdp('Page.captureScreenshot', { format: 'png' });
