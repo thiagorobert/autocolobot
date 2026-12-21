@@ -2,7 +2,7 @@
 // Autocolobot web: measure the duel page on a real Android phone over USB (Chrome remote debugging through adb).
 //
 //   node phonelab.mjs --serial <adb serial> --url 'http://<lan host>:8766/r3int/?bench=1' --out <dir> [--mode bench|stats]
-//                     [--seconds 120] [--adb ~/.local/bin/adb] [--port 9222] [--label text] [--keep] [--eval 'js']
+//                     [--seconds 120] [--adb ~/.local/bin/adb] [--port 9222] [--label text] [--keep] [--close-same] [--eval 'js']
 //
 //   --mode bench   (default when the URL has bench=1) waits for acweb.bench.done, writes bench.json and bench.txt
 //   --mode stats   plays for --seconds, records every frame's time: fps mean / 5th percentile, frames over 33 / 50 /
@@ -21,7 +21,7 @@ import path from 'node:path';
 const args = {};
 for (let i = 2; i < process.argv.length; i++) {
   const k = process.argv[i].replace(/^--/, '');
-  if (k === 'keep') args[k] = true; else args[k] = process.argv[++i];
+  if (k === 'keep' || k === 'close-same') args[k] = true; else args[k] = process.argv[++i];
 }
 if (!args.serial || !args.url || !args.out) { console.error('phonelab: --serial, --url and --out are required'); process.exit(2); }
 const adbBin = args.adb || path.join(os.homedir(), '.local/bin/adb');
@@ -55,7 +55,16 @@ adb('forward', 'tcp:' + port, 'localabstract:chrome_devtools_remote');
 const origin = /^https?:\/\/[^/]+\/[^/?]*/.exec(args.url)[0];
 const blank = origin + '/phonelab-blank?lab=' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', blank, '-n', 'com.android.chrome/com.google.android.apps.chrome.Main');
-const version = await (await fetch('http://127.0.0.1:' + port + '/json/version')).json();
+// (Chrome may have been closed: it then takes a few seconds to start and answer)
+const version = await (async function () {
+  for (let tries = 0; ; tries++) {
+    try { return await (await fetch('http://127.0.0.1:' + port + '/json/version')).json(); }
+    catch (e) { if (tries >= 40) throw e; await sleep(500); }
+  }
+})();
+// Tabs an earlier run of this tool left behind (it was cut short, or Chrome was): its token pages always, and with
+// --close-same the tabs showing exactly this run's address. Nothing else is looked at.
+const stale = [];
 const made = await (async function () {
   for (let tries = 0; tries < 20; tries++) {
     await sleep(500);
@@ -66,7 +75,12 @@ const made = await (async function () {
         const m = JSON.parse(ev.data);
         if (m.id !== 1) return;
         // (the other tabs' entries are dropped here, unread)
-        const mine = ((m.result || {}).targetInfos || []).filter(function (t) { return t.url === blank; })[0];
+        const infos = (m.result || {}).targetInfos || [];
+        const mine = infos.filter(function (t) { return t.url === blank; })[0];
+        for (const t of infos) {
+          if (t.type !== 'page' || t.url === blank || stale.indexOf(t.targetId) >= 0) continue;
+          if (t.url.indexOf(origin + '/phonelab-blank?lab=') === 0 || (args['close-same'] && t.url === args.url)) stale.push(t.targetId);
+        }
         ok(mine ? mine.targetId : null);
       };
       b.send(JSON.stringify({ id: 1, method: 'Target.getTargets' }));
@@ -77,6 +91,8 @@ const made = await (async function () {
   return {};
 })();
 if (!made.webSocketDebuggerUrl) { console.error('phonelab: our tab did not appear'); process.exit(5); }
+for (const id of stale) { if (id !== made.id) await fetch('http://127.0.0.1:' + port + '/json/close/' + id).catch(function () {}); }
+if (stale.length) console.log('phonelab: closed ' + stale.length + ' tab(s) left by an earlier run of this tool');
 const ws = new WebSocket(made.webSocketDebuggerUrl.replace(/^ws:\/\/[^/]+/, 'ws://127.0.0.1:' + port));
 await new Promise(function (ok, bad) { ws.onopen = ok; ws.onerror = function () { bad(new Error('socket')); }; });
 let nextId = 1;
