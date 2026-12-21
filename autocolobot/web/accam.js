@@ -18,7 +18,8 @@
 //
 // Engine exports used (level/robotmain.cpp; metres): _acweb_camera_get (-> Module.acwebCam), _acweb_camera,
 // _acweb_camera_handback, _acweb_ground, _acweb_raydist, _acweb_bounds, _acweb_fights (-> Module.acwebFights),
-// _acweb_units (-> Module.acwebUnits, with each unit's place on the screen), _acweb_unit(id) (-> Module.acwebUnit).
+// _acweb_units (-> Module.acwebUnits, with each unit's place on the screen), _acweb_unit(id) (-> Module.acwebUnit),
+// _acweb_deepview (how far the view reaches).
 // Engine axes: left-handed, y up. yaw 0 looks along +z, a growing yaw turns right (towards +x).
 'use strict';
 window.AcCam = function (opts) {
@@ -39,6 +40,9 @@ window.AcCam = function (opts) {
     helpMs: 9000,
     followDist: 9,        // m from a followed bot (a building: x 2.4); the wheel changes it
     followMin: 4, followMax: 110,
+    viewAuto: 600,        // m: how far the director's shots see (duelcam.cpp)
+    viewFree: 1300,       // m: how far the free / follow camera sees (the map is 800 m square: all of it from a
+                          // corner); opts.viewDist() overrides it (the page: less on the phone's quality rungs)
     padDebug: false,      // ?paddebug=1: show what the gamepad reports
     storageKey: 'acweb.cam',
   }, opts.config || {});
@@ -54,7 +58,7 @@ window.AcCam = function (opts) {
   const keys = new Set();
   let look = [0, 0];                 // pending mouse / touch look, radians
   let bounds = 0, last = 0, anim = null, lastFocus = { t: -1e9, i: 0 };
-  let ready = false;
+  let ready = false, view = 0;       // view: the view distance in use, m (0 = not set yet)
   let fol = null;                    // the follow camera's orbit: { id, lift, scale, tgt, yaw, pitch, blend, goneAt }
   const TEAM = { 1: ['Blue', '#7af'], 2: ['Red', '#f77'] };
 
@@ -720,7 +724,19 @@ window.AcCam = function (opts) {
     const dt = last ? Math.min(0.1, Math.max(0, (now - last) / 1000)) : 0;
     last = now;
     if (!engineOk()) { if (st.mode !== 'auto' && !opts.running()) { st.mode = 'auto'; st.follow = null; fol = null; showChip(); hideHelp(true); } return; }
+    const m0 = M();
     const pad = readPads(dt);
+    // how far the view reaches: eased, so the far haze does not jump when the camera is taken or given back
+    if (m0._acweb_deepview) {
+      const want = st.mode === 'auto' ? cfg.viewAuto : Math.max(cfg.viewAuto, (opts.viewDist && opts.viewDist()) || cfg.viewFree);
+      if (view === 0) view = cfg.viewAuto;
+      if (Math.abs(want - view) > 0.5) {
+        view += (want - view) * (1 - Math.exp(-dt / 0.6));
+        if (Math.abs(want - view) < 2) view = want;
+        st.view = view;
+        m0._acweb_deepview(view);
+      }
+    }
     if (st.mode === 'auto') return;
     st.frames++;
     const m = M(), prev = st.pos.slice();

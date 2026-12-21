@@ -21,6 +21,8 @@
                      look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke (0 = off)
     seed=<n>         duel: the game's random seed, 1..2147483647 (COLOBOT_SEED; default: a new one each visit, shown
                      in the status line and the result; the same seed replays the same duel on any machine)
+    view=<m>         duel: how far the free / follow camera sees, metres (default 1300: the whole map from a corner;
+                     the director's shots see 600)
     freecam=0        duel: no free / follow camera (web/accam.js; default: Tab, click a unit, gamepad, touch)
     stay=0           duel: quit the engine at the result, as before (default: the battlefield stays, drawn on with
                      the objects stopped, so it can be flown over; engine env COLOBOT_STAY=1)
@@ -1088,6 +1090,8 @@
       hint: showHint,
       gameSpeed: acweb.gameSpeed,
       config: { padDebug: params.get('paddebug') === '1' },
+      // How far the free camera sees, metres (?view=<m>). The director's shots see 600 m.
+      viewDist: function () { return params.has('view') ? num('view', 1300, 300, 2000) : 1300; },
       onMode: function (m) {
         camBtn.textContent = m === 'free' ? 'Camera: free' : m === 'follow' ? 'Camera: follow' : 'Camera: auto';
         if (m !== 'auto' && acweb.result) resultEl.classList.add('mini');   // out of the way of the view

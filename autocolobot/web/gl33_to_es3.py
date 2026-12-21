@@ -29,7 +29,13 @@ def flatten(m):
     for decl in (d.strip() for d in body.split(';')):
         if decl:
             typ, name = decl.rsplit(None, 1)
-            lines.append(f"{qualifier} {typ} {instance}_{name};")
+            # an interpolation qualifier goes before in / out in ES 3.00 ("centroid out vec2 x;")
+            interp = re.search(r'\b(centroid|flat|smooth)\s+(?=\w+$)', typ)
+            if interp:
+                typ = typ[:interp.start()] + typ[interp.end():]
+                lines.append(f"{interp.group(1)} {qualifier} {typ} {instance}_{name};")
+            else:
+                lines.append(f"{qualifier} {typ} {instance}_{name};")
     return "\n".join(lines)
 
 

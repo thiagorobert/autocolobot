@@ -530,6 +530,9 @@ public:
     {
         float right[3] = {}, up[3] = {}, fwd[3] = {}, sun[3] = {};
         float time = 0.0f;
+        //! The sea beyond the map's edge (seen from high up): the eye, the water level (below -1e5: no water),
+        //! and the scene's fog range, so the sea fades like the land at the same distance. World units.
+        float eye[3] = {}, water = -1.0e9f, fogStart = 0.0f, fogEnd = 1.0f;
     };
     virtual bool LookSky(const LookSkyParams& params)
     {

@@ -11,6 +11,8 @@ uniform vec4 uni_Right;     // camera right * tan(fov x / 2)
 uniform vec4 uni_Up;        // camera up * tan(fov y / 2)
 uniform vec4 uni_Fwd;       // camera forward
 uniform vec4 uni_Sun;       // xyz = direction to the sun, w = time (s)
+uniform vec4 uni_Eye;       // xyz = the eye (world units), w = the water level (below -1e5: the level has no water)
+uniform vec4 uni_Fog;       // x, y = the scene's fog range (world units)
 
 in vec2 v_uv;
 out vec4 out_FragColor;
@@ -91,6 +93,25 @@ void main()
         cloud += vec3(1.0f, 0.82f, 0.60f) * (0.30f * pow(s, 5.0f) + 0.45f * pow(s, 24.0f)) * (1.0f - 0.6f * thick);   // a bright rim towards the sun
         cloud = mix(hor, cloud, hz);
         c = mix(c, cloud, cover * 0.96f);
+    }
+    else if (uni_Eye.w > -1.0e5f && uni_Eye.y > uni_Eye.w + 2.0f)
+    {
+        // Below the horizon, where no land is drawn: the sea the map's rim stands in (2026-12-21; the free camera
+        // climbs over the rim, and the map was a tray hanging in grey). The same body colour, sky reflection, haze
+        // and far fog as the lakes (fs_normal.glsl), so the horizon is the sky's own colour.
+        float dist = (uni_Eye.y - uni_Eye.w) / max(-h, 1.0e-4f);
+        vec2 P = uni_Eye.xz + d.xz * dist;
+        float near = exp(-dist * 0.0007f);              // the swell fades with distance (it would shimmer)
+        float w1 = Fbm3(P * 0.0045f + vec2(t * 0.020f, t * 0.012f));
+        float w2 = Fbm3(P * 0.016f - vec2(t * 0.045f, -t * 0.030f));
+        vec2 slope = (vec2(w1, w2) - 0.5f) * 0.55f + (vec2(w2, w1) - 0.5f) * 0.25f;
+        vec3 N = normalize(vec3(slope.x * near, 1.0f, slope.y * near));
+        float fres = pow(1.0f - clamp(dot(N, -d), 0.0f, 1.0f), 4.0f);
+        vec3 sea = vec3(0.055f, 0.27f, 0.42f) * (0.86f + 0.5f * (w1 - 0.5f) * near + 0.25f * (w2 - 0.5f) * near);
+        sea = mix(sea, vec3(0.78f, 0.83f, 0.96f), clamp(fres * 0.75f, 0.0f, 1.0f));
+        sea += vec3(1.0f, 0.95f, 0.85f) * pow(max(dot(reflect(-sun, N), -d), 0.0f), 90.0f) * 0.55f * near;
+        sea = mix(sea, hor, (1.0f - exp(-dist * 0.00042f)) * 0.55f);
+        c = mix(sea, hor, clamp((dist - uni_Fog.x) / max(uni_Fog.y - uni_Fog.x, 1.0f), 0.0f, 1.0f));
     }
     else
         c = mix(hor, vec3(0.52f, 0.57f, 0.64f), smoothstep(0.0f, -0.3f, h));

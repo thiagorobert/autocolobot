@@ -13,6 +13,15 @@
 // the quality ladder steps down when the page's thread is slowed (DevTools CPU throttling) and comes back up after
 // (skipped with --no-ladder); the duel plays to its result with the camera in use (--no-end skips that).
 // Out: NN-<name>.png (the whole window), phonecam.json, console.log. Exit 1 if a check failed.
+//
+//   --sweep <poses.json>  instead of the checks: fly the free camera through a list of poses and save a picture of
+//       each (looking for holes, seams and pops where the director never goes). A pose: { name, t (game-s, frozen
+//       there), x, z (metres; or fx, fz = fractions of the map's half size, -1..1), h (metres above the ground or
+//       the water under it; or y = absolute), yaw, pitch (degrees; yaw 0 looks along +z, 90 along +x), follow
+//       (optional: { team, type } = the follow camera on that unit, with dist / yaw / pitch) }. The pose goes through
+//       accam.js, so its limits apply (height, ceiling, map edge): sweep.json has where the camera really was, the
+//       ground under it and the frame time there.
+//   --desktop WxH  a desktop window of that canvas size instead of the phone (no touch, the desktop preset).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -25,7 +34,8 @@ for (let i = 2; i < process.argv.length; i++) {
   if (['no-ladder', 'no-end'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
 }
 if (!args.site || !args.out) { console.error('usage: phonecam.mjs --site <dir> --out <dir> [options] (see the header)'); process.exit(2); }
-const mob = /^(\d+)x(\d+)@([\d.]+)$/.exec(args.mobile || '412x915@2.625');
+const desk = args.desktop ? /^(\d+)x(\d+)$/.exec(args.desktop) : null;
+const mob = desk ? [0, desk[1], String(Number(desk[2]) + 120), '1'] : /^(\d+)x(\d+)@([\d.]+)$/.exec(args.mobile || '412x915@2.625');
 if (!mob) { console.error('--mobile WxH@DPR'); process.exit(2); }
 const W = Number(mob[1]), H = Number(mob[2]), DPR = Number(mob[3]);
 const seed = Number(args.seed || 1001);
@@ -96,10 +106,10 @@ const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
 const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
 const cdp = (method, params) => send(method, params, sessionId);
 await cdp('Page.enable'); await cdp('Runtime.enable');
-await cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: true,
+await cdp('Emulation.setDeviceMetricsOverride', desk ? { width: W, height: H, deviceScaleFactor: 1, mobile: false } : { width: W, height: H, deviceScaleFactor: DPR, mobile: true,
   screenOrientation: W > H ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
-await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-await cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+if (!desk) await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+if (!desk) await cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
   platform: 'Linux armv81', userAgentMetadata: { platform: 'Android', platformVersion: '14', architecture: '', model: 'Pixel 8a', mobile: true } });
 
 const ev = async (expression) => {
@@ -111,9 +121,9 @@ const touch = (type, points) => cdp('Input.dispatchTouchEvent', { type: { start:
   touchPoints: points.map((p, i) => ({ x: p[0], y: p[1], id: i + 1 })) });
 let shotNo = 0;
 const shots = [];
-async function shot(name) {
+async function shot(name, clip) {
   const f = String(++shotNo).padStart(2, '0') + '-' + name + '.png';
-  const png = await cdp('Page.captureScreenshot', { format: 'png' });
+  const png = await cdp('Page.captureScreenshot', clip ? { format: 'png', clip: Object.assign({ scale: 1 }, clip) } : { format: 'png' });
   fs.writeFileSync(path.join(out, f), Buffer.from(png.data, 'base64'));
   shots.push(f);
   return f;
@@ -172,6 +182,50 @@ async function layout(name, opts = {}) {
   return rects;
 }
 
+// --sweep: the free (or follow) camera at each pose, the game frozen at the pose's time.
+async function sweep(spec) {
+  const poses = spec.poses || spec, res = [];
+  const bounds = await ev('Module._acweb_bounds()');
+  const water = spec.water;
+  let frozenT = -1;
+  for (const p of poses.slice().sort((a, b) => (a.t || 0) - (b.t || 0))) {
+    const t = p.t || 30;
+    if (t !== frozenT) {
+      await ev('acweb.frozenAt = null, Module._acweb_freeze(0), Module._acweb_speed(8), Module._acweb_freeze_at(' + t + '), 1');
+      await waitFor('acweb.frozenAt != null', 'the freeze at ' + t, 300);
+      frozenT = t;
+      await ev('Module._acweb_speed(acweb.speed), 1');
+    }
+    if ((await cam()).mode === 'auto') { await ev('acweb.camApi.enter(), acweb.camApi.hideHelp(true), 1'); await frames(3); }
+    if (p.follow) {
+      const id = await ev(`(function () { const u = acweb.camApi.units().filter(function (u) { return u[1] === ${p.follow.team} && (${p.follow.type || 0} === 0 || u[2] === ${p.follow.type || 0}); })[0];
+        if (!u) return -1; acweb.camApi.follow(u); return u[0]; })()`);
+      if (id < 0) { res.push({ name: p.name, skipped: 'no such unit' }); await ev('acweb.camApi.toFree(), 1'); continue; }
+      await sleep(1300);
+      if (p.dist) await ev('acweb.cam.followDist = ' + p.dist + ', 1');
+      await sleep(500);
+    } else {
+      if ((await cam()).mode === 'follow') { await ev('acweb.camApi.toFree(), 1'); await frames(2); }
+      const x = p.fx !== undefined ? p.fx * bounds : p.x, z = p.fz !== undefined ? p.fz * bounds : p.z;
+      const g = await ev('Module._acweb_ground(' + x + ',' + z + ')');
+      const y = p.y !== undefined ? p.y : g + (p.h || 2);
+      await ev(`(function () { const s = acweb.cam; s.pos[0] = ${x}; s.pos[1] = ${y}; s.pos[2] = ${z}; s.vel[0] = s.vel[1] = s.vel[2] = 0;
+        s.yaw = ${(p.yaw || 0) * Math.PI / 180}; s.pitch = ${(p.pitch || 0) * Math.PI / 180}; })(), 1`);
+    }
+    await frames(12);
+    const c = await cam();
+    const ms = await ev('new Promise(function (r) { var n = 40, t0 = performance.now(); (function f() { if (n-- <= 0) r((performance.now() - t0) / 40); else requestAnimationFrame(f); })(); })');
+    const rect = JSON.parse(await ev('(function () { const r = canvas.getBoundingClientRect(); return JSON.stringify({ x: r.left, y: r.top, width: r.width, height: r.height }); })()'));
+    const f = await shot(p.name, rect);
+    const g2 = await ev('Module._acweb_ground(' + c.pos[0] + ',' + c.pos[2] + ')');
+    res.push({ name: p.name, t, pos: r3(c.pos), yaw: r3(c.yaw * 180 / Math.PI), pitch: r3(c.pitch * 180 / Math.PI), ground: r3(g2), mode: c.mode, frameMs: r3(ms), rung: await ev('acweb.rung'), size: await ev('acweb.size'), shot: f });
+    console.log('  ' + JSON.stringify(res[res.length - 1]));
+  }
+  // the ground (or water) height on a 33 x 33 grid over the map, north at the top: to place poses
+  const grid = JSON.parse(await ev(`(function () { const b = Module._acweb_bounds(), g = []; for (let j = 16; j >= -16; j--) { const r = []; for (let i = -16; i <= 16; i++) r.push(Math.round(Module._acweb_ground(i / 16 * b, j / 16 * b) * 10) / 10); g.push(r); } return JSON.stringify(g); })()`));
+  fs.writeFileSync(path.join(out, 'sweep.json'), JSON.stringify({ bounds, poses: res, grid }, null, 1).replace(/\[\n\s+(-?[\d.]+),/g, '[$1,').replace(/,\n\s+(-?[\d.]+)(?=[,\n])/g, ',$1').replace(/(\d)\n\s+\]/g, '$1]'));
+}
+
 let error = null;
 const t0 = Date.now();
 try {
@@ -180,6 +234,7 @@ try {
   await waitFor('Module._acweb_gametime() > 1.5', 'the game to run', 60);
   const start = JSON.parse(await ev('JSON.stringify({ preset: acweb.preset, phone: acweb.phone, rung: acweb.rung, renderer: acweb.renderer, canvas: [canvas.width, canvas.height], css: [canvas.clientWidth, canvas.clientHeight], dpr: devicePixelRatio, inner: [innerWidth, innerHeight] })'));
   console.log('phonecam: ' + JSON.stringify(start));
+  if (args.sweep) { await sweep(JSON.parse(fs.readFileSync(args.sweep, 'utf8'))); throw { done: true }; }
   check('the page starts on the phone preset, rung 2', start.preset === 'phone' && start.phone === true && start.rung === 2, start);
   check('the render size is at most 1.0 megapixel', start.canvas[0] * start.canvas[1] <= 1.0e6 * 1.02, { canvas: start.canvas });
   await layout('start', { want: ['bar', 'stats'] });
@@ -328,9 +383,11 @@ try {
   const exc = await ev('1') && fs.readFileSync(path.join(out, 'console.log'), 'utf8').split('\n').filter((l) => l.startsWith('[exception]'));
   check('no page exception', exc.length === 0, { first: (exc[0] || '').slice(0, 200) });
 } catch (e) {
-  error = String(e && e.stack || e);
-  console.error('phonecam: ' + error);
-  try { await shot('error'); } catch (x) { /* gone */ }
+  if (!(e && e.done)) {
+    error = String(e && e.stack || e);
+    console.error('phonecam: ' + error);
+    try { await shot('error'); } catch (x) { /* gone */ }
+  }
 }
 fs.writeFileSync(path.join(out, 'phonecam.json'), JSON.stringify({ url, mobile: [W, H, DPR], checks, shots, error, seconds: (Date.now() - t0) / 1000 }, null, 1));
 console.log('phonecam: ' + (checks.length - failed) + ' of ' + checks.length + ' checks passed' + (error ? '; ERROR' : '') + '; ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s; ' + out);

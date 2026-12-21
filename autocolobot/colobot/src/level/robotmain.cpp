@@ -56,6 +56,7 @@
 #include "level/duelcam.h"
 
 #include "graphics/engine/look.h"
+#include <cmath>
 #include <cstdlib>
 #include "object/old_object.h"                              // Autocolobot: manual control (Tab)
 #include "object/interface/destroyable_object.h"
@@ -7276,6 +7277,17 @@ EMSCRIPTEN_KEEPALIVE void acweb_setting(const char* name, double value)
     else if (n == "shadowres") engine->SetShadowMappingOffscreenResolution(static_cast<int>(value));
     else if (n == "msaa") engine->SetMultiSample(static_cast<int>(value) < 1 ? 1 : static_cast<int>(value));
     else if (n == "particles") engine->SetParticleDraw(static_cast<float>(value));
+}
+// How far the view reaches, metres (render only; the director's shots use 600: duelcam.cpp). The free camera sees the
+// whole map from high up with more (web/accam.js). The fog range follows it.
+EMSCRIPTEN_KEEPALIVE void acweb_deepview(double metres)
+{
+    Gfx::CEngine* engine = Gfx::CEngine::GetInstancePointer();
+    if (engine == nullptr) return;
+    const float deep = static_cast<float>(metres < 250.0 ? 250.0 : (metres > 2000.0 ? 2000.0 : metres)) * 4.0f;
+    if (std::fabs(engine->GetDeepView(0) - deep) < 0.5f) return;
+    engine->SetDeepView(deep, 0);
+    engine->SetFocus(engine->GetFocus());
 }
 EMSCRIPTEN_KEEPALIVE double acweb_gametime()
 {

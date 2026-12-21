@@ -53,7 +53,9 @@ layout(location = 4) in vec2 in_TexCoord1;
 out VertexData
 {
     vec4 Color;
-    vec2 TexCoord0;
+    // centroid (autocolobot 2026-12-21): with MSAA a pixel on a triangle's edge was sampled outside the triangle,
+    // i.e. past the terrain tile's edge in its texture: rows of dark dots on distant snow
+    centroid vec2 TexCoord0;
     vec2 TexCoord1;
     vec3 Normal;
     vec4 ShadowCoord;

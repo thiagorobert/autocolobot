@@ -233,7 +233,7 @@ bool CGL33Device::LookSky(const LookSkyParams& params)
 {
     static bool tried = false;
     static GLuint program = 0, skyVao = 0;
-    static GLint uRight = -1, uUp = -1, uFwd = -1, uSun = -1;
+    static GLint uRight = -1, uUp = -1, uFwd = -1, uSun = -1, uEye = -1, uFog = -1;
     if (!tried)
     {
         tried = true;
@@ -245,6 +245,8 @@ bool CGL33Device::LookSky(const LookSkyParams& params)
             uUp = glGetUniformLocation(program, "uni_Up");
             uFwd = glGetUniformLocation(program, "uni_Fwd");
             uSun = glGetUniformLocation(program, "uni_Sun");
+            uEye = glGetUniformLocation(program, "uni_Eye");
+            uFog = glGetUniformLocation(program, "uni_Fog");
         }
     }
     if (program == 0) return false;
@@ -261,6 +263,8 @@ bool CGL33Device::LookSky(const LookSkyParams& params)
     glUniform4f(uUp, params.up[0], params.up[1], params.up[2], 0.0f);
     glUniform4f(uFwd, params.fwd[0], params.fwd[1], params.fwd[2], 0.0f);
     glUniform4f(uSun, params.sun[0], params.sun[1], params.sun[2], params.time);
+    if (uEye >= 0) glUniform4f(uEye, params.eye[0], params.eye[1], params.eye[2], params.water);
+    if (uFog >= 0) glUniform4f(uFog, params.fogStart, params.fogEnd, 0.0f, 0.0f);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(vao);
     if (m_mode == 0) glUseProgram(m_normalProgram);

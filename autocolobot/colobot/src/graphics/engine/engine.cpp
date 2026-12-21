@@ -4927,6 +4927,10 @@ void CEngine::DrawBackground()
             sp.fwd[0] = fwd.x; sp.fwd[1] = fwd.y; sp.fwd[2] = fwd.z;
             sp.sun[0] = sun.x; sp.sun[1] = sun.y; sp.sun[2] = sun.z;
             sp.time = CRobotMain::GetInstancePointer()->GetGameTime();
+            sp.eye[0] = m_eyePt.x; sp.eye[1] = m_eyePt.y; sp.eye[2] = m_eyePt.z;
+            sp.water = m_water->GetLevel() > 0.01f ? m_water->GetLevel() : -1.0e9f;
+            sp.fogStart = m_deepView[m_rankView] * m_fogStart[m_rankView] * m_clippingDistance;
+            sp.fogEnd = m_deepView[m_rankView] * m_clippingDistance;
             if (m_device->LookSky(sp))
             {
                 m_lookSkyDrawn = true;

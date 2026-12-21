@@ -188,6 +188,12 @@ if (mobile) {
 // file the engine opens.
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
   window.__cap = { frames: [], opened: {}, openLog: [], seeking: false };
+  // the page's hints (the free camera's "Tab: fly the camera yourself") stay out of the reference pictures
+  document.addEventListener('DOMContentLoaded', function () {
+    const st = document.createElement('style');
+    st.textContent = '#hint, #camChip, #camHelp { display: none !important; }';
+    document.head.appendChild(st);
+  });
   (function () {
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = function (cb) {
