@@ -41,6 +41,18 @@ float Fbm(vec2 p)
     return s;
 }
 
+float Fbm3(vec2 p)
+{
+    float a = 0.5f, s = 0.0f;
+    for (int i = 0; i < 3; i++)
+    {
+        s += a * Noise(p);
+        p = mat2(1.6f, 1.2f, -1.2f, 1.6f) * p + vec2(17.1f, 9.7f);
+        a *= 0.5f;
+    }
+    return s * 1.1429f;
+}
+
 void main()
 {
     vec2 q = v_uv * 2.0f - 1.0f;
@@ -56,15 +68,29 @@ void main()
 
     if (h > 0.0f)
     {
-        // a cloud layer on a plane above: nearer the horizon it is seen at a slant, smaller and hazier
-        vec2 p = d.xz / (h + 0.10f) * 0.9f + vec2(t * 0.006f, t * 0.003f);
-        float n = Fbm(p);
-        float n2 = Fbm(p + sun.xz * 0.18f);
-        float cover = smoothstep(0.44f, 0.70f, n) * smoothstep(0.0f, 0.10f, h);
-        float lit = clamp(0.55f + (n - n2) * 3.5f, 0.0f, 1.0f);
-        vec3 cloud = mix(vec3(0.60f, 0.64f, 0.75f), vec3(1.0f, 0.98f, 0.94f), lit) + vec3(1.0f, 0.8f, 0.6f) * 0.25f * pow(s, 4.0f);
-        cloud = mix(hor, cloud, smoothstep(0.0f, 0.28f, h));
-        c = mix(c, cloud, cover * 0.92f);
+        // Clouds on a plane above; nearer the horizon it is seen at a slant, smaller and hazier.
+        // (Until 2026-12-21 this was one soft noise layer: wisps smeared towards the horizon.)
+        float inv = 1.0f / (h + 0.12f);
+        float hz = smoothstep(0.0f, 0.24f, h);
+        // high, thin streaks drifting slowly
+        vec2 pc = d.xz * inv * 0.30f + vec2(t * 0.0016f, t * 0.0007f);
+        float ci = Fbm3(vec2(pc.x * 0.7f + pc.y * 0.35f, pc.y * 2.8f - pc.x * 0.4f));
+        c = mix(c, vec3(0.97f, 0.97f, 1.0f), smoothstep(0.50f, 0.82f, ci) * 0.30f * hz);
+        // heaped clouds: big shapes pushed around by a slow warp, billows on their edges
+        vec2 p = d.xz * inv * 1.25f + vec2(t * 0.0090f, t * 0.0042f);
+        vec2 w = vec2(Fbm3(p * 0.6f + vec2(3.1f, 7.3f)), Fbm3(p * 0.6f + vec2(-5.7f, 1.9f))) - 0.5f;
+        vec2 q = p + w * 0.7f;
+        float shape = Fbm(q);
+        float dens = shape + (Fbm3(q * 3.3f + vec2(11.0f, 5.0f)) - 0.5f) * 0.22f;
+        float cover = smoothstep(0.53f, 0.60f, dens) * smoothstep(0.0f, 0.07f, h);
+        float thick = smoothstep(0.55f, 0.78f, dens);
+        // lit from the sun's side: thinner towards the sun = bright, the cloud's own bulk in the way = grey
+        float toSun = Fbm(q + sun.xz * 0.16f);
+        float lit = clamp(0.62f + (shape - toSun) * 9.0f - thick * 0.30f, 0.0f, 1.0f);
+        vec3 cloud = mix(vec3(0.47f, 0.53f, 0.68f), vec3(1.0f, 0.985f, 0.95f), lit);
+        cloud += vec3(1.0f, 0.82f, 0.60f) * (0.30f * pow(s, 5.0f) + 0.45f * pow(s, 24.0f)) * (1.0f - 0.6f * thick);   // a bright rim towards the sun
+        cloud = mix(hor, cloud, hz);
+        c = mix(c, cloud, cover * 0.96f);
     }
     else
         c = mix(hor, vec3(0.52f, 0.57f, 0.64f), smoothstep(0.0f, -0.3f, h));
