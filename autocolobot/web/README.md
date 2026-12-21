@@ -292,6 +292,14 @@ with `?variant=` (only their `data.sav` differs).
     times every rung and every costly setting on a frozen moment of the duel and shows the table (`capture.mjs
     --bench` runs it headless; `--mobile 412x915@2.625` emulates a Pixel 8's window). The loading overlay stays
     over the first frames after a load (shaders compile at their first draw). The bar wraps on a narrow window.
+    Start-up: `acweb.times` (ms since the page opened: downloaded, main, level, shown; `stats=1` shows them). The
+    level load was 2.4 s on a desktop, 1.6 s of it the team colours: `CEngine::ChangeTextureColor` converted every
+    pixel of 10 object textures x 3 teams to HSV and back. It now works out each distinct colour once (the web
+    pack's textures have 256): 1.1 s, the same pixels. Measured with `capture.mjs --discover` (`<file>.times.json`:
+    every file open with its time).
+    Checked in: Chrome's phone emulation (GPU, software renderer, CPU slowed 6x) and Playwright's Firefox 162 in a
+    phone-sized window (`capture/phonetest.mjs`). Not checked: a real phone, WebKit (Playwright's WebKit needs
+    system libraries this host lacks).
     Fixed with it: the page changes look knobs at run time through `Module.ccall`, which the engine did not export
     (`EXPORTED_RUNTIME_METHODS`), so every automatic step beyond resolution threw an exception; the published
     `77970ef` page's post-processing step-down never worked.

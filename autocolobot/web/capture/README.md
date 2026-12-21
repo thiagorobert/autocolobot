@@ -41,8 +41,11 @@ python3 autocolobot/web/capture/compare.py <before dir> <after dir> <out dir> [-
   of its quality ladder and every costly setting on one frozen moment) and writes `bench.json`. With `--gl-stats`,
   `capture.json` also lists the rare, costly WebGL calls after the load by game time (`glStats.events`: shader
   compiles, texture and buffer creation): first-use work that shows as a hitch.
+- `phonetest.mjs`: the page in a phone-sized window of Firefox or WebKit through playwright-core (`--playwright <dir
+  with node_modules>`, `--browsers <PLAYWRIGHT_BROWSERS_PATH>`): does it start, which preset and rung, the frame
+  rate, page errors.
 - `--discover files.txt`: lists the files the engine opened under `/data` (build with `STAGE_ALL=1` first) to
-  make a data manifest. `--to-end`: play to the end and record the result.
+  make a data manifest (and `files.txt.times.json`: every open with its time, to see what a level load spends its time on). `--to-end`: play to the end and record the result.
 
 Engine hooks it uses (web exports, render only; `level/robotmain.cpp`): `_acweb_freeze_at(t)` (freeze at that game
 time, then `Module.onShotFreeze(t)`), `_acweb_freeze(0|1)`, `_acweb_camera(pin, ex, ey, ez, lx, ly, lz)` (metres),

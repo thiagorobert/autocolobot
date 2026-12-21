@@ -67,7 +67,8 @@
   Lock API lets the page have it: Chromium), P = pause.
 
   For test drivers: window.acweb holds {state, result, gameSeconds, exitCode, size, quality, renderer, variant,
-  speed, step, rtf, mode, loaded, levelLoaded, levelLoads, paused, pauses, storage, fullscreen, escLocked}.
+  speed, step, rtf, mode, loaded, levelLoaded, levelLoads, paused, pauses, storage, fullscreen, escLocked,
+  preset (low|phone|high), phone, rung, auto, autoQuality, scale, look, post, times (start-up, ms), bench}.
 -->
 <html lang="en">
 <head>
@@ -140,7 +141,7 @@
   #stats { position: absolute; left: 6px; top: 6px; z-index: 7; margin: 0; padding: 4px 8px; border-radius: 4px; background: #000b;
            color: #dfd; font: 11px/1.35 monospace; white-space: pre-wrap; pointer-events: none; max-width: calc(100% - 28px); overflow: hidden; }
   #stats.hidden { display: none; }
-  #stats.table { white-space: pre; pointer-events: auto; user-select: text; -webkit-user-select: text; overflow: auto; max-height: calc(100% - 28px); }
+  #stats.table { pointer-events: auto; user-select: text; -webkit-user-select: text; overflow: auto; max-height: calc(100% - 28px); }
   /* A narrow window (a phone held upright): the bar wraps, the status line gets its own row, nothing is cut off. */
   @media (max-width: 760px) {
     #bar { flex-wrap: wrap; gap: 4px 8px; padding: 3px 6px; }
@@ -729,7 +730,7 @@
       acweb.levelLoaded = true;
       acweb.levelLoads++;
       mark('level');
-      if (!auto) { hideLoading(); return; }
+      if (!auto) { hideLoading(); if (statsOn) startMeter(); return; }
       const t0 = performance.now();
       let last = t0, n = 0, good = 0;
       (function warm(now) {
@@ -743,7 +744,7 @@
           hideLoading();
           // a phone held upright shows a narrow slice of the battlefield
           if (phone && window.innerHeight > window.innerWidth * 1.2) showHint('Turn the phone sideways for a wider view', 5000);
-          if (duel) { watchFrameTime(); runBench(); }
+          if (duel) { watchFrameTime(); runBench(); } else if (statsOn) startMeter();
           return;
         }
         requestAnimationFrame(warm);
@@ -799,6 +800,8 @@
     };
   }
   function startMeter() {
+    if (meter.started) return;
+    meter.started = true;
     let last = performance.now(), n = 0, sum = 0, worst = 0;
     (function tick(now) {
       requestAnimationFrame(tick);
