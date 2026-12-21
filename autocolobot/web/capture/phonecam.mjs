@@ -213,6 +213,11 @@ async function sweep(spec) {
         s.yaw = ${(p.yaw || 0) * Math.PI / 180}; s.pitch = ${(p.pitch || 0) * Math.PI / 180}; })(), 1`);
     }
     await frames(12);
+    for (let i = 0, y0 = 1e9; i < 40; i++) {            // a pose outside the limits: wait until the camera has settled
+      const y = (await cam()).pos[1];
+      if (Math.abs(y - y0) < 0.02) break;
+      y0 = y; await sleep(150);
+    }
     const c = await cam();
     const ms = await ev('new Promise(function (r) { var n = 40, t0 = performance.now(); (function f() { if (n-- <= 0) r((performance.now() - t0) / 40); else requestAnimationFrame(f); })(); })');
     const rect = JSON.parse(await ev('(function () { const r = canvas.getBoundingClientRect(); return JSON.stringify({ x: r.left, y: r.top, width: r.width, height: r.height }); })()'));

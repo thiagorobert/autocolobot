@@ -22,7 +22,7 @@
     seed=<n>         duel: the game's random seed, 1..2147483647 (COLOBOT_SEED; default: a new one each visit, shown
                      in the status line and the result; the same seed replays the same duel on any machine)
     view=<m>         duel: how far the free / follow camera sees, metres (default 1300: the whole map from a corner;
-                     the director's shots see 600)
+                     600 on quality rungs 3-7 and without a GPU; the director's shots see 600)
     freecam=0        duel: no free / follow camera (web/accam.js; default: Tab, click a unit, gamepad, touch)
     stay=0           duel: quit the engine at the result, as before (default: the battlefield stays, drawn on with
                      the objects stopped, so it can be flown over; engine env COLOBOT_STAY=1)
@@ -1090,8 +1090,15 @@
       hint: showHint,
       gameSpeed: acweb.gameSpeed,
       config: { padDebug: params.get('paddebug') === '1' },
-      // How far the free camera sees, metres (?view=<m>). The director's shots see 600 m.
-      viewDist: function () { return params.has('view') ? num('view', 1300, 300, 2000) : 1300; },
+      // How far the free camera sees, metres (?view=<m>). The director's shots see 600 m. From a corner of the map
+      // at the ceiling, 1300 m shows all of it and costs 1290 draw calls instead of 830 (+25 % engine time per
+      // frame); a machine that had to leave the phone's start rung, or has no GPU, keeps 600 m.
+      // How high it flies, metres. Where the stock sky is drawn (the simpler look, or no post-processing: rungs 5-7
+      // and no GPU) it stays under the map's rim (77 m) and the stock cloud layer (87 m): from above, that sky is a
+      // flat disc of cloud in a void, and nothing lies beyond the rim.
+      ceiling: function () { return acweb.look < 2 || acweb.post < 1 ? 72 : 220; },
+      edge: function () { return acweb.look < 2 || acweb.post < 1 ? 30 : 6; },      // not onto the rim either
+      viewDist: function () { return params.has('view') ? num('view', 1300, 300, 2000) : (low || acweb.rung >= 3 ? 600 : 1300); },
       onMode: function (m) {
         camBtn.textContent = m === 'free' ? 'Camera: free' : m === 'follow' ? 'Camera: follow' : 'Camera: auto';
         if (m !== 'auto' && acweb.result) resultEl.classList.add('mini');   // out of the way of the view

@@ -34,8 +34,8 @@ window.AcCam = function (opts) {
     padYaw: 2.4, padPitch: 1.6,   // rad/s at full deflection
     deadZone: 0.18,
     minHeight: 1.6,       // m above the ground or the water
-    ceiling: 220,         // m
-    edge: 6,              // m kept from the terrain's edge
+    ceiling: 220,         // m; opts.ceiling() overrides it (the page: lower where the stock sky is drawn)
+    edge: 6,              // m kept from the terrain's edge; opts.edge() overrides it
     pitchMax: 1.45,       // rad (83 degrees)
     helpMs: 9000,
     followDist: 9,        // m from a followed bot (a building: x 2.4); the wheel changes it
@@ -213,12 +213,14 @@ window.AcCam = function (opts) {
   // and inside the terrain. A camera taken over outside a limit is not snapped back: it just can't go further out.
   function confine(prev) {
     const m = M(), p = st.pos;
-    const lim = Math.max(10, bounds - cfg.edge);
+    const lim = Math.max(10, bounds - ((opts.edge && opts.edge()) || cfg.edge));
     for (const i of [0, 2]) {
       const max = Math.max(lim, Math.abs(prev[i]));
       if (Math.abs(p[i]) > max) { p[i] = Math.sign(p[i]) * max; st.vel[i] = 0; }
     }
-    const top = Math.max(cfg.ceiling, prev[1]);
+    // a camera above the ceiling (taken over there, or the ceiling came down) sinks to it, 45 m/s
+    const ceil = (opts.ceiling && opts.ceiling()) || cfg.ceiling;
+    const top = Math.max(ceil, prev[1] - 45 * (confine.dt || 0));
     if (p[1] > top) { p[1] = top; st.vel[1] = Math.min(0, st.vel[1]); }
     let g = m._acweb_ground(p[0], p[2]);
     for (const o of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) g = Math.max(g, m._acweb_ground(p[0] + o[0], p[2] + o[1]));
@@ -396,6 +398,8 @@ window.AcCam = function (opts) {
     const d = dirOf(fol.yaw, fol.pitch), t = fol.tgt;
     let eye = [t[0] - d[0] * dist, t[1] - d[1] * dist, t[2] - d[2] * dist], lk = t;
     const g = m._acweb_ground(eye[0], eye[2]) + 1.0;
+    const ceil = (opts.ceiling && opts.ceiling()) || cfg.ceiling;
+    if (eye[1] > ceil) eye[1] = ceil;
     if (eye[1] < g) eye[1] = g;
     if (fol.blend) {
       const b = fol.blend;
@@ -788,6 +792,7 @@ window.AcCam = function (opts) {
       const hit = clamp(m._acweb_raydist(st.pos[0], st.pos[1], st.pos[2], d[0], d[1], d[2], 80), 26, 80);
       st.focusDist += (hit - st.focusDist) * (1 - Math.exp(-dt / 0.3));
     }
+    confine.dt = dt;
     confine(prev);
     push();
   }

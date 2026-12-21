@@ -8,7 +8,7 @@
 //                    [--query 'quality=high&foo=1'] [--fps 20:60] [--to-end] [--discover files.txt]
 //                    [--chrome <binary>] [--angle gl-egl|gl|vulkan|swiftshader] [--chrome-flags '...'] [--timeout 600]
 //                    [--seek 8] [--label text] [--dump-frames frames.json] [--no-shots] [--pin ex,ey,ez,lx,ly,lz] [--gl-stats]
-//                    [--fill] [--cpu-throttle N] [--mobile WxH@DPR] [--page-shot name.png]
+//                    [--fill] [--cpu-throttle N [--throttle-late]] [--mobile WxH@DPR] [--page-shot name.png] [--view m]
 //
 //   --mobile    a phone: viewport WxH in CSS pixels at that devicePixelRatio (a Pixel 8: 412x915@2.625; landscape
 //               915x412@2.625), touch and a phone's user agent; implies --fill. --res is then only the fps label.
@@ -44,7 +44,7 @@ for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (!a.startsWith('--')) { console.error('unexpected argument ' + a); process.exit(2); }
   const k = a.slice(2);
-  if (['to-end', 'no-shots', 'gl-stats', 'fill', 'bench'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
+  if (['to-end', 'no-shots', 'gl-stats', 'fill', 'bench', 'throttle-late'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
 }
 if (!args.site || !args.out) { console.error('usage: capture.mjs --site <dir> --out <dir> [options] (see the header)'); process.exit(2); }
 const spec = JSON.parse(fs.readFileSync(args.shots || path.join(HERE, 'shots-duel.json'), 'utf8'));
@@ -285,7 +285,7 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
 // --fill: no fixed resolution; the page sizes the canvas to the window (--res + its status line), as for a visitor,
 // so its render scale and automatic quality are free to act. --cpu-throttle N: the page's thread runs N times slower.
 const url = 'http://127.0.0.1:' + port + '/?seed=' + seed + (args.fill ? '' : '&res=' + resW + 'x' + resH) + (args.bench ? '&bench=1' : '') + (query ? '&' + query : '');
-if (args['cpu-throttle']) await cdp('Emulation.setCPUThrottlingRate', { rate: Number(args['cpu-throttle']) });
+if (args['cpu-throttle'] && !args['throttle-late']) await cdp('Emulation.setCPUThrottlingRate', { rate: Number(args['cpu-throttle']) });
 console.log('capture: ' + url + ' -> ' + out);
 await cdp('Page.navigate', { url });
 await waitFor('window.acweb && window.acweb.levelLoaded', 'the level to load', 180);
@@ -347,6 +347,10 @@ await evaluate(`(function () {
   return 1; })()`);
 // --pin ex,ey,ez,lx,ly,lz: the camera stays there for the whole run (metres), e.g. to time one view
 if (args.pin) await evaluate('__capModule._acweb_camera(1,' + args.pin.split(',').map(Number).join(',') + '); 1');
+// --view m: how far the view reaches (the free camera's 1300 m; the director's shots see 600)
+if (args.view) await evaluate('__capModule._acweb_deepview && __capModule._acweb_deepview(' + Number(args.view) + '); 1');
+// --throttle-late: --cpu-throttle only once the level has loaded (throttled from the start, the load takes minutes)
+if (args['cpu-throttle'] && args['throttle-late']) await cdp('Emulation.setCPUThrottlingRate', { rate: Number(args['cpu-throttle']) });
 const results = [];
 const rect = JSON.parse(await evaluate('(function () { var r = document.getElementById("canvas").getBoundingClientRect(); return JSON.stringify({ x: r.x, y: r.y, width: r.width, height: r.height }); })()'));
 let i = 0;
