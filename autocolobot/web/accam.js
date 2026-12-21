@@ -10,7 +10,7 @@
 //   gamepad   left stick move · right stick look · LT down, RT up · A toggle · Y fight · LB / RB speed
 //   touch     one finger look · two fingers move · double-tap toggle · tap a unit = follow it
 //   follow    click / tap a unit, N / B next / previous unit (pad: X, then LB / RB) · look input orbits · wheel, W / S,
-//             triggers zoom · Esc (pad B) = free camera from where it is · Tab = automatic
+//             triggers zoom · C = ride behind it · Esc (pad B) = free camera from where it is · Tab = automatic
 //
 // Fly speed, follow distance and "the controls panel has been shown" are kept in localStorage (acweb.cam); without
 // storage everything works, it just starts from the defaults.
@@ -121,6 +121,7 @@ window.AcCam = function (opts) {
       row('W / S &middot; A / D', 'closer / further &middot; orbit');
       row('Q / Shift &middot; E / Space', 'lower &middot; higher');
       row('N &middot; B', 'next &middot; previous unit');
+      row('C', 'ride behind it (again: a free orbit)');
       row('Esc', 'let go: fly on from here');
     } else {
       row('W A S D / arrows', 'fly (along the view)');
@@ -129,12 +130,14 @@ window.AcCam = function (opts) {
       row('F', 'jump to the nearest fight (again: the next one)');
       row('Click a unit &middot; N', 'follow it &middot; follow the unit in view');
     }
+    if (opts.gameSpeed) row('&minus; &middot; +', 'the duel slower (slow motion) &middot; faster');
     if (st.pad) {
       const lay = st.padLayout || {};
       row('Gamepad', fl ? 'right stick orbit &middot; left stick / triggers = closer, further' : 'left stick fly &middot; right stick look', true);
       if (!fl) row('LT / RT', 'down &middot; up');
       row('A &middot; X &middot; Y', 'take or give back the camera &middot; follow a unit &middot; fight');
       row('LB / RB &middot; B', fl ? 'previous / next unit &middot; let go' : 'speed');
+      if (lay.std) row('D-pad', (fl ? 'left / right: units &middot; ' : '') + 'down / up: the duel slower / faster');
       if (!lay.std) row('', lay.look ? 'this pad has no standard layout: sticks and triggers are a guess' :
         'this pad has no standard layout: move the right stick and press a trigger once, so they can be told apart');
     } else {
@@ -170,7 +173,7 @@ window.AcCam = function (opts) {
     if (f) {
       const t = TEAM[f.team] || ['', '#fd6'];
       const sh = f.shield >= 0 ? '<i class="bar"><i style="width:' + Math.round(Math.max(0, Math.min(1, f.shield)) * 20) * 5 + '%"></i></i>' : '';
-      html = 'Following <b style="color:' + t[1] + '">' + (t[0] ? t[0] + ' ' : '') + f.name + '</b>' + sh + (f.gone ? ' &middot; gone' : '') +
+      html = (f.ride ? 'Riding behind' : 'Following') + ' <b style="color:' + t[1] + '">' + (t[0] ? t[0] + ' ' : '') + f.name + '</b>' + sh + (f.gone ? ' &middot; gone' : '') +
         ' &middot; ' + (st.pad ? 'N / RB' : 'N') + ': next &middot; ' + (st.pad ? 'Esc / B' : 'Esc') + ': let go &middot; ' + back;
     } else if (free) {
       html = '<b>Free camera</b> &middot; ' + back + ' &middot; ?: controls';
@@ -295,9 +298,11 @@ window.AcCam = function (opts) {
     const d = dirOf(st.yaw, st.pitch), mobile = !!u[11];
     anim = null;
     st.vel = [0, 0, 0];
+    const ride = !!(fol && fol.ride) && mobile;      // riding stays on when the unit changes
     fol = { id: u[0], lift: mobile ? 0.6 : 1.6, scale: mobile ? 1 : 2.4, tgt: null, yaw: st.yaw, pitch: clamp(st.pitch, -0.95, -0.2), goneAt: 0,
+            ride: ride, rideOff: 0,
             blend: { t: 0, len: 0.75, eye: st.pos.slice(), look: [st.pos[0] + d[0] * st.focusDist, st.pos[1] + d[1] * st.focusDist, st.pos[2] + d[2] * st.focusDist] } };
-    st.follow = { id: u[0], name: unitName(u), team: u[2], type: u[1], mobile: mobile, shield: u[9], gone: false };
+    st.follow = { id: u[0], name: unitName(u), team: u[2], type: u[1], mobile: mobile, shield: u[9], gone: false, ride: ride };
     st.mode = 'follow';
     st.follows++;
     showChip();
@@ -334,6 +339,16 @@ window.AcCam = function (opts) {
     hint('Free camera', 1500);
     return true;
   }
+  // C: ride behind the unit (the orbit turns with it; look input then looks around from there), or orbit freely.
+  function ride(on) {
+    if (st.mode !== 'follow' || !fol || !st.follow.mobile) return false;
+    fol.ride = on === undefined ? !fol.ride : !!on;
+    fol.rideOff = 0;
+    st.follow.ride = fol.ride;
+    showChip();
+    hint(fol.ride ? 'Riding behind it \u00b7 C: free orbit' : 'Free orbit', 1800);
+    return true;
+  }
   function setFollowDist(v) {
     st.followDist = clamp(v, cfg.followMin, cfg.followMax);
     save();
@@ -353,7 +368,12 @@ window.AcCam = function (opts) {
       hint(((TEAM[f.team] || [''])[0] + ' ' + f.name).trim() + ' is gone', 2200);
     }
     if (!fol.tgt || (fol.goneAt && now - fol.goneAt > 2400)) { toFree(); return; }
-    fol.yaw += orbit[0];
+    if (fol.ride && u) {
+      // behind the unit: the heading plus what the look input has added, eased (a turning bot doesn't whip the view)
+      fol.rideOff = Math.atan2(Math.sin(fol.rideOff + orbit[0]), Math.cos(fol.rideOff + orbit[0]));
+      const want = u[4] + fol.rideOff;
+      fol.yaw += Math.atan2(Math.sin(want - fol.yaw), Math.cos(want - fol.yaw)) * (1 - Math.exp(-dt / 0.35));
+    } else fol.yaw += orbit[0];
     fol.pitch = clamp(fol.pitch + orbit[1] - lift * 1.1 * dt, -cfg.pitchMax, 0.45);
     if (zoom) setFollowDist(st.followDist * Math.exp(-zoom * 1.7 * dt));
     const dist = st.followDist * fol.scale;
@@ -493,6 +513,7 @@ window.AcCam = function (opts) {
       // A (0) take / give back · B (1) let go of the unit · X (2) follow · Y (3) fight · LB / RB (4 / 5) speed, or
       // previous / next unit · Start (9, standard only) the panel · d-pad left / right (14 / 15, standard only) units
       const hit = function (i) { return !!info.edge[i]; };
+      if (lay.std && opts.gameSpeed && (hit(12) || hit(13))) opts.gameSpeed(hit(12) ? 1 : -1);
       if (hit(0)) toggle();
       else if (st.mode !== 'auto') {
         const fl = st.mode === 'follow';
@@ -571,6 +592,7 @@ window.AcCam = function (opts) {
     if (st.mode === 'auto') return;
     if (MOVE[e.code]) { keys.add(e.code); e.preventDefault(); if (anim) anim = null; return; }
     if (e.code === 'KeyF') { e.preventDefault(); if (!e.repeat) { toFree(); focus(); } return; }
+    if (e.code === 'KeyC' && st.mode === 'follow') { e.preventDefault(); if (!e.repeat) ride(); return; }
     // Esc lets go of the unit (with the pointer captured the browser takes the first Esc to free it)
     if (e.code === 'Escape' && st.mode === 'follow' && !document.fullscreenElement) { e.preventDefault(); toFree(); }
   }, true);
@@ -722,8 +744,8 @@ window.AcCam = function (opts) {
     state: st,
     config: cfg,
     toggle: toggle, enter: enter, leave: leave, focus: focus, setSpeed: setSpeed,
-    follow: follow, followNext: followNext, toFree: toFree, pickAt: pickAt, units: unitList,
-    orbit: function () { return fol ? { yaw: fol.yaw, pitch: fol.pitch, dist: st.followDist * fol.scale, tgt: fol.tgt, blending: !!fol.blend } : null; },
+    follow: follow, followNext: followNext, toFree: toFree, pickAt: pickAt, units: unitList, ride: ride,
+    orbit: function () { return fol ? { yaw: fol.yaw, pitch: fol.pitch, dist: st.followDist * fol.scale, tgt: fol.tgt, blending: !!fol.blend, ride: !!fol.ride } : null; },
     showHelp: showHelp, hideHelp: hideHelp,
     // The level runs: start the frame loop and say how to take the camera.
     start: function () {

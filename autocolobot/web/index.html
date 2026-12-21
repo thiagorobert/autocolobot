@@ -25,6 +25,7 @@
     stay=0           duel: quit the engine at the result, as before (default: the battlefield stays, drawn on with
                      the objects stopped, so it can be flown over; engine env COLOBOT_STAY=1)
     input=1          duel: let keyboard / mouse events through to the engine (default: dropped, COLOBOT_INPUT=0)
+    (keys, duel)     - / + = the game slower / faster while watching (0.25, 0.5, 1, 2, 4; acweb.speedNow)
     paddebug=1       duel: show what the gamepad reports (id, mapping, axes, buttons, the layout in use)
     intro=<s>        autocam intro flyover, real seconds (battle; default 15; 0 = off)
     step=<s>|auto|off  battle stepping (default 0.0048828125: the native fixed step, every simulation step that many
@@ -222,7 +223,7 @@
     if (acweb.state !== 'running' || !auto || acweb.result || acweb.paused) return;
     const m = /ACWEB fps=([\d.]+) step=([\d.]+)/.exec(text);
     if (!m) return;
-    acweb.rtf = Math.round(Number(m[1]) * Number(m[2]) / (acweb.speed || 4) * 100) / 100;
+    acweb.rtf = Math.round(Number(m[1]) * Number(m[2]) / (acweb.speedNow || acweb.speed || 4) * 100) / 100;
     if (baseStatus === null) baseStatus = statusEl.textContent;
     setStatus(baseStatus + (acweb.rtf < 0.9 ? ' \u2014 slow motion (' + Math.round(acweb.rtf * 100) + '% speed: this machine can\'t keep up)' : ''));
   }
@@ -739,6 +740,31 @@
     document.addEventListener('visibilitychange', function () { mixer.pageHidden(document.visibilityState === 'hidden'); });
   })();
 
+  // Duel: the game's speed while watching: - slower (slow motion), + faster; 0.25 .. 4, the page's speed at first.
+  // On the fixed step the same seed plays the same duel at any speed (the capture harness seeks this way).
+  acweb.speedNow = null;
+  acweb.gameSpeed = function (dir) {
+    if (!duel || acweb.state !== 'running' || !acweb.levelLoaded || acweb.result || acweb.paused || !Module._acweb_speed) return false;
+    const SPEEDS = [0.25, 0.5, 1, 2, 4], cur = acweb.speedNow || acweb.speed;
+    let i = SPEEDS.findIndex(function (s) { return s >= cur - 1e-6; });
+    if (i < 0) i = SPEEDS.length - 1;
+    if (dir < 0) i--; else if (SPEEDS[i] <= cur + 1e-6) i++;
+    const s = SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, i))];
+    acweb.speedNow = s;
+    Module._acweb_speed(s);
+    showHint('Speed \u00d7' + s + (s < 1 ? ' (slow motion)' : '') + ' \u00b7 \u2212 / + change it', 1600);
+    return true;
+  };
+  if (duel && params.get('input') !== '1') {
+    window.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const t = e.target && e.target.tagName;
+      if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
+      if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') { if (acweb.gameSpeed(-1)) e.preventDefault(); }
+      else if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') { if (acweb.gameSpeed(1)) e.preventDefault(); }
+    });
+  }
+
   // Duel: the free camera (accam.js): Tab, the bar's button, a gamepad's A or a double-tap takes the camera from
   // the director and gives it back. ?freecam=0: none.
   if (duel && window.AcCam && params.get('freecam') !== '0') {
@@ -747,6 +773,7 @@
       canvas: canvas, stage: stage, module: function () { return Module; },
       running: function () { return acweb.state === 'running' && acweb.levelLoaded && !acweb.paused; },
       hint: showHint,
+      gameSpeed: acweb.gameSpeed,
       config: { padDebug: params.get('paddebug') === '1' },
       onMode: function (m) {
         camBtn.textContent = m === 'free' ? 'Camera: free' : m === 'follow' ? 'Camera: follow' : 'Camera: auto';

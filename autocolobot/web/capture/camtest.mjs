@@ -72,7 +72,8 @@ const INIT = `
 // ---- drivers: evaluate(expr), key(type, code), mouse(type, x, y, button), wheel(x, y, dy), shot(file, clip) ------
 const KEYS = { Tab: ['Tab', 9], KeyW: ['w', 87], KeyA: ['a', 65], KeyS: ['s', 83], KeyD: ['d', 68], KeyQ: ['q', 81], KeyE: ['e', 69], KeyF: ['f', 70],
                Space: [' ', 32], ShiftLeft: ['Shift', 16], ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37],
-               ArrowRight: ['ArrowRight', 39], Slash: ['?', 191], KeyP: ['p', 80], Enter: ['Enter', 13], KeyN: ['n', 78], KeyB: ['b', 66], Escape: ['Escape', 27] };
+               ArrowRight: ['ArrowRight', 39], Slash: ['?', 191], KeyP: ['p', 80], Enter: ['Enter', 13], KeyN: ['n', 78], KeyB: ['b', 66], Escape: ['Escape', 27],
+               KeyC: ['c', 67], Minus: ['-', 189], Equal: ['=', 187] };
 let drv, closeAll = () => {};
 if (browser === 'chrome') {
   const findChrome = () => {
@@ -314,6 +315,8 @@ await shot('focus-fight');
     await sleep(1300);
     const track = async () => { const e = await engineCam(), un = await unitNow(c.follow.id), o = await orbit(); const t = [un[0], un[1] + 0.6, un[2]];
       return { off: len(sub(e.slice(3), t)), dist: len(sub(e.slice(0, 3), t)), eye: e.slice(0, 3), unit: un.slice(0, 3), orbit: o }; };
+    const track2 = async (id) => { const e = await engineCam(), un = await unitNow(id), o = await orbit(); const t = [un[0], un[1] + 0.6, un[2]];
+      return { off: len(sub(e.slice(3), t)), dist: len(sub(e.slice(0, 3), t)), orbit: o }; };
     let t1 = await track();
     check('the view is centred on the unit, at the follow distance', t1.off < 0.6 && t1.dist > 0.8 * t1.orbit.dist && t1.dist < 1.25 * t1.orbit.dist && !t1.orbit.blending, t1);
     check('the chip names the unit and its team', /Following (Blue|Red) \w+/.test(await chipText()), { chip: await chipText(), html: (await ev('document.getElementById("camChip").innerHTML')).slice(0, 160) });
@@ -342,11 +345,6 @@ await shot('focus-fight');
     await hold(['KeyD'], 400);
     const t6 = await track();
     check('D orbits', wrap(t6.orbit.yaw - t5.orbit.yaw) > 0.4 && t6.off < 0.6, { dYaw: wrap(t6.orbit.yaw - t5.orbit.yaw) });
-    // the unit moves, the camera goes with it (game at speed 2 for a moment)
-    const uA = await unitNow(c.follow.id);
-    await ev('Module._acweb_speed(2), 1'); await sleep(1500); await ev('Module._acweb_speed(0.25), 1'); await sleep(500);
-    const uB = await unitNow(c.follow.id);
-    if (uB) { const t7 = await track(); check('the camera stays on the unit as the game runs', t7.off < 1.0 && t7.dist < 1.3 * t7.orbit.dist, { unitMoved: len(sub(uB.slice(0, 3), uA.slice(0, 3))), off: t7.off, dist: t7.dist }); }
     // N: the next unit, B: back (bots in order: Blue first, by id; a followed unit that has just died: the first)
     const botIds = async () => JSON.parse(await ev('JSON.stringify(acweb.camApi.units().filter(function (u) { return u[11]; }).sort(function (x, y) { return x[2] - y[2] || x[0] - y[0]; }).map(function (u) { return u[0]; }))'));
     await ev('Module._acweb_freeze(1), 1'); await frames(3);          // nobody dies between the list and the keys
@@ -363,6 +361,34 @@ await shot('focus-fight');
     check('B goes back to the previous one', ((await cam()).follow || {}).id === wantB, { follow: (await cam()).follow, want: wantB });
     await ev('Module._acweb_freeze(0), 1');
     await sleep(900);
+    // A unit on the move (a grabber: it hauls ore all game and nobody shoots it this early): the camera goes with
+    // it, and C rides behind it (the orbit's yaw goes to the unit's heading and stays there); C again: a free orbit.
+    {
+      const g = JSON.parse(await ev('JSON.stringify(acweb.camApi.units().filter(function (u) { return /Grabber/.test(u[10]); })[0] || null)'));
+      check('a grabber to follow', !!g, { unit: g && g.slice(0, 3) });
+      if (g) {
+        await ev('acweb.camApi.follow(' + JSON.stringify(g) + '), 1'); await sleep(1000);
+        let moved = 0, uA = null, uB = null;
+        for (let tries = 0; tries < 6 && moved < 2; tries++) {            // until it has driven 2 m (it may be loading ore)
+          uA = await unitNow(g[0]);
+          await ev('Module._acweb_speed(2), 1'); await sleep(1500); await ev('Module._acweb_speed(0.25), 1'); await sleep(500);
+          uB = await unitNow(g[0]);
+          moved = uA && uB ? Math.hypot(uB[0] - uA[0], uB[2] - uA[2]) : 0;
+        }
+        const t7 = await track2(g[0]);
+        check('the camera stays on a unit that moves', moved >= 2 && t7.off < 1.0 && t7.dist < 1.3 * t7.orbit.dist, { unitMoved: moved, off: t7.off, dist: t7.dist });
+        await tap('KeyC');
+        await ev('Module._acweb_speed(2), 1'); await sleep(1500); await ev('Module._acweb_speed(0.25), 1'); await sleep(900);
+        const un = await unitNow(g[0]), o = await orbit();
+        const mv = [uB[0] - uA[0], uB[2] - uA[2]];
+        check('C rides behind the unit: the view turns to its heading', !!un && o.ride && Math.abs(wrap(o.yaw - un[4])) < 0.25 && /Riding behind/.test(await chipText()),
+              { orbitYaw: o.yaw, heading: un && un[4], chip: (await chipText()).slice(0, 50) });
+        check('the heading the engine reports is the way the unit drives', Math.abs(wrap(Math.atan2(mv[0], mv[1]) - uB[4])) < 0.35, { movement: Math.atan2(mv[0], mv[1]), heading: uB[4], moved });
+        await shot('follow-ride');
+        await tap('KeyC'); await sleep(200);
+        check('C again: a free orbit', (await orbit()).ride === false && /Following/.test(await chipText()), {});
+      }
+    }
     // Esc lets go: the free camera continues from the same view
     const eA = await engineCam();
     await ev('Module._acweb_freeze(1), 1'); await frames(3);
@@ -459,6 +485,22 @@ await shot('help');
 await tap('Slash'); await sleep(900);
 check('? shows the controls, ? again hides them', shown && !(await ev('document.getElementById("camHelp").classList.contains("shown")')), {});
 
+// 7b. the game's speed: - slower, + faster (the page starts at 2; the test itself drives the engine at 0.25)
+{
+  const rate = async () => { const g0 = await gameTime(), t0 = Date.now(); await sleep(1000); return (await gameTime() - g0) / ((Date.now() - t0) / 1000); };
+  await tap('Minus'); await sleep(150);
+  const s1 = await ev('acweb.speedNow'), r1 = await rate();
+  await tap('Minus'); await tap('Minus'); await tap('Minus'); await sleep(150);
+  const s2 = await ev('acweb.speedNow'), r2 = await rate();
+  await tap('Equal'); await tap('Equal'); await tap('Equal'); await tap('Equal'); await tap('Equal'); await sleep(150);
+  const s3 = await ev('acweb.speedNow');
+  await tap('Minus'); await sleep(100);
+  const s4 = await ev('acweb.speedNow');
+  check('- and + change the game speed (2 -> 1 -> 0.25 at the least -> 4 at the most -> 2), the clock follows', s1 === 1 && s2 === 0.25 && s3 === 4 && s4 === 2 && Math.abs(r1 - 1) < 0.25 && Math.abs(r2 - 0.25) < 0.08,
+        { speeds: [s1, s2, s3, s4], gameSecondsPerSecond: [r1, r2] });
+  await ev('acweb.speedNow = null, Module._acweb_speed(0.25), 1');
+}
+
 // 8. gamepad (standard mapping): sticks, triggers, dead zone, A = toggle, Y = fight, bumpers = speed
 await ev('acweb.camApi.setSpeed(22, true), 1');
 await tap('KeyF'); await sleep(1800);        // back from the map's corner
@@ -512,6 +554,9 @@ check('right trigger zooms in', o3.dist < 0.75 * o2.dist, { from: o2.dist, to: o
 await pad([0, 1, 0, 0]); await sleep(400); await pad([0, 0, 0, 0]); await sleep(200);
 check('left stick down zooms out', (await orbit()).dist > 1.3 * o3.dist, { to: (await orbit()).dist });
 await shot('follow-pad');
+await pad([0, 0, 0, 0], btn(13)); await sleep(150); await pad([0, 0, 0, 0]); await sleep(150);
+check('d-pad down = the duel slower', await ev('acweb.speedNow') === 1, { speedNow: await ev('acweb.speedNow') });
+await ev('acweb.speedNow = null, Module._acweb_speed(0.25), 1');
 [a, b] = await padHold([0, 0, 0, 0], btn(1), 150);
 check('B lets go (free camera)', b.mode === 'free' && !b.follow, { mode: b.mode });
 await ev('acweb.camApi.setSpeed(22, true), 1');

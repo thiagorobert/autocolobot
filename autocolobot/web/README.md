@@ -274,6 +274,10 @@ with `?variant=` (only their `data.sav` differs).
   fingers zoom (4-110 m, 9 at first; a building: x 2.4), Q / E lower and raise it. The chip names the unit in its
   team's colour with its shield. **Esc** (pad B) lets go: the free camera flies on from that view; **Tab** gives the
   camera back to the director. A followed unit that dies: the camera holds for 2.4 s, then is free.
+  **C** rides behind the followed bot: the orbit turns with its heading (look input then looks around from there);
+  C again = the free orbit.
+  **Game speed:** `-` / `+` (d-pad down / up) step the duel through 0.25, 0.5, 1, 2 (the page's default), 4: slow
+  motion for a firefight, fast forward for the build-up. On the fixed step the duel is the same at any speed.
   **Remembered** in `localStorage` (`acweb.cam`): the fly speed, the follow distance and that the controls panel has
   been shown (after the first time a take-over shows a one-line hint instead; `?` always shows the panel). Without
   storage everything works from the defaults.
