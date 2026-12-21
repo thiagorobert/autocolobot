@@ -201,7 +201,7 @@ void main()
     bool own = false;                 // look 2 worked the textures in already
     vec4 texel0 = vec4(1.0f);
     vec3 albedo = vec3(1.0f);
-    float ao = 1.0f, metal = 0.0f, rough = 0.6f, foam = 0.0f;
+    float ao = 1.0f, metal = 0.0f, rough = 0.6f, foam = 0.0f, snowK = 0.0f;
     float lookT = uni_Look.z;
 
 #if LOOK_MAX >= 2
@@ -245,14 +245,18 @@ void main()
             g = mix(g, rock, rockK);
             // the stock rock is a blurred grey from near: it takes the strata and their colour, keeping its own
             // brightness; the snow stays smooth, with wind drift and a cold tint
-            float snowK = smoothstep(0.60f, 0.80f, lum) * (1.0f - smoothstep(0.10f, 0.26f, mx - mn));
+            snowK = smoothstep(0.60f, 0.80f, lum) * (1.0f - smoothstep(0.10f, 0.26f, mx - mn));
             float crack = smoothstep(0.36f, 0.52f, LFbm(vec2(dot(P.xz, vec2(0.8f, -0.6f)) * 0.035f, P.y * 0.22f) + clump * 0.8f));
-            vec3 stone = rock * (0.85f + 1.0f * lum) * mix(0.72f, 1.0f, crack);
+            // (one 128-pixel stock tile covers a whole terrain square: its highlights and creases would show as
+            // orange lines and dark bands across the cliffs, so only part of its brightness and hue is kept)
+            float lumS = mix(0.36f, lum, 0.40f);
+            vec3 stock = mix(vec3(lumS) * vec3(1.06f, 1.0f, 0.92f), albedo * (lumS / max(lum, 0.05f)), 0.30f);
+            vec3 stone = rock * (0.85f + 1.0f * lumS) * mix(0.72f, 1.0f, crack);
             stone = mix(stone, stone * vec3(0.62f, 0.78f, 0.45f), smoothstep(0.55f, 0.75f, macro) * (1.0f - smoothstep(0.15f, 0.40f, slope)) * 0.6f);
             vec3 snow = albedo * vec3(0.95f, 0.98f, 1.03f) * (0.93f + 0.10f * LFbm(P.xz * 0.02f + vec2(P.y * 0.03f, 0.0f)));
-            vec3 other = mix(mix(albedo * (0.90f + 0.20f * fine), stone, 0.72f), snow, snowK);
+            vec3 other = mix(mix(stock * (0.90f + 0.20f * fine), stone, 0.72f), snow, snowK);
             albedo = mix(other, g, grassK);
-            float h = clump * 2.4f * mid + fine * 0.30f * near + blade * 0.22f * close * grassK + (clump * 2.0f + crack * 1.6f) * mid * max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK);
+            float h = clump * 2.4f * mid + fine * 0.30f * near + blade * 0.22f * close * grassK + (clump * 2.0f + crack * 0.45f) * mid * max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK);
             // the shore: sand above and below the water line, wet near it, foam on it
             if (uni_LookEnv.y > 0.5f)
             {
@@ -414,6 +418,10 @@ void main()
                 {
                     // slopes turned away from the sun are lit by the sky, not left near black
                     irr = max(irr + amb * 0.35f, uni_DiffuseColor.rgb * 0.46f * hemi);
+                    // snow in the shade: lit by the whole sky and by the snow around it, so a pale grey-blue,
+                    // not the saturated blue of the ambient light (it read as holes to the sky)
+                    float il = dot(irr, vec3(0.299f, 0.587f, 0.114f));
+                    irr = mix(irr, max(irr, vec3(il) * vec3(0.97f, 1.0f, 1.07f) * 1.12f), snowK * 0.85f);
                     c = (irr + LEffectLights(data.WorldPos, normal)) * albedo;
                     c = mix(c, vec3(0.95f, 0.97f, 1.0f) * (0.55f + 0.45f * sh), foam * 0.85f);
                 }
