@@ -48,9 +48,14 @@ Drives the duel page's free camera (`web/accam.js`) with real key, mouse, wheel 
 gamepad (a `navigator.getGamepads` shim), with the game slowed to speed 0.25 meanwhile, and checks what the camera did:
 the take-over without a jump (frozen, the engine's view before and after), every key's direction, the drag's angles,
 the wheel, the ground / ceiling / map-edge limits, F on the first firefight (seed 1001, 98.5 game-s), the controls
-panel, the pad's sticks, triggers, dead zone and buttons (standard and non-standard mapping), the hand-back glide,
-touch (Chrome only). Then it plays to the end at speed 8 with keys, mouse and pad still going and checks the result
-(seed 1001: Blue by KO at ~280.4 game-s) and the result overlay. `--state-at T` writes every object's position and
+panel, following a unit (a click, the orbit, the zoom, N / B, Esc, a unit that is gone, a click with the automatic
+camera), the pad's sticks, triggers, dead zone and buttons, a second device with odd resting axes, two raw
+(non-standard) pad layouts that have to be learnt, the hand-back glide, touch (Chrome only). Then it plays to the end
+at speed 8 with keys, mouse and pad still going (free and follow camera) and checks the result (seed 1001: Blue by KO
+at ~280.4 game-s) and the result overlay; then that the battlefield stays (the engine runs, the objects stand still,
+the camera flies and follows, one result only) and that "Replay this one" reloads the same seed with the camera's
+settings remembered. `--no-storage`: localStorage throws; the same checks, and after the reload the defaults.
+`--no-reload` skips the reload; `--query stay=0` checks the old quit at the result. `--state-at T` writes every object's position and
 shield at game time T to `state.json`; the `--plain` run (no camera, no input) must give the same file (`cmp`).
 Out: numbered PNGs (before/after views), `camtest.json` (each check with its numbers), `console.log`; exit 1 if a
 check failed. Chrome needs nothing (DevTools protocol, as `capture.mjs`); Firefox needs `playwright-core` and its

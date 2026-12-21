@@ -6,11 +6,13 @@
 //   node camtest.mjs --site <built duel dir> --out <dir> [--browser chrome|firefox] [--playwright <dir with
 //        node_modules/playwright-core>] [--browsers <PLAYWRIGHT_BROWSERS_PATH>] [--seed 1001] [--res 1280x720]
 //        [--expect-winner 1] [--expect-seconds 280.4] [--no-end] [--chrome <binary>] [--angle gl-egl]
-//        [--state-at 250] [--plain]
+//        [--state-at 250] [--plain] [--no-storage] [--no-reload]
 //
 // --state-at T: freeze at game time T (in the play-to-the-end part) and write every object's position and shield to
 // state.json. --plain: no camera and no input at all, only the seeks, the state and the end: the reference run to
 // compare state.json with (cmp): the same file = the free camera changed nothing in the game.
+// --no-storage: localStorage throws (a browser that blocks it): everything must work, nothing is remembered.
+// --no-reload: skip the last part ("Replay this one" reloads the page; the camera's settings must come back).
 //
 // chrome: the DevTools protocol, no npm dependencies (as capture.mjs). firefox: playwright-core (--playwright).
 // Out: <out>/NN-<name>.png, camtest.json (every check with its numbers), console.log. Exit 1 if a check failed.
@@ -24,7 +26,7 @@ import { createRequire } from 'node:module';
 const args = {};
 for (let i = 2; i < process.argv.length; i++) {
   const k = process.argv[i].replace(/^--/, '');
-  if (['no-end', 'plain'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
+  if (['no-end', 'plain', 'no-storage', 'no-reload'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
 }
 if (!args.site || !args.out) { console.error('usage: camtest.mjs --site <dir> --out <dir> [options] (see the header)'); process.exit(2); }
 const browser = args.browser || 'chrome';
@@ -53,23 +55,24 @@ const url = 'http://127.0.0.1:' + server.address().port + '/?seed=' + seed + (ar
 
 // Before any page script: the synthetic gamepad (window.__pad: null or {axes, buttons: [0..1], mapping}).
 // The engine is reached as window.Module (a top-level var of the page).
+// window.__pad2: a second device in slot 1 (the same fields plus id).
 const INIT = `
-  window.__pad = null;
+  window.__pad = null; window.__pad2 = null;
   (function () {
-    const get = function () {
-      const p = window.__pad;
-      if (!p) return [null, null, null, null];
-      return [{ id: 'camtest pad', index: 0, connected: true, mapping: p.mapping === undefined ? 'standard' : p.mapping, axes: p.axes,
-                timestamp: performance.now(), buttons: p.buttons.map(function (v) { return { pressed: v > 0.5, touched: v > 0, value: v }; }) }, null, null, null];
+    const make = function (p, index) {
+      return p ? { id: p.id || 'camtest pad', index: index, connected: true, mapping: p.mapping === undefined ? 'standard' : p.mapping, axes: p.axes,
+                   timestamp: performance.now(), buttons: p.buttons.map(function (v) { return { pressed: v > 0.5, touched: v > 0, value: v }; }) } : null;
     };
+    const get = function () { return [make(window.__pad, 0), make(window.__pad2, 1), null, null]; };
+    if (NO_STORAGE) { try { Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { throw new DOMException('denied', 'SecurityError'); } }); } catch (e) { /* stays */ } }
     try { Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, writable: true, value: get }); } catch (e) { /* next */ }
     try { Object.defineProperty(navigator, 'getGamepads', { configurable: true, writable: true, value: get }); } catch (e) { /* the prototype's */ }
-  })();`;
+  })();`.replace('NO_STORAGE', args['no-storage'] ? 'true' : 'false');
 
 // ---- drivers: evaluate(expr), key(type, code), mouse(type, x, y, button), wheel(x, y, dy), shot(file, clip) ------
 const KEYS = { Tab: ['Tab', 9], KeyW: ['w', 87], KeyA: ['a', 65], KeyS: ['s', 83], KeyD: ['d', 68], KeyQ: ['q', 81], KeyE: ['e', 69], KeyF: ['f', 70],
                Space: [' ', 32], ShiftLeft: ['Shift', 16], ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37],
-               ArrowRight: ['ArrowRight', 39], Slash: ['?', 191], KeyP: ['p', 80], Enter: ['Enter', 13] };
+               ArrowRight: ['ArrowRight', 39], Slash: ['?', 191], KeyP: ['p', 80], Enter: ['Enter', 13], KeyN: ['n', 78], KeyB: ['b', 66], Escape: ['Escape', 27] };
 let drv, closeAll = () => {};
 if (browser === 'chrome') {
   const findChrome = () => {
@@ -175,7 +178,11 @@ const frames = (n) => ev('new Promise(function (r) { var n = ' + n + '; (functio
 const cam = async () => JSON.parse(await ev('JSON.stringify(acweb.cam)'));
 const engineCam = async () => JSON.parse(await ev('Module._acweb_camera_get(), JSON.stringify(Module.acwebCam)'));
 const gameTime = () => ev('Module._acweb_gametime()');
-const pad = (axes, buttons, mapping) => ev('window.__pad = ' + JSON.stringify(axes ? { axes, buttons: buttons || new Array(17).fill(0), mapping } : null) + '; 1');
+const pad = (axes, buttons, mapping, id) => ev('window.__pad = ' + JSON.stringify(axes ? { axes, buttons: buttons || new Array(17).fill(0), mapping, id } : null) + '; 1');
+const pad2 = (axes, buttons, mapping, id) => ev('window.__pad2 = ' + JSON.stringify(axes ? { axes, buttons: buttons || new Array(17).fill(0), mapping, id } : null) + '; 1');
+const orbit = async () => JSON.parse(await ev('JSON.stringify(acweb.camApi.orbit())'));
+const unitNow = async (id) => JSON.parse(await ev('Module._acweb_unit(' + id + '), JSON.stringify(Module.acwebUnit)'));
+const chipText = () => ev('document.getElementById("camChip").textContent');
 const btn = (i, v = 1) => { const b = new Array(17).fill(0); b[i] = v; return b; };
 const sub = (a, b) => a.map((x, i) => x - b[i]);
 const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
@@ -284,6 +291,122 @@ if (b.lastFight) {
 } else check('F centres the nearest fight', false, { fights });
 await shot('focus-fight');
 
+// 3c. follow a unit: a click on it, the orbit, the zoom, N / B, Esc (the camera is on the fight: units in view)
+{
+  const list = JSON.parse(await ev('JSON.stringify(acweb.camApi.units())'));
+  const onScreen = list.filter((u) => u[11] && u[8] > 0 && u[6] > 0.08 && u[6] < 0.92 && u[7] > 0.12 && u[7] < 0.88);
+  const px = (u) => [rect.x + u[6] * rect.width, rect.y + u[7] * rect.height];
+  // the most isolated one on the screen, so the click can only mean it
+  const alone = (u) => Math.min(...list.filter((o) => o !== u && o[8] > 0).map((o) => len(sub(px(o), px(u)))), 1e9);
+  onScreen.sort((x, y) => alone(y) - alone(x));
+  const u0 = onScreen[0];
+  check('units are listed with their place on the screen', list.length >= 4 && !!u0 && list.every((u) => typeof u[10] === 'string' && (u[2] === 1 || u[2] === 2)),
+        { units: list.length, bots: list.filter((u) => u[11]).length, onScreen: onScreen.length, names: [...new Set(list.map((u) => u[10]))] });
+  if (u0) {
+    const beforeF = await engineCam();
+    const [ux, uy] = px(u0);
+    await drv.mouse('move', ux, uy); await drv.mouse('down', ux, uy); await sleep(40); await drv.mouse('up', ux, uy);
+    await frames(2);
+    const first = await engineCam();
+    c = await cam();
+    check('a click on a unit follows it', c.mode === 'follow' && c.follow && c.follow.id === u0[0], { clicked: u0.slice(0, 3).concat([u0[10]]), at: [ux, uy], follow: c.follow, chip: await chipText(), button: await ev('document.getElementById("cam").textContent') });
+    check('the follow camera starts from the view it had (no cut)', len(sub(first.slice(0, 3), beforeF.slice(0, 3))) < 0.6, { eyeMovedIn2Frames: len(sub(first.slice(0, 3), beforeF.slice(0, 3))) });
+    await sleep(1300);
+    const track = async () => { const e = await engineCam(), un = await unitNow(c.follow.id), o = await orbit(); const t = [un[0], un[1] + 0.6, un[2]];
+      return { off: len(sub(e.slice(3), t)), dist: len(sub(e.slice(0, 3), t)), eye: e.slice(0, 3), unit: un.slice(0, 3), orbit: o }; };
+    let t1 = await track();
+    check('the view is centred on the unit, at the follow distance', t1.off < 0.6 && t1.dist > 0.8 * t1.orbit.dist && t1.dist < 1.25 * t1.orbit.dist && !t1.orbit.blending, t1);
+    check('the chip names the unit and its team', /Following (Blue|Red) \w+/.test(await chipText()), { chip: await chipText(), html: (await ev('document.getElementById("camChip").innerHTML')).slice(0, 160) });
+    await shot('follow');
+    // drag = orbit: the unit stays in the middle
+    await drv.mouse('move', cx, cy); await drv.mouse('down', cx, cy);
+    for (let i = 1; i <= 10; i++) { await drv.mouse('move', cx + 25 * i, cy + 6 * i); await sleep(16); }
+    await drv.mouse('up', cx + 250, cy + 60);
+    await sleep(400);
+    let t2 = await track();
+    check('drag orbits the unit (it stays centred, the distance stays)', Math.abs(wrap(t2.orbit.yaw - t1.orbit.yaw) - 250 * 0.0026) < 0.08 && t2.off < 0.6 && (await cam()).mode === 'follow',
+          { dYaw: wrap(t2.orbit.yaw - t1.orbit.yaw), want: 0.65, dPitch: t2.orbit.pitch - t1.orbit.pitch, off: t2.off, dist: t2.dist });
+    await shot('follow-orbit');
+    for (let i = 0; i < 4; i++) { await drv.wheel(cx, cy, -100); await sleep(60); }
+    await sleep(300);
+    let t3 = await track();
+    check('wheel up = closer', Math.abs(t3.orbit.dist / t2.orbit.dist - Math.pow(1.15, -4)) < 0.02, { from: t2.orbit.dist, to: t3.orbit.dist });
+    await shot('follow-close');
+    for (let i = 0; i < 9; i++) { await drv.wheel(cx, cy, 100); await sleep(60); }
+    await sleep(300);
+    let t4 = await track();
+    check('wheel down = further', t4.orbit.dist > 1.9 * t3.orbit.dist, { to: t4.orbit.dist });
+    [a, b] = await hold(['KeyW'], 500);
+    const t5 = await track();
+    check('W = closer, D = orbit (keys)', t5.orbit.dist < 0.6 * t4.orbit.dist, { from: t4.orbit.dist, to: t5.orbit.dist });
+    await hold(['KeyD'], 400);
+    const t6 = await track();
+    check('D orbits', wrap(t6.orbit.yaw - t5.orbit.yaw) > 0.4 && t6.off < 0.6, { dYaw: wrap(t6.orbit.yaw - t5.orbit.yaw) });
+    // the unit moves, the camera goes with it (game at speed 2 for a moment)
+    const uA = await unitNow(c.follow.id);
+    await ev('Module._acweb_speed(2), 1'); await sleep(1500); await ev('Module._acweb_speed(0.25), 1'); await sleep(500);
+    const uB = await unitNow(c.follow.id);
+    if (uB) { const t7 = await track(); check('the camera stays on the unit as the game runs', t7.off < 1.0 && t7.dist < 1.3 * t7.orbit.dist, { unitMoved: len(sub(uB.slice(0, 3), uA.slice(0, 3))), off: t7.off, dist: t7.dist }); }
+    // N: the next unit, B: back (bots in order: Blue first, by id; a followed unit that has just died: the first)
+    const botIds = async () => JSON.parse(await ev('JSON.stringify(acweb.camApi.units().filter(function (u) { return u[11]; }).sort(function (x, y) { return x[2] - y[2] || x[0] - y[0]; }).map(function (u) { return u[0]; }))'));
+    await ev('Module._acweb_freeze(1), 1'); await frames(3);          // nobody dies between the list and the keys
+    const order = await botIds();
+    const idA = (await cam()).follow ? (await cam()).follow.id : null;
+    const wantN = order[(order.indexOf(idA) + 1) % order.length];
+    await tap('KeyN'); await sleep(1100);
+    const fN = (await cam()).follow;
+    const tN = fN ? await (async () => { const e = await engineCam(), un = await unitNow(fN.id); return len(sub(e.slice(3), [un[0], un[1] + 0.6, un[2]])); })() : 99;
+    check('N follows the next unit', order.length >= 2 && !!fN && fN.id === wantN && fN.id !== idA && tN < 1.0, { from: idA, to: fN, off: tN, order });
+    await shot('follow-next');
+    await tap('KeyB'); await sleep(300);
+    const wantB = order[(order.indexOf(wantN) - 1 + order.length) % order.length];
+    check('B goes back to the previous one', ((await cam()).follow || {}).id === wantB, { follow: (await cam()).follow, want: wantB });
+    await ev('Module._acweb_freeze(0), 1');
+    await sleep(900);
+    // Esc lets go: the free camera continues from the same view
+    const eA = await engineCam();
+    await ev('Module._acweb_freeze(1), 1'); await frames(3);
+    const eF = await engineCam();
+    await tap('Escape'); await frames(3);
+    const eG = await engineCam();
+    await ev('Module._acweb_freeze(0), 1');
+    c = await cam();
+    const dA = unit(sub(eF.slice(3), eF.slice(0, 3))), dB = unit(sub(eG.slice(3), eG.slice(0, 3)));
+    check('Esc lets go of the unit: free camera, same view', c.mode === 'free' && !c.follow && len(sub(eF.slice(0, 3), eG.slice(0, 3))) < 0.05 && Math.acos(Math.min(1, dot(dA, dB))) < 0.002,
+          { mode: c.mode, eyeMoved: len(sub(eF.slice(0, 3), eG.slice(0, 3))), turnedRad: Math.acos(Math.min(1, dot(dA, dB))), chip: await chipText(), before: eA });
+    [a, b] = await hold(['KeyS'], 400);
+    check('and it flies again (S back)', -dot(sub(b.pos, a.pos), dirOf(a)) > 3, { moved: len(sub(b.pos, a.pos)) });
+    // N from the free camera: the unit nearest the middle of the view
+    await tap('KeyN'); await sleep(200);
+    c = await cam();
+    check('N from the free camera follows a unit in view', c.mode === 'follow' && !!c.follow, { follow: c.follow });
+    // a unit that is gone: the camera lets go by itself
+    await ev('acweb.camApi.follow([999999, 0, 1, 0, 0, 0, 0.5, 0.5, 10, 1, "WingedShooter", 1]), 1'); await sleep(300);
+    c = await cam();
+    check('a followed unit that is gone: back to the free camera', c.mode === 'free' && !c.follow, { mode: c.mode });
+    // from the automatic camera: a click on a unit takes the camera and follows
+    await tap('Tab'); await sleep(1500);
+    const vis = (u) => u[8] > 0 && u[6] > 0.08 && u[6] < 0.92 && u[7] > 0.12 && u[7] < 0.88;
+    let l2 = JSON.parse(await ev('JSON.stringify(acweb.camApi.units())')).filter(vis);
+    if (l2.some((u) => u[11])) l2 = l2.filter((u) => u[11]);            // a bot if the director shows one, else a building
+    if (l2.length) {
+      const [vx, vy] = px(l2[0]);
+      const want = JSON.parse(await ev('JSON.stringify(acweb.camApi.pickAt(' + vx + ',' + vy + '))'));
+      await drv.mouse('move', vx, vy); await drv.mouse('down', vx, vy); await sleep(40); await drv.mouse('up', vx, vy);
+      await sleep(300);
+      c = await cam();
+      check('automatic camera: a click on a unit follows it', c.mode === 'follow' && c.follow && want && c.follow.id === want[0], { follow: c.follow, picked: want && want.slice(0, 3) });
+      await drv.mouse('move', rect.x + 30, rect.y + rect.height - 30); await drv.mouse('down', rect.x + 30, rect.y + rect.height - 30); await sleep(40); await drv.mouse('up', rect.x + 30, rect.y + rect.height - 30);
+      await sleep(900);
+      await tap('Tab'); await sleep(300);
+      check('Tab from following gives the camera back', (await cam()).mode === 'auto' && !(await cam()).follow, { button: await ev('document.getElementById("cam").textContent') });
+    } else check('automatic camera: a click on a unit follows it', false, { reason: 'no unit in the director\'s view' });
+    if ((await cam()).mode !== 'auto') await tap('Tab');
+    await tap('Tab'); await sleep(300);                                   // free again for what follows
+    if (await ev('document.pointerLockElement != null')) { await ev('document.exitPointerLock(), 1'); await sleep(200); }
+  }
+}
+
 // 4. mouse: drag looks; the wheel sets the speed; a click asks for the pointer
 a = await cam();
 await drv.mouse('move', cx, cy); await drv.mouse('down', cx, cy);
@@ -340,12 +463,17 @@ check('? shows the controls, ? again hides them', shown && !(await ev('document.
 await ev('acweb.camApi.setSpeed(22, true), 1');
 await tap('KeyF'); await sleep(1800);        // back from the map's corner
 await ev('acweb.camApi.state.focuses = 1, 1');
+// a device that reports nonsense at rest and no button (some keyboards and mice appear as gamepads) never drives
+await pad2([0.7, -1, 0.4, 0.9, -1, 1], new Array(12).fill(0), '', 'odd device');
+a = await cam(); await sleep(700); b = await cam();
+check('a device with odd resting axes and no button press does not move the camera', len(sub(b.pos, a.pos)) < 0.01 && Math.abs(wrap(b.yaw - a.yaw)) < 1e-6 && b.pad === null, { moved: len(sub(b.pos, a.pos)), pad: b.pad });
 await pad([0, 0, 0, 0]); await sleep(300);
-check('gamepad seen', (await cam()).pad === 'camtest pad', { pad: (await cam()).pad });
+check('an idle pad is not announced until it is used', (await cam()).pad === null, { pad: (await cam()).pad });
 const padHold = async (axes, buttons, ms) => { const p = await cam(); await pad(axes, buttons); await sleep(ms); await pad([0, 0, 0, 0]); await sleep(700); return [p, await cam()]; };
 [a, b] = await padHold([0, -1, 0, 0], null, 600);
 d = sub(b.pos, a.pos);
 check('left stick up flies forward', dot(d, dirOf(a)) > 5 && dot(d, dirOf(a)) / len(d) > 0.97, { moved: len(d) });
+check('gamepad seen once used (standard layout)', b.pad === 'camtest pad' && b.padLayout && b.padLayout.std === true, { pad: b.pad, layout: b.padLayout });
 [a, b] = await padHold([1, 0, 0, 0], null, 600);
 d = sub(b.pos, a.pos);
 check('left stick right strafes right', dot(d, rightOf(a)) > 5 && dot(d, rightOf(a)) / len(d) > 0.97, { moved: len(d) });
@@ -366,11 +494,63 @@ check('LB = slower', Math.abs(b.speed - 22) < 0.01, { speed: b.speed });
 [a, b] = await padHold([0, 0, 0, 0], btn(3), 150);
 check('Y = fight', b.focuses === a.focuses + 1, { focuses: b.focuses });
 await sleep(1200);
-// a non-standard pad (Firefox on Linux: right stick on axes 3/4, triggers on axes 2/5 resting at -1)
-[a, b] = await (async () => { const p = await cam(); await pad([0, 0, 0, 1, 0, 0], null, ''); await sleep(500); await pad([0, 0, 0, 0, 0, 0], null, ''); await sleep(600); return [p, await cam()]; })();
-check('non-standard pad: axis 3 turns, untouched trigger axes (0) do not move it', wrap(b.yaw - a.yaw) > 0.8 && Math.abs(b.pos[1] - a.pos[1]) < 0.05, { dYaw: wrap(b.yaw - a.yaw), dy: b.pos[1] - a.pos[1] });
-[a, b] = await (async () => { const p = await cam(); await pad([0, 0, -1, 0, 0, 1], null, ''); await sleep(500); await pad([0, 0, -1, 0, 0, -1], null, ''); await sleep(600); return [p, await cam()]; })();
-check('non-standard pad: trigger axis 5 goes up', b.pos[1] - a.pos[1] > 4, { up: b.pos[1] - a.pos[1] });
+// X follows the unit in view, RB / LB the next / previous one, B lets go
+[a, b] = await padHold([0, 0, 0, 0], btn(2), 150);
+const padF = b.follow;
+check('X follows a unit', b.mode === 'follow' && !!padF, { follow: padF });
+[a, b] = await padHold([0, 0, 0, 0], btn(5), 150);
+check('RB while following = the next unit (not the speed)', b.follow && padF && b.follow.id !== padF.id && b.speed === a.speed, { follow: b.follow });
+[a, b] = await padHold([0, 0, 0, 0], btn(4), 150);
+check('LB = the previous unit', b.follow && padF && b.follow.id === padF.id, { follow: b.follow });
+let o1 = await orbit();
+await pad([0, 0, 1, 0]); await sleep(400); await pad([0, 0, 0, 0]); await sleep(200);
+let o2 = await orbit();
+check('right stick orbits the followed unit', wrap(o2.yaw - o1.yaw) > 0.6, { dYaw: wrap(o2.yaw - o1.yaw) });
+await pad([0, 0, 0, 0], btn(7)); await sleep(400); await pad([0, 0, 0, 0]); await sleep(200);
+let o3 = await orbit();
+check('right trigger zooms in', o3.dist < 0.75 * o2.dist, { from: o2.dist, to: o3.dist });
+await pad([0, 1, 0, 0]); await sleep(400); await pad([0, 0, 0, 0]); await sleep(200);
+check('left stick down zooms out', (await orbit()).dist > 1.3 * o3.dist, { to: (await orbit()).dist });
+await shot('follow-pad');
+[a, b] = await padHold([0, 0, 0, 0], btn(1), 150);
+check('B lets go (free camera)', b.mode === 'free' && !b.follow, { mode: b.mode });
+await ev('acweb.camApi.setSpeed(22, true), 1');
+await pad(null); await pad2(null); await sleep(200);
+
+// Pads without the standard mapping: conservative. The left stick and the buttons work at once; the other axes
+// only once they have shown what they are (a stick rests at 0, a trigger at -1, and reads 0 until first touched).
+const NS = 'raw pad (xpad layout)';
+const ns = async (axes, ms, buttons) => { await pad(axes, buttons || new Array(11).fill(0), '', NS); await sleep(ms); };
+await ns([0, 0, 0, 0, 0, 0, 0, 0], 200);
+[a] = [await cam()]; await ns([0, -0.9, 0, 0, 0, 0, 0, 0], 500); await ns([0, 0, 0, 0, 0, 0, 0, 0], 600); b = await cam();
+d = sub(b.pos, a.pos);
+check('non-standard pad: the left stick flies at once', dot(d, dirOf(a)) > 4 && b.pad === NS && b.padLayout && b.padLayout.std === false, { moved: len(d), layout: b.padLayout, mapping: b.padMapping });
+a = await cam(); await ns([0, 0, 0, 0.9, 0, 0, 0, 0], 300); await ns([0, 0, 0, 0, 0, 0, 0, 0], 100); b = await cam();
+check('non-standard pad: an axis not yet understood does nothing', Math.abs(wrap(b.yaw - a.yaw)) < 1e-6 && Math.abs(b.pos[1] - a.pos[1]) < 0.05, { dYaw: wrap(b.yaw - a.yaw), layout: b.padLayout });
+// the right stick is wiggled, comes to rest: axes 3 / 4 are a stick
+for (const v of [[0.3, 0.2], [0.6, -0.4], [-0.5, 0.3], [0.2, -0.2]]) await ns([0, 0, 0, v[0], v[1], 0, 0, 0], 90);
+await ns([0, 0, 0, 0, 0, 0, 0, 0], 800);
+a = await cam(); await ns([0, 0, 0, 0.95, 0, 0, 0, 0], 500); await ns([0, 0, 0, 0, 0, 0, 0, 0], 500); b = await cam();
+check('non-standard pad: once moved and rested, axes 3 / 4 are the right stick; untouched trigger axes (0) do not move it',
+      wrap(b.yaw - a.yaw) > 0.7 && Math.abs(b.pos[1] - a.pos[1]) < 0.05 && b.padLayout && String(b.padLayout.look) === '3,4', { dYaw: wrap(b.yaw - a.yaw), dy: b.pos[1] - a.pos[1], layout: b.padLayout });
+a = await cam(); await ns([0, 0, -1, 0, 0, 0.5, 0, 0], 120); await ns([0, 0, -1, 0, 0, 1, 0, 0], 400); await ns([0, 0, -1, 0, 0, -1, 0, 0], 600); b = await cam();
+check('non-standard pad: trigger axis 5 goes up; axis 2 resting at -1 is not a push', b.pos[1] - a.pos[1] > 4, { up: b.pos[1] - a.pos[1], layout: b.padLayout });
+[a] = [await cam()]; await ns([0, 0, -1, 0, 0, -1, 0, 0], 80, btn(0).slice(0, 11)); await ns([0, 0, -1, 0, 0, -1, 0, 0], 300); b = await cam();
+check('non-standard pad: button 0 gives the camera back', a.mode === 'free' && b.mode === 'auto', { mode: b.mode });
+await ns([0, 0, -1, 0, 0, -1, 0, 0], 80, btn(0).slice(0, 11)); await ns([0, 0, -1, 0, 0, -1, 0, 0], 300);
+// another raw layout (Windows DirectInput): triggers on axes 3 / 4 resting at -1 from the start, right stick 2 / 5
+const DI = 'raw pad (DirectInput layout)';
+const di = async (axes, ms, buttons) => { await pad(axes, buttons || new Array(12).fill(0), '', DI); await sleep(ms); };
+await di([0, 0, 0, -1, -1, 0], 60, btn(1).slice(0, 12)); await di([0, 0, 0, -1, -1, 0], 200);
+a = await cam(); await di([0, 0, 0.9, -1, -1, 0], 300); await di([0, 0, 0, -1, -1, 0], 1200); b = await cam();
+check('DirectInput-like pad: nothing is guessed in the first second', Math.abs(wrap(b.yaw - a.yaw)) < 1e-6 && Math.abs(b.pos[1] - a.pos[1]) < 0.05, { dYaw: wrap(b.yaw - a.yaw), dy: b.pos[1] - a.pos[1] });
+a = await cam(); await di([0, 0, 0.9, -1, -1, 0], 400); await di([0, 0, 0, -1, -1, 0], 400); b = await cam();
+const diYaw = wrap(b.yaw - a.yaw);
+a = await cam(); await di([0, 0, 0, -1, 1, 0], 400); await di([0, 0, 0, -1, -1, 0], 500); b = await cam();
+check('DirectInput-like pad: triggers resting at -1 on axes 3 / 4 -> right stick 2 / 5, axis 4 goes up', diYaw > 0.5 && b.pos[1] - a.pos[1] > 4 && String(b.padLayout.look) === '2,5',
+      { dYaw: diYaw, up: b.pos[1] - a.pos[1], layout: b.padLayout });
+await pad(null); await sleep(300);
+check('the pad unplugged: forgotten', (await cam()).pad === null && (await cam()).mode === 'free', { pad: (await cam()).pad, mode: (await cam()).mode });
 await pad([0, 0, 0, 0]); await sleep(200);
 
 // 9. giving the camera back: A on the pad, Tab; the director then glides (no cut) from the free view to its shot
@@ -419,6 +599,21 @@ if (drv.touch && browser === 'chrome') {
   for (let i = 0; i < 2; i++) { await drv.touch('start', [[cx, cy]]); await sleep(40); await drv.touch('end', []); await sleep(90); }
   await sleep(200);
   check('touch: a double-tap takes it', (await cam()).mode === 'free', {});
+  // a tap on a unit follows it (N, then Esc: a free camera with a bot in the middle of the view)
+  await tap('KeyN'); await sleep(1200); await tap('Escape'); await sleep(300);
+  const tl = JSON.parse(await ev('JSON.stringify(acweb.camApi.units())')).filter((u) => u[11] && u[8] > 0 && u[6] > 0.08 && u[6] < 0.92 && u[7] > 0.12 && u[7] < 0.88);
+  if (tl.length) {
+    const tx = rect.x + tl[0][6] * rect.width, ty = rect.y + tl[0][7] * rect.height;
+    const want = JSON.parse(await ev('JSON.stringify(acweb.camApi.pickAt(' + tx + ',' + ty + '))'));
+    await drv.touch('start', [[tx, ty]]); await sleep(50); await drv.touch('end', []);
+    await sleep(500);
+    c = await cam();
+    check('touch: a tap on a unit follows it', c.mode === 'follow' && c.follow && want && c.follow.id === want[0], { follow: c.follow });
+    for (let i = 0; i < 2; i++) { await drv.touch('start', [[rect.x + 40, rect.y + 40]]); await sleep(40); await drv.touch('end', []); await sleep(90); }
+    await sleep(200);
+    check('touch: a double-tap gives the camera back from following', (await cam()).mode === 'auto', {});
+    await tap('Tab'); await sleep(200);
+  } else check('touch: a tap on a unit follows it', false, { reason: 'no bot in view' });
 }
 
 // 11. frame rate, free camera vs director (the same stretch of game can't be had twice in one run: an indication only)
@@ -434,7 +629,7 @@ console.log('  info  fps free ' + fpsFree + ', director ' + fpsAuto);
 }
 
 // 12. play to the end with the free camera flying around (keys, mouse and pad all the way): the same duel
-let end = null, stateFile = null;
+let end = null, stateFile = null, followsAtEnd = 0;
 if (!args['no-end']) {
   if (!plain) await tap('Tab');
   if (args['state-at']) await ev('acweb.frozenAt = null, Module._acweb_freeze_at(' + Number(args['state-at']) + '), 1');
@@ -451,22 +646,93 @@ if (!args['no-end']) {
       await ev('acweb.frozenAt = null, Module._acweb_freeze(0), 1');
     }
     if (plain) { await sleep(250); continue; }
-    const code = ['KeyW', 'KeyD', 'KeyE', 'KeyA', 'KeyS', 'KeyQ', 'KeyF', 'KeyP', 'Enter', 'Space'][k++ % 10];
+    const code = ['KeyW', 'KeyD', 'KeyE', 'KeyA', 'KeyS', 'KeyQ', 'KeyF', 'KeyP', 'Enter', 'Space', 'KeyN', 'KeyD', 'KeyW', 'KeyN', 'KeyB', 'Escape'][k++ % 16];
+    if (code === 'KeyN') followsAtEnd++;
     await drv.key('down', code); await sleep(250); await drv.key('up', code);
     await drv.mouse('move', cx + 100 * Math.sin(k), cy + 60 * Math.cos(k));
     if (k % 7 === 0) { await drv.mouse('down', cx, cy); await drv.mouse('move', cx + 30, cy + 10); await drv.mouse('up', cx + 30, cy + 10); }
   }
   await pad(null);
   await sleep(800);
-  end = JSON.parse(await ev('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, state: acweb.state, mode: (acweb.cam || {}).mode, frames: (acweb.cam || {}).frames })'));
+  end = JSON.parse(await ev('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, state: acweb.state, stayed: !!acweb.stayed, mode: (acweb.cam || {}).mode, frames: (acweb.cam || {}).frames, follows: (acweb.cam || {}).follows })'));
   end.referee = (/CBRESULT.*/.exec(fs.readFileSync(path.join(out, 'console.log'), 'utf8')) || [''])[0];
   const wantW = Number(args['expect-winner'] || 1), wantT = Number(args['expect-seconds'] || 280.4);
   check('the duel ends as without the camera (seed ' + seed + ': team ' + wantW + ' by KO at ~' + wantT + ' game-s)',
-        end.duel && end.duel.winner === wantW && Math.abs(end.gameSeconds - wantT) < 0.06 && (plain || end.frames > 500), end);
+        end.duel && end.duel.winner === wantW && Math.abs(end.gameSeconds - wantT) < 0.06 && (plain || (end.frames > 500 && end.follows > 5)), end);
   const over = JSON.parse(await ev('(function () { var r = document.getElementById("result"), b = document.getElementById("replay"); var q = b && b.getBoundingClientRect();' +
     'return JSON.stringify({ shown: r.classList.contains("shown"), text: r.textContent.slice(0, 60), replayOnTop: !!b && document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2) === b }); })()'));
   check('the result overlay shows and its buttons are clickable', over.shown && over.replayOnTop, over);
   await shot('result');
+
+  // 13. the battlefield stays after the result: the engine draws on with the objects stopped, the camera flies over
+  // it and follows units, the overlay moves out of the way and "Replay this one" still works.
+  const stayed = await ev('!!(Module._acweb_stayed && Module._acweb_stayed())');
+  if (plain || !info.cam) console.log('  info  after the result: state ' + end.state + ', stayed ' + stayed);
+  else if (args.query && /stay=0/.test(args.query)) check('stay=0: the engine quits at the result, as before', end.state === 'exited' && !stayed, { state: end.state });
+  else {
+    let c;
+    check('the engine keeps running after the result', stayed && end.state === 'running' && end.stayed, { state: end.state, stayed });
+    const objsAt = async () => JSON.parse(await ev('Module._acweb_objects(), JSON.stringify(Module.acwebObjects)'));
+    if ((await cam()).mode !== 'auto') await tap('Tab');
+    const o1 = await objsAt(), g1 = await gameTime(), f1 = await ev('new Promise(function (r) { var n = 0, t0 = performance.now(); (function f(t) { n++; if (t - t0 >= 2000) r(n); else requestAnimationFrame(f); })(t0); })');
+    const o2 = await objsAt(), g2 = await gameTime();
+    const same = o1.length === o2.length && o1.every((o, i) => o.id === o2[i].id && o.x === o2[i].x && o.y === o2[i].y && o.z === o2[i].z && o.shield === o2[i].shield);
+    check('after the result the objects stand still (2 s apart: same positions and shields)', same && o1.length > 5, { objects: o1.length, after: o2.length, framesIn2s: f1, clockMoved: g2 - g1 });
+    await ev('document.getElementById("fly").click(), 1'); await sleep(300);
+    c = await cam();
+    check('"Fly over the battlefield" takes the camera; the result shrinks to a strip at the top', c.mode === 'free' && await ev('document.getElementById("result").classList.contains("mini")'), { mode: c.mode });
+    await ev('acweb.camApi.setSpeed(40, true), 1');
+    const s1 = await shot('after-result-fly-1');
+    let [fa, fb] = await hold(['KeyW'], 900);
+    await drv.mouse('move', cx, cy); await drv.mouse('down', cx, cy);
+    for (let i = 1; i <= 10; i++) { await drv.mouse('move', cx + 30 * i, cy); await sleep(16); }
+    await drv.mouse('up', cx + 300, cy); await sleep(300);
+    const eng = await engineCam();
+    fb = await cam();
+    const s2 = await shot('after-result-fly-2');
+    const differ = !fs.readFileSync(path.join(out, s1)).equals(fs.readFileSync(path.join(out, s2)));
+    check('the free camera flies over the final battlefield (the engine draws the new view)', len(sub(fb.pos, fa.pos)) > 15 && len(sub(eng.slice(0, 3), fb.pos)) < 0.5 && Math.abs(wrap(fb.yaw - fa.yaw)) > 0.5 && differ,
+          { moved: len(sub(fb.pos, fa.pos)), turned: wrap(fb.yaw - fa.yaw), pictureChanged: differ, files: [s1, s2] });
+    await tap('KeyN'); await sleep(1200);
+    c = await cam();
+    const un = c.follow ? await unitNow(c.follow.id) : null;
+    const e3 = await engineCam();
+    check('a unit can be followed after the result', c.mode === 'follow' && !!un && len(sub(e3.slice(3), [un[0], un[1] + 0.6, un[2]])) < 0.6, { follow: c.follow });
+    await shot('after-result-follow');
+    await tap('Tab'); await sleep(3000);
+    const e4 = await engineCam(); await sleep(1500); const e5 = await engineCam();
+    const fin = (fs.readFileSync(path.join(out, 'console.log'), 'utf8').match(/DUELCAM.*shot=finale.*/g) || []);
+    check('the director circles the winners after the result (its eye moves; DUELCAM shot=finale)', len(sub(e5.slice(0, 3), e4.slice(0, 3))) > 0.5 && fin.length >= 1 && /why=result/.test(fin[0]),
+          { movedIn1500ms: len(sub(e5.slice(0, 3), e4.slice(0, 3))), cuts: fin.map((l) => l.replace(/^.*DUELCAM /, '')).slice(0, 4), speed: await ev('Module._acweb_gametime && 1') });
+    await shot('after-result-director');
+    await sleep(4500);     // 7 s after the result at the latest: the strip
+    const strip = JSON.parse(await ev('(function () { var r = document.getElementById("result"), q = r.getBoundingClientRect(), b = document.getElementById("replay").getBoundingClientRect(), s = document.getElementById("stage").getBoundingClientRect();' +
+      'return JSON.stringify({ mini: r.classList.contains("mini"), top: q.top - s.top, height: q.height, replayOnTop: document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === document.getElementById("replay") }); })()'));
+    check('the result is a small card at the top with its buttons still clickable', strip.mini && strip.top < 20 && strip.height < 130 && strip.replayOnTop, strip);
+    const lines = fs.readFileSync(path.join(out, 'console.log'), 'utf8');
+    check('one result only (YOU WIN / YOU LOSE and CBRESULT logged once), no exit', (lines.match(/YOU (WIN|LOSE)/g) || []).length === 1 && (lines.match(/msg: CBRESULT/g) || []).length === 1 && !/Exiting with code/.test(lines) && await ev('acweb.state') === 'running',
+          { results: (lines.match(/YOU (WIN|LOSE)/g) || []).length, referee: (lines.match(/msg: CBRESULT/g) || []).length });
+
+    // 14. "Replay this one" reloads the same seed; the camera's settings come back (or, without storage, the defaults)
+    if (!args['no-reload']) {
+      await ev('acweb.camApi.enter(), acweb.camApi.setSpeed(37, true), 1'); await sleep(600);
+      const stored = await ev('(function () { try { return localStorage.getItem("acweb.cam"); } catch (e) { return "blocked: " + e.name; } })()');
+      await ev('window.__old = 1, document.getElementById("replay").click(), 1');
+      await sleep(500);
+      await waitFor('!window.__old && !!(window.acweb && acweb.levelLoaded && window.Module && Module._acweb_gametime && acweb.camApi)', 'the replay to load', 240);
+      const again = JSON.parse(await ev('JSON.stringify({ seed: acweb.seed, result: acweb.result, search: location.search, speed: acweb.cam.speed, helpSeen: acweb.cam.helpSeen, stored: acweb.cam.stored })'));
+      check('"Replay this one" starts the same seed again', again.seed === seed && again.result === null, again);
+      await seekTo(20);
+      await tap('Tab'); await sleep(400);
+      c = await cam();
+      const panel = await ev('document.getElementById("camHelp").classList.contains("shown")');
+      if (args['no-storage']) check('without storage: the camera works, from its defaults (speed 22, the controls panel shows)', c.mode === 'free' && c.speed === 22 && panel && c.stored === false, { stored, speed: c.speed, panel, flag: c.stored });
+      else check('the fly speed and "controls seen" are remembered (speed 37, no panel at the take-over, ? still shows it)', c.mode === 'free' && c.speed === 37 && !panel && c.helpSeen === true, { stored, speed: c.speed, panel });
+      await tap('Slash'); await sleep(200);
+      check('? shows the controls after the reload', await ev('document.getElementById("camHelp").classList.contains("shown")'), {});
+      await shot('replay');
+    }
+  }
 }
 
 const logText = fs.existsSync(path.join(out, 'console.log')) ? fs.readFileSync(path.join(out, 'console.log'), 'utf8') : '';
