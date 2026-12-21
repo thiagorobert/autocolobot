@@ -269,13 +269,18 @@
   // in (the pack loader registers its own dependency only in preRun, so the download may still be running
   // then), show the overlay and release the hold two animation frames later.
   const gate = { preRun: false, data: false, started: false };
+  // Start-up times, ms since the page opened: downloaded (engine + data in), main (the engine starts: it loads the
+  // level inside main()), level (loaded), shown (the overlay is gone). ?stats=1 shows them.
+  acweb.times = {};
+  const mark = function (name) { if (acweb.times[name] === undefined) acweb.times[name] = Math.round(performance.now()); };
   function startGate() {
     if (!gate.preRun || !gate.data || gate.started) return;
     gate.started = true;
+    mark('downloaded');
     progress.wasm = rawWasm; progress.data = Math.max(progress.data, rawData); updateBar();
     showLoading(auto ? 'Loading level…' : 'Starting…',
                 auto ? (duel ? '' : 'Volcano, ') + (VARIANT_LABELS[acweb.variant] || acweb.variant || '') : '', true);
-    requestAnimationFrame(function () { requestAnimationFrame(function () { Module.removeRunDependency('acweb-paint'); }); });
+    requestAnimationFrame(function () { requestAnimationFrame(function () { mark('main'); Module.removeRunDependency('acweb-paint'); }); });
   }
   showLoading(mode === 'play' ? 'Loading Colobot…' : duel ? 'Loading the duel…' : 'Loading the battle…', 'Downloading…');
 
@@ -723,6 +728,7 @@
     onLevelLoaded: function () {
       acweb.levelLoaded = true;
       acweb.levelLoads++;
+      mark('level');
       if (!auto) { hideLoading(); return; }
       const t0 = performance.now();
       let last = t0, n = 0, good = 0;
@@ -733,7 +739,10 @@
         good = dt < 50 ? good + 1 : 0;
         if ((n >= 6 && good >= 3) || now - t0 > 2500) {
           acweb.warmMs = Math.round(now - t0);
+          mark('shown');
           hideLoading();
+          // a phone held upright shows a narrow slice of the battlefield
+          if (phone && window.innerHeight > window.innerWidth * 1.2) showHint('Turn the phone sideways for a wider view', 5000);
           if (duel) { watchFrameTime(); runBench(); }
           return;
         }
@@ -879,6 +888,7 @@
         + 'rung ' + acweb.rung + '/' + (RUNGS.length - 1) + (acweb.auto ? ' auto' : ' fixed') + ' \u00b7 ' + acweb.preset + ' \u00b7 ' + acweb.size
         + ' \u00b7 look ' + acweb.look + ' post ' + acweb.post + ' msaa ' + cur.msaa + ' shadows ' + (cur.shadows ? cur.shadowres : 'off') + '\n'
         + acweb.renderer.replace(/^ANGLE \(|\)$/g, '').slice(0, 60) + ' \u00b7 dpr ' + (window.devicePixelRatio || 1).toFixed(2)
+        + '\nload: ' + ['downloaded', 'main', 'level', 'shown'].map(function (k) { return k + ' ' + ((acweb.times[k] || 0) / 1000).toFixed(1); }).join(', ') + ' s'
         + (acweb.autoQuality.length ? '\n' + acweb.autoQuality.slice(-3).map(function (q) { return q.t + ' s: ' + q.step.slice(0, 44); }).join('\n') : '');
     });
   }

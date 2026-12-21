@@ -62,6 +62,7 @@
 #include "ui/controls/interface.h"
 
 #include <iomanip>
+#include <unordered_map>
 #include <SDL_surface.h>
 #include <SDL_thread.h>
 
@@ -2384,6 +2385,31 @@ bool CEngine::LoadAllTextures()
     return ok;
 }
 
+// Autocolobot: at the end of a pixel's turn in ChangeTextureColor, remember what its value became.
+namespace
+{
+struct AcRecolorNote
+{
+    Uint32* raw;
+    Uint32 rawIn;
+    std::unordered_map<Uint32, Uint32>* memo;
+    bool* memoOn;
+    bool* haveLast;
+    Uint32* lastIn;
+    Uint32* lastOut;
+    ~AcRecolorNote()
+    {
+        if (raw == nullptr) return;
+        *lastIn = rawIn; *lastOut = *raw; *haveLast = true;
+        if (*memoOn)
+        {
+            (*memo)[rawIn] = *raw;
+            if (memo->size() > 16384) *memoOn = false;     // a texture of many colours: no gain from more
+        }
+    }
+};
+}
+
 static bool IsExcludeColor(Math::Point *exclude, int x, int y)
 {
     int i = 0;
@@ -2450,12 +2476,41 @@ bool CEngine::ChangeTextureColor(const std::string& texName,
 
     if (changeColorsNeeded)
     {
+        // Autocolobot (2026-12-21): a pixel's new colour depends only on its old one, so each distinct value is
+        // worked out once (by the stock code below) and reused: a 1024x1024 team texture has a million pixels and,
+        // in the web pack, 256 colours. The duel recolours 10 textures for each of 3 teams at every level load
+        // (1.6 of the 2.4 s a desktop needs to load the level in the browser). Same pixels out as before.
+        SDL_Surface* surf = img.GetData()->surface;
+        const bool raw32 = surf != nullptr && surf->format->BytesPerPixel == 4;
+        std::unordered_map<Uint32, Uint32> memo;
+        bool memoOn = true, haveLast = false;
+        Uint32 lastIn = 0, lastOut = 0;
+
         for (int y = sy; y < ey; y++)
         {
             for (int x = sx; x < ex; x++)
             {
                 if (exclude != nullptr && IsExcludeColor(exclude, x,y) )
                     continue;
+
+                Uint32* raw = raw32 ? reinterpret_cast<Uint32*>(static_cast<Uint8*>(surf->pixels) + y * surf->pitch + x * 4) : nullptr;
+                Uint32 rawIn = 0;
+                if (raw != nullptr)
+                {
+                    rawIn = *raw;
+                    if (haveLast && rawIn == lastIn) { *raw = lastOut; continue; }
+                    if (memoOn)
+                    {
+                        auto found = memo.find(rawIn);
+                        if (found != memo.end())
+                        {
+                            lastIn = rawIn; lastOut = found->second; haveLast = true;
+                            *raw = lastOut;
+                            continue;
+                        }
+                    }
+                }
+                AcRecolorNote note{raw, rawIn, &memo, &memoOn, &haveLast, &lastIn, &lastOut};
 
                 Color color = img.GetPixel(Math::IntPoint(x, y));
 

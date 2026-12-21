@@ -187,7 +187,7 @@ if (mobile) {
 // Before any page script: record every animation frame (time, frozen or not, game time), and (--discover) every
 // file the engine opens.
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
-  window.__cap = { frames: [], opened: {}, seeking: false };
+  window.__cap = { frames: [], opened: {}, openLog: [], seeking: false };
   (function () {
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = function (cb) {
@@ -259,7 +259,7 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
         mod = m; window.__capModule = m;
         if (m && m.preRun && ${args.discover ? 'true' : 'false'}) m.preRun.push(function (mm) {
           const open = mm.FS.open;
-          mm.FS.open = function (p) { if (typeof p === 'string') window.__cap.opened[p] = 1; return open.apply(this, arguments); };
+          mm.FS.open = function (p) { if (typeof p === 'string') { window.__cap.opened[p] = 1; window.__cap.openLog.push([Math.round(performance.now() * 10) / 10, p]); } return open.apply(this, arguments); };
         });
       } });
   })();` });
@@ -393,9 +393,11 @@ if (args['page-shot']) {
   const png = await cdp('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(path.join(out, args['page-shot']), Buffer.from(png.data, 'base64'));
 }
-const end = JSON.parse(await evaluate('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, rtf: acweb.rtf, state: acweb.state, size: acweb.size, scale: acweb.scale, look: acweb.look, post: acweb.post, autoQuality: acweb.autoQuality, preset: acweb.preset, phone: acweb.phone, auto: acweb.auto, bench: acweb.bench })'));
+const end = JSON.parse(await evaluate('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, rtf: acweb.rtf, state: acweb.state, size: acweb.size, scale: acweb.scale, look: acweb.look, post: acweb.post, autoQuality: acweb.autoQuality, preset: acweb.preset, phone: acweb.phone, auto: acweb.auto, rung: acweb.rung, times: acweb.times, warmMs: acweb.warmMs })'));
 if (end.autoQuality && end.autoQuality.length) console.log('capture: auto quality steps: ' + end.autoQuality.map((q) => q.step + ' (at ' + q.frameMs + ' ms)').join('; ') + ' -> ' + end.size);
 if (args.discover) {
+  // every open with its time (ms since the page opened): the gap to the next open is roughly what the file cost to load
+  fs.writeFileSync(args.discover + '.times.json', await evaluate('JSON.stringify(__cap.openLog)'));
   const opened = Object.keys(JSON.parse(await evaluate('JSON.stringify(__cap.opened)'))).filter((p) => p.startsWith('/data/')).map((p) => p.slice(6)).sort();
   fs.writeFileSync(args.discover, opened.join('\n') + '\n');
   console.log('capture: ' + opened.length + ' files opened under /data -> ' + args.discover);
