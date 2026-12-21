@@ -110,6 +110,7 @@ void CDuelCam::Reset()
 {
     m_finale = false;
     m_finaleTeam = 0;
+    m_glideUntil = 0.0f;
     m_units.clear();
     m_nextSample = m_lastSample = 0.0f;
     m_realClock = 0.0f;
@@ -513,7 +514,8 @@ void CDuelCam::Frame(float rTime, float gameTime)
     if (!Wanted(eye, look, m_realClock - m_shotReal0)) return;   // the next sample re-picks
     m_wEye = eye;
     m_wLook = look;
-    bool snap = m_snap || !m_applied;
+    // A shot that starts while the hand-back glide is under way does not cut: the springs carry the view to it.
+    bool snap = (m_snap && m_realClock >= m_glideUntil) || !m_applied;
     m_snap = false;
     if (snap)
     {
@@ -547,6 +549,7 @@ void CDuelCam::GlideFrom(const Math::Vector& eye, const Math::Vector& look)
     m_eyeVel = m_lookVel = Math::Vector(0.0f, 0.0f, 0.0f);
     m_snap = false;
     m_applied = true;
+    m_glideUntil = m_realClock + 1.5f;
 }
 
 std::vector<CDuelCam::Fight> CDuelCam::Fights(const Math::Vector& from) const

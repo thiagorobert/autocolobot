@@ -383,7 +383,17 @@ await shot('focus-fight');
         const mv = [uB[0] - uA[0], uB[2] - uA[2]];
         check('C rides behind the unit: the view turns to its heading', !!un && o.ride && Math.abs(wrap(o.yaw - un[4])) < 0.25 && /Riding behind/.test(await chipText()),
               { orbitYaw: o.yaw, heading: un && un[4], chip: (await chipText()).slice(0, 50) });
-        check('the heading the engine reports is the way the unit drives', Math.abs(wrap(Math.atan2(mv[0], mv[1]) - uB[4])) < 0.35, { movement: Math.atan2(mv[0], mv[1]), heading: uB[4], moved });
+        // the heading against the way it drives, over a short straight stretch (it turns a lot around its base)
+        let straight = null;
+        await ev('Module._acweb_speed(2), 1');
+        for (let i = 0; i < 40 && !straight; i++) {
+            const p = await unitNow(g[0]); await sleep(250); const q = await unitNow(g[0]);
+            if (p && q && Math.hypot(q[0] - p[0], q[2] - p[2]) > 0.7 && Math.abs(wrap(q[4] - p[4])) < 0.08) straight = { movement: Math.atan2(q[0] - p[0], q[2] - p[2]), heading: q[4], moved: Math.hypot(q[0] - p[0], q[2] - p[2]) };
+        }
+        await ev('Module._acweb_speed(0.25), 1');
+        // (a grabber also reverses: the heading is then opposite to the movement)
+        const offH = straight ? Math.abs(wrap(straight.movement - straight.heading)) : null;
+        check('the heading the engine reports is the line the unit drives along', straight && (offH < 0.2 || offH > Math.PI - 0.2), Object.assign({ offRad: offH, chordOverTheTurn: Math.atan2(mv[0], mv[1]) }, straight || {}));
         await shot('follow-ride');
         await tap('KeyC'); await sleep(200);
         check('C again: a free orbit', (await orbit()).ride === false && /Following/.test(await chipText()), {});

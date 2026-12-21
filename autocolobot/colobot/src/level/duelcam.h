@@ -67,6 +67,7 @@ private:
 
     bool m_enabled = false;
     bool m_finale = false;
+    float m_glideUntil = 0.0f;    // real clock: until then a new shot does not cut (the hand-back glide goes on)
     int m_finaleTeam = 0;
     std::map<int, Unit> m_units;
     float m_nextSample = 0.0f;
