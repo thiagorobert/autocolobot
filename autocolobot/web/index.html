@@ -21,6 +21,11 @@
                      look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke (0 = off)
     seed=<n>         duel: the game's random seed, 1..2147483647 (COLOBOT_SEED; default: a new one each visit, shown
                      in the status line and the result; the same seed replays the same duel on any machine)
+    freecam=0        duel: no free / follow camera (web/accam.js; default: Tab, click a unit, gamepad, touch)
+    stay=0           duel: quit the engine at the result, as before (default: the battlefield stays, drawn on with
+                     the objects stopped, so it can be flown over; engine env COLOBOT_STAY=1)
+    input=1          duel: let keyboard / mouse events through to the engine (default: dropped, COLOBOT_INPUT=0)
+    paddebug=1       duel: show what the gamepad reports (id, mapping, axes, buttons, the layout in use)
     intro=<s>        autocam intro flyover, real seconds (battle; default 15; 0 = off)
     step=<s>|auto|off  battle stepping (default 0.0048828125: the native fixed step, every simulation step that many
                      game-s at any frame rate, as a native autocolobot run (its default since phase f; not 0.005: a
@@ -102,6 +107,16 @@
                    border: 1px solid #666; border-radius: 4px; cursor: pointer; }
   #result.win { color: #7e7; } #result.lose { color: #f77; }
   #result.blue { color: #7af; } #result.red { color: #f77; }
+  /* Duel, the battlefield stays after the result: the overlay shrinks to a card in the top right corner, out of the
+     view's way (the camera's chip is top left, hints go under both). */
+  #result.mini { left: auto; right: 10px; top: 8px; transform: none; font-size: 18px; padding: 6px 14px 9px; background: rgba(0, 0, 0, 0.6);
+                 max-width: min(430px, calc(100% - 20px)); box-sizing: border-box; text-align: right; }
+  #result.mini small { font-size: 12px; line-height: 1.3; }
+  #result.mini button { margin-top: 5px; font-size: 13px; padding: 2px 10px; }
+  #result.mini #fly { display: none; }
+  #stage:fullscreen #result.mini { top: 40px; }
+  #stage.over #hint { top: 44px; }
+  @media (max-width: 900px) { #stage.over #camChip { top: auto; bottom: 46px; } #stage.over #hint { top: 110px; } }
   #fsExit { position: absolute; top: 8px; right: 8px; display: none; font: 13px sans-serif; color: #eee;
             background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 4px;
             padding: 3px 9px; cursor: pointer; opacity: 0.55; }
@@ -526,6 +541,8 @@
       // The duel is watch-only: the engine drops keyboard, mouse, gamepad and touch events (accam.js flies the
       // camera through a render-only hook). ?input=1 lets them through, as before (debugging).
       if (duel && params.get('input') !== '1') m.ENV.COLOBOT_INPUT = '0';
+      // The duel's battlefield stays after the result (objects stopped, still drawn): fly over it. ?stay=0: quit.
+      if (duel && params.get('stay') !== '0') m.ENV.COLOBOT_STAY = '1';
       // The look (engine env COLOBOT_LOOK; fs_normal.glsl): 0 = the stock shading, 1 = the duel's lighting.
       acweb.look = params.has('look') ? num('look', 2, 0, 9) : (duel ? (low ? 1 : 2) : 0);
       if (acweb.look) m.ENV.COLOBOT_LOOK = String(acweb.look);
@@ -730,7 +747,11 @@
       canvas: canvas, stage: stage, module: function () { return Module; },
       running: function () { return acweb.state === 'running' && acweb.levelLoaded && !acweb.paused; },
       hint: showHint,
-      onMode: function (m) { camBtn.textContent = m === 'free' ? 'Camera: free' : 'Camera: auto'; },
+      config: { padDebug: params.get('paddebug') === '1' },
+      onMode: function (m) {
+        camBtn.textContent = m === 'free' ? 'Camera: free' : m === 'follow' ? 'Camera: follow' : 'Camera: auto';
+        if (m !== 'auto' && acweb.result) resultEl.classList.add('mini');   // out of the way of the view
+      },
     });
     acweb.cam = cam.state;
     acweb.camApi = cam;
@@ -771,8 +792,19 @@
     const sub = team ? (d.teams[team] || TEAM_NAMES[team]) + ' beat ' + (d.teams[loser] || TEAM_NAMES[loser])
                        + (d.reason ? ': ' + TEAM_NAMES[loser] + ' ' + (how[d.reason] || d.reason) : '')
                      : 'Nobody won';
+    // The battlefield stays (COLOBOT_STAY): offer the flight, and shrink to a strip at the top after a moment.
+    const stayed = !!(Module._acweb_stayed && Module._acweb_stayed());
+    const fly = stayed && acweb.camApi;
+    acweb.stayed = stayed;
     resultEl.innerHTML = head + '<small>' + sub + ' after ' + min + ' game minutes \u00b7 seed ' + acweb.seed + '</small>'
-      + '<button id="again">Watch another duel</button> <button id="replay">Replay this one</button>';
+      + '<button id="again">Watch another duel</button> <button id="replay">Replay this one</button>'
+      + (fly ? ' <button id="fly" title="Tab">Fly over the battlefield</button>' : '');
+    if (stayed) {
+      stage.classList.add('over');
+      if (acweb.cam && acweb.cam.mode !== 'auto') resultEl.classList.add('mini');
+      else setTimeout(function () { resultEl.classList.add('mini'); }, 7000);
+    }
+    if (fly) document.getElementById('fly').addEventListener('click', function () { acweb.camApi.enter(); resultEl.classList.add('mini'); canvas.focus(); });
     const go = function (seed) {
       const p = new URLSearchParams(location.search);
       if (seed) p.set('seed', seed); else p.delete('seed');
@@ -780,7 +812,8 @@
     };
     document.getElementById('again').addEventListener('click', function () { go(null); });
     document.getElementById('replay').addEventListener('click', function () { go(acweb.seed); });
-    setStatus('Duel over: ' + head + ' (' + min + ' game-min, seed ' + acweb.seed + ')');
+    setStatus('Duel over: ' + head + ' (' + min + ' game-min, seed ' + acweb.seed + ')'
+      + (fly ? ' \u00b7 the battlefield stays: Tab flies the camera, a click on a unit follows it' : ''));
   }
 
   // Variants: the picker (battle) and ?variant=<name>. The pack's own variant needs nothing; another one's

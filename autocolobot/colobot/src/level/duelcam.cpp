@@ -64,6 +64,7 @@ const float MAX_SHOT = 11.0f;
 const float ESTABLISH_LEN = 5.0f;
 const float BASE_LEN = 7.0f;
 const float AFTERMATH_LEN = 2.6f;
+const float FINALE_LEN = 13.0f;        // one unit's orbit after the result
 const float CALM_LEN = 2.5f;           // duel -> chase after this long without an enemy near
 const float LOOK_TAU = 0.35f;          // real s
 const float EYE_TAU = 0.55f;
@@ -96,8 +97,8 @@ Math::Vector Flat(Math::Vector v) { v.y = 0.0f; return v; }
 
 const char* CDuelCam::ShotName(int s)
 {
-    static const char* names[] = { "none", "establish", "base", "chase", "duel", "aftermath" };
-    return (s >= 0 && s <= SH_AFTERMATH) ? names[s] : "?";
+    static const char* names[] = { "none", "establish", "base", "chase", "duel", "aftermath", "finale" };
+    return (s >= 0 && s <= SH_FINALE) ? names[s] : "?";
 }
 
 CDuelCam::CDuelCam()
@@ -107,6 +108,8 @@ CDuelCam::CDuelCam()
 
 void CDuelCam::Reset()
 {
+    m_finale = false;
+    m_finaleTeam = 0;
     m_units.clear();
     m_nextSample = m_lastSample = 0.0f;
     m_realClock = 0.0f;
@@ -233,9 +236,45 @@ void CDuelCam::StartShot(int shot, int subj, const char* why, float gameTime)
     GetLogger()->Info("DUELCAM t=%.1f shot=%s subj=%d opp=%d why=%s\n", gameTime, ShotName(shot), subj, m_opp, why);
 }
 
+void CDuelCam::Finale(int team)
+{
+    if (!m_enabled || m_finale) return;
+    m_finale = true;
+    m_finaleTeam = team;
+    m_nextSample = 0.0f;   // choose at the next step
+}
+
 void CDuelCam::Choose(float gameTime)
 {
     float age = m_realClock - m_shotReal0;
+    if (m_finale)
+    {
+        // The winners, one after the other: the bots (shooters first), then their buildings; the losers' if none.
+        bool onOne = m_shot == SH_FINALE && m_units.find(m_subj) != m_units.end();
+        if (onOne && age < FINALE_LEN) return;
+        std::vector<int> ids;
+        for (int pass = 0; pass < 3 && ids.empty(); pass++)
+            for (int kind = 0; kind <= 3; kind++)
+                for (const auto& it : m_units)
+                    if (it.second.kind == kind && (pass == 2 || it.second.team == m_finaleTeam) && (pass >= 1 || kind <= 2))
+                        ids.push_back(it.first);
+        if (ids.empty()) return;
+        if (m_shot != SH_FINALE)
+        {
+            // first the unit in shot, if it is a winner (no cut: the springs carry the view onto the orbit)
+            auto cur = m_units.find(m_subj);
+            int first = (cur != m_units.end() && cur->second.team == m_finaleTeam) ? m_subj : ids[0];
+            bool glide = m_applied;
+            StartShot(SH_FINALE, first, "result", gameTime);
+            if (glide) m_snap = false;
+            return;
+        }
+        if (onOne && ids.size() == 1 && ids[0] == m_subj) return;   // the only one left: keep circling
+        size_t i = 0;
+        while (i < ids.size() && ids[i] != m_subj) i++;
+        StartShot(SH_FINALE, ids[(i + 1) % ids.size()], "next", gameTime);
+        return;
+    }
     if (m_shot == SH_NONE)
     {
         StartShot(SH_ESTABLISH, -1, "start", gameTime);
@@ -367,6 +406,13 @@ bool CDuelCam::Wanted(Math::Vector& eye, Math::Vector& look, float realAge)
     const Unit& u = it->second;
     m_subjPos = u.pos;
     Math::Vector toCentre = Flat(Math::Vector(0.0f, 0.0f, 0.0f) - u.pos);
+    if (m_shot == SH_FINALE)
+    {
+        // a slow circle around a winner, starting on the river side
+        float dist = (u.kind == 3 ? 30.0f : (u.kind == 1 ? 14.0f : 11.0f)) * M;
+        orbit(u.pos + up * ((u.kind == 3 ? 2.0f : 1.2f) * M), dist, atan2f(toCentre.z, toCentre.x) + m_side * (25.0f + 9.0f * realAge) * DEG, 16.0f * DEG);
+        return true;
+    }
     if (m_shot == SH_BASE)
     {
         // from the river side, orbiting slowly

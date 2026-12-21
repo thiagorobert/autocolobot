@@ -28,13 +28,16 @@ public:
     void Frame(float rTime, float gameTime);
     //! The free camera hands the view back (web/accam.js): glide from that view to the current shot, no snap.
     void GlideFrom(const Math::Vector& eye, const Math::Vector& look);
+    //! The battle is decided and the world stays (web, COLOBOT_STAY): from now on slow orbits around the winning
+    //! team's units, one after the other (the first glides from the current view).
+    void Finale(int team);
     //! The fights for the free camera's "focus" key, nearest to \a from first: x, y, z (the middle of a pair of
     //! enemies in range of each other), their distance apart, heat. Without a fight: the director's best subject.
     struct Fight { Math::Vector pos; float size; float heat; };
     std::vector<Fight> Fights(const Math::Vector& from) const;
 
 private:
-    enum Shot { SH_NONE = 0, SH_ESTABLISH, SH_BASE, SH_CHASE, SH_DUEL, SH_AFTERMATH };
+    enum Shot { SH_NONE = 0, SH_ESTABLISH, SH_BASE, SH_CHASE, SH_DUEL, SH_AFTERMATH, SH_FINALE };
     static const char* ShotName(int s);
 
     struct Unit
@@ -63,6 +66,8 @@ private:
     Math::Vector ClearBack(const Math::Vector& subj, const Math::Vector& back, float dist, float lateral, float height);
 
     bool m_enabled = false;
+    bool m_finale = false;
+    int m_finaleTeam = 0;
     std::map<int, Unit> m_units;
     float m_nextSample = 0.0f;
     float m_lastSample = 0.0f;
