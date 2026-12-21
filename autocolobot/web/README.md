@@ -165,7 +165,7 @@ Page parameters (all optional; the full list is at the top of `index.html`):
 resolution), `maxpx=<n>`, `shadows=0|1`, `shadowres=<n>`, `msaa=<n>`, `particles=<f>`, `scale=<f>` (render scale),
 `log=0|1`, `loglevel=...`.
 `quality=auto` (default) picks the low preset (about 640x360, no shadows, no MSAA, half the
-particles) when WebGL runs on a software renderer (SwiftShader, llvmpipe), i.e. without a GPU, and the phone
+cosmetic particles drawn) when WebGL runs on a software renderer (SwiftShader, llvmpipe), i.e. without a GPU, and the phone
 preset (at most 1.0 megapixel) on a phone or tablet.
 
 - The page passes the engine its command line in `Module.arguments` (battle: `--runscene missions303
@@ -267,9 +267,17 @@ with `?variant=` (only their `data.sav` differs).
   (it also shows at the take-over, and fades). Mouse: drag to look, a click captures the pointer (Esc frees it), the
   wheel sets the fly speed (3-240 m/s, 22 at first). Gamepad (the browser's Gamepad API, polled every frame): left
   stick fly, right stick look, LT / RT down / up, A toggle, Y fight, LB / RB speed, Start the panel; radial dead zone
-  0.18. Touch: one finger looks, two fingers dragged fly, a double-tap toggles. The eye stays 1.6 m above the ground and the water,
-  under 220 m and 6 m inside the terrain's edge (a view taken over beyond a limit is not snapped back). The camera
-  moves in real time, whatever the game's speed. `?freecam=0`: none.
+  0.18. Touch: one finger looks, two fingers dragged fly, a pinch flies forward / back (following: closer / further),
+  a double-tap toggles; a touch-only device gets a controls panel with the finger gestures only. The eye stays 1.6 m
+  above the ground and the water, under 220 m and 6 m inside the terrain's edge (a view taken over beyond a limit is
+  not snapped back, but one above the ceiling sinks to it). The camera moves in real time, whatever the game's speed.
+  `?freecam=0`: none.
+  Flying high (2026-12-21): the free / follow camera sees 1300 m (`acweb_deepview`, eased; `?view=<m>`; the director's
+  shots see 600 m, and the map is 800 m square), and below the horizon the sky pass paints a sea around the map's rim
+  (`fs_post_sky.glsl`: the lakes' colour, haze and fog range). On the slow quality rungs it is bounded: 600 m from
+  rung 3 down and without a GPU (1300 m from a corner at the ceiling = 1290 draw calls instead of 830), and under 72 m
+  and 30 m inside the rim where the stock sky is drawn (look 1 or no post-processing: rungs 5-7, no GPU), which from
+  above is a disc of cloud in a void.
   **Follow a unit** (2026-12-21): a click or a tap on a bot or a building (also with the automatic camera), **N** (the
   unit nearest the middle of the view; again: the next bot, **B** the previous one; Blue first, by id) or the pad's X
   (then LB / RB, d-pad left / right). The camera glides onto an orbit around the unit and stays on it: look input
@@ -297,7 +305,8 @@ with `?variant=` (only their `data.sav` differs).
   (`?input=1` lets them through, as before). The free camera is the capture harness's pinned script camera
   (`acweb_camera`), render-only; its engine queries are `acweb_camera_get`, `acweb_ground`, `acweb_raydist`,
   `acweb_bounds`, `acweb_fights`, `acweb_camera_handback`, `acweb_units` (each unit with its place on the screen),
-  `acweb_unit(id)`, `acweb_stayed`. Test: `capture/camtest.mjs` (capture/README.md).
+  `acweb_unit(id)`, `acweb_stayed`, `acweb_deepview`. Tests: `capture/camtest.mjs` (desktop window, every input) and
+  `capture/phonecam.mjs` (phone-sized window: layout, touch, the ladder; `--sweep`: pictures from a list of poses).
 - **Look** (duel defaults; the battle and play pages and the native game keep the stock look):
   - `?look=1` (`COLOBOT_LOOK`, `fs_normal.glsl`): hemisphere ambient, warm key light / cool shadows, the scene's negative
     lights no longer black out slopes, highlights and rim light on objects, softer shadows, grass less neon, water with
@@ -319,9 +328,13 @@ with `?variant=` (only their `data.sav` differs).
     (`graphics/engine/look.h`); `Module.ccall('acweb_look', null, ['string', 'number'], [name, value])` at run time.
   - `quality=auto` (duel) moves along a ladder of rungs by the measured frame rate (`RUNGS` in `index.html`; one
     reading per second of frames). A rung is a full set of settings: 0 everything → 1 resolution 75 %, FXAA only (no
-    MSAA) → 2 no ambient occlusion / depth of field, shadow map 1024 → 3 resolution 60 %, fewer particles → 4
+    MSAA) → 2 no ambient occlusion / depth of field, shadow map 1024 → 3 resolution 60 %, fewer particles drawn → 4
     resolution 50 %, no FXAA / bloom → 5 look 1 → 6 resolution 40 %, no shadows, no post-processing, no effect
     lights → 7 resolution 30 %. Low preset (no GPU): resolution 100 / 75 / 60 / 50 %.
+    `particles` is the share of the cosmetic particles **drawn** (`CEngine::SetParticleDraw`, 2026-12-21), not the
+    engine's particle density: the density sets how many particles are made, each with draws from the game's random
+    stream, so lowering it played a different duel on the same seed (seed 1001: Red by KO at 291 s instead of Blue
+    at 280.4 s). The page never changes the density now; every rung plays the same duel.
     Down: two readings in a row under 40 fps (30 on the low preset), or one reading under 20 fps (then two rungs at
     once, three under 10 fps). Up: five readings in a row at 54 fps or more; a rung that had to be left is tried
     again only after 20 s, then 60 s, 3 min. A step down that only cut pixels and gained under 5 % is taken back

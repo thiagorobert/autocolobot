@@ -84,7 +84,12 @@ void main()
         vec2 q = p + w * 0.7f;
         float shape = Fbm(q);
         float dens = shape + (Fbm3(q * 3.3f + vec2(11.0f, 5.0f)) - 0.5f) * 0.22f;
-        float cover = smoothstep(0.53f, 0.60f, dens) * smoothstep(0.0f, 0.07f, h);
+        // Looking up (the free camera, 2026-12-21): overhead the cloud plane is close, and the shapes above were
+        // soft blobs a screen wide. Finer billows and a crisper edge there; nothing changes below ~17 degrees.
+        float up = smoothstep(0.30f, 0.75f, h);
+        if (up > 0.0f)
+            dens += ((Fbm3(q * 8.7f + vec2(4.0f, 13.0f)) - 0.5f) * 0.12f + (Fbm3(q * 23.0f - vec2(7.0f, 2.0f)) - 0.5f) * 0.06f) * up;
+        float cover = smoothstep(0.53f, 0.60f - 0.035f * up, dens) * smoothstep(0.0f, 0.07f, h);
         float thick = smoothstep(0.55f, 0.78f, dens);
         // lit from the sun's side: thinner towards the sun = bright, the cloud's own bulk in the way = grey
         float toSun = Fbm(q + sun.xz * 0.16f);

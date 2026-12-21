@@ -51,6 +51,28 @@ Engine hooks it uses (web exports, render only; `level/robotmain.cpp`): `_acweb_
 time, then `Module.onShotFreeze(t)`), `_acweb_freeze(0|1)`, `_acweb_camera(pin, ex, ey, ez, lx, ly, lz)` (metres),
 `_acweb_objects()` (sets `Module.acwebObjects`), `_acweb_gametime()`, `_acweb_speed(f)`.
 
+## Phone window and camera sweeps (`phonecam.mjs`)
+
+```bash
+$NODE autocolobot/web/capture/phonecam.mjs --site $BUILD_DIR/duel --out <dir>                         # Pixel 8a upright
+$NODE autocolobot/web/capture/phonecam.mjs --site $BUILD_DIR/duel --out <dir> --mobile 915x412@2.625   # sideways
+$NODE autocolobot/web/capture/phonecam.mjs --site $BUILD_DIR/duel --out <dir> --desktop 1600x900 --query quality=high --sweep poses.json
+```
+
+The duel page in a phone-sized Chrome window (touch, a phone's user agent; `?stats=1` unless `--query`). Checks: the
+phone preset and start rung; every overlay inside the window and none over another (bar, stats box, hint, the
+camera's chip and controls panel, the result card), at the start, with the free camera, following, at the result;
+the touch camera (double-tap, one finger, two fingers dragged, pinch, a tap on a unit); the ladder going down when
+the page's thread is slowed 20x (DevTools) and back up after; the duel to its result with the camera in use.
+26 checks; exit 1 if one fails. `--no-ladder`, `--no-end` skip those parts.
+`--sweep poses.json` instead flies the free (or follow) camera through a list of poses with the game frozen at each
+pose's time and saves one picture per pose (to look for holes, seams and pops where the director never goes);
+the pose goes through `accam.js`, so the camera's limits apply. `sweep.json` has where the camera really was and a
+33 x 33 grid of ground heights (to place poses). `--desktop WxH`: a desktop window instead of the phone.
+
+`capture.mjs --pin ex,ey,ez,lx,ly,lz --view 1300 --gl-stats` times one free-camera view (`--view`: how far it sees,
+metres); `--cpu-throttle N --throttle-late` slows the page's thread only once the level has loaded.
+
 ## Free camera test (`camtest.mjs`)
 
 ```bash

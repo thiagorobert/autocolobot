@@ -198,12 +198,13 @@ async function sweep(spec) {
     }
     if ((await cam()).mode === 'auto') { await ev('acweb.camApi.enter(), acweb.camApi.hideHelp(true), 1'); await frames(3); }
     if (p.follow) {
-      const id = await ev(`(function () { const u = acweb.camApi.units().filter(function (u) { return u[1] === ${p.follow.team} && (${p.follow.type || 0} === 0 || u[2] === ${p.follow.type || 0}); })[0];
+      const id = await ev(`(function () { const u = acweb.camApi.units().filter(function (u) { return u[2] === ${p.follow.team} && (${p.follow.type || 0} === 0 || u[1] === ${p.follow.type || 0}) && (${p.follow.mobile ? 1 : 0} === 0 || u[11]); })[0];
         if (!u) return -1; acweb.camApi.follow(u); return u[0]; })()`);
       if (id < 0) { res.push({ name: p.name, skipped: 'no such unit' }); await ev('acweb.camApi.toFree(), 1'); continue; }
       await sleep(1300);
       if (p.dist) await ev('acweb.cam.followDist = ' + p.dist + ', 1');
-      await sleep(500);
+      if (p.ride) await ev('acweb.camApi.ride(), 1');
+      await sleep(900);
     } else {
       if ((await cam()).mode === 'follow') { await ev('acweb.camApi.toFree(), 1'); await frames(2); }
       const x = p.fx !== undefined ? p.fx * bounds : p.x, z = p.fz !== undefined ? p.fz * bounds : p.z;
