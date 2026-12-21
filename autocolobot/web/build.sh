@@ -31,6 +31,7 @@
 #   BUILD_TYPE CMake build type (default Release)
 #   STAGE_ALL  1 = stage the whole data dir instead of the manifest subset (to find missing files)
 #   OPT_TEXTURES  0 = leave the duel pack's textures as they are (default 1: opt_textures.py, needs Pillow)
+#   ONE_FONT   0 = the duel pack keeps the bold, italic and mono font faces (default 1: the regular face stands in)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -213,6 +214,14 @@ build_duel_data() {
   install_duel "$DUEL_VARIANT" "$data"
   # The big opaque textures as 256-colour PNGs: ~2.9 MB less on the wire (OPT_TEXTURES=0: as they are).
   [ "${OPT_TEXTURES:-1}" = 0 ] || python3 "$HERE/opt_textures.py" "$data"
+  # Fonts: the engine opens all its faces at start-up, but the duel has no interface (the page's own HTML shows the
+  # names and the result). The regular face stands in for bold, italic and the two mono ones: five equal files
+  # side by side in the pack cost the wire one (brotli), ~0.9 MB less. ONE_FONT=0: the real faces.
+  if [ "${ONE_FONT:-1}" != 0 ]; then
+    for f in dvu_sans_bold dvu_sans_italic dvu_sans_mono dvu_sans_mono_bold; do
+      [ -f "$data/fonts/$f.ttf" ] && cp "$data/fonts/dvu_sans.ttf" "$data/fonts/$f.ttf"
+    done
+  fi
   echo "   staged: $(find "$data" -type f | wc -l) files, $(du -sh "$data" | cut -f1)"
   local b=$BUILD_DIR/pack-duel
   rm -rf "$b/variants"; mkdir -p "$b/variants"
