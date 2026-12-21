@@ -122,5 +122,8 @@ void main()
         c = mix(hor, vec3(0.52f, 0.57f, 0.64f), smoothstep(0.0f, -0.3f, h));
 
     c += vec3(3.0f, 2.8f, 2.4f) * smoothstep(0.99935f, 0.9997f, s);
-    out_FragColor = vec4(min(c, vec3(1.0f)), 1.0f);
+    // (w = 1: the target is R11F_G11F_B10F, whose blue has 32 steps from 0.5 to 1.0: half a step of noise against bands)
+    if (uni_Fog.w > 0.5f)
+        c *= 1.0f + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898f, 78.233f))) * 43758.5453f) - 0.5f) * vec3(0.0156f, 0.0156f, 0.0312f);
+    out_FragColor = vec4(min(c, vec3(max(uni_Fog.z, 1.0f))), 1.0f);     // (z = the brightest value the target holds)
 }

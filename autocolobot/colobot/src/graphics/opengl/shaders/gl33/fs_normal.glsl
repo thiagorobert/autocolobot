@@ -94,10 +94,18 @@ const vec3 LOOK_SHADOW_TINT = vec3(0.74, 0.84, 1.06);    // shadows lean blue
 
 out vec4 out_FragColor;
 
+// HDR (2026-12-21): the brightest value the scene target holds (uni_LookEnv.z: 1 = RGBA8, as stock; more = a float
+// target, where light above white is kept for the bloom and the tone curve of fs_post_final.glsl)
+#if LOOK_MAX >= 2
+#define LOOK_WHITE max(uni_LookEnv.z, 1.0f)
+#else
+#define LOOK_WHITE 1.0f
+#endif
+
 #if LOOK_MAX >= 2
 // ---- Autocolobot look 2 (2026-12-20; uni_Look.x >= 2): procedural terrain detail, shoreline, water, physically
 // based object shading with sky reflections. Distances are engine units (4 units = 1 m).
-uniform vec4 uni_LookEnv;   // x = water level, y = 1 when the level has water
+uniform vec4 uni_LookEnv;   // x = water level, y = 1 when the level has water, z = the target's white (see LOOK_WHITE), w = 1: dither (R11F_G11F_B10F)
 uniform vec4 uni_LookSun;   // xyz = direction to the sun (world)
 uniform highp sampler2D uni_LookDepth;   // the opaque world's depth (CDevice::LookDepthPass), on unit 3
 uniform vec4 uni_LookDepthP;            // x = 1/near (0 = no depth texture), y = 1/far, zw = 1/size
@@ -452,7 +460,7 @@ void main()
         }
 #endif
 
-        color = vec4(min(vec3(1.0f), result.rgb), 1.0f);
+        color = vec4(min(vec3(LOOK_WHITE), result.rgb), 1.0f);
     }
 #endif
 
@@ -583,10 +591,11 @@ void main()
         float rays = pow(abs(sin(ang * 5.0f + 1.3f)), 10.0f) * 0.6f + pow(abs(sin(ang * 3.0f + 0.4f)), 6.0f) * 0.4f;
         float core = exp(-r * r * 9.0f) * 1.8f + exp(-r * 4.5f) * rays * 0.9f;
         float lying = uni_Look.z;      // 1: the ring lying on the ground (no flash); 0: the camera-facing flash, a fainter ring
-        vec3 c = vec3(1.0f, 0.80f, 0.52f) * ring * mix(0.40f, 1.0f, lying) + vec3(1.0f, 0.93f, 0.80f) * core * fl * fl * (1.0f - lying);
+        float hdr = step(1.5f, LOOK_WHITE);     // HDR: the flash is brighter than white (it blooms and rolls off)
+        vec3 c = vec3(1.0f, 0.80f, 0.52f) * ring * mix(0.40f, 1.0f, lying) * (1.0f + 0.3f * hdr) + vec3(1.0f, 0.93f, 0.80f) * core * fl * fl * (1.0f - lying) * (1.0f + 2.0f * hdr);
         c *= 1.0f - smoothstep(0.88f, 1.0f, r);
         if (uni_LookDepthP.x > 0.0f) c *= clamp((LSceneZ() - data.Distance) * mix(0.25f, 1.2f, lying), 0.0f, 1.0f);
-        color = vec4(min(c, vec3(1.0f)), 1.0f);
+        color = vec4(min(c, vec3(LOOK_WHITE)), 1.0f);
     }
     if (uni_Look.x > 1.5f && kind == 6)
     {
@@ -614,7 +623,8 @@ void main()
         if (uni_LookEnv.y > 0.5f && deep > 1.5f)
             sunk = exp(-(deep - 1.5f) * vec3(0.45f, 0.28f, 0.24f));
         // (mix mode 1: sprites added to the scene, black = nothing; 2: sprites that darken it, white = nothing)
-        if (uni_TextureMixMode == 1) color.rgb *= soft * sunk;
+        // (HDR: fire, shots and sparks are light sources: half as bright again, so they glow and layers of them go to white)
+        if (uni_TextureMixMode == 1) color.rgb *= soft * sunk * (LOOK_WHITE > 1.5f ? 1.5f : 1.0f);
         else if (uni_TextureMixMode == 2) color.rgb = mix(vec3(1.0f), color.rgb, soft * sunk.g);
         else color.a *= soft * sunk.g;
     }
@@ -625,6 +635,16 @@ void main()
         if(color.a < uni_AlphaReference)
             discard;
     }
+
+#if LOOK_MAX >= 2
+    if (uni_LookEnv.w > 0.5f)
+    {
+        // HDR in R11F_G11F_B10F: 6 bits of mantissa for red and green, 5 for blue (32 steps from 0.5 to 1.0), which
+        // bands on a smooth blue surface or the water. Half a step of noise per channel, relative to the value.
+        float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898f, 78.233f))) * 43758.5453f) - 0.5f;
+        color.rgb *= 1.0f + n * vec3(0.0156f, 0.0156f, 0.0312f);
+    }
+#endif
 
     out_FragColor = color;
 }

@@ -18,7 +18,8 @@
                      tracers, ambient occlusion, soft particles, depth of field (duel default; the last three need post >= 1)
     post=0|1|2       post-processing: 0 off (battle, play and the low preset), 1 grade + vignette, 2 + FXAA and bloom (duel)
     lk=name:value,.. look knobs (graphics/engine/look.h): bloom, bloomthreshold, fxaa, contrast, saturation, vignette, splittone;
-                     look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke (0 = off)
+                     look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke (0 = off);
+                     hdr (0 = RGBA8 scene, 1 = R11F_G11F_B10F, 2 = RGBA16F), exposure, shoulder (the tone curve)
     seed=<n>         duel: the game's random seed, 1..2147483647 (COLOBOT_SEED; default: a new one each visit, shown
                      in the status line and the result; the same seed replays the same duel on any machine)
     view=<m>         duel: how far the free / follow camera sees, metres (default 1300: the whole map from a corner;
@@ -352,8 +353,8 @@
   // anti-aliasing), then the extra full-screen passes (each one is a framebuffer switch, which a phone's tiled GPU
   // pays for), then more pixels, then the look itself. The low preset (no GPU) only has resolution to give: its
   // shader is compiled without look 2 and lights per vertex.
-  const rungBase = low ? { msaa: 1, shadows: 0, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: 0, look: duel ? 1 : 0, fxlights: 1, particles: 0.5 }
-                       : { msaa: 2, shadows: 1, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: duel ? 2 : 0, look: duel ? 2 : 0, fxlights: 1, particles: 1 };
+  const rungBase = low ? { msaa: 1, shadows: 0, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: 0, look: duel ? 1 : 0, fxlights: 1, particles: 0.5, hdr: 0 }
+                       : { msaa: 2, shadows: 1, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: duel ? 2 : 0, look: duel ? 2 : 0, fxlights: 1, particles: 1, hdr: !duel ? 0 : phone ? 1 : 2 };
   const rung = function (name, scale, over) { return Object.assign({ name: name, scale: scale }, rungBase, over || {}); };
   const RUNGS = !duel ? [rung('fixed', 1)] : low ? [
     rung('low', 1), rung('low, resolution 75%', 0.75), rung('low, resolution 60%', 0.6), rung('low, resolution 50%', 0.5),
@@ -373,7 +374,7 @@
   // What the URL sets stays as set.
   const pin = { scale: params.has('scale'), msaa: params.has('msaa'), shadows: params.has('shadows'), shadowres: params.has('shadowres'),
                 particles: params.has('particles'), post: params.has('post') || !!lkHas('post'), look: params.has('look'),
-                ao: !!lkHas('ao'), dof: !!lkHas('dof'), fxlights: !!lkHas('fxlights') };
+                ao: !!lkHas('ao'), dof: !!lkHas('dof'), fxlights: !!lkHas('fxlights'), hdr: !!lkHas('hdr') };
   const startRung = params.has('rung') ? Math.round(num('rung', 0, 0, RUNGS.length - 1)) : Math.min(RUNGS.length - 1, phone && duel ? PHONE_RUNG : 0);
   acweb.rung = startRung;
   // The settings in use: the start rung's, with the URL's on top.
@@ -385,7 +386,7 @@
   if (pin.particles) cur.particles = num('particles', 1, 0, 1);
   if (pin.look) cur.look = num('look', 2, 0, 9);
   if (pin.post) cur.post = params.has('post') ? num('post', 2, 0, 2) : lkNum('post', 2);
-  for (const k of ['ao', 'dof', 'fxlights']) if (pin[k]) cur[k] = lkNum(k, 1);
+  for (const k of ['ao', 'dof', 'fxlights', 'hdr']) if (pin[k]) cur[k] = lkNum(k, 1);
 
   // Resolution: fixed (?res=WxH) or the canvas's CSS size x devicePixelRatio, capped at maxpx pixels.
   const fixedRes = /^\d+x\d+$/.test(params.get('res') || '') ? params.get('res').split('x').map(Number) : null;
@@ -663,6 +664,11 @@
       // (SwiftShader, 640x360, 12 cores: 5 fps with all of it, 30 with this).
       const knobs = ['post=' + acweb.post, 'shadermax=' + Math.min(acweb.look, 2), 'lite=' + (low ? 1 : 0)];
       for (const k of ['ao', 'dof', 'fxlights']) if (cur[k] !== 1 && !pin[k]) knobs.push(k + '=' + cur[k]);
+      // HDR (look knob "hdr"; look 2 with post-processing only): the scene is drawn into a float target, so light
+      // above white survives to the bloom and the tone curve. 2 = RGBA16F (desktop), 1 = R11F_G11F_B10F (the phone
+      // preset: RGBA8's 4 bytes per pixel, so the same memory traffic on a tiled GPU), 0 = RGBA8 as before. A device
+      // without EXT_color_buffer_float falls back by itself.
+      if (cur.hdr && !pin.hdr) knobs.push('hdr=' + cur.hdr);
       for (const kv of (params.get('lk') || '').split(',')) {
         const m2 = /^([a-z]+):(-?[\d.]+)$/.exec(kv);
         if (m2) knobs.push(m2[1] + '=' + m2[2]);
@@ -807,12 +813,12 @@
   function applySettings(want, force) {
     const look = function (name, value) { if (Module._acweb_look) Module.ccall('acweb_look', null, ['string', 'number'], [name, value]); };
     const setting = function (name, value) { if (Module._acweb_setting) Module.ccall('acweb_setting', null, ['string', 'number'], [name, value]); };
-    for (const k of ['msaa', 'shadowres', 'shadows', 'particles', 'ao', 'dof', 'fxlights', 'look', 'post', 'scale']) {
+    for (const k of ['msaa', 'shadowres', 'shadows', 'particles', 'ao', 'dof', 'fxlights', 'hdr', 'look', 'post', 'scale']) {
       if (want[k] === undefined || want[k] === cur[k] || (pin[k] && !force)) continue;
       cur[k] = want[k];
       if (k === 'scale') { acweb.scale = cur.scale; onResize(); }
       else if (k === 'look' || k === 'post') { acweb[k] = cur[k]; look(k, cur[k]); }
-      else if (k === 'ao' || k === 'dof' || k === 'fxlights') look(k, cur[k]);
+      else if (k === 'ao' || k === 'dof' || k === 'fxlights' || k === 'hdr') look(k, cur[k]);
       else setting(k, cur[k]);
     }
   }
@@ -917,7 +923,7 @@
       statsEl.textContent = (1000 / r.ms).toFixed(0) + ' fps  ' + r.ms.toFixed(1) + ' ms (worst ' + r.worst.toFixed(0) + ', engine ' + r.cpu.toFixed(1) + ')'
         + (acweb.rtf != null && acweb.rtf < 0.9 ? '  SLOW MOTION ' + Math.round(acweb.rtf * 100) + '%' : '') + '\n'
         + 'rung ' + acweb.rung + '/' + (RUNGS.length - 1) + (acweb.auto ? ' auto' : ' fixed') + ' \u00b7 ' + acweb.preset + ' \u00b7 ' + acweb.size
-        + ' \u00b7 look ' + acweb.look + ' post ' + acweb.post + ' msaa ' + cur.msaa + ' shadows ' + (cur.shadows ? cur.shadowres : 'off') + '\n'
+        + ' \u00b7 look ' + acweb.look + ' post ' + acweb.post + ' hdr ' + cur.hdr + ' msaa ' + cur.msaa + ' shadows ' + (cur.shadows ? cur.shadowres : 'off') + '\n'
         + acweb.renderer.replace(/^ANGLE \(|\)$/g, '').slice(0, 60) + ' \u00b7 dpr ' + (window.devicePixelRatio || 1).toFixed(2)
         + '\nload: ' + ['downloaded', 'main', 'level', 'shown'].map(function (k) { return k + ' ' + ((acweb.times[k] || 0) / 1000).toFixed(1); }).join(', ') + ' s'
         + (acweb.autoQuality.length ? '\n' + acweb.autoQuality.slice(-3).map(function (q) { return q.t + ' s: ' + q.step.slice(0, 44); }).join('\n') : '');
@@ -941,7 +947,7 @@
       const b = Object.assign({}, top, { scale: 0.75 });
       const one = function (name, over) { cases.push([name, Object.assign({}, b, over)]); };
       one('all on, 75%', {}); one('  msaa off', { msaa: 1 }); one('  shadows off', { shadows: 0 }); one('  shadow map 1024', { shadowres: 1024 });
-      one('  ao off', { ao: 0 }); one('  dof off', { dof: 0 }); one('  ao + dof off', { ao: 0, dof: 0 }); one('  fx lights off', { fxlights: 0 });
+      one('  ao off', { ao: 0 }); one('  dof off', { dof: 0 }); one('  ao + dof off', { ao: 0, dof: 0 }); one('  fx lights off', { fxlights: 0 }); one('  hdr off', { hdr: 0 }); one('  hdr ' + (3 - top.hdr), { hdr: 3 - top.hdr });
       one('  post 1', { post: 1 }); one('  post 0', { post: 0 }); one('  look 1', { look: 1 }); one('  look 1, post 0', { look: 1, post: 0 });
       one('  all off', { msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 100%', { scale: 1, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });

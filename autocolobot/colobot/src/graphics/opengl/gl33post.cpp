@@ -23,7 +23,7 @@ namespace
 struct PostTarget
 {
     GLuint fbo = 0, tex = 0;
-    int w = 0, h = 0;
+    int w = 0, h = 0, fmt = -1;
 };
 
 struct PostState
@@ -34,6 +34,7 @@ struct PostState
     GLint brightScene = -1, brightParams = -1;
     GLint blurScene = -1, blurParams = -1;
     GLint finalScene = -1, finalBloom = -1, finalBloomWide = -1, finalParams = -1, finalGrade = -1, finalDepth = -1, finalDof = -1;
+    GLint finalHdr = -1, brightHdr = -1;
     PostTarget scene, q[2], e[2];   // full size; 1/4 ping-pong; 1/8 ping-pong
 };
 PostState g_post;
@@ -71,15 +72,18 @@ GLuint PostProgram(const char* fragment)
     return program;
 }
 
-bool PostResize(PostTarget& t, int w, int h)
+// fmt: FramebufferParams::colorFormat (0 = RGBA8, 1 = R11F_G11F_B10F, 2 = RGBA16F)
+bool PostResize(PostTarget& t, int w, int h, int fmt = 0)
 {
     w = w < 1 ? 1 : w;
     h = h < 1 ? 1 : h;
-    if (t.fbo != 0 && t.w == w && t.h == h) return true;
+    if (t.fbo != 0 && t.w == w && t.h == h && t.fmt == fmt) return true;
     if (t.tex == 0) glGenTextures(1, &t.tex);
     if (t.fbo == 0) glGenFramebuffers(1, &t.fbo);
     glBindTexture(GL_TEXTURE_2D, t.tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    if (fmt == 2) glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+    else if (fmt == 1) glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, w, h, 0, GL_RGB, GL_UNSIGNED_INT_10F_11F_11F_REV, nullptr);
+    else glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -89,6 +93,7 @@ bool PostResize(PostTarget& t, int w, int h)
     bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     t.w = w;
     t.h = h;
+    t.fmt = fmt;
     return ok;
 }
 
@@ -125,6 +130,8 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
             p.finalGrade = glGetUniformLocation(p.final, "uni_Grade");
             p.finalDepth = glGetUniformLocation(p.final, "uni_Depth");
             p.finalDof = glGetUniformLocation(p.final, "uni_Dof");
+            p.finalHdr = glGetUniformLocation(p.final, "uni_Hdr");
+            p.brightHdr = glGetUniformLocation(p.bright, "uni_Hdr");
             GetLogger()->Info("Post-processing: on (FXAA, bloom, grade, vignette)\n");
         }
         else
@@ -138,10 +145,12 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
     int w = source->GetWidth(), h = source->GetHeight();
     bool bloom = params.bloom > 0.001f;
     glActiveTexture(GL_TEXTURE0);
-    bool ok = PostResize(p.scene, w, h);
+    // (the resolve below needs the same format on both sides; the glow's small targets hold light above white too)
+    const int hdr = params.hdr;
+    bool ok = PostResize(p.scene, w, h, hdr);
     if (bloom)
     {
-        for (int i = 0; i < 2; i++) ok = PostResize(p.q[i], w / 4, h / 4) && PostResize(p.e[i], w / 8, h / 8) && ok;
+        for (int i = 0; i < 2; i++) ok = PostResize(p.q[i], w / 4, h / 4, hdr) && PostResize(p.e[i], w / 8, h / 8, hdr) && ok;
     }
     if (!ok)
     {
@@ -170,6 +179,7 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
         glUseProgram(p.bright);
         glUniform1i(p.brightScene, 0);
         glUniform4f(p.brightParams, 1.0f / w, 1.0f / h, params.bloomThreshold, 0.12f);
+        glUniform4f(p.brightHdr, hdr != 0 ? 1.0f : 0.0f, params.exposure, 0.0f, 0.0f);
         glBindTexture(GL_TEXTURE_2D, p.scene.tex);
         PostPass(&p.q[0], w, h);
 
@@ -195,6 +205,7 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
     glUniform1i(p.finalBloom, 1);
     glUniform1i(p.finalBloomWide, 2);
     glUniform4f(p.finalParams, 1.0f / w, 1.0f / h, bloom ? params.bloom : 0.0f, params.fxaa ? 1.0f : 0.0f);
+    glUniform4f(p.finalHdr, hdr != 0 ? 1.0f : 0.0f, params.exposure, params.shoulder, 0.0f);
     glUniform4f(p.finalGrade, params.contrast, params.saturation, params.vignette, params.splitTone);
     // depth of field: the background blurs behind a close subject (needs this frame's depth texture)
     bool dof = params.dofFocus > 0.0f && params.dofRadius > 0.0f && g_depth.ok && g_depth.fresh && g_depth.w == w && g_depth.h == h;
@@ -264,7 +275,7 @@ bool CGL33Device::LookSky(const LookSkyParams& params)
     glUniform4f(uFwd, params.fwd[0], params.fwd[1], params.fwd[2], 0.0f);
     glUniform4f(uSun, params.sun[0], params.sun[1], params.sun[2], params.time);
     if (uEye >= 0) glUniform4f(uEye, params.eye[0], params.eye[1], params.eye[2], params.water);
-    if (uFog >= 0) glUniform4f(uFog, params.fogStart, params.fogEnd, 0.0f, 0.0f);
+    if (uFog >= 0) glUniform4f(uFog, params.fogStart, params.fogEnd, params.hdrMax, params.dither ? 1.0f : 0.0f);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(vao);
     if (m_mode == 0) glUseProgram(m_normalProgram);

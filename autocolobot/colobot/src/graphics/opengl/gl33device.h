@@ -186,6 +186,7 @@ public:
 
     void SetShadowColor(float value) override;
     bool PostProcess(CFramebuffer* source, const PostParams& params) override;   // gl33post.cpp
+    int LookHdrFormats() override { return m_acHdrFormats; }
     bool LookSky(const LookSkyParams& params) override;   // gl33post.cpp
     bool LookDepthPass(CFramebuffer* scene, const LookDepthParams& params) override;   // gl33post.cpp
     void SetLookParam(const char* name, float x, float y = 0.0f, float z = 0.0f, float w = 0.0f) override;
@@ -326,6 +327,7 @@ private:
     //! Autocolobot (2026-12-21): the render state this device last set, so the look's passes (gl33post.cpp) can put it
     //! back without asking GL: glGetIntegerv waits for the GPU to finish everything sent so far, which cost 3-4 ms
     //! per frame at 3840x2160 (and looked like the price of the ambient occlusion).
+    int m_acHdrFormats = 0;     // LookHdrFormats(): bits 1 = R11F_G11F_B10F, 2 = RGBA16F can be drawn to
     bool m_acDepthTest = false, m_acBlend = false, m_acCull = false, m_acDepthMask = true;
     GLenum m_acBlendSrc = GL_ONE, m_acBlendDst = GL_ZERO;
     //! Autocolobot look: uniform locations of the normal program by name (SetLookParam)

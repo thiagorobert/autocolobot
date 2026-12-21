@@ -508,6 +508,9 @@ public:
     //! multisampled) onto the screen: FXAA, bloom, grade, vignette. False = not available (the caller copies it).
     struct PostParams
     {
+        int hdr = 0;                   //!< the scene's colour format (FramebufferParams::colorFormat; 0 = RGBA8)
+        float exposure = 1.05f;        //!< HDR: the scene's values times this, then the shoulder
+        float shoulder = 0.8f;         //!< HDR: values up to this pass unchanged; above it they roll off towards 1
         float bloom = 0.0f;            //!< strength (0 = no bloom passes)
         float bloomThreshold = 0.72f;
         bool fxaa = false;
@@ -524,6 +527,13 @@ public:
         return false;
     }
 
+    //! Autocolobot look (2026-12-21): the HDR colour formats an offscreen framebuffer can have on this device, as bits:
+    //! 1 = R11F_G11F_B10F, 2 = RGBA16F (FramebufferParams::colorFormat 1 and 2). 0 = RGBA8 only.
+    virtual int LookHdrFormats()
+    {
+        return 0;
+    }
+
     //! Autocolobot look 2 (2026-12-20): fills the bound framebuffer with the look's sky (gradient, sun, clouds).
     //! right and up are the camera's axes scaled by tan(fov / 2). False = not available (the caller draws the stock one).
     struct LookSkyParams
@@ -533,6 +543,8 @@ public:
         //! The sea beyond the map's edge (seen from high up): the eye, the water level (below -1e5: no water),
         //! and the scene's fog range, so the sea fades like the land at the same distance. World units.
         float eye[3] = {}, water = -1.0e9f, fogStart = 0.0f, fogEnd = 1.0f;
+        float hdrMax = 1.0f;       //!< the brightest value the target holds (1 = RGBA8)
+        bool dither = false;       //!< the target is R11F_G11F_B10F: noise against banding
     };
     virtual bool LookSky(const LookSkyParams& params)
     {

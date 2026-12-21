@@ -3353,7 +3353,8 @@ void CEngine::Draw3DScene()
     // the direction to the sun (the shadow map's light).
     const float lookTime = CRobotMain::GetInstancePointer()->GetGameTime();
     m_device->SetLookParam("uni_Look", lookLevel, 1.0f, lookTime, 0.0f);
-    m_device->SetLookParam("uni_LookEnv", m_water->GetLevel(), m_water->GetLevel() > 0.01f ? 1.0f : 0.0f, 0.0f, 0.0f);
+    // (z = the brightest value the scene target holds: 1 for RGBA8, more for an HDR target; see UseMSAA)
+    m_device->SetLookParam("uni_LookEnv", m_water->GetLevel(), m_water->GetLevel() > 0.01f ? 1.0f : 0.0f, m_lookHdr != 0 ? 16.0f : 1.0f, m_lookHdr == 1 ? 1.0f : 0.0f);
     {
         Math::Vector sun = Normalize(Math::Vector(1.0f, 2.0f, -1.0f));
         m_device->SetLookParam("uni_LookSun", sun.x, sun.y, sun.z, 0.0f);
@@ -4163,13 +4164,28 @@ void CEngine::UseMSAA(bool enable)
     int post = static_cast<int>(LookGet("post", 0.0f));
     int samples = Math::Max(m_multisample, 1);
     bool offscreen = m_multisample > 1 || post > 0;
+    if (!offscreen) m_lookHdr = 0;
     if (!offscreen) return;
     static int fbSamples = 0;   // the samples the offscreen framebuffer was made for
-    if (enable && fbSamples != samples)
+    // Autocolobot look (2026-12-21), HDR: with post-processing the scene is drawn into a float colour buffer, so
+    // light above white survives to the bloom and the tone curve of the final pass. Look knob "hdr": 0 = RGBA8,
+    // 1 = R11F_G11F_B10F (the same 4 bytes per pixel as RGBA8), 2 = RGBA16F; a format the device cannot draw to
+    // falls back to the other, then to RGBA8.
+    static int fbHdr = 0, hdrBroken = 0;
+    int hdr = 0;
+    if (post > 0 && !hdrBroken && LookGet("look", 0.0f) > 1.5f)    // (look 0 and 1 rely on the stock clamp at white)
+    {
+        int want = static_cast<int>(LookGet("hdr", 0.0f)), can = m_device->LookHdrFormats();
+        if (want == 1) hdr = (can & 1) ? 1 : (can & 2) ? 2 : 0;
+        else if (want >= 2) hdr = (can & 2) ? 2 : (can & 1) ? 1 : 0;
+    }
+    if (enable && (fbSamples != samples || fbHdr != hdr))
     {
         m_device->DeleteFramebuffer("multisample");
         fbSamples = samples;
+        fbHdr = hdr;
     }
+    if (enable) m_lookHdr = fbHdr;
 
     if (enable)
     {
@@ -4186,8 +4202,21 @@ void CEngine::UseMSAA(bool enable)
                 params.height = screen->GetHeight();
                 params.depth = 24;
                 params.samples = samples;
+                params.colorFormat = fbHdr;
 
                 framebuffer = m_device->CreateFramebuffer("multisample", params);
+                if (framebuffer == nullptr && fbHdr != 0)
+                {
+                    GetLogger()->Error("Could not create the HDR scene framebuffer (format %d), using RGBA8\n", fbHdr);
+                    m_device->DeleteFramebuffer("multisample");
+                    hdrBroken = 1;
+                    fbHdr = m_lookHdr = 0;
+                    params.colorFormat = 0;
+                    framebuffer = m_device->CreateFramebuffer("multisample", params);
+                }
+                else if (framebuffer != nullptr)
+                    GetLogger()->Info("Scene framebuffer: %dx%d, %d samples, %s\n", params.width, params.height, samples,
+                                      fbHdr == 2 ? "RGBA16F (HDR)" : fbHdr == 1 ? "R11F_G11F_B10F (HDR)" : "RGBA8");
 
                 if (framebuffer == nullptr)
                 {
@@ -4224,6 +4253,9 @@ void CEngine::UseMSAA(bool enable)
             {
                 CDevice::PostParams pp;
                 bool full = post >= 2;
+                pp.hdr = fbHdr;
+                pp.exposure = LookGet("exposure", 1.05f);
+                pp.shoulder = LookGet("shoulder", 0.8f);
                 pp.bloom = full ? LookGet("bloom", 0.55f) : 0.0f;
                 pp.bloomThreshold = LookGet("bloomthreshold", 0.74f);
                 pp.fxaa = full && LookGet("fxaa", 1.0f) > 0.5f;
@@ -4931,6 +4963,8 @@ void CEngine::DrawBackground()
             sp.water = m_water->GetLevel() > 0.01f ? m_water->GetLevel() : -1.0e9f;
             sp.fogStart = m_deepView[m_rankView] * m_fogStart[m_rankView] * m_clippingDistance;
             sp.fogEnd = m_deepView[m_rankView] * m_clippingDistance;
+            sp.hdrMax = m_lookHdr != 0 ? 16.0f : 1.0f;
+            sp.dither = m_lookHdr == 1;
             if (m_device->LookSky(sp))
             {
                 m_lookSkyDrawn = true;

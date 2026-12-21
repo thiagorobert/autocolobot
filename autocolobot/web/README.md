@@ -326,6 +326,17 @@ with `?variant=` (only their `data.sav` differs).
   - `?post=2` (look knob `post`, `gl33post.cpp`, `fs_post_*.glsl`): FXAA, bloom, contrast curve, split toning, vignette,
     dither. 1 = grade + vignette only, 0 = off (the low preset). `?lk=name:value,...` sets the other knobs
     (`graphics/engine/look.h`); `Module.ccall('acweb_look', null, ['string', 'number'], [name, value])` at run time.
+  - **HDR** (look knob `hdr`, look 2 with `post >= 1`): the scene is drawn into a float target, the shaders stop
+    clamping at white (sun highlights, fire, shots, the blast flash, lamps), the bloom takes its light from the real
+    values (each tap weighted by 1 / (1 + brightness), so a glint does not flicker) and the final pass applies exposure
+    and a tone curve before FXAA and the depth of field: values up to `shoulder` (0.8) pass unchanged, so the palette
+    stays as it was; above it they roll off towards white (`exposure` 1.05). `hdr=2` = RGBA16F (the high preset),
+    `hdr=1` = R11F_G11F_B10F (the phone preset: 4 bytes per pixel as RGBA8, so the same memory traffic on a tiled
+    GPU; no alpha; half a step of noise is added against banding, blue has 5 bits of mantissa), `hdr=0` = RGBA8 as
+    before. Needs `EXT_color_buffer_float` (or `_half_float` for RGBA16F); without it, or if the framebuffer is
+    incomplete, the engine falls back by itself (log line `Scene framebuffer: ... RGBA8`). Cost: nothing measurable
+    (3090 at 3840x2160: 172-185 fps median with hdr 0, 1 and 2; phone window rung 2 with the CPU slowed 6x: 79 fps
+    with and without). Not tried on a real phone: `?lk=hdr:0` is the way back.
   - `quality=auto` (duel) moves along a ladder of rungs by the measured frame rate (`RUNGS` in `index.html`; one
     reading per second of frames). A rung is a full set of settings: 0 everything → 1 resolution 75 %, FXAA only (no
     MSAA) → 2 no ambient occlusion / depth of field, shadow map 1024 → 3 resolution 60 %, fewer particles drawn → 4

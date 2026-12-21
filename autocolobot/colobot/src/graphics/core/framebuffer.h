@@ -41,6 +41,9 @@ struct FramebufferParams
     int depth = 16;
     //! Requested number of samples for multisampling
     int samples = 1;
+    //! Autocolobot look (2026-12-21): the colour buffer's format: 0 = RGBA8 (stock), 1 = R11F_G11F_B10F (HDR in the
+    //! same 4 bytes per pixel; no alpha), 2 = RGBA16F (HDR, 8 bytes). See CDevice::LookHdrFormats.
+    int colorFormat = 0;
 
     enum class AttachmentType
     {

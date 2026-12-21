@@ -14,8 +14,28 @@ uniform highp sampler2D uni_Depth;   // the opaque world's depth (look 2)
 uniform vec4 uni_Dof;         // x = 1/near, y = 1/far, z = focus distance (0 = off), w = largest blur radius (pixels)
 uniform vec4 uni_Grade;       // x = contrast, y = saturation, z = vignette, w = split toning
 
+uniform vec4 uni_Hdr;         // x = 1: the scene holds light above white (a float target), y = exposure, z = shoulder
+
 in vec2 v_uv;
 out vec4 out_FragColor;
+
+// HDR (2026-12-21): the tone curve. Values up to the shoulder pass unchanged, so the palette of everything lit
+// normally stays as it is; above it they roll off towards white (Reinhard on the excess, slope 1 at the shoulder):
+// 1.0 -> 0.90, 2 -> 0.97, 4 -> 0.99 at shoulder 0.8. Per channel, so a bright fire goes orange -> yellow -> white.
+vec3 Tone(vec3 x)
+{
+    x *= uni_Hdr.y;
+    float k = uni_Hdr.z;
+    vec3 y = max(x - k, vec3(0.0f)) / (1.0f - k);
+    return min(x, vec3(k)) + (1.0f - k) * y / (1.0f + y);
+}
+
+// The scene as the eye gets it: tone-mapped first, so FXAA and the depth of field work on display values
+vec3 Scn(vec2 uv)
+{
+    vec3 c = texture(uni_Scene, uv).rgb;
+    return (uni_Hdr.x > 0.5f) ? Tone(c) : c;
+}
 
 float Luma(vec3 c) { return dot(c, vec3(0.299f, 0.587f, 0.114f)); }
 
@@ -23,11 +43,11 @@ float Luma(vec3 c) { return dot(c, vec3(0.299f, 0.587f, 0.114f)); }
 vec3 Fxaa(vec2 uv)
 {
     vec2 t = uni_Params.xy;
-    vec3 rgbNW = texture(uni_Scene, uv + vec2(-1.0f, -1.0f) * t).rgb;
-    vec3 rgbNE = texture(uni_Scene, uv + vec2(1.0f, -1.0f) * t).rgb;
-    vec3 rgbSW = texture(uni_Scene, uv + vec2(-1.0f, 1.0f) * t).rgb;
-    vec3 rgbSE = texture(uni_Scene, uv + vec2(1.0f, 1.0f) * t).rgb;
-    vec3 rgbM = texture(uni_Scene, uv).rgb;
+    vec3 rgbNW = Scn(uv + vec2(-1.0f, -1.0f) * t);
+    vec3 rgbNE = Scn(uv + vec2(1.0f, -1.0f) * t);
+    vec3 rgbSW = Scn(uv + vec2(-1.0f, 1.0f) * t);
+    vec3 rgbSE = Scn(uv + vec2(1.0f, 1.0f) * t);
+    vec3 rgbM = Scn(uv);
     float lumaNW = Luma(rgbNW), lumaNE = Luma(rgbNE), lumaSW = Luma(rgbSW), lumaSE = Luma(rgbSE), lumaM = Luma(rgbM);
     float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
     float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
@@ -36,8 +56,8 @@ vec3 Fxaa(vec2 uv)
     float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.03125f, 0.0078125f);
     float rcpDirMin = 1.0f / (min(abs(dir.x), abs(dir.y)) + dirReduce);
     dir = clamp(dir * rcpDirMin, vec2(-8.0f), vec2(8.0f)) * t;
-    vec3 rgbA = 0.5f * (texture(uni_Scene, uv + dir * (1.0f / 3.0f - 0.5f)).rgb + texture(uni_Scene, uv + dir * (2.0f / 3.0f - 0.5f)).rgb);
-    vec3 rgbB = rgbA * 0.5f + 0.25f * (texture(uni_Scene, uv + dir * -0.5f).rgb + texture(uni_Scene, uv + dir * 0.5f).rgb);
+    vec3 rgbA = 0.5f * (Scn(uv + dir * (1.0f / 3.0f - 0.5f)) + Scn(uv + dir * (2.0f / 3.0f - 0.5f)));
+    vec3 rgbB = rgbA * 0.5f + 0.25f * (Scn(uv + dir * -0.5f) + Scn(uv + dir * 0.5f));
     float lumaB = Luma(rgbB);
     return (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
 }
@@ -54,7 +74,7 @@ float Coc(vec2 uv)
 
 void main()
 {
-    vec3 c = (uni_Params.w > 0.5f) ? Fxaa(v_uv) : texture(uni_Scene, v_uv).rgb;
+    vec3 c = (uni_Params.w > 0.5f) ? Fxaa(v_uv) : Scn(v_uv);
 
     if (uni_Dof.z > 0.0f)
     {
@@ -73,7 +93,7 @@ void main()
                 float a = float(i) * 2.399963f;
                 vec2 uv = v_uv + vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5f) / 12.0f) * coc * uni_Dof.w * uni_Params.xy;
                 float w = smoothstep(0.0f, 0.12f, Coc(uv) * close) + 0.02f;
-                acc += texture(uni_Scene, uv).rgb * w;
+                acc += Scn(uv) * w;
                 wsum += w;
             }
             c = acc / wsum;
@@ -81,8 +101,9 @@ void main()
     }
 
     // bloom: a tight and a wide glow, added (screen-like, so whites don't clip hard)
-    vec3 bloom = texture(uni_Bloom, v_uv).rgb * 0.6f + texture(uni_BloomWide, v_uv).rgb * 0.7f;
-    c = c + bloom * uni_Params.z * (1.0f - 0.35f * c);
+    vec3 bloom = (texture(uni_Bloom, v_uv).rgb * 0.6f + texture(uni_BloomWide, v_uv).rgb * 0.7f) * uni_Params.z;
+    if (uni_Hdr.x > 0.5f) bloom = 1.0f - exp(-bloom);      // HDR: the glow's own roll-off (the same for a faint one)
+    c = c + bloom * (1.0f - 0.35f * c);
 
     // grade: an S curve for contrast, warm highlights / cool shadows, saturation
     float l = Luma(c);

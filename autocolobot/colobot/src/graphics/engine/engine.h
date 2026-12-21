@@ -1357,6 +1357,8 @@ protected:
     Math::Matrix    m_matProjInterface;
     //! Autocolobot look 2: this frame's background is the look's own sky (CDevice::LookSky)
     bool            m_lookSkyDrawn = false;
+    //! Autocolobot look: the scene framebuffer's colour format this frame (FramebufferParams::colorFormat; 0 = RGBA8)
+    int             m_lookHdr = 0;
     //! View matrix for 2D interface
     Math::Matrix    m_matViewInterface;
 

@@ -253,7 +253,13 @@ bool CGL33Device::Create()
         emscripten_webgl_get_current_context(), "EXT_texture_filter_anisotropic");
     s_webMultiDraw = emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "WEBGL_multi_draw");
     GetLogger()->Info("WEBGL_multi_draw %s\n", s_webMultiDraw ? "available" : "not available, drawing primitives one by one");
+    // Autocolobot look (2026-12-21): float colour buffers for the HDR scene target. EXT_color_buffer_float makes
+    // R11F_G11F_B10F and RGBA16F renderable (and multisampled); EXT_color_buffer_half_float only RGBA16F.
+    if (emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "EXT_color_buffer_float")) m_acHdrFormats = 3;
+    else if (emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "EXT_color_buffer_half_float")) m_acHdrFormats = 2;
+    GetLogger()->Info("HDR colour buffers: %s\n", m_acHdrFormats == 3 ? "R11F_G11F_B10F, RGBA16F" : m_acHdrFormats == 2 ? "RGBA16F" : "none (RGBA8)");
 #else
+    m_acHdrFormats = 3;     // core since OpenGL 3.0
     m_capabilities.anisotropySupported = AreExtensionsSupported("GL_EXT_texture_filter_anisotropic");
 #endif
     if (m_capabilities.anisotropySupported)

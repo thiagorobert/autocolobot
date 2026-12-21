@@ -81,11 +81,13 @@ bool CGLFramebuffer::Create()
         glGenRenderbuffers(1, &m_colorRenderbuffer);
         glBindRenderbuffer(GL_RENDERBUFFER, m_colorRenderbuffer);
 
+        // Autocolobot look: an HDR colour buffer on request (FramebufferParams::colorFormat)
+        const GLenum colorFormat = m_params.colorFormat == 2 ? GL_RGBA16F : m_params.colorFormat == 1 ? GL_R11F_G11F_B10F : GL_RGBA8;
         if (m_params.samples > 1)
             glRenderbufferStorageMultisample(GL_RENDERBUFFER, m_params.samples,
-                    GL_RGBA8, m_params.width, m_params.height);
+                    colorFormat, m_params.width, m_params.height);
         else
-            glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, m_params.width, m_params.height);
+            glRenderbufferStorage(GL_RENDERBUFFER, colorFormat, m_params.width, m_params.height);
 
         glBindRenderbuffer(GL_RENDERBUFFER, 0);
 
