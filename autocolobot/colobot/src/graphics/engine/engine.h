@@ -1022,6 +1022,11 @@ public:
     // NOTE: This is an user configuration setting
     void            SetParticleDensity(float value);
     float           GetParticleDensity();
+    //! Autocolobot web: the share of the cosmetic particles that is drawn (0..1). Unlike the density this never
+    //! reaches the simulation: the density sets how many particles are made, each with draws from the game's random
+    //! stream, so a page that lowered it for a slow machine played a different duel on the same seed.
+    void            SetParticleDraw(float value);
+    float           GetParticleDraw();
     //@}
 
     //! Adapts particle factor according to particle density
@@ -1411,6 +1416,7 @@ protected:
     bool            m_dirty;
     bool            m_fog;
     float           m_particleDensity;
+    float           m_particleDraw = 1.0f;
     float           m_clippingDistance;
     bool            m_lightMode;
     bool            m_editIndentMode;

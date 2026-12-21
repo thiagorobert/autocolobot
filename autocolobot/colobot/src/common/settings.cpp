@@ -217,6 +217,10 @@ void CSettings::LoadSettings()
     if (GetConfigFile().GetFloatProperty("Setup", "ParticleDensity", fValue))
         engine->SetParticleDensity(fValue);
 
+    // autocolobot web: the share of the cosmetic particles drawn (engine.h); never written back
+    if (GetConfigFile().GetFloatProperty("Setup", "ParticleDraw", fValue))
+        engine->SetParticleDraw(fValue);
+
     if (GetConfigFile().GetFloatProperty("Setup", "ClippingDistance", fValue))
         engine->SetClippingDistance(fValue);
 

@@ -3498,6 +3498,11 @@ void CParticle::DrawParticle(int sheet)
             DrawParticleWheel(i);
     }
 
+    // Autocolobot web: a slow machine draws only a share of the cosmetic sprites (CEngine::SetParticleDraw). Every
+    // particle still exists and is simulated, so the game (and its random stream) is the same at any setting; a slot
+    // is drawn or not for a particle's whole life. Shots, tracers, rays and the large one-off shapes are always drawn.
+    const int drawShare = static_cast<int>(m_engine->GetParticleDraw()*100.0f + 0.5f);
+
     for (int t = MAXPARTITYPE-1; t >= 1; t--)  // black behind!
     {
         if (m_totalInterface[t][sheet] == 0)  continue;
@@ -3529,6 +3534,15 @@ void CParticle::DrawParticle(int sheet)
                 m_engine->SetState(state);
                 TrackDraw(r, m_particle[i].type);  // draws the drag
                 if (!m_track[r].drawParticle)  continue;
+            }
+            else if (drawShare < 100 && sheet == SH_WORLD && (j*37)%100 >= drawShare && !m_particle[i].ray)
+            {
+                const ParticleType pt = m_particle[i].type;
+                const bool keep = (pt >= PARTIGUN1 && pt <= PARTIGUN4) ||
+                                  pt == PARTIFLIC || pt == PARTISHOW || pt == PARTICHOC || pt == PARTIGFLAT ||
+                                  (pt >= PARTIFOG0 && pt <= PARTIFOG7) || (pt >= PARTISPHERE0 && pt <= PARTISPHERE6) ||
+                                  pt == PARTIPLOUF0;
+                if (!keep)  continue;
             }
 
             m_engine->SetState(state, IntensityToColor(m_particle[i].intensity));

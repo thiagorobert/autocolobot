@@ -2931,6 +2931,16 @@ float CEngine::GetParticleDensity()
     return m_particleDensity;
 }
 
+void CEngine::SetParticleDraw(float value)
+{
+    m_particleDraw = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+}
+
+float CEngine::GetParticleDraw()
+{
+    return m_particleDraw;
+}
+
 float CEngine::ParticleAdapt(float factor)
 {
     if (m_particleDensity == 0.0f)

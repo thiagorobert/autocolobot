@@ -8,7 +8,8 @@
 //   keyboard  Tab toggle · W A S D / arrows move along the view · Q / Shift down, E / Space up · F next fight · ? help
 //   mouse     drag to look · click to capture the pointer (Esc frees it) · wheel = fly speed
 //   gamepad   left stick move · right stick look · LT down, RT up · A toggle · Y fight · LB / RB speed
-//   touch     one finger look · two fingers move · double-tap toggle · tap a unit = follow it
+//   touch     one finger look · two fingers dragged move · pinch = forward / back (follow: closer / further) ·
+//             double-tap toggle · tap a unit = follow it
 //   follow    click / tap a unit, N / B next / previous unit (pad: X, then LB / RB) · look input orbits · wheel, W / S,
 //             triggers zoom · C = ride behind it · Esc (pad B) = free camera from where it is · Tab = automatic
 //
@@ -48,7 +49,7 @@ window.AcCam = function (opts) {
     followDist: cfg.followDist, follows: 0, stored: null, helpSeen: false, padLayout: null,
     pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, focusDist: 30,
     speed: cfg.speed, locked: false, pad: null, padMapping: null, touch: false,
-    toggles: 0, focuses: 0, frames: 0, helpShown: false,
+    toggles: 0, focuses: 0, frames: 0, helpShown: false, keysSeen: false,
   };
   const keys = new Set();
   let look = [0, 0];                 // pending mouse / touch look, radians
@@ -84,10 +85,11 @@ window.AcCam = function (opts) {
   // ---- overlay: a chip (which camera) and the controls panel -------------------------------------------------
   const css = document.createElement('style');
   css.textContent =
-    '#camChip{position:absolute;left:10px;top:10px;z-index:5;display:none;padding:4px 11px;border-radius:13px;' +
+    '#camChip{position:absolute;left:10px;top:calc(10px + var(--ovTop,0px));z-index:5;display:none;padding:4px 11px;border-radius:13px;' +
     'background:rgba(0,0,0,.55);color:#eee;font:13px sans-serif;pointer-events:none;border:1px solid rgba(255,255,255,.25);' +
     'max-width:calc(100% - 20px);box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-    '#stage.camon #hint{top:44px}' +
+    '#stage.camon #hint{top:calc(44px + var(--ovTop,0px))}' +
+    '#sndHint:not(.hidden)~#camHelp,#sndHint:not(.hidden)~#camPad{bottom:56px}' +
     '#camChip.shown{display:block}#camChip b{color:#fd6}' +
     '#camHelp{position:absolute;right:12px;bottom:12px;z-index:5;display:none;padding:10px 16px 11px;border-radius:8px;' +
     'background:rgba(0,0,0,.68);color:#eee;font:13px/1.55 sans-serif;pointer-events:none;transition:opacity .7s;' +
@@ -114,7 +116,10 @@ window.AcCam = function (opts) {
   function helpHtml() {
     const free = st.mode === 'free', fl = st.mode === 'follow';
     const rows = [];
-    const row = function (k, v, sec) { rows.push('<tr' + (sec ? ' class="sec"' : '') + '><td>' + k + '</td><td>' + v + '</td></tr>'); };
+    // a phone (touch, no key pressed, no pad): only what fingers can do
+    const fingers = st.touch && !st.keysSeen && !st.pad;
+    const row0 = function (k, v, sec) { rows.push('<tr' + (sec ? ' class="sec"' : '') + '><td>' + k + '</td><td>' + v + '</td></tr>'); };
+    const row = function (k, v, sec) { if (!fingers) row0(k, v, sec); };
     row('Tab', st.mode !== 'auto' ? 'back to the automatic camera' : 'fly the camera yourself');
     if (fl) {
       row('Mouse', 'drag to orbit &middot; wheel = closer / further &middot; click another unit');
@@ -143,10 +148,16 @@ window.AcCam = function (opts) {
     } else {
       row('Gamepad', 'press a button on it to use it (A = take the camera)', true);
     }
-    if (st.touch) row('Touch', (fl ? 'one finger orbit &middot; two fingers closer / further' : 'one finger look &middot; two fingers fly') +
+    if (fingers) {
+      row0('One finger', fl ? 'orbit the unit' : 'look around');
+      row0('Pinch', fl ? 'closer &middot; further' : 'fly forward &middot; back');
+      row0('Two fingers, dragged', fl ? 'closer / further &middot; orbit' : 'fly: forward / back &middot; sideways');
+      row0('Tap a unit', fl ? 'follow that one' : 'follow it');
+      row0('Double-tap', st.mode !== 'auto' ? 'back to the automatic camera' : 'fly the camera yourself');
+    } else if (st.touch) row('Touch', (fl ? 'one finger orbit &middot; pinch = closer / further' : 'one finger look &middot; two fingers dragged fly &middot; pinch = forward / back') +
       ' &middot; tap a unit = follow &middot; double-tap = take / give back', true);
     return '<h4>' + (fl ? 'Following a unit' : free ? 'Free camera' : 'Camera: automatic') + '</h4><table>' + rows.join('') +
-      '</table><small>? shows this again &middot; the duel plays the same whatever you do</small>';
+      '</table><small>' + (fingers ? '' : '? shows this again &middot; ') + 'the duel plays the same whatever you do</small>';
   }
   function showHelp(ms) {
     clearTimeout(helpTimer);
@@ -168,15 +179,16 @@ window.AcCam = function (opts) {
   let chipHtml = null;
   function showChip() {
     const free = st.mode !== 'auto', f = st.mode === 'follow' ? st.follow : null;
-    const back = (st.touch && !keys.size ? 'double-tap' : (st.pad ? 'Tab / A' : 'Tab')) + ': automatic';
+    const fingers = st.touch && !st.keysSeen && !st.pad;
+    const back = (fingers ? 'double-tap' : (st.pad ? 'Tab / A' : 'Tab')) + ': automatic';
     let html = '';
     if (f) {
       const t = TEAM[f.team] || ['', '#fd6'];
       const sh = f.shield >= 0 ? '<i class="bar"><i style="width:' + Math.round(Math.max(0, Math.min(1, f.shield)) * 20) * 5 + '%"></i></i>' : '';
       html = (f.ride ? 'Riding behind' : 'Following') + ' <b style="color:' + t[1] + '">' + (t[0] ? t[0] + ' ' : '') + f.name + '</b>' + sh + (f.gone ? ' &middot; gone' : '') +
-        ' &middot; ' + (st.pad ? 'N / RB' : 'N') + ': next &middot; ' + (st.pad ? 'Esc / B' : 'Esc') + ': let go &middot; ' + back;
+        (fingers ? '' : ' &middot; ' + (st.pad ? 'N / RB' : 'N') + ': next &middot; ' + (st.pad ? 'Esc / B' : 'Esc') + ': let go') + ' &middot; ' + back;
     } else if (free) {
-      html = '<b>Free camera</b> &middot; ' + back + ' &middot; ?: controls';
+      html = '<b>Free camera</b> &middot; ' + back + (fingers ? '' : ' &middot; ?: controls');
     }
     if (html !== chipHtml) { chip.innerHTML = chipHtml = html; }
     chip.classList.toggle('shown', free);
@@ -563,6 +575,27 @@ window.AcCam = function (opts) {
   // ---- touch: one finger looks, two fingers fly (a drag from where they landed = a stick) ----------------------
   const touches = new Map();
   let twoStart = null, lastTap = null, tapPick = null;
+  // A pinch: the two fingers' distance, from where it was when the second one landed. It counts once it has changed
+  // by 8 % (two fingers dragged together never keep their distance exactly); from then on every change is taken:
+  // following, the distance to the unit; flying, metres along the view (dolly, applied in the next frame).
+  let pinch = null, dolly = 0;
+  function twoDist() {
+    const t = Array.from(touches.values());
+    return t.length === 2 ? Math.max(8, Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y)) : 0;
+  }
+  function pinchMove() {
+    const d = twoDist();
+    if (!pinch || !d) return;
+    if (!pinch.on) {
+      if (Math.abs(Math.log(d / pinch.d0)) < 0.08) return;
+      pinch.on = true; pinch.d = d;
+      return;
+    }
+    const k = Math.log(d / pinch.d);
+    pinch.d = d;
+    if (st.mode === 'follow') setFollowDist(st.followDist * Math.exp(-k * 1.3));
+    else if (st.mode === 'free') dolly += k * clamp(st.speed * 1.6, 16, 90);
+  }
   function touchMove() {
     if (touches.size < 2 || !twoStart) return [0, 0];
     let cx = 0, cy = 0;
@@ -578,6 +611,7 @@ window.AcCam = function (opts) {
   const typing = function (e) { const t = e.target && e.target.tagName; return t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA'; };
   window.addEventListener('keydown', function (e) {
     if (!engineOk() || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+    st.keysSeen = true;
     if (e.code === 'Tab') {
       e.preventDefault();
       if (!e.repeat) toggle();
@@ -606,7 +640,7 @@ window.AcCam = function (opts) {
     if (e.pointerType === 'touch') {
       if (!st.touch) { st.touch = true; canvas.classList.add('camtouch'); }
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 });
-      if (touches.size === 2) { let cx = 0, cy = 0; touches.forEach(function (t) { cx += t.x; cy += t.y; }); twoStart = [cx / 2, cy / 2]; }
+      if (touches.size === 2) { let cx = 0, cy = 0; touches.forEach(function (t) { cx += t.x; cy += t.y; }); twoStart = [cx / 2, cy / 2]; pinch = { d0: twoDist(), d: 0, on: false }; }
       if (st.mode !== 'auto') { try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* gone */ } e.preventDefault(); }
       return;
     }
@@ -624,6 +658,7 @@ window.AcCam = function (opts) {
       const dx = e.clientX - t.x, dy = e.clientY - t.y;
       t.x = e.clientX; t.y = e.clientY; t.moved += Math.abs(dx) + Math.abs(dy);
       if (st.mode !== 'auto' && touches.size === 1) { look[0] += dx * cfg.touchSens; look[1] -= dy * cfg.touchSens; }
+      else if (st.mode !== 'auto' && touches.size === 2) pinchMove();
       return;
     }
     if (st.mode === 'auto') { if (drag && drag.id === e.pointerId) drag.moved += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); return; }
@@ -638,7 +673,7 @@ window.AcCam = function (opts) {
     if (e.pointerType === 'touch') {
       const t = touches.get(e.pointerId);
       touches.delete(e.pointerId);
-      if (touches.size < 2) twoStart = null;
+      if (touches.size < 2) { twoStart = null; pinch = null; }
       if (!t || e.type !== 'pointerup') return;
       const now = performance.now();
       if (now - t.t0 < 280 && t.moved < 14 && touches.size === 0) {       // a tap
@@ -718,7 +753,7 @@ window.AcCam = function (opts) {
     const n = Math.hypot(mx, mz);
     if (n > 1) { mx /= n; mz /= n; }
     my = clamp(my, -1, 1);
-    if (anim && (mx || mz || my)) anim = null;
+    if (anim && (mx || mz || my || dolly)) anim = null;
 
     if (anim) {
       anim.t = Math.min(1, anim.t + dt / anim.len);
@@ -731,7 +766,8 @@ window.AcCam = function (opts) {
       const d = dirOf(st.yaw, st.pitch), r = [Math.cos(st.yaw), 0, -Math.sin(st.yaw)];
       const want = [(r[0] * mx + d[0] * mz) * st.speed, (d[1] * mz + my) * st.speed, (r[2] * mx + d[2] * mz) * st.speed];
       const a = 1 - Math.exp(-dt / cfg.accelTau);
-      for (let i = 0; i < 3; i++) { st.vel[i] += (want[i] - st.vel[i]) * a; st.pos[i] += st.vel[i] * dt; }
+      for (let i = 0; i < 3; i++) { st.vel[i] += (want[i] - st.vel[i]) * a; st.pos[i] += st.vel[i] * dt + d[i] * dolly; }
+      dolly = 0;
       // The look-at point (the sound's ear and the depth of field hang on it): what the view's centre hits.
       const hit = clamp(m._acweb_raydist(st.pos[0], st.pos[1], st.pos[2], d[0], d[1], d[2], 80), 26, 80);
       st.focusDist += (hit - st.focusDist) * (1 - Math.exp(-dt / 0.3));
