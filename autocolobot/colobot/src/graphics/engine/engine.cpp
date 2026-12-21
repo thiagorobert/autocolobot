@@ -952,6 +952,26 @@ int CEngine::GetObjectBaseRank(int objRank)
     return m_objects[objRank].baseObjRank;
 }
 
+void CEngine::AcTerrainBlocksClear()
+{
+    m_acBlocks.clear();
+}
+
+int CEngine::AcTerrainBlockAdd(const Math::Vector& center, float radius)
+{
+    AcTerrainBlock b;
+    b.center = center;
+    b.radius = radius;
+    m_acBlocks.push_back(b);
+    return static_cast<int>(m_acBlocks.size());
+}
+
+void CEngine::AcSetObjectBlock(int objRank, int block)
+{
+    assert(objRank >= 0 && objRank < static_cast<int>( m_objects.size() ));
+    m_objects[objRank].acBlock = block;
+}
+
 void CEngine::SetObjectType(int objRank, EngineObjectType type)
 {
     assert(objRank >= 0 && objRank < static_cast<int>( m_objects.size() ));
@@ -1806,6 +1826,9 @@ int CEngine::DetectObject(Math::Point mouse, Math::Vector& targetPos, bool terra
             continue;
 
         if (m_objects[objRank].type == ENG_OBJTYPE_TERRAIN && !terrain)
+            continue;
+
+        if (m_objects[objRank].acBlock < 0)     // Autocolobot: a far terrain block repeats its patches
             continue;
 
         if (! DetectBBox(objRank, mouse))
@@ -3432,6 +3455,14 @@ void CEngine::Draw3DScene()
 
     UseShadowMapping(true);
 
+    // Autocolobot perf: far terrain as blocks of patches (terrain.cpp AcCreateBlocks)
+    {
+        const float farBlock = LookGet("farblock", 300.0f);
+        for (AcTerrainBlock& b : m_acBlocks)
+            b.isFar = farBlock > 0.0f && Math::Distance(m_eyePt, b.center) - b.radius > farBlock;
+    }
+    const int acBlocks = static_cast<int>(m_acBlocks.size());
+
     for (int objRank = 0; objRank < static_cast<int>(m_objects.size()); objRank++)
     {
         if (! m_objects[objRank].used)
@@ -3443,9 +3474,24 @@ void CEngine::Draw3DScene()
         if (! m_objects[objRank].drawWorld)
             continue;
 
+        const int acBlock = m_objects[objRank].acBlock;
+        if (acBlock > 0 && acBlock <= acBlocks && m_acBlocks[acBlock - 1].isFar)
+            continue;
+        // a block is also drawn once when it is new, wherever it is: a browser sends a vertex buffer to the GPU at its
+        // first draw, and that would be a long frame in the middle of a flight
+        bool acFirst = false;
+        if (acBlock < 0)
+        {
+            if (-acBlock > acBlocks) continue;
+            AcTerrainBlock& b = m_acBlocks[-acBlock - 1];
+            acFirst = !b.drawn;
+            b.drawn = true;
+            if (!b.isFar && !acFirst) continue;
+        }
+
         m_device->SetTransform(TRANSFORM_WORLD, m_objects[objRank].transform);
 
-        if (! IsVisible(objRank))
+        if (! IsVisible(objRank) && !acFirst)
             continue;
 
         int baseObjRank = m_objects[objRank].baseObjRank;
@@ -4115,6 +4161,9 @@ void CEngine::RenderShadowMap()
             continue;
 
         bool terrain = (m_objects[objRank].type == ENG_OBJTYPE_TERRAIN);
+
+        if (m_objects[objRank].acBlock < 0)     // Autocolobot: a far terrain block repeats its patches
+            continue;
 
         if (terrain)
         {

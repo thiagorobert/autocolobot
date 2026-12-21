@@ -283,6 +283,9 @@ struct EngineObject
     int                    shadowRank = -1;
     //! Transparency of the object [0, 1]
     float                  transparency = 0.0f;
+    //! Autocolobot perf: far terrain blocks (CEngine::AcTerrainBlockAdd). n > 0: a terrain patch inside block n,
+    //! not drawn while the block is far; n < 0: block -n itself (the same triangles), drawn only while it is far
+    int                    acBlock = 0;
 
     //! Loads default values
     inline void LoadDefault()
@@ -762,6 +765,14 @@ public:
     //! Management of the base object rank for engine object
     void            SetObjectBaseRank(int objRank, int baseObjRank);
     int             GetObjectBaseRank(int objRank);
+    //@{
+    //! Autocolobot perf: far terrain blocks. A block is one object holding the triangles of several terrain patches
+    //! (one draw per texture for all of them); beyond the look knob "farblock" (metres from the eye to the block's
+    //! nearest edge, 0 = never) it is drawn in place of its patches. The same triangles either way.
+    void            AcTerrainBlocksClear();
+    int             AcTerrainBlockAdd(const Math::Vector& center, float radius);
+    void            AcSetObjectBlock(int objRank, int block);
+    //@}
     //@}
 
     //@{
@@ -1377,6 +1388,8 @@ protected:
     std::vector<EngineBaseObject> m_baseObjects;
     //! Object parameters
     std::vector<EngineObject>     m_objects;
+    struct AcTerrainBlock { Math::Vector center; float radius = 0.0f; bool isFar = false; bool drawn = false; };
+    std::vector<AcTerrainBlock> m_acBlocks;
     //! Shadow list
     std::vector<EngineShadow>     m_shadowSpots;
     //! Ground spot list

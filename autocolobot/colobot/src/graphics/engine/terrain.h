@@ -297,6 +297,13 @@ protected:
     std::vector<int> m_textures;
     //! Object ranks for mosaic objects
     std::vector<int> m_objRanks;
+    //! Autocolobot perf (web): far terrain blocks, 5 x 5 patches each (the patches that share a shadow texture):
+    //! the engine object of each, and while one is being built, where CreateMosaic puts its strips
+    std::vector<int> m_acBlockRanks;
+    struct AcBlockSink;
+    AcBlockSink* m_acSink = nullptr;
+    void        AcCreateBlock(int bx, int by);
+    void        AcCreateBlocks();
 
     //! Number of mosaics (along one dimension)
     int             m_mosaicCount;

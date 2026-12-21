@@ -242,6 +242,7 @@ private:
     void AcUniform2f(GLint location, GLfloat x, GLfloat y);
     void AcUniform4f(GLint location, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
     void AcUniform4fv(GLint location, GLsizei count, const GLfloat* value);
+    void AcWorldUniforms(const Math::Matrix& model, const Math::Matrix& normal);
     void AcUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat* value);
     void AcActiveTexture(GLenum unit);
     void AcDepthMask(bool enabled);

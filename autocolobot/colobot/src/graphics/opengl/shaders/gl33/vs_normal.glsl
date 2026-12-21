@@ -22,9 +22,12 @@
 
 uniform mat4 uni_ProjectionMatrix;
 uniform mat4 uni_ViewMatrix;
-uniform mat4 uni_ModelMatrix;
+// Autocolobot perf: the model matrix and the normals' matrix as one array, so one call sets both (they change
+// together, for every part of every object: ~220 times a frame)
+uniform mat4 uni_ModelNormal[2];
+#define uni_ModelMatrix uni_ModelNormal[0]
+#define uni_NormalMatrix uni_ModelNormal[1]
 uniform mat4 uni_ShadowMatrix;
-uniform mat4 uni_NormalMatrix;
 
 // Autocolobot (2026-12-21): LOOK_LITE (#defined by the device for a software renderer: the look knob "lite") lights
 // per vertex, with the stock formula less the specular term; the fragment shader then only textures and fogs.

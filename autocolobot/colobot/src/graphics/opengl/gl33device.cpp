@@ -424,8 +424,8 @@ bool CGL33Device::Create()
 
         uni.projectionMatrix = glGetUniformLocation(m_normalProgram, "uni_ProjectionMatrix");
         uni.viewMatrix = glGetUniformLocation(m_normalProgram, "uni_ViewMatrix");
-        uni.modelMatrix = glGetUniformLocation(m_normalProgram, "uni_ModelMatrix");
-        uni.normalMatrix = glGetUniformLocation(m_normalProgram, "uni_NormalMatrix");
+        uni.modelMatrix = glGetUniformLocation(m_normalProgram, "uni_ModelNormal[0]");
+        uni.normalMatrix = glGetUniformLocation(m_normalProgram, "uni_ModelNormal[1]");
         uni.shadowMatrix = glGetUniformLocation(m_normalProgram, "uni_ShadowMatrix");
 
         uni.primaryTexture = glGetUniformLocation(m_normalProgram, "uni_PrimaryTexture");
@@ -661,7 +661,7 @@ void CGL33Device::BeginScene()
 
     AcUniformMatrix4fv(m_uni->projectionMatrix, 1, GL_FALSE, m_projectionMat.Array());
     AcUniformMatrix4fv(m_uni->viewMatrix, 1, GL_FALSE, m_viewMat.Array());
-    AcUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, m_worldMat.Array());
+    m_acWorldDirty = true;      // Autocolobot perf: original: the model matrix sent here
 }
 
 void CGL33Device::EndScene()
@@ -1103,15 +1103,13 @@ void CGL33Device::AcApplyDeferred()
     if (m_acWorldDirty)
     {
         m_acWorldDirty = false;
-        AcUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, m_worldMat.Array());
-
         // normal transform
         Math::Matrix normalMat = m_worldMat;
 
         if (fabs(normalMat.Det()) > 1e-6)
             normalMat = normalMat.Inverse();
 
-        AcUniformMatrix4fv(m_uni->normalMatrix, 1, GL_TRUE, normalMat.Array());
+        AcWorldUniforms(m_worldMat, Math::Transpose(normalMat));
     }
     if (m_acMixDirty)
     {
@@ -1186,8 +1184,7 @@ void CGL33Device::AcBatchFlush()
 
     Math::Matrix identity;
     identity.LoadIdentity();
-    AcUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, identity.Array());
-    AcUniformMatrix4fv(m_uni->normalMatrix, 1, GL_TRUE, identity.Array());
+    AcWorldUniforms(identity, identity);
     AcUniform1i(m_uni->textureMixMode, m_acBatchMix == 0 ? 0 : m_acBatchMix + 2);
     m_acWorldDirty = true;
     m_acMixDirty = true;
@@ -1371,6 +1368,25 @@ void CGL33Device::AcUniformMatrix4fv(GLint location, GLsizei count, GLboolean tr
     assert(count == 1);
     if (AcUniformChanged(m_mode, location, value, 16 * sizeof(GLfloat), transpose ? 6 : 5))
         glUniformMatrix4fv(location, count, transpose, value);
+}
+
+// The model matrix and the matrix for normals (as the shader wants it: already transposed). In the normal program
+// the two are one array of two, set by one call: they change together, for every part of every object.
+void CGL33Device::AcWorldUniforms(const Math::Matrix& model, const Math::Matrix& normal)
+{
+    Math::Matrix m = model, n = normal;
+    if (m_uni->normalMatrix < 0)
+    {
+        AcUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, m.Array());
+        return;
+    }
+    bool changed = AcUniformChanged(m_mode, m_uni->modelMatrix, m.Array(), 16 * sizeof(GLfloat), 5);
+    if (AcUniformChanged(m_mode, m_uni->normalMatrix, n.Array(), 16 * sizeof(GLfloat), 5)) changed = true;
+    if (!changed) return;
+    GLfloat both[32];
+    memcpy(both, m.Array(), 16 * sizeof(GLfloat));
+    memcpy(both + 16, n.Array(), 16 * sizeof(GLfloat));
+    glUniformMatrix4fv(m_uni->modelMatrix, 2, GL_FALSE, both);
 }
 
 void CGL33Device::AcActiveTexture(GLenum unit)

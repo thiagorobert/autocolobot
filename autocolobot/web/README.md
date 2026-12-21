@@ -386,6 +386,14 @@ with `?variant=` (only their `data.sav` differs).
     patches), on a Mali-G610 at 0.56 megapixels 55 -> 38 ms of page + GPU work per frame. Desktop rungs 0-2 keep
     the computed noise (their picture is unchanged). `?bench=1&benchbase=<rung>&benchrep=<n>`: the single-setting
     rows from a rung's settings, the list n times over (a phone's readings drift: compare rows measured in turns).
+  - **Fewer calls for the same picture (2026-12-21).** Far ground: the terrain's patches (one draw per texture
+    each) are also kept joined in blocks of 5 x 5 (`terrain.cpp` `AcCreateBlocks`, web only), and a block is drawn in
+    place of its patches while all of it is farther than 300 m (look knob `farblock`, metres; 0 = never): the same
+    triangles, one draw per texture for 25 patches. Costs the ground's vertices a second time. An
+    object part's model matrix and normal matrix are one uniform array, set by one call (`uni_ModelNormal[2]`).
+    WebGL calls per frame at 1080p, high: the firefight 1,656 -> 1,155 (draws 395 -> 289), a corner view of the whole
+    map (1300 m) 3,511 -> 1,450 (draws 884 -> 383), the page's work per frame there 1.4 -> 0.7 ms. The reference
+    views are the same pixels.
   - **Phones (2026-12-21).** A phone's screen has more pixels than a 1080p monitor (a Pixel 8: 1080x2400) on a GPU
     many times slower, and the page fills the window. The phone preset (detected: UA client hints "mobile",
     Android / iPhone / iPad in the user agent, or a touch-only small screen; `phone=0|1`, `quality=phone`) caps the

@@ -290,6 +290,21 @@ void CTerrain::FlushRelief()
     }
 
     m_objRanks.clear();
+
+    for (int objRank : m_acBlockRanks)      // Autocolobot: the far blocks
+    {
+        if (objRank == -1)
+            continue;
+
+        int baseObjRank = m_engine->GetObjectBaseRank(objRank);
+
+        if (baseObjRank != -1)
+            m_engine->DeleteBaseObject(baseObjRank);
+
+        m_engine->DeleteObject(objRank);
+    }
+    m_acBlockRanks.clear();
+    m_engine->AcTerrainBlocksClear();
 }
 
 /**
@@ -572,11 +587,19 @@ VertexTex2 CTerrain::GetVertex(int x, int y, int step)
   |
   +-------------------> x
 \endverbatim */
+// Autocolobot perf (web): what a far terrain block collects from its patches: one strip per pair of textures, in
+// the block's own coordinates
+struct CTerrain::AcBlockSink
+{
+    Math::Vector origin;
+    std::vector<std::pair<std::pair<std::string, std::string>, EngineBaseObjDataTier>> perTexture;
+};
+
 bool CTerrain::CreateMosaic(int ox, int oy, int step, int objRank,
                             const Material &mat)
 {
-    int baseObjRank = m_engine->GetObjectBaseRank(objRank);
-    if (baseObjRank == -1)
+    int baseObjRank = m_acSink != nullptr ? -1 : m_engine->GetObjectBaseRank(objRank);
+    if (baseObjRank == -1 && m_acSink == nullptr)
     {
         baseObjRank = m_engine->CreateBaseObject();
         m_engine->SetObjectBaseRank(objRank, baseObjRank);
@@ -781,6 +804,28 @@ bool CTerrain::CreateMosaic(int ox, int oy, int step, int objRank,
         }
     }
 #ifdef __EMSCRIPTEN__
+    if (m_acSink != nullptr)
+    {
+        // into the block being built: the patch's strips, moved to the block's origin and joined to the block's
+        // strip of the same textures (two repeated vertices, as above)
+        const float dx = o.coord.x - m_acSink->origin.x, dz = o.coord.z - m_acSink->origin.z;
+        for (auto& t : perTexture)
+        {
+            for (auto& v : t.second.vertices) { v.coord.x += dx; v.coord.z += dz; }
+            auto it = m_acSink->perTexture.begin();
+            while (it != m_acSink->perTexture.end() && it->first != t.first) ++it;
+            if (it == m_acSink->perTexture.end())
+                m_acSink->perTexture.emplace_back(t.first, std::move(t.second));
+            else
+            {
+                auto& all = it->second.vertices;
+                all.push_back(all.back());
+                all.push_back(t.second.vertices.front());
+                all.insert(all.end(), t.second.vertices.begin(), t.second.vertices.end());
+            }
+        }
+        return true;
+    }
     for (auto& t : perTexture)
         m_engine->AddBaseObjQuick(baseObjRank, t.second, t.first.first, t.first.second, true);
 #endif
@@ -1328,7 +1373,95 @@ bool CTerrain::CreateObjects()
             CreateSquare(x, y);
     }
 
+    AcCreateBlocks();
+
     return true;
+}
+
+// Autocolobot perf (web, round 3): far terrain. A patch is one draw per texture it uses, and a view of 1300 m has
+// ~600 such draws where one of 600 m has ~300: what a phone pays for is the calls. So the patches are also kept
+// joined in blocks of 5 x 5 (the patches that share a shadow texture): the same triangles,
+// one strip per texture for the whole block. The engine draws a block in place of its patches while all of it is
+// farther from the eye than the look knob "farblock" (CEngine::Draw3DScene). Nothing changes in the picture.
+// Costs the terrain's vertices a second time.
+void CTerrain::AcCreateBlocks()
+{
+#ifdef __EMSCRIPTEN__
+    const int n = 5;
+    if (m_depth != 1 || m_mosaicCount % n != 0 || m_mosaicCount <= n) return;
+    const int count = m_mosaicCount / n;
+    m_engine->AcTerrainBlocksClear();
+    std::vector<int>(count * count, -1).swap(m_acBlockRanks);
+    for (int by = 0; by < count; by++)
+    {
+        for (int bx = 0; bx < count; bx++)
+            AcCreateBlock(bx, by);
+    }
+#endif
+}
+
+void CTerrain::AcCreateBlock(int bx, int by)
+{
+#ifdef __EMSCRIPTEN__
+    const int n = 5;
+    const int count = m_mosaicCount / n;
+    const float patch = m_brickCount * m_brickSize;
+    const float half = m_mosaicCount * patch / 2.0f;
+
+    AcBlockSink sink;
+    sink.origin = Math::Vector((bx * n + n / 2.0f) * patch - half, 0.0f, (by * n + n / 2.0f) * patch - half);
+
+    Material mat;
+    mat.diffuse = Color(1.0f, 1.0f, 1.0f);
+    mat.ambient = Color(0.0f, 0.0f, 0.0f);
+
+    m_acSink = &sink;
+    for (int y = by * n; y < (by + 1) * n; y++)
+    {
+        for (int x = bx * n; x < (bx + 1) * n; x++)
+            CreateMosaic(x, y, 1, -1, mat);
+    }
+    m_acSink = nullptr;
+
+    int& objRank = m_acBlockRanks[bx + by * count];
+    int block = bx + by * count + 1;
+    if (objRank != -1)
+    {
+        // built again (Terraform): the block keeps its number
+        int old = m_engine->GetObjectBaseRank(objRank);
+        if (old != -1) m_engine->DeleteBaseObject(old);
+        m_engine->DeleteObject(objRank);
+    }
+    else
+    {
+        block = m_engine->AcTerrainBlockAdd(sink.origin, n * patch * 0.7072f);
+    }
+
+    objRank = m_engine->CreateObject();
+    m_engine->SetObjectType(objRank, ENG_OBJTYPE_TERRAIN);
+    m_engine->AcSetObjectBlock(objRank, -block);
+    int baseObjRank = m_engine->CreateBaseObject();
+    m_engine->SetObjectBaseRank(objRank, baseObjRank);
+    for (auto& t : sink.perTexture)
+        m_engine->AddBaseObjQuick(baseObjRank, t.second, t.first.first, t.first.second, true);
+
+    Math::Matrix transform;
+    transform.LoadIdentity();
+    transform.Set(1, 4, sink.origin.x);
+    transform.Set(3, 4, sink.origin.z);
+    m_engine->SetObjectTransform(objRank, transform);
+
+    for (int y = by * n; y < (by + 1) * n; y++)
+    {
+        for (int x = bx * n; x < (bx + 1) * n; x++)
+        {
+            int patchRank = m_objRanks[x + y * m_mosaicCount];
+            if (patchRank != -1) m_engine->AcSetObjectBlock(patchRank, block);
+        }
+    }
+#else
+    (void) bx; (void) by;
+#endif
 }
 
 /** ATTENTION: ok only with m_depth = 2! */
@@ -1413,6 +1546,16 @@ bool CTerrain::Terraform(const Math::Vector &p1, const Math::Vector &p2, float h
             m_engine->DeleteBaseObject(baseObjRank);
             m_engine->DeleteObject(objRank);
             CreateSquare(x, y);  // recreates the square
+        }
+    }
+    if (!m_acBlockRanks.empty())     // Autocolobot: and the far blocks these squares are part of
+    {
+        for (int by = pp1.y / 5; by <= pp2.y / 5; by++)
+        {
+            for (int bx = pp1.x / 5; bx <= pp2.x / 5; bx++)
+            {
+                if (bx < m_mosaicCount / 5 && by < m_mosaicCount / 5) AcCreateBlock(bx, by);
+            }
         }
     }
     m_engine->Update();
