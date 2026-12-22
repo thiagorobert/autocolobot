@@ -5082,6 +5082,11 @@ void CEngine::DrawBackground()
             sp.fogEnd = m_deepView[m_rankView] * m_clippingDistance;
             sp.hdrMax = m_lookHdr != 0 ? 16.0f : 1.0f;
             sp.dither = m_lookHdr == 1;
+            {
+                // (the horizon from high up: nothing below 60 m over the water, all of it from 180 m)
+                const float k = std::min(std::max((m_eyePt.y - m_water->GetLevel() - 240.0f) / 480.0f, 0.0f), 1.0f);
+                sp.farSea = k * k * (3.0f - 2.0f * k) * std::min(std::max(LookGet("horizon", 1.0f), 0.0f), 1.0f);
+            }
             sp.plain = !(LookGet("look", 0.0f) > 1.5f && LookGet("post", 0.0f) > 0.5f);
             if (sp.plain)
             {

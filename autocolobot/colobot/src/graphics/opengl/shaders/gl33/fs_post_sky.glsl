@@ -7,7 +7,7 @@
 // FRAGMENT SHADER - POST SKY
 #version 330 core
 
-uniform vec4 uni_Right;     // camera right * tan(fov x / 2)
+uniform vec4 uni_Right;     // camera right * tan(fov x / 2); w = the far sea from high up (0 = as before, see below)
 uniform vec4 uni_Up;        // camera up * tan(fov y / 2)
 uniform vec4 uni_Fwd;       // camera forward
 uniform vec4 uni_Sun;       // xyz = direction to the sun, w = time (s)
@@ -91,6 +91,9 @@ void main()
                 fres *= fres; fres *= fres;
                 vec3 sea = mix(vec3(0.10f, 0.38f, 0.50f), hor, fres * 0.6f);
                 c = mix(sea, hor, clamp((dist - uni_Fog.x) / max(uni_Fog.y - uni_Fog.x, 1.0f), 0.0f, 1.0f));
+                // (from high up, knob horizon: as below, in the plain sky's colours)
+                if (uni_Right.w > 0.0f)
+                    c = mix(c, mix(mix(sea, hor * vec3(0.64f, 0.78f, 0.92f), (1.0f - exp(-dist * 0.00022f)) * 0.92f), hor, 0.35f * exp(h * 45.0f)), uni_Right.w);
             }
         }
         out_FragColor = vec4(min(c, vec3(max(uni_Fog.z, 1.0f))), 1.0f);
@@ -143,8 +146,20 @@ void main()
         vec3 sea = vec3(0.055f, 0.27f, 0.42f) * (0.86f + 0.5f * (w1 - 0.5f) * near + 0.25f * (w2 - 0.5f) * near);
         sea = mix(sea, vec3(0.78f, 0.83f, 0.96f), clamp(fres * 0.75f, 0.0f, 1.0f));
         sea += vec3(1.0f, 0.95f, 0.85f) * pow(max(dot(reflect(-sun, N), -d), 0.0f), 90.0f) * 0.55f * near;
+        vec3 sea0 = sea;
         sea = mix(sea, hor, (1.0f - exp(-dist * 0.00042f)) * 0.55f);
         c = mix(sea, hor, clamp((dist - uni_Fog.x) / max(uni_Fog.y - uni_Fog.x, 1.0f), 0.0f, 1.0f));
+        if (uni_Right.w > 0.0f)
+        {
+            // From high up (2026-12-21, knob horizon): with the land's fog the sea was white from the fog's end
+            // out, a band a hand wide under the horizon from 220 m: a wall of fog, not distance. Up there the
+            // air below is thin: the sea drifts to a hazy blue instead, never all the way, and ends in a line
+            // under the sky's pale foot.
+            float hz = 1.0f - exp(-dist * 0.00022f);
+            vec3 far = mix(sea0, vec3(0.50f, 0.62f, 0.81f), hz * 0.92f);
+            far = mix(far, hor, 0.35f * exp(h * 45.0f));          // (the last degree: the haze thickens)
+            c = mix(c, far, uni_Right.w);
+        }
     }
     else
         c = mix(hor, vec3(0.52f, 0.57f, 0.64f), smoothstep(0.0f, -0.3f, h));

@@ -381,6 +381,11 @@ with `?variant=` (only their `data.sav` differs).
     place, and its edge is drawn where that crosses a half, moved by noise: the tiles' one motif of teeth up every
     slope is gone. A steep face is then the same rock inside the grass and outside it. With `snow` and `grassmap`
     both on, the far ground's 6-tap blur (`edges`) is not read any more.
+    `horizon` (look 5; 0 = as before): from high up the sea beyond the rim faded into the land's fog, white from
+    the fog's end out: a band a hand wide under the horizon from 220 m, a wall of fog. With the eye above 60 m over
+    the water (all of it from 180 m) the sea drifts to a hazy blue with distance instead, never all the way, and
+    ends in a line under the sky's pale foot (`fs_post_sky.glsl`, both the full and the plain sky; nothing changes
+    for the land or below 60 m).
     Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
     unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
     fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze

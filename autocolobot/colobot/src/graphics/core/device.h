@@ -554,6 +554,9 @@ public:
         //! the level's fog colour at the horizon, the sun's glow, a flat sea; no clouds, no noise
         bool plain = false;
         float horizon[3] = { 0.78f, 0.80f, 0.90f };
+        //! From high up (look knob "horizon"; 0 = as before): the sea keeps a tone of its own out to a horizon
+        //! line in place of fading into the fog's white. 0..1, grows with the eye's height
+        float farSea = 0.0f;
     };
     virtual bool LookSky(const LookSkyParams& params)
     {

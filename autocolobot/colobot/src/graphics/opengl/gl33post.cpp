@@ -306,7 +306,7 @@ bool CGL33Device::LookSky(const LookSkyParams& params)
     GLuint vao = m_currentVAO;
     glBindVertexArray(skyVao);
     glUseProgram(program);
-    glUniform4f(uRight, params.right[0], params.right[1], params.right[2], 0.0f);
+    glUniform4f(uRight, params.right[0], params.right[1], params.right[2], params.farSea);
     glUniform4f(uUp, params.up[0], params.up[1], params.up[2], 0.0f);
     glUniform4f(uFwd, params.fwd[0], params.fwd[1], params.fwd[2], 0.0f);
     glUniform4f(uSun, params.sun[0], params.sun[1], params.sun[2], params.time);
