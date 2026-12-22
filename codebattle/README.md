@@ -923,6 +923,101 @@ all 80. Seed 1001 quick-A1 is now Blue (Blitz) by KO, referee `t=249.3` (was 514
 - Quick start, 20 pairings x seeds 1001-1010: 199 of 200 referee lines as before; `quick-CR` seed 1005 (a Thieves
   game) ends by `ko-eco` at 524.6 s instead of a wipe at 511.6 s, same winner.
 
+### 4r. Round 8 (12-22): the builders' stock-start stall, the two sides made alike, no heist on the stock start
+
+Baseline = round 7's programs (`675c6a6`). All 20 pairings x seeds 1001-1010, quick and stock, 400 games each time,
+with `COLOBOT_UNITTRACE=1`; `tools/stalls.py` lists each builder's end, its collisions, long carries and long stands.
+
+- **The stall** (40 of 200 stock games: the north team against Thieves as south, every seed; the builder's cell flat at
+  ~312 s, KO without a fight). Not a matter of the side's geometry: the builder's own cell crossed the PowerStation's
+  limit (0.28 with a unit waiting) at the moment it had taken the unit's charged cell out of the PowerPlant; as south
+  it was 1 % above the limit at that check, as north 1 % below. The base's old chain (`xxBuild` -> `xxGetTitanium`)
+  then put the cell down, fetched ore although the Converter was at work, found the finished Titanium in it at
+  arrival (`drop()` = 106), kept the ore, could not take the Titanium, put the ore down in front of the Converter
+  and took it again at the next `grab()`. 4q's bug, for every team.
+  Fix in `shared/cb_eco.txt` (`EcoPrep()`, `PREP=0|1` at install): `ecServeFirst()` (with the unit's charged cell in
+  the claw the unit comes first, whatever our own cell holds) and `ecTiPrep()` (before a base's chain runs: ore in the
+  claw goes into the Converter or beside it; no ore is fetched while the Converter works). After: 0 of 200.
+- **The staging side.** On the stock start home lies on the Converter's axis (the builder builds it right in front of
+  itself), so "the side home lies on" was a rounding error's sign: south staged its ore on the BotFactory's side,
+  north on the far side, and was 2.5 s later at every unit. `ecStagePt()`: with home within 1 m of the axis, the
+  factory's side. The two builders are now exact mirror images on both starts (their claw events fall on the same
+  step once the seeded first-order delay is taken off).
+- **Under an enemy flyer** the builder's two run points were laid out by turning the "back" vector (a rotation; the
+  bases are mirror images): south ran toward its own factory, north away from it. Now the same world axis for both.
+  Blitz vs Skyrush, quick: 17 / 3 -> 19 / 1, south / north 7 / 13 -> 9 / 11.
+- **Smaller ones**: `ecBack()` backs off after a Titanium delivery only as far as there is room (a unit of ours
+  behind us: `move(-6)` pushed against it for 8 s); the BotFactory's ruin (category 606, no name in CBOT) is an
+  obstacle in `drScan()`, what lies in it is not fetched (`ecInRuin`), a building spot within 8 m of it is skipped
+  (`ecNearRuin`), and a drive never ignores a factory's or a ruin's circle.
+- **Thieves on the stock start: no heist** (`ThHeistStock()` 0, `HEISTSTOCK=0|1`): there is no loose cell there and
+  the enemy's builder backs against its Converter (0 thefts in 60 games), the trip cost 29 s and a quarter of the
+  builder's one cell. First unit ordered at 166 s (was 298 s), as Blitz.
+
+| stock start, N=20 per pairing | before: wins | south / north | no kill | after: wins | south / north | no kill | median first kill |
+|---|---|---|---|---|---|---|---|
+| Blitz vs Hawk | 3 / 17 | 13 / 7 | 0 | 7 / 13 | 9 / 11 | 0 | 268 s |
+| Blitz vs Thieves | 10 / 10 | 20 / 0 | 17 | 13 / 7 | 17 / 3 | 0 | 267 s |
+| Blitz vs Rush | 10 / 10 | 14 / 6 | 0 | 10 / 10 | 20 / 0 | 0 | 267 s |
+| Blitz vs Skyrush | 10 / 10 | 14 / 6 | 0 | 10 / 10 | 20 / 0 | 0 | 267 s |
+| Hawk vs Thieves | 10 / 10 | 20 / 0 | 10 | 9 / 11 | 11 / 9 | 0 | 268 s |
+| Hawk vs Rush | 16 / 4 | 12 / 8 | 0 | 12 / 8 | 8 / 12 | 0 | 268 s |
+| Hawk vs Skyrush | 16 / 4 | 12 / 8 | 0 | 12 / 8 | 8 / 12 | 0 | 268 s |
+| Rush vs Thieves | 10 / 10 | 20 / 0 | 12 | 12 / 8 | 18 / 2 | 0 | 267 s |
+| Skyrush vs Thieves | 10 / 10 | 20 / 0 | 12 | 12 / 8 | 18 / 2 | 0 | 267 s |
+| Rush vs Skyrush | 10 / 10 | 14 / 6 | 0 | 10 / 10 | 20 / 0 | 0 | 267 s |
+
+"No kill" = a winner although nothing was destroyed. Cell flat with no fight (traces): 40 before, 0 after. On the
+stock start Rush and Skyrush have no loose cell and open as Blitz, and the Thieves now do too: those rows are the
+same programs on both sides.
+
+| quick start, N=20 per pairing | before: wins | south / north | after: wins | south / north | median first kill |
+|---|---|---|---|---|---|
+| Blitz vs Hawk | 16 / 4 | 8 / 12 | 15 / 5 | 9 / 11 | 122 s |
+| Blitz vs Thieves | 9 / 11 | 11 / 9 | 9 / 11 | 11 / 9 | 154 s |
+| Blitz vs Rush | 17 / 3 | 11 / 9 | 17 / 3 | 11 / 9 | 87 s |
+| Blitz vs Skyrush | 17 / 3 | 7 / 13 | 19 / 1 | 9 / 11 | 114 s |
+| Hawk vs Thieves | 20 / 0 | 10 / 10 | 20 / 0 | 10 / 10 | 110 s |
+| Hawk vs Rush | 11 / 9 | 11 / 9 | 11 / 9 | 11 / 9 | 80 s |
+| Hawk vs Skyrush | 9 / 11 | 7 / 13 | 9 / 11 | 7 / 13 | 67 s |
+| Rush vs Thieves | 11 / 9 | 11 / 9 | 11 / 9 | 11 / 9 | 122 s |
+| Skyrush vs Thieves | 20 / 0 | 10 / 10 | 20 / 0 | 10 / 10 | 85 s |
+| Rush vs Skyrush | 0 / 20 | 10 / 10 | 0 / 20 | 10 / 10 | 64 s |
+
+Quick: 160 of 200 referee lines as before, the same winner in 189; no game ended without a kill before or after
+(one theft-only game before). Stock: 6 of 200 lines as before.
+
+**What the side still decides, and why.**
+- *Stock, the same programs on both sides: south 20 of 20* (before 14 of 20, with north 2.5 s late). Both first
+  shooters are powered within 0.7 s of each other and meet at the river at ~262 s; in 7 of the 10 seeds the north
+  one falls alone at 264-267 s, in the other 3 both fall and south wins a later round; the south one never falls
+  alone. (These rows are one sample: with the same programs on both sides the 10 seeds give the same 10 games
+  whichever letters play.) The ground is not a mirror image: between 10 and 25 m from the river the north bank lies 0.5-0.9 m lower
+  than the south bank at the mirrored point (median -0.86 m at 15-20 m; from the units' own heights in the traces,
+  1,208 mirrored half-metre cells; the plateaus the bases stand on are equal). The south unit fires from higher
+  ground. Not changed: the relief is the level's (4b).
+- *Hawk vs Skyrush, quick: south 7 / north 13* is the seeded first-order delay, not the side: both open with a flyer,
+  and the team that orders LATER wins 19 of the 20 games whichever side it plays; team 2 draws the longer delay in 6
+  of seeds 1001-1010. (The delays of consecutive seeds are evenly spaced, 0.24 s apart for team 1: ten consecutive
+  seeds are a regular sample, not a random one.)
+- Blitz vs Skyrush, quick: one game of 20 is still won by Skyrush only as north (seed 1004); units, not traced.
+
+**Left as found** (`tools/stalls.py` on the final batch):
+- A shot BotFactory burns for ~15 s, during which the radar sees neither it nor its ruin; a builder sent to rebuild on
+  the old spot pushes into it for ~7 s, up to twice (23 cases in 200 stock games, 2 in 200 quick; before 4 and 15:
+  the stock games are fights now and factories are shot more often).
+- A builder pushes against one of its own units for 3 s or more: 10 cases in 200 stock games (2 before); not traced.
+- The pass does not know when the PowerPlant will finish: in the default game (quick-A1, seed 1001) Hawk's builder
+  looks 0.1 s before the cell is ready, takes ore to the Converter first, and its second unit is powered 18 s later.
+- The thief pushes loose Titanium and the loose cell about in the enemy's yard for 3-7 s (its own driving,
+  `cb_c_base.txt`); a robbed builder stands in `goto()` to the end.
+- 4 stock games end `ko-energy` after 600-880 s (the units' cells empty, the economy shot): fights, not stalls.
+
+**Replays.** Seed 1001 quick-A1 (the page's default) is now Blue (Blitz) by KO, referee `t=384.6` (was 249.3): the
+same game up to the ground fight at 218 s, where both first ground units now fall, then a second round. The picker's
+other games at seed 1001: quick-B1, CA, BC, RA, RC, BW unchanged; quick-BR `t=198.2` (was 199.2), quick-WA `t=195.2`
+(194.2), quick-WR `t=126.1` (125.1), stock-A1 Red (Hawk) by KO `t=515.6` (was Blue, 700.8).
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`

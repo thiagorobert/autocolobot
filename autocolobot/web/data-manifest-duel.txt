@@ -31,6 +31,10 @@ models/factory[1-2].mod
 models/search[1-3].mod
 models/energy.mod
 models/station.mod
+# (round 8) a long Hawk game builds a RepairCenter, and a shot BotFactory leaves its ruin: both were missing, so the
+# engine logged "Loading model ... failed" and drew nothing (seed 1001's default game now builds the RepairCenter)
+models/repair[1-2].mod
+models/ruin4.mod
 models/metal.mod
 models/power.mod
 models/stone.mod
