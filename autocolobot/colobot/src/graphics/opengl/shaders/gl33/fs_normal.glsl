@@ -583,6 +583,15 @@ void main()
                 {
                     // slopes turned away from the sun are lit by the sky, not left near black
                     irr = max(irr + amb * 0.35f, uni_DiffuseColor.rgb * 0.46f * hemi);
+                    // (2026-12-21) in the shade a slope had only the sky's light from above: one flat grey over a
+                    // whole flank, its strata and bumps gone. The lit ground across the valley throws light back:
+                    // a weak fill from opposite the sun, only where the sun does not reach (not on snow: its bumps glittered)
+                    if (uni_LookQ2.z > 0.5f)
+                    {
+                        vec3 back = normalize(vec3(-uni_LookSun.x, 0.30f, -uni_LookSun.z));
+                        float fillK = (1.0f - sh * clamp(dot(normal, uni_LookSun.xyz) * 4.0f, 0.0f, 1.0f)) * uni_LookQ2.z;
+                        irr += uni_DiffuseColor.rgb * vec3(0.94f, 0.97f, 1.0f) * (0.26f * fillK * (1.0f - snowK) * max(dot(normal, back), 0.0f));
+                    }
                     // snow in the shade: lit by the whole sky and by the snow around it, so a pale grey-blue,
                     // not the saturated blue of the ambient light (it read as holes to the sky)
                     float il = dot(irr, vec3(0.299f, 0.587f, 0.114f));

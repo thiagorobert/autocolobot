@@ -349,6 +349,10 @@ with `?variant=` (only their `data.sav` differs).
     down to the sea (`AcCreateSkirt`: four objects, ~13,000 triangles, drawn only while the eye is above 57 m, so the
     director's views do not pay for it), and look 2's ground shader lays the crest's snow by height, slope and noise
     where the tiles' snow ended in one motif of teeth.
+    Slopes in the shade (look 3, 2026-12-21; look 2's ground, `lk=fill:0` = as before): a flank the sun does not
+    reach had only the sky's light from above, one flat grey with its strata and bumps gone (it read as a smear of
+    fog over the mountain). It now gets a weak, neutral fill from opposite the sun (the lit ground across the
+    valley), only where the sun does not reach and not on snow. A few operations per ground pixel, no texture read.
     Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
     unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
     fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze
