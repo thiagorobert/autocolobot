@@ -160,6 +160,10 @@ The page:
     frame pacing; `?seed=<n>` plays the same battle again, `?dettrace=1` prints the trace, `?bench=1` freezes the
     fight at the vent (game-s 214) and has rows for the arena's parts. The page's 15 s intro flight is about 60
     game-s at speed 4: `?intro=0` gives the game times of a headless run.
+    The ladder on this page does not read its first seconds (the shaders' first use) and does not step down for
+    a slow reading of which over 70 % was spent inside the page: at speed 4 the game itself takes ~38 ms a
+    frame on a Moto edge 2022 with the stock look too, and fewer pixels gain nothing there (it had gone down to
+    30 % resolution at the same 25 fps; now it stops at rung 4, 50 %, where the picture stops being the limit).
   - `?scene=missions102` (letters + 3 digits) starts that level at once, without the menus (the engine's
     `--runscene`). `capture/gameshot.mjs` takes pictures of levels or the menu (`--scenes`, `--at`,
     `--mobile WxH@DPR`, `--clicks x:y,...` as fractions of the canvas, `--query`).

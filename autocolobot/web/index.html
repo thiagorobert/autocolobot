@@ -996,7 +996,7 @@
         if (behind(t)) { raf(run); return; }
         const t0 = performance.now();
         cb(t);
-        if (statsOn) meter.cpu += performance.now() - t0;
+        meter.cpu += performance.now() - t0;
       });
     };
     // meter.sync (the benchmark): what a frame costs to draw, even where the display's refresh rate caps the frame
@@ -1055,6 +1055,7 @@
   // A rung the machine had to leave is tried again only after 20 s, then 60 s, then 3 min: no see-sawing.
   // A step down that only lowered the resolution and gained under 5 %: pixels are not what is slow (a slow CPU, or
   // a software renderer bound by the scene's geometry): the resolution goes back and stays, the other rungs still apply.
+  // The battle: a slow reading spent inside the page (the simulation at speed 4 on a phone) moves nothing.
   acweb.autoQuality = [];
   acweb.auto = gfx && !params.has('rung') && !params.has('bench') && params.get('auto') !== '0'
     && (askedQuality === 'auto' || askedQuality === 'phone') && (!fixedRes || params.get('auto') === '1');
@@ -1073,7 +1074,9 @@
     if (!acweb.auto || acweb.ladderFeed) return;   // (the game: called at every level's load, started once)
     const downMs = low ? 36 : 25, upMs = low ? 26 : 18.5;
     const retryAt = RUNGS.map(function () { return 0; }), left = RUNGS.map(function () { return 0; });
-    let settle = 1, slow = 0, fast = 0, check = null, trial = 0, sag = 0, sags = [];
+    // (the battle: its first five seconds on a phone are the shaders' first use, frames of 100 to 300 ms: not read)
+    let settle = (!duel && mode !== 'play') ? 6 : 1, slow = 0, fast = 0, check = null, trial = 0, sag = 0, sags = [];
+    let cpuHeld = false;
     const climbed = RUNGS.map(function () { return false; });
     const others = function (r) { return JSON.stringify(Object.assign({}, r, { name: 0, scale: 0 })); };
     // acweb.ladderFeed(ms, now): a made-up reading, for tests; the real ones are ignored from then on
@@ -1092,6 +1095,19 @@
       if (!test && ((acweb.result && !acweb.stayed) || acweb.frozenAt != null)) { slow = 0; fast = 0; return; }
       if (settle > 0) { settle--; return; }     // the reading after a change has the change itself in it (a resize)
       const ms = r.ms;
+      // The battle runs at speed 4: on a phone the simulation takes the frame, not the picture (a Moto edge 2022:
+      // 37 ms of 39 inside the page with the stock look too; the ladder went down to 30 % resolution and gained
+      // nothing). A slow reading with over 70 % of it inside the page is not the picture's: no step down for it.
+      if (!test && !duel && mode !== 'play' && ms > downMs && r.cpu > 0.7 * ms) {
+        if (!cpuHeld) {
+          cpuHeld = true;
+          acweb.autoQuality.push({ step: 'held on ' + acweb.rung + ': the game, not the picture, takes the frame', rung: acweb.rung, why: 'page ' + r.cpu.toFixed(1) + ' ms of', frameMs: Math.round(ms * 10) / 10,
+                                   post: acweb.post, look: acweb.look, scale: acweb.scale, t: Math.round(performance.now() / 100) / 10 });
+          addLog('auto quality: ' + ms.toFixed(1) + ' ms per frame, ' + r.cpu.toFixed(1) + ' of them inside the page: the game is what is slow, the picture stays');
+        }
+        slow = 0; fast = 0;
+        return;
+      }
       if (check) {
         const c = check;
         check = null;
