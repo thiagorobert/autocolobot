@@ -4488,13 +4488,67 @@ void CParticle::AcDrawDebris()
     m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK);
 }
 
+void CParticle::AcDrawEmbers()
+{
+    const int N = 40;
+    static VertexTex2 vertex[N * 6];
+    const Math::Vector v = m_terrain->AcArenaVent();
+    const Math::Vector eye = m_engine->GetEyePt();
+    if (Math::Distance(eye, v) > 3200.0f) return;       // (a pixel wide from further: not drawn)
+    const float now = CRobotMain::GetInstancePointer()->GetGameTime();
+    const Math::Vector breeze = AcBreeze(m_terrain);
+    const Math::Vector col = Normalize(Math::Vector(1.0f, 0.46f, 0.12f));
+    int count = 0;
+    for (int k = 0; k < N; k++)
+    {
+        // each ember rises for a few seconds, then another leaves the vent in its place
+        const float per = 9.0f + 9.0f * AcHash(k, 1.0f, 2.0f);
+        const float ph = now / per + AcHash(k, 3.0f, 4.0f);
+        const float cyc = floorf(ph), a = (ph - cyc) * per;
+        const float h1 = AcHash(k, cyc, 5.0f), h2 = AcHash(cyc, k + 2.0f, 6.0f), h3 = AcHash(k + 7.0f, cyc, 8.0f);
+        const float az = h1 * 2.0f * Math::PI, out = 3.0f + 7.0f * h3, up = 9.0f + 15.0f * h2;
+        auto at = [&](float t)
+        {
+            return v + Math::Vector(cosf(az) * (38.0f * h2 + out * t) + sinf(t * 0.9f + h1 * 6.0f) * 3.0f,
+                                    3.0f + up * t - 0.25f * t * t,
+                                    sinf(az) * (38.0f * h3 + out * t) + cosf(t * 0.7f + h2 * 6.0f) * 3.0f) + breeze * (t * 0.8f);
+        };
+        const Math::Vector head = at(a), tail = at(Math::Max(0.0f, a - 0.45f));
+        Math::Vector side = CrossProduct(head - tail, eye - head);
+        if (side.Length() < 0.0001f) continue;
+        const float dist = Math::Distance(eye, head);
+        side = Normalize(side) * Math::Max(0.55f, dist * 0.0030f);
+        const float f = 1.0f - a / per;
+        const Math::Point bright((2.6f * f * f + 0.15f) * Math::Min(a / 0.6f, 1.0f) * (0.75f + 0.25f * sinf(now * 5.0f + k)), 0.0f);
+        VertexTex2* q = vertex + count * 6;
+        q[0] = VertexTex2(head + side, col, Math::Point(0.0f, 0.0f), bright);
+        q[1] = VertexTex2(head - side, col, Math::Point(0.0f, 1.0f), bright);
+        q[2] = VertexTex2(tail + side, col, Math::Point(1.0f, 0.0f), bright);
+        q[3] = q[2];
+        q[4] = q[1];
+        q[5] = VertexTex2(tail - side, col, Math::Point(1.0f, 1.0f), bright);
+        count++;
+    }
+    if (count == 0) return;
+    m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+    AcAddBlend();
+    Math::Matrix identity;
+    identity.LoadIdentity();
+    m_device->SetTransform(TRANSFORM_WORLD, identity);
+    float look = LookGet("look", 0.0f);
+    m_device->SetLookParam("uni_Look", look, 7.0f, 2.0f, 1.0f);
+    m_device->DrawPrimitive(PRIMITIVE_TRIANGLES, vertex, count * 6);
+    m_engine->AddStatisticTriangle(count * 2);
+    m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
+}
+
 void CParticle::AcDrawSmoke()
 {
     // Look 3: every blast's fireball and its column of smoke, as camera-facing sprites in ONE draw call (kind 6;
     // what each sprite is rides on its vertices: texCoord2 = its life 0..1, a seed + 64 x its sort: 0 smoke,
     // 1 steam, 2 fireball). Far ones first; colour times alpha is worked out in the shader, so fire (added) and
     // smoke (covering) share the blending.
-    const int PUFFS = 12, MAXQ = AC_BLASTS * (PUFFS + 2);
+    const int PUFFS = 12, VENT_PUFFS = 40, MAXQ = AC_BLASTS * (PUFFS + 2) + VENT_PUFFS;
     const float PUFF_LIFE = 13.0f;
     struct Sprite { Math::Vector at; float size, life, code, dist; };
     static Sprite sprite[MAXQ];
@@ -4545,6 +4599,30 @@ void CParticle::AcDrawSmoke()
             s.code = (b.wet ? 64.0f : 0.0f) + floorf(h2 * 60.0f) + 0.95f * (1.0f - 0.55f * k / PUFFS);
         }
     }
+    // The Volcano Arena's vent (round 5, knob vent; 0 = none): a standing plume of ash over the cone's top. Each puff
+    // lives VENT_LIFE game seconds and then starts again; where it is follows from the game time alone. A puff next
+    // to the camera thins out to nothing (the fight is at the vent: the plume must not hide it).
+    const float vent = (m_terrain != nullptr && m_terrain->AcArena()) ? Math::Min(Math::Max(LookGet("vent", 1.0f), 0.0f), 2.0f) : 0.0f;
+    if (vent > 0.01f)
+    {
+        const float VENT_LIFE = 64.0f;
+        const Math::Vector v = m_terrain->AcArenaVent();
+        for (int k = 0; k < VENT_PUFFS; k++)
+        {
+            const float ph = now / VENT_LIFE + static_cast<float>(k) / VENT_PUFFS;
+            const float cyc = floorf(ph), a = (ph - cyc) * VENT_LIFE;
+            const float h1 = AcHash(k, cyc, 3.0f), h2 = AcHash(cyc, k + 5.0f, 7.0f);
+            const float rise = 9.0f * a + 190.0f * (1.0f - expf(-a / 7.0f));
+            const float spread = 26.0f + 2.6f * a;
+            Sprite& s = sprite[count++];
+            s.at = v + Math::Vector((h1 - 0.5f) * spread, 14.0f + rise, (h2 - 0.5f) * spread) + breeze * (a * 1.1f + a * a * 0.045f);
+            s.size = 30.0f + 6.5f * a + 22.0f * h1;
+            s.life = a / VENT_LIFE;
+            const float d = Math::Distance(s.at, eye);
+            const float nearK = Math::Min(Math::Max((d - s.size - 60.0f) / (s.size + 260.0f), 0.0f), 1.0f);
+            s.code = 192.0f + floorf(h2 * 60.0f) + 0.95f * nearK * Math::Min(vent, 1.0f);
+        }
+    }
     if (debrisOn > 0.5f) AcDrawDebris();
     // each fresh blast's flash and shock ring, the sparks, the hits; the fire and the smoke go over them
     for (int j = 0; j < AC_BLASTS; j++)
@@ -4553,6 +4631,7 @@ void CParticle::AcDrawSmoke()
         if (age >= 0.0f && age < 1.4f && m_acBlasts[j].size > 0.0f) AcDrawBlast(m_acBlasts[j].pos, m_acBlasts[j].size, age / 2.0f);
     }
     AcDrawSparks();
+    if (vent > 0.01f) AcDrawEmbers();
     AcDrawHits();
     if (count > 0)
     {

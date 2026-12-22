@@ -447,9 +447,11 @@
   // engine fits look 2 to each level by itself (CEngine::AcLookFit: its ground, sky and lake only on the code
   // battle's planet; elsewhere the level's own, under look 2's light). Depth of field stays off in the game: the
   // player has to see what is far. ?look=0&post=0 = the stock renderer.
-  const gfx = duel || mode === 'play';
-  const rungBase = low ? { msaa: 1, shadows: 0, shadowres: duel ? 2048 : 1024, ao: 1, dof: duel ? 1 : 0, post: 0, look: gfx ? 1 : 0, fxlights: 1, particles: 0.5, hdr: 0, qterrain: 1 }
-                       : { msaa: 2, shadows: 1, shadowres: duel ? 2048 : 1024, ao: 1, dof: duel ? 1 : 0, post: gfx ? 2 : 0, look: gfx ? 2 : 0, fxlights: 1, particles: 1, hdr: !gfx ? 0 : phone ? 1 : 2, qterrain: phone ? 2 : 1 };
+  // The Volcano battle (2026-12-22) too: the engine knows its map (CTerrain::AcArena) and draws it by the arena's own
+  // rules: basalt and ash on the cone, glowing fissures and a plume at its vent, a lagoon, green land outside.
+  const gfx = true;
+  const rungBase = low ? { msaa: 1, shadows: 0, shadowres: mode !== 'play' ? 2048 : 1024, ao: 1, dof: duel ? 1 : 0, post: 0, look: gfx ? 1 : 0, fxlights: 1, particles: 0.5, hdr: 0, qterrain: 1 }
+                       : { msaa: 2, shadows: 1, shadowres: mode !== 'play' ? 2048 : 1024, ao: 1, dof: duel ? 1 : 0, post: gfx ? 2 : 0, look: gfx ? 2 : 0, fxlights: 1, particles: 1, hdr: !gfx ? 0 : phone ? 1 : 2, qterrain: phone ? 2 : 1 };
   const rung = function (name, scale, over) { const r = Object.assign({ name: name, scale: scale }, rungBase, over || {}); if (!duel) r.dof = 0; return r; };
   const RUNGS = !gfx ? [rung('fixed', 1)] : low ? [
     rung('low', 1), rung('low, resolution 75%', 0.75), rung('low, resolution 60%', 0.6), rung('low, resolution 50%', 0.5),
@@ -746,7 +748,9 @@
         m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : (duel ? 'duel' : '1');
         m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
       }
-      if (duel) m.ENV.COLOBOT_SEED = String(acweb.seed);
+      // (the battle: only a seed the URL gives, ?seed=<n>: the same battle again; without it the engine draws one)
+      if (acweb.seed) m.ENV.COLOBOT_SEED = String(acweb.seed);
+      if (params.get('dettrace') === '1') m.ENV.COLOBOT_DETTRACE = '1';   // one ACDET line per simulation step in the log (README: COLOBOT_DETTRACE)
       // The duel is watch-only: the engine drops keyboard, mouse, gamepad and touch events (accam.js flies the
       // camera through a render-only hook). ?input=1 lets them through, as before (debugging).
       if (duel && params.get('input') !== '1') m.ENV.COLOBOT_INPUT = '0';
@@ -901,7 +905,7 @@
           hideLoading();
           // a phone held upright shows a narrow slice of the battlefield
           if (phone && window.innerHeight > window.innerWidth * 1.2) showHint('Turn the phone sideways for a wider view', 5000);
-          if (duel) { watchFrameTime(); runBench(); } else if (statsOn) startMeter();
+          watchFrameTime(); runBench();
           return;
         }
         requestAnimationFrame(warm);
@@ -1075,7 +1079,7 @@
     // and not the readings around a load or with one long frame in them (a model read from the pack, a save)
     acweb.ladderSettle = function (n) { settle = Math.max(settle, n); slow = 0; fast = 0; };
     function reading(r, test) {
-      if (!test && !duel) {
+      if (!test && mode === 'play') {
         if (!Module._acweb_playing || !Module._acweb_playing()) { slow = 0; fast = 0; settle = Math.max(settle, 1); return; }
         if (r.worst > 250 && r.worst > 0.4 * r.ms * r.frames) return;
       }
@@ -1158,7 +1162,7 @@
   acweb.benchState = params.has('bench') ? 'waiting' : 'off';
   function runBench() {
     if (!params.has('bench') || !Module._acweb_freeze_at) return;
-    const at = num('benchat', 100.5, 0, 3000), own = acweb.speed || 2, benchMs = num('benchms', 1500, 500, 20000);
+    const at = num('benchat', duel ? 100.5 : 214, 0, 3000), own = acweb.speed || 2, benchMs = num('benchms', 1500, 500, 20000);   // (the battle: the fight at the vent)
     const top = Object.assign({}, RUNGS[0]);
     const cases = RUNGS.map(function (r, i) { return ['rung ' + i, r]; });
     if (!low) {
@@ -1176,6 +1180,8 @@
       // (looks 3-6, 2026-12-21: every per-pixel part added on the phone rungs since the last phone session, each off on its own)
       part('  no fill in the shade', { fill: 0 }); part('  tile snow', { snow: 0 }); part('  soft rock edge', { rockedge: 0 }); part('  no grass fade', { grassfade: 0 });
       part('  mesh normals', { nmap: 0 }); part('  tile grass edge', { grassmap: 0 }); part('  shore foam as before', { shore: 0 }); part('  no contact shadows', { contact: 0 }); part('  no blast smoke', { fxsmoke: 0 });
+      // (the Volcano Arena's parts, round 5)
+      if (!duel) { part('  arena: r4 fit instead', { arena: 0 }); part('  arena: no fissure glow', { lava: 0 }); part('  arena: no plume / embers', { vent: 0 }); part('  arena: the duel\'s sky', { volsky: 0 }); }
       one('  all off', { msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 100%', { scale: 1, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 50%', { scale: 0.5, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
@@ -1409,7 +1415,8 @@
 
   // Duel: the seed (a new one each visit unless ?seed=), and the outcome from the referee's log lines
   // (CBTEAM team=<n> side=<A|B|C> strategy=<name>; CBRESULT winner=<team|0> reason=<wipe|ko|ko-energy|ko-eco|timeout>).
-  acweb.seed = duel ? Math.round(num('seed', params.has('bench') ? 1001 : 1 + Math.floor(Math.random() * 2147483646), 1, 2147483647)) : null;
+  acweb.seed = duel ? Math.round(num('seed', params.has('bench') ? 1001 : 1 + Math.floor(Math.random() * 2147483646), 1, 2147483647))
+    : auto && (params.has('seed') || params.has('bench')) ? Math.round(num('seed', 1001, 1, 2147483647)) : null;
   acweb.duel = { teams: {}, winner: null, reason: null };
   const TEAM_NAMES = { 1: 'Blue', 2: 'Red' };
   const cap = function (t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : '?'; };

@@ -3459,6 +3459,14 @@ void CEngine::Draw3DScene()
             m_device->SetLookParam("uni_LookTintShadow", tShadow[0], tShadow[1], tShadow[2], 0.0f);
         }
     }
+    {
+        // The Volcano Arena (round 5): the ground by the arena's rules (fs_normal.glsl uni_LookArena). z = how far
+        // the volcano's ground reaches from the map's middle, w = a slow flicker of the vent
+        const bool arena = lookFit.ground && lookLevel > 1.5f && m_terrain->AcArena();
+        m_device->SetLookParam("uni_LookArena", arena ? 1.0f : 0.0f, LookGet("lava", 1.0f), 3600.0f, std::fmod(lookTime * 0.11f, 1.0f));
+        const float v = arena ? std::min(std::max(LookGet("volsky", 0.7f), 0.0f), 1.0f) : 0.0f;
+        m_device->SetLookParam("uni_LookArenaHor", 0.78f + (0.86f - 0.78f) * v, 0.80f + (0.77f - 0.80f) * v, 0.90f + (0.64f - 0.90f) * v, 0.0f);
+    }
     m_device->SetLookParam("uni_LookQ", qterrain, LookGet("qbump", 1.0f), LookGet("qshadow", 1.0f), LookGet("qobj", 1.0f));
     m_device->SetLookParam("uni_LookQ3", LookGet("bumpw", 1.0f), LookGet("rockedge", 1.0f), LookGet("grassfade", 1.0f), LookGet("snowform", 0.7f));
     {
@@ -3476,7 +3484,18 @@ void CEngine::Draw3DScene()
         m_device->SetLookParam("uni_LookSun", sun.x, sun.y, sun.z, 0.0f);
         // the effects' lights: shots in flight and explosions light the ground, the water and the units near them
         float lp[8][4], lc[8][3];
-        int count = (lookLevel > 1.5f && LookGet("fxlights", 1.0f) > 0.5f) ? m_particle->AcLights(m_eyePt, lp, lc, 8) : 0;
+        // (the arena's vent, round 5, knob vent: a wide orange light over the cone's top, flickering slowly)
+        const float vent = (lookFit.ground && m_terrain->AcArena()) ? std::min(std::max(LookGet("vent", 1.0f), 0.0f), 2.0f) : 0.0f;
+        const bool ventLight = vent > 0.01f && Math::Distance(m_eyePt, m_terrain->AcArenaVent()) < 2600.0f;
+        int count = (lookLevel > 1.5f && LookGet("fxlights", 1.0f) > 0.5f) ? m_particle->AcLights(m_eyePt, lp, lc, ventLight ? 7 : 8) : 0;
+        if (ventLight && lookLevel > 1.5f && LookGet("fxlights", 1.0f) > 0.5f)
+        {
+            const Math::Vector v = m_terrain->AcArenaVent();
+            const float k = (0.80f + 0.12f * std::sin(lookTime * 1.7f) + 0.08f * std::sin(lookTime * 4.3f + 1.0f)) * vent;
+            lp[count][0] = v.x; lp[count][1] = v.y + 46.0f; lp[count][2] = v.z; lp[count][3] = 520.0f;
+            lc[count][0] = 0.72f * k; lc[count][1] = 0.26f * k; lc[count][2] = 0.07f * k;
+            count++;
+        }
         m_device->SetLookParam("uni_LookPLN", static_cast<float>(count));
         // scorch marks where units blew up
         float sc[4][4];
@@ -5194,6 +5213,7 @@ void CEngine::DrawBackground()
                 sp.farSea = k * k * (3.0f - 2.0f * k) * std::min(std::max(LookGet("horizon", 1.0f), 0.0f), 1.0f);
             }
             sp.plain = !(LookGet("look", 0.0f) > 1.5f && LookGet("post", 0.0f) > 0.5f);
+            if (m_terrain->AcArena()) sp.volcano = std::min(std::max(LookGet("volsky", 0.7f), 0.0f), 1.0f);
             if (sp.plain)
             {
                 const Color& fog = m_fogColor[m_rankView];

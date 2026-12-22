@@ -325,6 +325,7 @@ bool CTerrain::LoadRelief(const std::string &fileName, float scaleRelief,
                           bool adjustBorder)
 {
     m_scaleRelief = scaleRelief;
+    m_acReliefName = fileName;
 
     CImage img;
 
@@ -1444,11 +1445,27 @@ bool CTerrain::AcLookGround()
     if (fit > 0.5f) return true;
     if (fit > -0.5f) return false;
     if (!m_useMaterials || m_materials.empty()) return false;
+    if (AcArena()) return true;
     for (const TerrainMaterial& tm : m_materials)
     {
         if (tm.texName.find("roca2") == std::string::npos && tm.texName.find("rocb2") == std::string::npos) return false;
     }
     return true;
+}
+
+bool CTerrain::AcArena()
+{
+    const float arena = LookGet("arena", -1.0f);
+    if (arena > 0.5f) return true;
+    if (arena > -0.5f) return false;
+    return m_acReliefName.find("relief_volcano_big") != std::string::npos;
+}
+
+Math::Vector CTerrain::AcArenaVent()
+{
+    Math::Vector p(0.0f, 0.0f, 0.0f);
+    p.y = GetFloorLevel(p, true);
+    return p;
 }
 
 void CTerrain::AcCreateGroundMap()
@@ -1508,6 +1525,26 @@ void CTerrain::AcCreateGroundMap()
                     t[x + y * G] = sum;
                 }
             g.swap(t);
+        }
+        if (AcArena())
+        {
+            // The arena: grass by where a point lies, not by the tiles. From the ring's crest outwards it is green
+            // land; on the cone's foot, just above the lagoon, moss and scrub in patches (a cover near a half, which
+            // the shader's noise breaks into patches); none on the beaches.
+            const float half = n * m_brickSize / 2.0f, sea = m_water != nullptr ? m_water->GetLevel() : 0.0f;
+            auto ramp = [](float a, float b, float v) { const float t = std::min(std::max((v - a) / (b - a), 0.0f), 1.0f); return t * t * (3.0f - 2.0f * t); };
+            for (int y = 0; y < G; y++)
+            {
+                for (int x = 0; x < G; x++)
+                {
+                    const float wx = ((x + 0.5f) / G * 2.0f - 1.0f) * half, wz = ((y + 0.5f) / G * 2.0f - 1.0f) * half;
+                    const float r = std::sqrt(wx * wx + wz * wz);
+                    const float hgt = H(static_cast<int>((x + 0.5f) / G * n + 0.5f), static_cast<int>((y + 0.5f) / G * n + 0.5f));
+                    const float outer = ramp(3250.0f, 3650.0f, r);
+                    const float moss = 0.38f * ramp(sea + 6.0f, sea + 16.0f, hgt) * (1.0f - ramp(sea + 30.0f, sea + 62.0f, hgt)) * (1.0f - ramp(1700.0f, 2100.0f, r));
+                    g[x + y * G] = std::max(outer, moss) * ramp(sea + 2.0f, sea + 9.0f, hgt);
+                }
+            }
         }
         grass.swap(g);
     }
