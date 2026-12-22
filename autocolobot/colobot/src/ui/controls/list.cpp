@@ -98,6 +98,7 @@ bool CList::MoveAdjust()
     Math::Point ipos, idim, ppos, ddim;
     float marging, h;
 
+    m_acWinX = m_engine->GetWindowSize().x;  m_acWinY = m_engine->GetWindowSize().y;   // Autocolobot (list.h)
     for (auto& button : m_buttons)
         button.reset();
 
@@ -363,6 +364,10 @@ void CList::Draw()
 
     if ((m_state & STATE_VISIBLE) == 0)
         return;
+
+    // Autocolobot: the window has another shape than when the rows were measured (list.h)
+    if (m_acWinX != 0 && (m_engine->GetWindowSize().x != m_acWinX || m_engine->GetWindowSize().y != m_acWinY))
+        MoveAdjust();
 
     if (m_state & STATE_SHADOW)
         DrawShadow(m_pos, m_dim);

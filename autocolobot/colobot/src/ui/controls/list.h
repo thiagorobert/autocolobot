@@ -106,6 +106,9 @@ protected:
     float       m_expand;
     int         m_totalLine;    // total number of lines
     int         m_displayLine;  // number of visible lines
+    // Autocolobot: the window's size the text measures below were taken for. They are fractions of the window that
+    // follow its shape; the web page's canvas changes shape under an open screen (a phone turned), so Draw() measures anew.
+    int         m_acWinX = 0, m_acWinY = 0;
     int         m_selectLine;   // selected line
     int         m_firstLine;    // first visible line
     bool        m_bBlink;

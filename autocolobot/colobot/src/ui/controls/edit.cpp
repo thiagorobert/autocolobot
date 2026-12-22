@@ -184,6 +184,7 @@ bool CEdit::Create(Math::Point pos, Math::Point dim, int icon, EventType eventTy
     m_timeLastClick = 0.0f;
     m_timeLastScroll = 0.0f;
 
+    m_acCreateDimY = dim.y;   // Autocolobot (AcReshape)
     m_bMulti = false;
     MoveAdjust();
     if ( m_lineVisible <= 1 )
@@ -200,6 +201,29 @@ bool CEdit::Create(Math::Point pos, Math::Point dim, int icon, EventType eventTy
     }
 
     return true;
+}
+
+// Autocolobot: the window changed shape under this box (the web page's canvas on a phone that was turned). Create()
+// above decides "one line or many" by how many lines of the small font the box holds, and a line's height is a fraction
+// of the window that follows its shape: the name dialog's box, made while the phone is upright, is a text of many lines
+// with a scroll bar, and shows nothing once the phone lies sideways. So that decision is taken again, with the box's
+// height as it was made, and the lines are measured anew. The text, the caret and the selection stay.
+void CEdit::AcReshape()
+{
+    const float line = m_engine->GetText()->GetHeight(m_fontType, Gfx::FONT_SIZE_SMALL);
+    const bool multi = line > 0.0f && static_cast<int>((m_acCreateDimY-MARGY1)/line) > 1;
+    if ( multi != m_bMulti )
+    {
+        m_bMulti = multi;
+        if ( !multi )  m_scroll.reset();
+        else if ( m_scroll == nullptr )
+        {
+            m_scroll = MakeUnique<Ui::CScroll>();
+            m_scroll->Create(m_pos, m_dim, -1, EVENT_NULL);
+        }
+        if ( !multi )  m_lineFirst = 0;
+    }
+    MoveAdjust();
 }
 
 
@@ -220,6 +244,7 @@ void CEdit::MoveAdjust()
     Math::Point     pos, dim;
     float       height;
 
+    m_acWinX = m_engine->GetWindowSize().x;  m_acWinY = m_engine->GetWindowSize().y;   // Autocolobot (edit.h)
     m_lineDescent = m_engine->GetText()->GetDescent(m_fontType, m_fontSize);
     m_lineAscent  = m_engine->GetText()->GetAscent(m_fontType, m_fontSize);
     m_lineHeight  = m_engine->GetText()->GetHeight(m_fontType, m_fontSize);
@@ -926,6 +951,9 @@ void CEdit::Draw()
     int         i, j, beg, len, c1, c2, o1, o2, eol, line;
 
     if ( (m_state & STATE_VISIBLE) == 0 )  return;
+
+    // Autocolobot: the window has another shape than when the lines were measured (edit.h)
+    if ( m_acWinX != 0 && (m_engine->GetWindowSize().x != m_acWinX || m_engine->GetWindowSize().y != m_acWinY) )  AcReshape();
 
     if ( m_state & STATE_SHADOW )
     {
