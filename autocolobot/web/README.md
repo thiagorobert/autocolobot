@@ -400,6 +400,9 @@ with `?variant=` (only their `data.sav` differs).
     935 -> 1,065 frames in 10 s. Not with the noise from a texture: there the skipped reads gained nothing on a
     Mali-G610 (rung 2: 34.1 vs 35.9 ms, six rows each, in turns) and a texture read inside a condition needs its mip
     level given by hand, which changed the grass a little.
+  - **Load: no look for an English catalogue (2026-12-21).** The C library tried to open `en_US/.../colobot.mo` and
+    `en/.../colobot.mo` for each of the 282 texts the engine asks for while the duel loads (564 failed opens of
+    1,581). In English the web build now sets the messages' locale to "C" (`app.cpp` `SetLanguage`).
   - **Phones (2026-12-21).** A phone's screen has more pixels than a 1080p monitor (a Pixel 8: 1080x2400) on a GPU
     many times slower, and the page fills the window. The phone preset (detected: UA client hints "mobile",
     Android / iPhone / iPad in the user agent, or a touch-only small screen; `phone=0|1`, `quality=phone`) caps the

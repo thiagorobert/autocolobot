@@ -2428,6 +2428,14 @@ void CApplication::SetLanguage(Language language)
     bind_textdomain_codeset("colobot", "UTF-8");
     textdomain("colobot");
 
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: English has no catalogue (the texts in the source are English), and this C library then tries
+    // to open one for every text it is asked for: 564 failed opens while the duel loads. With the messages' locale
+    // "C" it answers with the source text at once. The other categories stay as set above.
+    if (m_language == LANGUAGE_ENGLISH)
+        setlocale(LC_MESSAGES, "C");
+#endif
+
     GetLogger()->Debug("SetLanguage: Test gettext translation: '%s'\n", gettext("Colobot rules!"));
 }
 
