@@ -93,7 +93,7 @@ uniform vec4 uni_Look;
 uniform vec4 uni_LookQ;
 uniform vec4 uni_LookQ2;    // x = water (qwater: 1 = look 2's, 0 = as look 1), y = half the map's side (the rim; 0 = off), z = fill light in the shade, w = snow laid per pixel (knob snow)
 
-uniform vec4 uni_LookQ3;    // x = the bump's height in parts (knob bumpw; see LBump3), y = the rock's edge on slopes drawn sharp (knob rockedge), z = the near grass's finest layers fade by pixel size (knob grassfade)
+uniform vec4 uni_LookQ3;    // x = the bump's height in parts (knob bumpw; see LBump3), y = the rock's edge on slopes drawn sharp (knob rockedge), z = the near grass's finest layers fade by pixel size (knob grassfade), w = form in the snow's surface (knob snowform)
 
 const vec3 LOOK_SUN_TINT = vec3(1.10, 1.00, 0.86);       // warm key light
 const vec3 LOOK_SKY_TINT = vec3(0.86, 0.98, 1.22);       // cool ambient from above
@@ -459,12 +459,15 @@ void main()
             stone = mix(stone, stone * vec3(0.62f, 0.78f, 0.45f), smoothstep(0.55f, 0.75f, macro) * (1.0f - smoothstep(0.15f, 0.40f, slope)) * 0.6f);
             if (uni_LookQ2.w < 0.5f && (all || (snowK > 0.0f && grassK < 0.9995f))) drift = TFbm2(P.xz * 0.02f + vec2(P.y * 0.03f, 0.0f));
             vec3 snow = albedo * vec3(0.95f, 0.98f, 1.03f) * (0.93f + 0.10f * drift);
+            // (knob snowform, 2026-12-21: from the air a snowfield was one flat white. The wind's ridges are drawn
+            // in its tone too, and its hollows (the large noise) lean blue)
+            if (uni_LookQ3.w > 0.0f) snow = albedo * mix(vec3(0.86f, 0.92f, 1.03f), vec3(1.0f, 1.0f, 0.99f), clamp(0.5f + ((drift - 0.5f) * 1.7f + (macro - 0.5f) * 0.9f) * uni_LookQ3.w, 0.0f, 1.0f));
             vec3 other = mix(mix(stock * (0.90f + 0.20f * fine), stone, 0.72f), snow, snowK);
             albedo = mix(other, g, grassK);
             // (the bump's height: h = hp.x + hw.x * hp.y + hw.y * hp.z, see LBump3)
             vec3 hp = vec3(clump * 2.4f * mid + fine * 0.30f * near, (clump * 2.0f + crack * 0.45f) * mid, blade * 0.22f * close);
             vec2 hw = vec2(max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK), grassK);
-            if (uni_LookQ2.w > 0.5f) hp.x += drift * 3.0f * snowK * mid;      // (the wind's ridges in the snow)
+            if (uni_LookQ2.w > 0.5f) hp.x += drift * (3.0f + 5.0f * uni_LookQ3.w) * snowK * mid;      // (the wind's ridges in the snow)
             // the shore: sand above and below the water line, wet near it, foam on it
             if (uni_LookEnv.y > 0.5f)
             {

@@ -369,6 +369,8 @@ with `?variant=` (only their `data.sav` differs).
     for the shadow map's edge. The same line is now drawn sharp and ragged by noise. `grassfade`: the finest grass
     layers fade out by the pixel's size on the ground, so they do not crawl when the camera moves (mostly a gain
     where the noise is computed, `qterrain:1`; read from the texture it was already filtered by its mip levels).
+    `snowform` (default 0.7, 0 = flat as before): from the air a snowfield was one flat white; the wind's ridges
+    are drawn in its tone and (stronger) in its bump, and its hollows lean blue.
     Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
     unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
     fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze

@@ -3420,7 +3420,7 @@ void CEngine::Draw3DScene()
     float qterrain = LookGet("qterrain", 1.0f);
     if (qterrain > 1.5f && !(lookLevel > 1.5f && m_device->LookNoise())) qterrain = 1.0f;
     m_device->SetLookParam("uni_LookQ", qterrain, LookGet("qbump", 1.0f), LookGet("qshadow", 1.0f), LookGet("qobj", 1.0f));
-    m_device->SetLookParam("uni_LookQ3", LookGet("bumpw", 1.0f), LookGet("rockedge", 1.0f), LookGet("grassfade", 1.0f), 0.0f);
+    m_device->SetLookParam("uni_LookQ3", LookGet("bumpw", 1.0f), LookGet("rockedge", 1.0f), LookGet("grassfade", 1.0f), LookGet("snowform", 0.7f));
     m_device->SetLookParam("uni_LookQ2", LookGet("qwater", 1.0f), m_terrain->AcRimHalf(), LookGet("fill", 1.0f), LookGet("snow", 1.0f));
     m_device->SetLookParam("uni_LookEnv", m_water->GetLevel(), m_water->GetLevel() > 0.01f ? 1.0f : 0.0f, m_lookHdr != 0 ? 16.0f : 1.0f, m_lookHdr == 1 ? 1.0f : 0.0f);
     {
