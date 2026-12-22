@@ -1563,11 +1563,31 @@
     // the game: a level's load is one long frame and the menus draw in no time. Only a level on screen is measured,
     // and not the readings around a load or with one long frame in them (a model read from the pack, a save)
     acweb.ladderSettle = function (n) { settle = Math.max(settle, n); slow = 0; fast = 0; };
+    // the game: an interface window over the middle of the picture (the program editor, the SatCom, the game's menu
+    // or a dialog over a level). What is drawn under it is not the level's cost (a phone's editor covers the screen:
+    // a Moto edge 2022 climbed to full resolution under it, twice, and met 42-60 ms frames when it closed), so the
+    // rung is held, neither up nor down, until the window has gone and two readings more. The engine says what lies
+    // under a point (acweb_ui_at, read only); tests put their own answer in acweb.uiCovers.
+    acweb.uiCovers = function () {
+      return mode === 'play' && typeof Module !== 'undefined' && !!Module._acweb_ui_at && !!Module._acweb_ui_at(0.5, 0.5);
+    };
+    let covered = false;
     function reading(r, test) {
       if (!test && mode === 'play') {
         if (!Module._acweb_playing || !Module._acweb_playing()) { slow = 0; fast = 0; settle = Math.max(settle, 1); return; }
         if (r.worst > 250 && r.worst > 0.4 * r.ms * r.frames) return;
       }
+      if (mode === 'play' && acweb.uiCovers()) {
+        if (!covered) {
+          covered = true;
+          acweb.autoQuality.push({ step: 'held on ' + acweb.rung + ': a window covers the level', rung: acweb.rung, frameMs: Math.round(r.ms * 10) / 10,
+                                   post: acweb.post, look: acweb.look, scale: acweb.scale, t: Math.round(performance.now() / 100) / 10 });
+          addLog('auto quality: an interface window covers the level: rung ' + acweb.rung + ' is held while it is up');
+        }
+        slow = 0; fast = 0; settle = Math.max(settle, 2);
+        return;
+      }
+      covered = false;
       // after the result the ladder goes on only where the battlefield stays (it is still drawn, and flown over)
       if (!test && ((acweb.result && !acweb.stayed) || acweb.frozenAt != null)) { slow = 0; fast = 0; return; }
       if (settle > 0) { settle--; return; }     // the reading after a change has the change itself in it (a resize)

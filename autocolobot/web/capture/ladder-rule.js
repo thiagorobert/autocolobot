@@ -4,12 +4,20 @@
 // The rule: a slow reading with over 70 % of it inside the page is the game's own work, not the picture's.
 //   battle: nothing moves. duel, game: down to the next rung that changes more than the resolution, resolution kept.
 // A slow reading spent outside the page (the GPU) goes down the rungs as before, resolution and all.
-(function () {
+// The game: while an interface window lies over the level (acweb.uiCovers) the rung is held, up and down.
+(async function () {
+  // (the ladder starts a moment after the level is shown: up to 10 s for it)
+  for (let k = 0; k < 100 && !acweb.ladderFeed; k++) await new Promise(function (r) { setTimeout(r, 100); });
   const checks = [], mode = acweb.mode, battle = mode !== 'duel' && mode !== 'play';
   const ck = function (name, pass, detail) { checks.push([name, !!pass, detail]); };
   if (!acweb.ladderFeed) return JSON.stringify({ mode: mode, ok: false, checks: [['the ladder runs (quality auto)', false, { auto: acweb.auto }]] });
   let now = 1000;
+  // (the game asks the engine whether a window lies over the level, acweb.uiCovers: the made-up readings come with a made-up answer)
+  const realCover = acweb.uiCovers, coveredNow = realCover ? realCover() : null;
+  let cover = false;
+  if (realCover) acweb.uiCovers = function () { return cover; };
   const feed = function (n, ms, cpu) { for (let k = 0; k < n; k++) { acweb.ladderFeed(ms, now, cpu); now += 1000; } return { rung: acweb.rung, scale: acweb.scale }; };
+  let last = 0;                                     // the ladder's last rung: where far too slow readings end
   feed(8, 16, 4);                                   // past the readings that are not read after the start
   const a = { rung: acweb.rung, scale: acweb.scale };
   // 1. slow, 36 of 40 ms inside the page, for 12 s
@@ -35,6 +43,36 @@
   const e0 = { rung: acweb.rung, scale: acweb.scale };
   feed(40, 12); const e1 = feed(1, 12); const e = feed(4, 60);
   ck(mode + ', no page share given: down as before', e.rung > e1.rung, { before: e0, up: e1, to: e });
+  last = e.rung;
+  // 5. the game: an interface window over the level (the editor, the SatCom, a dialog). The rung is held: fast
+  //    readings under it do not climb, slow ones do not go down; once it has gone, two readings more, then as before
+  if (mode === 'play') {
+    feed(6, 12, 3);                                  // five fast readings in hand: the next one would climb if nothing else forbade it
+    const f0 = { rung: acweb.rung, scale: acweb.scale }, n0 = acweb.autoQuality.length;
+    cover = true;
+    const f1 = feed(200, 8, 2);                      // 200 s of fast frames under the window (past every retry time)
+    ck('play, a window over the level: fast readings do not climb', f0.rung > 0 && f1.rung === f0.rung && f1.scale === f0.scale, { from: f0, to: f1 });
+    const holds = acweb.autoQuality.slice(n0);
+    ck('play: and it is logged once', holds.length === 1 && /^held on .*window/.test(holds[0].step), { steps: holds.map(function (q) { return q.step; }) });
+    cover = false;
+    const f2 = feed(2, 12, 3);
+    ck('play, the window gone: the two readings after it are not read', f2.rung === f0.rung && acweb.autoQuality.length === n0 + 1, { to: f2 });
+    const f3 = feed(8, 12, 3);
+    ck('play, the window gone: fast readings climb again', f3.rung < f0.rung, { from: f0, to: f3 });
+    cover = true;
+    const f4 = feed(12, 90, 5);                      // far too slow, and not on the last rung
+    ck('play, a window over the level: slow readings do not go down', f3.rung < last && f4.rung === f3.rung && f4.scale === f3.scale, { from: f3, to: f4, last: last });
+    cover = false;
+    const f5 = feed(6, 90, 5);
+    ck('play, the window gone: slow readings go down again', f5.rung > f4.rung, { from: f4, to: f5 });
+    ck('play: the engine\'s own answer on a level with no window up is "not covered"', coveredNow === false, { covered: coveredNow });
+    acweb.uiCovers = realCover;
+  } else if (realCover) {
+    cover = true;
+    const g0 = feed(40, 12, 3), g1 = feed(4, 60);
+    ck(mode + ': no interface windows here, the rule is the game\'s alone', g1.rung > g0.rung && realCover() === false, { from: g0, to: g1 });
+    acweb.uiCovers = realCover;
+  }
   return JSON.stringify({ mode: mode, ok: checks.every(function (x) { return x[1]; }), checks: checks,
                           steps: acweb.autoQuality.map(function (q) { return q.step.slice(0, 40) + ' [' + (q.why || '') + '] ' + Math.round(q.scale * 100) + '%'; }) });
 })()

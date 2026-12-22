@@ -136,7 +136,9 @@ The page:
     mission 1-1 on a desktop). A world on screen (a restart, the next mission) is paused meanwhile.
 - **The game's graphics (play mode, 2026-12-22):** the game page runs the duel page's renderer: `look=2`,
   `post=2`, HDR, the quality ladder (it reads frame times only while a level is being played, not in the
-  menus or during a load, and skips a reading with a hitch in it) and the phone preset (start at rung 2,
+  menus or during a load, skips a reading with a hitch in it, and holds its rung while an interface window
+  lies over the middle of the picture: the program editor, the SatCom, a menu or dialog over a level; a phone's
+  editor covers the screen and the page used to climb to full resolution under it; `acweb.uiCovers`) and the phone preset (start at rung 2,
   1.0 MP). `?look=0&post=0` is the stock picture. No depth of field in the game. The ladder's settings
   (anti-aliasing, shadows, particles' draw share) are set at the first level load and override a kept
   `colobot.ini`; none changes the simulation.
