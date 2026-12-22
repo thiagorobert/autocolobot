@@ -534,11 +534,15 @@ void main()
                     if (abs(fz) < 1.2f)
                     {
                         float run = fz / clamp(sqrt(max(1.0f - normal.y * normal.y, 0.0f)) / max(normal.y, 0.2f), 0.10f, 1.0f);
-                        float n1 = TNoise(P.xz * 0.8f + vec2(lookT * 0.2f, 0.0f)), n2 = TNoise(P.xz * 2.9f - vec2(0.0f, lookT * 0.13f));
+                        // (two fields turned against each other for the lace: one alone, cut at a level, shows
+                        // its square cells from near)
+                        vec2 pr = vec2(P.x * 0.8f + P.z * 0.6f, P.z * 0.8f - P.x * 0.6f);
+                        float n1 = TNoise(P.xz * 0.8f + vec2(lookT * 0.2f, 0.0f));
+                        float n2 = 0.5f * (TNoise(pr * 2.3f - vec2(0.0f, lookT * 0.13f)) + TNoise(P.xz * 1.37f + vec2(lookT * 0.07f, 0.31f)));
                         run += (n1 - 0.5f) * 0.9f;
-                        float line = smoothstep(0.42f, 0.10f, abs(run)) * smoothstep(0.15f, 0.45f, n2 + 0.25f * n1);
-                        float lace = smoothstep(-3.2f, -0.2f, run) * step(run, 0.0f) * smoothstep(0.50f, 0.66f, n2 * 0.65f + n1 * 0.35f) * 0.75f;
-                        float left = smoothstep(1.6f, 0.2f, run) * step(0.0f, run) * smoothstep(0.60f, 0.74f, n2 * 0.7f + n1 * 0.3f) * 0.45f;
+                        float line = smoothstep(0.42f, 0.10f, abs(run)) * smoothstep(0.22f, 0.42f, n2 + 0.2f * n1);
+                        float lace = smoothstep(-3.2f, -0.2f, run) * step(run, 0.0f) * smoothstep(0.47f, 0.63f, n2) * 0.65f;
+                        float left = smoothstep(1.6f, 0.2f, run) * step(0.0f, run) * smoothstep(0.56f, 0.70f, n2) * 0.40f;
                         foam = max(line, max(lace, left)) * smoothstep(1.2f, 0.9f, abs(fz));
                     }
                 }

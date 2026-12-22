@@ -18,7 +18,7 @@
                      tracers, ambient occlusion, soft particles, depth of field (duel default; the last three need post >= 1)
     post=0|1|2       post-processing: 0 off (battle, play and the low preset), 1 grade + vignette, 2 + FXAA and bloom (duel)
     lk=name:value,.. look knobs (graphics/engine/look.h): bloom, bloomthreshold, fxaa, contrast, saturation, vignette, splittone;
-                     look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke, fxdebris, fill, snow, bumpw, rockedge, grassfade, snowform, nmap, grassmap, groundmap, horizon, waterz, shore (0 = off);
+                     look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke, fxdebris, fill, snow, bumpw, rockedge, grassfade, snowform, nmap, grassmap, groundmap, horizon, waterz, shore, contact (0 = off);
                      marks (team rings under units and team-coloured shot streaks: 0 = off, 0.5 = fainter rings);
                      edges (far ground: the borders between snow, rock and grass redrawn without the tile's teeth; 0 = off);
                      hdr (0 = RGBA8 scene, 1 = R11F_G11F_B10F, 2 = RGBA16F), exposure, shoulder (the tone curve)
@@ -1066,6 +1066,9 @@
       one('  ground as look 1', { qterrain: 0 }); one('  ground: noise ' + (top.qterrain > 1.5 ? 'computed' : 'from texture'), { qterrain: 3 - top.qterrain }); part('  ground: no bump', { qbump: 0 }); part('  ground: no far edges', { edges: 0 });
       part('  objects as look 1', { qobj: 0 }); part('  water as look 1', { qwater: 0 }); part('  shadows: 1 tap', { qshadow: 0 });
       part('  stock sky', { sky: 0 }); part('  no team marks', { marks: 0 }); part('  no depth pass', { depth: 0 });
+      // (looks 3-6, 2026-12-21: every per-pixel part added on the phone rungs since the last phone session, each off on its own)
+      part('  no fill in the shade', { fill: 0 }); part('  tile snow', { snow: 0 }); part('  soft rock edge', { rockedge: 0 }); part('  no grass fade', { grassfade: 0 });
+      part('  mesh normals', { nmap: 0 }); part('  tile grass edge', { grassmap: 0 }); part('  shore foam as before', { shore: 0 }); part('  no contact shadows', { contact: 0 }); part('  no blast smoke', { fxsmoke: 0 });
       one('  all off', { msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 100%', { scale: 1, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 50%', { scale: 0.5, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });

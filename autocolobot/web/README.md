@@ -392,7 +392,9 @@ with `?variant=` (only their `data.sav` differs).
     comes from the pixel. `shore`: the foam on the sand was a band half a metre of height wide, so on a flat beach
     metres of white blobs next to the director's camera. Now by the distance along the ground from the wave's
     edge: a bright line where the wave ends, lace thinning out behind it, a little left on the wet sand; its noise
-    is read only near the water line (two reads there, none elsewhere; one everywhere before).
+    is read only near the water line (three reads there, none elsewhere; one everywhere before). The lace is cut
+    from two fields turned against each other: one alone showed its square cells with the camera at the sand.
+    `?bench=1` has a row for each part of looks 3-6 that works per pixel on the phone rungs.
     Contact (look 6; knob `contact`, 0 = off, a number = its strength): the ground darkens under every unit and
     building, so they stand on it; the sun's shadow alone is pale and falls to one side, and at phone size a unit
     seemed to float. In the team rings' draw call (`CParticle::AcDrawMarks`): a box round each of the engine's
