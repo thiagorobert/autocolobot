@@ -65,6 +65,12 @@
                      The phone preset: at most 1.0 megapixel (a phone's screen has 2.5), start on rung 2 (75 %
                      resolution = 0.56 megapixel, no ambient occlusion / depth of field, FXAA only, shadow map 1024).
     phone=0|1        is this a phone or tablet (default: detected: the browser says "mobile", or a touch-only screen)
+    touch=0|1        play: the game under a finger (default: on a phone). The phone's keyboard types into the game's
+                     edit boxes, one finger turns the camera, two zoom, a drag scrolls a text, a long press selects;
+                     the page's bar becomes three buttons (pad, sound, menu). uiscale=<f>: the HUD's height (default:
+                     buttons ~40 CSS px, at most 1.8; 1 = stock). edfont=<n>: the editor's font (default 21 = ~14 CSS
+                     px). kbm=<px>: taken off the keyboard's reported top in fullscreen (default 24). kbh=<px>: pretend
+                     a keyboard that high is open (tests on a desktop)
     rung=<n>         start on rung n of the ladder and stay there (0 = everything on); auto=0: stay on the start rung
     stats=1          frame rate, frame time, rung, render size and renderer over the picture
     bench=1          measure every rung and every costly setting on this machine: plays seed 1001 to benchat=<game-s>

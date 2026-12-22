@@ -109,3 +109,19 @@ frame rate, the frames over 33 / 50 / 100 ms, whether the slow frames were the p
 ladder's steps; with `bench=1` in the address it waits for the benchmark and writes its table (`bench.txt`,
 `phonelab.json`). It opens one tab of its own, never looks at the phone's other tabs, closes its tab at the end, and
 reads heat and battery before and after. The LAN must serve the build (the phone cannot reach 127.0.0.1).
+
+## Playing the game page with fingers (`playdrive.mjs`, `phoneplay.mjs`)
+
+```bash
+$NODE autocolobot/web/capture/playdrive.mjs --site $BUILD_DIR/play --out <dir> --script scenario.mjs --mobile 915x412@2.625 --query "scene=exercises101&kbh=200"
+$NODE autocolobot/web/capture/phoneplay.mjs --serial <adb serial> --url http://<lan host>:<port>/<build>/?scene=exercises101 --out <dir> --script scenario.mjs
+```
+
+A scenario is a module whose default export gets a helper: `tap(x, y)` / `drag` / `pinch` (fractions of the canvas, real
+touch events through the debugging protocol), `type` / `ime` / `key` (playdrive: text as a keyboard or as an input
+method would send it), `ev(js)`, `shot(name)`, `sleep`, `log`. `playdrive.mjs` runs it in headless Chrome as a phone
+(`?kbh=<px>` stands in for a keyboard). `phoneplay.mjs` runs it on a real phone: it opens one tab of its own (found by
+a token in its address, never by listing tabs), taps and takes pictures through that tab's own debugging socket, and
+uses `adb shell input text|keyevent` and `adb exec-out screencap` (`text`, `keyevent`, `screen`: the real keyboard
+shows only there) only while its page is visible and has the focus; it leaves fullscreen, closes its tab and reads
+heat and battery before and after.

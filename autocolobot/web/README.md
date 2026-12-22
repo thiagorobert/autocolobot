@@ -170,8 +170,39 @@ The page:
 - **A phone (play mode):** an on-screen stick (the arrow keys, 8 directions) and six keys (fly up = Shift, fly
   down = Ctrl, Act = Enter, Next = Tab, Cam = Space, Menu = M) lie over the picture while a level is played
   (`?pad=0` none, `?pad=1` on a desktop too). They send the key events a keyboard would; the engine knows
-  nothing of them. The game's own buttons and menus take taps as clicks. Not there: a text keyboard for the
-  program editor and the name dialog, dragging the camera, pinch.
+  nothing of them.
+- **The game under a finger (play mode on a phone; `?touch=1` / `?touch=0` force it; 2026-12-22):**
+  - *Typing.* When the engine gives an edit box the focus (`CApplication::SetTextInput` tells the page) the phone's
+    keyboard opens, and closes 200 ms after no edit box has it. The page holds an invisible `<textarea>`; what the
+    keyboard does to it (letters, composed words, deletions) goes to the engine as text (`acweb_text` -> SDL text
+    input) and Backspace / Enter keys, at most 20 events a frame (the engine's event queue holds 100). A row of keys
+    sits on the keyboard's top edge: `{ } ( ) ; = " < > + - * /`, Tab, the four arrows, undo, and "keyboard away". A
+    tap in the text puts the caret there, a drag scrolls it (one wheel notch per line), a long press (450 ms) and drag
+    selects (the editor's own cut / copy / paste buttons work on the selection; the phone's clipboard is not
+    connected). While the keyboard is open the picture moves up so the caret's line stays above the row of keys
+    (`acweb_caret`). The editor opens maximized (`editmax`) with a font of ~14 CSS px whatever the quality rung
+    (`editfont`, `?edfont=`).
+  - *HUD.* The engine draws the interface over a 640x480 layout stretched to the window, so sideways on a phone a
+    button is ~21 CSS px high. `acweb_setting("uiscale", s)` makes the HUD's windows (object bar, map, messages) and
+    the loose buttons s times higher, anchored to their edge (bottom or top), at draw and for the pointer; the page
+    asks for ~40 CSS px (1.35 on a Moto edge 2022; `?uiscale=`, 1 = stock, at most 1.8). Width is not changed (wide
+    screens have it), so texts in the HUD are taller, not wider. Menus, dialogs, SatCom and the editor are not
+    scaled. The engine's mouse pointer is not drawn.
+  - *Upright* the bar's 19 slots share the phone's ~410 px (21 px each) and no height fixes that: the page says
+    "Turn your phone sideways" with two buttons: "Play sideways, fullscreen" (fullscreen + orientation lock, the
+    picture turns without the phone) and "Stay upright" (stock layout).
+  - *Camera.* A one-finger drag on the world is the right mouse button (turns the camera), two fingers are the wheel
+    (zoom; 26 px per notch); a tap is a click. The engine says what is under a finger (`acweb_ui_at`: nothing, a
+    control, a scrolling text, an editable text).
+  - *Page.* The bar, the note and the sound hint are gone; three buttons top right: pad on / off (kept in
+    `localStorage`), sound, and a menu (fullscreen, keyboard, source, licenses, status). Under a maximized window
+    (editor, SatCom) only the menu button stays, at the top middle; the pad hides when the game's interface is under
+    it.
+  - None of it runs for a mouse and keyboard (`acweb.touch` is null there), nor on the duel and battle pages; no
+    setting here reaches the simulation (battle seed 1001: the 71,406 `ACDET` steps identical with and without).
+  - Tools: `capture/playdrive.mjs` (a scenario of taps, drags, pinches and typing in headless Chrome as a phone),
+    `capture/phoneplay.mjs` (the same on a real Android phone; `capture/README.md`).
+  - Not there: iOS is untried; the phone's clipboard; menus and dialogs at finger size; a layout for upright.
 - **Fullscreen:** the button puts the stage (canvas + overlays) in fullscreen; an "Exit fullscreen"
   button sits in its corner (or Esc). The resize path does the rest.
   - **Keys (play mode):** in fullscreen the browser takes Esc to leave fullscreen, so the game's pause
