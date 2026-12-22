@@ -4061,7 +4061,9 @@ void CParticle::AcDrawShotExtras(int i)
 
 void CParticle::AcDrawMarks()
 {
-    const int MAXMARK = 24;
+    const int MAXMARK = 72;
+    const bool rings = LookGet("marks", 1.0f) > 0.5f;
+    const float contact = LookGet("contact", 1.0f);
     static VertexTex2 vertex[MAXMARK * 36];
     // a box as 12 triangles (corner bits: 1 = +x, 2 = +y, 4 = +z)
     static const unsigned char BOX[36] = { 0,1,3, 0,3,2,  4,6,7, 4,7,5,  0,4,5, 0,5,1,  2,3,7, 2,7,6,  0,2,6, 0,6,4,  1,5,7, 1,7,3 };
@@ -4069,7 +4071,7 @@ void CParticle::AcDrawMarks()
     int count = 0;
     for (CObject* obj : CObjectManager::GetInstancePointer()->GetAllObjects())
     {
-        if (count >= MAXMARK) break;
+        if (count >= MAXMARK || !rings) break;
         if (obj == nullptr || obj->GetTeam() == 0 || !obj->Implements(ObjectInterfaceType::Movable) || !obj->GetDetectable()) continue;
         Math::Vector pos = obj->GetPosition();
         float dist = Math::Distance(eye, pos);
@@ -4091,6 +4093,36 @@ void CParticle::AcDrawMarks()
             vertex[count * 36 + j] = VertexTex2(p, col, t1, t2);
         }
         count++;
+    }
+    // Look 6 (2026-12-21; knob contact, 0 = off): the ground darkens under every unit and building, so they stand on
+    // it (the sun's shadow alone is pale and falls to one side; at phone size a unit seemed to float). In the
+    // same draw call as the rings: a box round each of the engine's shadow spots (the stock blob shadows' places
+    // and sizes, not drawn with shadow mapping), marked by 32768 in the packed radius; the ground's normal rides in
+    // the colour's place, so only what lies in the ground's plane darkens, not the unit's own body.
+    if (contact > 0.01f)
+    {
+        const float waterLevel = m_water != nullptr ? m_water->GetLevel() : -1000.0f;
+        for (const EngineShadow& spot : m_engine->AcShadowSpots())
+        {
+            if (count >= MAXMARK) break;
+            if (!spot.used || spot.hide || spot.radius < 0.5f) continue;
+            if (spot.pos.y < waterLevel - 0.3f) continue;
+            float dist = Math::Distance(eye, spot.pos);
+            float k = contact * 0.62f * Math::Min(1.0f, Math::Max(0.0f, (260.0f - dist) / 80.0f)) * Math::Max(0.0f, 1.0f - spot.height / 10.0f);
+            if (k < 0.02f) continue;
+            float radius = Math::Min(spot.radius * 2.0f, 60.0f);
+            float r = radius * 1.05f, h = radius * 0.5f;
+            Math::Vector n = spot.normal;
+            if (n.y < 0.3f) n = Math::Vector(0.0f, 1.0f, 0.0f);
+            Math::Point t1(spot.pos.x, spot.pos.z), t2(spot.pos.y, 32768.0f + radius + 64.0f * floorf(Math::Min(k, 1.0f) * 255.0f));
+            for (int j = 0; j < 36; j++)
+            {
+                int b = BOX[j];
+                Math::Vector p(spot.pos.x + ((b & 1) ? r : -r), spot.pos.y + ((b & 2) ? h : -h), spot.pos.z + ((b & 4) ? r : -r));
+                vertex[count * 36 + j] = VertexTex2(p, n, t1, t2);
+            }
+            count++;
+        }
     }
     if (count == 0) return;
 

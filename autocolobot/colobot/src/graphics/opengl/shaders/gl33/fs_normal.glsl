@@ -990,7 +990,23 @@ void main()
             // ring would float well away from the unit)
             if (uni_LookEnv.y > 0.5f && P.y < uni_LookEnv.x && data.TexCoord1.x > uni_LookEnv.x - 0.5f && data.ViewDir.y > 0.001f)
                 P = eyeP - data.ViewDir * ((eyeP.y - uni_LookEnv.x) / data.ViewDir.y);
-            float radius = mod(data.TexCoord1.y, 64.0f), k = floor(data.TexCoord1.y / 64.0f) / 255.0f;
+            float code = data.TexCoord1.y;
+            bool contact = code >= 32768.0f;
+            if (contact) code -= 32768.0f;
+            float radius = mod(code, 64.0f), k = floor(code / 64.0f) / 255.0f;
+            if (contact)
+            {
+                // (look 6, knob contact: the ground darkens under a unit or building. P back on the scene, not on
+                // the water; only near the ground's plane through the spot, whose normal rides in the colour's place)
+                P = eyeP - data.ViewDir * (LSceneZ() / data.Distance);
+                vec3 d = P - vec3(data.TexCoord0.x, data.TexCoord1.x, data.TexCoord0.y);
+                float rr = length(d) / radius;
+                float a = (1.0f - smoothstep(0.40f, 1.0f, rr)) * (1.0f - smoothstep(0.30f, 0.75f, abs(dot(d, normal)))) * k;
+                if (uni_LookDepthP.x <= 0.0f) a = 0.0f;
+                color = vec4(0.0f, 0.0f, 0.0f, 1.0f - sqrt(1.0f - a));
+            }
+            else
+            {
             float r = length(P.xz - data.TexCoord0) / radius;
             float ring = smoothstep(0.66f, 0.80f, r) * (1.0f - smoothstep(0.86f, 1.0f, r));
             float disc = (1.0f - smoothstep(0.2f, 0.80f, r)) * 0.10f;
@@ -1000,6 +1016,7 @@ void main()
             float a = clamp((ring * 0.68f + disc) * level * k * uni_Look.w, 0.0f, 1.0f);
             if (uni_LookDepthP.x <= 0.0f) a = 0.0f;
             color = vec4(team * 1.1f, 1.0f - sqrt(1.0f - a));
+            }
         }
         else
         {

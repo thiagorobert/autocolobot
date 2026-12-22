@@ -3733,7 +3733,7 @@ void CEngine::Draw3DScene()
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_PARTICLE_WORLD);
     // Autocolobot look 2, readability: team rings under the units (needs the depth texture; look knob "marks")
-    if (lookLevel > 1.5f && lookDepthOk && LookGet("marks", 1.0f) > 0.5f) m_particle->AcDrawMarks();
+    if (lookLevel > 1.5f && lookDepthOk && (LookGet("marks", 1.0f) > 0.5f || LookGet("contact", 1.0f) > 0.01f)) m_particle->AcDrawMarks();
     m_device->SetLookParam("uni_Look", lookLevel, 4.0f, lookTime, 0.0f);   // Autocolobot look 2: kind 4 = effects (soft where they meet the world)
     m_device->AcBatchBegin();   // Autocolobot perf: the particles' quads are drawn together (gl33device.cpp: the batch)
     m_particle->DrawParticle(SH_WORLD); // draws the particles of the 3D world

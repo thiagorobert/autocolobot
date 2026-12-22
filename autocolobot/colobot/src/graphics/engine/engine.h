@@ -1088,6 +1088,8 @@ public:
     // NOTE: These are user configuration settings
     bool            IsShadowMappingSupported();
     void            SetShadowMapping(bool value);
+    //! Autocolobot look 6: the stock blob shadows' places and sizes (CParticle::AcDrawMarks darkens the ground there)
+    const std::vector<EngineShadow>& AcShadowSpots() const { return m_shadowSpots; }
     bool            GetShadowMapping();
     void            SetShadowMappingOffscreen(bool value);
     bool            GetShadowMappingOffscreen();

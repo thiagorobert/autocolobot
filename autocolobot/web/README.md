@@ -393,6 +393,11 @@ with `?variant=` (only their `data.sav` differs).
     metres of white blobs next to the director's camera. Now by the distance along the ground from the wave's
     edge: a bright line where the wave ends, lace thinning out behind it, a little left on the wet sand; its noise
     is read only near the water line (two reads there, none elsewhere; one everywhere before).
+    Contact (look 6; knob `contact`, 0 = off, a number = its strength): the ground darkens under every unit and
+    building, so they stand on it; the sun's shadow alone is pale and falls to one side, and at phone size a unit
+    seemed to float. In the team rings' draw call (`CParticle::AcDrawMarks`): a box round each of the engine's
+    shadow spots (the stock blob shadows' places and sizes), placed through the depth texture; only what lies in
+    the ground's plane darkens, not the unit's own body. Fades out from 180 to 260 m and with a flyer's height.
     Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
     unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
     fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze
