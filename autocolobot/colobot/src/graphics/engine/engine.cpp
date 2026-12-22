@@ -3427,7 +3427,7 @@ void CEngine::Draw3DScene()
         const float inv = m_terrain->AcGroundMapInv();
         m_device->SetLookParam("uni_LookMapP", std::fabs(inv), LookGet("nmap", 1.0f), inv > 0.0f ? LookGet("grassmap", 1.0f) : 0.0f, 0.0f);
     }
-    m_device->SetLookParam("uni_LookQ4", LookGet("waterz", 1.0f), LookGet("shore", 1.0f), 0.0f, 0.0f);
+    m_device->SetLookParam("uni_LookQ4", LookGet("waterz", 1.0f), LookGet("shore", 1.0f), LookGet("scorch", 1.0f), 0.0f);
     m_device->SetLookParam("uni_LookQ2", LookGet("qwater", 1.0f), m_terrain->AcRimHalf(), LookGet("fill", 1.0f), LookGet("snow", 1.0f));
     m_device->SetLookParam("uni_LookEnv", m_water->GetLevel(), m_water->GetLevel() > 0.01f ? 1.0f : 0.0f, m_lookHdr != 0 ? 16.0f : 1.0f, m_lookHdr == 1 ? 1.0f : 0.0f);
     {

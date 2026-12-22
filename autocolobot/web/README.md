@@ -404,6 +404,9 @@ with `?variant=` (only their `data.sav` differs).
     so one shading per pixel, and the same from inside a box. A spot wider than 16 m (a large building's) gets no
     box and none is wider than 14 m: on the Moto edge (Mali-G610) the first form, boxes of up to 48 m drawn on
     both faces, cost 4 fps of 43 at rung 2 (`moto/600-parts`).
+    The scorch mark (look 6; knob `scorch`, 0 = as before): where a unit burnt out the ground was one black with
+    spikes, an ink splat. Now burnt ground: singed, dried grass in a wide ragged ring, charcoal towards the
+    middle, ash in its core, shorter rays. No texture read added.
     Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
     unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
     fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze

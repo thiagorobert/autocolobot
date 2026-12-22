@@ -99,7 +99,7 @@ uniform vec4 uni_LookQ3;    // x = the bump's height in parts (knob bumpw; see L
 // rg = the x and z of the relief's normal, laid smooth (a cubic through the grid's heights), b = how much of the
 // tile there is grass (blurred), a = the smooth height
 // (look 6, 2026-12-21) x = the water's own depth per pixel (knob waterz), y = the shore's foam as a line (knob shore)
-uniform vec4 uni_LookQ4;
+uniform vec4 uni_LookQ4;    // z = the scorch mark as burnt ground (knob scorch)
 uniform sampler2D uni_LookMap;
 uniform vec4 uni_LookMapP;  // x = 1 / the map's side (0 = no map), y = its normals are used (knob nmap), z = its grass (knob grassmap)
 
@@ -560,8 +560,24 @@ void main()
                 float rr = length(d.xz) / rad + abs(d.y) / 20.0f;
                 if (rr > 1.45f) continue;      // (only near the mark: the rays cost an atan and a noise per mark)
                 float rays = TNoise(vec2(atan(d.z, d.x) * 5.0f, float(i) * 7.3f)) * smoothstep(0.2f, 0.7f, rr);
-                float k = str * (1.0f - smoothstep(0.30f, 1.0f, rr + (fine - 0.5f) * 0.35f + (clump - 0.5f) * 0.45f - rays * 0.38f + 0.12f));
+                float k;
+                if (uni_LookQ4.z > 0.5f)
+                {
+                    // (knob scorch, look 6: the mark was one black with spikes, an ink splat. Now burnt ground:
+                    // singed, dried grass in a wide ragged ring, charcoal only towards the middle, ash in its
+                    // core, shorter rays)
+                    float edge = rr + (fine - 0.5f) * 0.35f + (clump - 0.5f) * 0.45f;
+                    float singe = str * (1.0f - smoothstep(0.55f, 1.25f, edge - rays * 0.22f));
+                    albedo = mix(albedo, dot(albedo, vec3(0.3f, 0.5f, 0.2f)) * vec3(1.25f, 0.95f, 0.55f), singe * 0.75f);
+                    k = str * (1.0f - smoothstep(0.18f, 0.85f, edge - rays * 0.20f + 0.10f));
+                    vec3 char = mix(vec3(0.070f, 0.058f, 0.048f), vec3(0.20f, 0.19f, 0.18f), smoothstep(0.55f, 0.85f, fine) * (1.0f - smoothstep(0.0f, 0.5f, rr)));
+                    albedo = mix(albedo, char * (0.7f + 0.6f * fine), k * 0.88f);
+                }
+                else
+                {
+                k = str * (1.0f - smoothstep(0.30f, 1.0f, rr + (fine - 0.5f) * 0.35f + (clump - 0.5f) * 0.45f - rays * 0.38f + 0.12f));
                 albedo = mix(albedo, vec3(0.040f, 0.036f, 0.033f) * (0.7f + 0.6f * fine), k * 0.90f);
+                }
                 hp *= 1.0f - 0.6f * k;
             }
             if (uni_LookQ.y > 0.5f)
