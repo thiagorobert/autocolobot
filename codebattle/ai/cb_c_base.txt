@@ -942,6 +942,8 @@ int object::thBuild(int cat, point slot, point home)
     if (k == 3) s.y = slot.y + 7;
     point p = flatspace(s, 6, 0, 10, 5);
     if (k == 3) p = flatspace(s, 5, 0, 18, 4);     // last try: smaller footprint, wider search
+    // (12-22, round 8) not on our shot factory's ruin (cb_eco.txt): the next spot
+    if (EcoOn() == 1 and k < 3) { if (ecNearRuin(p, 8)) continue; }
     if (drGoto(p) != 0) drGoto(p);
     if (drop() != 0) continue;
     move(-1);

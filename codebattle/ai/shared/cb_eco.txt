@@ -428,11 +428,20 @@ bool object::ecNearMine(int cat, point p, float r)
 // stood in it): no claw reaches it, and a builder sent for it drove into the ruin for ~10 s at each try
 bool object::ecInRuin(point p)
 {
-  object[] l = radarall(606, 0, 360, 0, 1000);   // 606 = RuinBotFactory (no name in CBOT)
+  return ecNearRuin(p, 4.5);
+}
+
+// ... and a building spot within r metres of the ruin: the bases' xxBuild() then takes its next spot (the first one
+// is the old factory's own, under the ruin: the builder pushed into it with the Titanium, 7 s at each try)
+bool object::ecNearRuin(point p, float r)
+{
+  // 606 = RuinBotFactory (no name in CBOT). It appears ~15 s after the factory is shot: while the factory burns the
+  // radar sees neither, and a builder sent to rebuild on the old spot still pushes into it (open, README 4r)
+  object[] l = radarall(606, 0, 360, 0, 1000);
   for (int i = 0; i < sizeof(l); i = i + 1)
   {
     if (l[i] == null) continue;
-    if (distance2d(l[i].position, p) < 4.5) return true;
+    if (distance2d(l[i].position, p) < r) return true;
   }
   return false;
 }
