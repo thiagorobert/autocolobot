@@ -7282,10 +7282,19 @@ EMSCRIPTEN_KEEPALIVE void acweb_setting(const char* name, double value)
     // "cursor" 0 = the engine's mouse pointer is not drawn.
     else if (n == "uiscale" && CRobotMain::IsCreated()) CRobotMain::GetInstancePointer()->GetInterface()->AcSetScale(static_cast<float>(value));
     else if (n == "cursor") engine->m_acNoCursor = (value == 0.0);
-    // The program editor as it next opens: "editfont" its font size (the editor's own slider goes from 9 to 24, the
-    // default is 19; a phone's dense screen wants more), "editmax" 1 = maximized (its own button). Both are the
-    // player's settings; the page sets them once on a phone.
-    else if (n == "editfont") CSettings::GetInstancePointer()->SetFontSize(static_cast<float>(value < 9.0 ? 9.0 : (value > 36.0 ? 36.0 : value)));
+    // The program editor: "editfont" its font size (the editor's own slider goes from 9 to 24, the default is 19),
+    // "editmax" 1 = it opens maximized (its own button). Both are the player's settings. The editor's font is a fixed
+    // number of drawn pixels whatever the window (CStudio::ViewEditScript), so on a phone, where the page draws at a
+    // resolution that changes with the quality rung, the page sets the size anew whenever the resolution changes; an
+    // open editor follows at once.
+    else if (n == "editfont")
+    {
+        const float size = static_cast<float>(value < 9.0 ? 9.0 : (value > 80.0 ? 80.0 : value));
+        CSettings::GetInstancePointer()->SetFontSize(size);
+        Ui::CWindow* pw = CRobotMain::IsCreated() ? static_cast<Ui::CWindow*>(CRobotMain::GetInstancePointer()->GetInterface()->SearchControl(EVENT_WINDOW3)) : nullptr;
+        Ui::CControl* edit = pw != nullptr ? pw->SearchControl(EVENT_STUDIO_EDIT) : nullptr;
+        if (edit != nullptr) edit->SetFontSize(size / (engine->GetWindowSize().x / 640.0f));
+    }
     else if (n == "editmax") CSettings::GetInstancePointer()->SetWindowMax(value != 0.0);
 }
 // What a finger at (x, y) would touch, x and y in fractions of the canvas from its top left corner: 0 the world, 1 a

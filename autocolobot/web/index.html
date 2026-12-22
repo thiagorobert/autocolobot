@@ -569,7 +569,7 @@
     function start(e) {
       const t = e.changedTouches[0];
       if (g && g.mode === 'done' && e.touches.length === 1) g = null;
-      if (g) {      // a second finger: over the world it is a pinch; a button or a selection keeps its one finger
+      const second = function () {      // a second finger: over the world it is a pinch; a button or a selection keeps its one finger
         if (e.touches.length === 2 && (g.mode === 'world?' || g.mode === 'cam' || g.mode === 'text?' || g.mode === 'scroll')) {
           const a = e.touches[0], b = e.touches[1];
           if (g.mode === 'cam') mouse('mouseup', g.x, g.y, 2, 0);
@@ -578,8 +578,8 @@
           T.mode = 'pinch';
           mouse('mousemove', (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, 0, 0);
         }
-        return;
-      }
+      };
+      if (g) { second(); return; }
       const x = t.clientX, y = t.clientY, kind = kindAt(x, y);
       g = { id: t.identifier, kind: kind, x0: x, y0: y, x: x, y: y, acc: 0, timer: 0, mode: kind === 0 ? 'world?' : (kind === 1 || kind === 3) ? 'ui' : 'text?' };
       mouse('mousemove', x, y, 0, 0);
@@ -589,6 +589,7 @@
         g.timer = setTimeout(function () { if (g === mine && g.mode === 'text?') { g.mode = T.mode = 'select'; mouse('mousedown', g.x0, g.y0, 0, 1); if (navigator.vibrate) navigator.vibrate(15); } }, LONG);
       }
       T.mode = g.mode;
+      if (e.touches.length > 1) second();      // (both fingers came down in one event)
     }
     function move(e) {
       if (!g) return;
@@ -656,14 +657,39 @@
       follow();
     }
     acweb.keyboard = { open: kbdOpen, close: kbdClose };
+    // What is typed goes to the engine in order and at most 20 events a frame: the engine's event queue holds 100,
+    // and a pasted line or a fast keyboard would overflow it (the rest was dropped).
+    const outQ = [];
+    let outRaf = 0, outAt = -1e9;
+    function pump() {
+      outRaf = 0; outAt = performance.now();
+      let budget = 20;
+      while (outQ.length && budget > 0) {
+        const op = outQ[0];
+        if (op.key) { outQ.shift(); synthKey(op.key, op.opt); budget -= 4; }
+        else {
+          const n = Math.min(budget, op.text.length);
+          Module.ccall('acweb_text', null, ['string'], [op.text.slice(0, n)]);
+          op.text = op.text.slice(n); budget -= n;
+          if (!op.text) outQ.shift();
+        }
+      }
+      if (outQ.length) outRaf = requestAnimationFrame(pump);
+    }
+    function out(op) {
+      outQ.push(op);
+      if (outRaf) return;
+      if (performance.now() - outAt > 30) pump(); else outRaf = requestAnimationFrame(pump);
+    }
+    const sendKey = (name, opt) => out({ key: name, opt: opt });
     function sendText(text) {
       let run = '';
-      const flush = function () { if (run) { Module.ccall('acweb_text', null, ['string'], [run]); run = ''; } };
+      const flush = function () { if (run) { out({ text: run }); run = ''; } };
       for (const ch of text) {
-        if (ch === '\n') { flush(); synthKey('Enter'); }
-        else if (ch === '\t') { flush(); synthKey('Tab'); }
+        if (ch === '\n') { flush(); sendKey('Enter'); }
+        else if (ch === '\t') { flush(); sendKey('Tab'); }
         else if (ch === '\u00a0') run += ' ';
-        else run += ch;                      // (the engine drops what is not ASCII: its edit boxes take one byte a key)
+        else if (ch >= ' ' && ch <= '~') run += ch;      // (the engine's edit boxes take one byte a key: ASCII)
       }
       flush();
     }
@@ -671,7 +697,7 @@
       const cur = kbd.value;
       let k = 0;
       while (k < cur.length && k < shadow.length && cur[k] === shadow[k]) k++;
-      for (let i = shadow.length; i > k; i--) synthKey('Backspace');
+      for (let i = shadow.length; i > k; i--) sendKey('Backspace');
       if (cur.length > k) sendText(cur.slice(k));
       shadow = cur;
       if (!composing) kbdReset();
@@ -689,7 +715,7 @@
       if (e.key === 'Enter' || e.key === 'Tab' || KEYCODES[e.key] || ctrl || /^F\d+$/.test(e.key)) {
         e.preventDefault();
         if (e.key === 'Control' || e.key === 'Meta' || e.key === 'Shift') return;
-        synthKey(e.key, { code: e.code, key: e.key, keyCode: e.keyCode, ctrl: ctrl, shift: e.shiftKey });
+        sendKey(e.key, { code: e.code, key: e.key, keyCode: e.keyCode, ctrl: ctrl, shift: e.shiftKey });
       }
     });
     for (const type of ['keyup', 'keypress']) kbd.addEventListener(type, function (e) { e.stopPropagation(); });
@@ -712,8 +738,8 @@
         if (composing) { composing = false; sync(); }
         kbdReset();
         if (what === 'close') kbdClose();
-        else if (what === 'undo') synthKey('z', { code: 'KeyZ', key: 'z', keyCode: 90, ctrl: true });
-        else if (what.length > 1) synthKey(what);
+        else if (what === 'undo') sendKey('z', { code: 'KeyZ', key: 'z', keyCode: 90, ctrl: true });
+        else if (what.length > 1) sendKey(what);
         else sendText(what);
       });
       b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -756,9 +782,13 @@
       if (ready() && scale !== T.uiscale) { Module.ccall('acweb_setting', null, ['string', 'number'], ['uiscale', scale]); T.uiscale = scale; }
       if (ready() && !T.cursorOff) {      // once: no mouse pointer; the program editor opens maximized, in a font a phone can show
         const set = (k, v) => Module.ccall('acweb_setting', null, ['string', 'number'], [k, v]);
-        set('cursor', 0); set('editmax', 1); set('editfont', num('edfont', 26, 9, 36));
+        set('cursor', 0); set('editmax', 1);
         T.cursorOff = true;
       }
+      // The program editor's font: the engine keeps it a fixed number of drawn pixels, and the page draws 1.2 to 2.6
+      // pixels per CSS pixel (the quality rung): ?edfont=<n> (default 21) per drawn pixel per CSS pixel, ~14 CSS px.
+      const font = r.width > 0 ? Math.round(num('edfont', 21, 8, 40) * canvas.width / r.width) : 0;
+      if (ready() && font && font !== T.editfont) { Module.ccall('acweb_setting', null, ['string', 'number'], ['editfont', font]); T.editfont = font; }
       // the pad sits above the map (100 rows; the object's bar is 86) whatever the scale
       document.getElementById('pad').style.bottom = Math.round(104 / 480 * T.uiscale * 100 + 1) + '%';
       if (ready()) document.getElementById('tbar').classList.toggle('covered', !!Module._acweb_ui_at(1 - 70 / r.width, 23 / r.height));
