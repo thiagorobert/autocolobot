@@ -95,6 +95,12 @@ uniform vec4 uni_LookQ2;    // x = water (qwater: 1 = look 2's, 0 = as look 1), 
 
 uniform vec4 uni_LookQ3;    // x = the bump's height in parts (knob bumpw; see LBump3), y = the rock's edge on slopes drawn sharp (knob rockedge), z = the near grass's finest layers fade by pixel size (knob grassfade), w = form in the snow's surface (knob snowform)
 
+// The ground's map (2026-12-21; CTerrain::AcCreateGroundMap, one texture over the whole terrain, made at load):
+// rg = the x and z of the relief's normal, laid smooth (a cubic through the grid's heights), b = how much of the
+// tile there is grass (blurred), a = the smooth height
+uniform sampler2D uni_LookMap;
+uniform vec4 uni_LookMapP;  // x = 1 / the map's side (0 = no map), y = its normals are used (knob nmap), z = its grass (knob grassmap)
+
 const vec3 LOOK_SUN_TINT = vec3(1.10, 1.00, 0.86);       // warm key light
 const vec3 LOOK_SKY_TINT = vec3(0.86, 0.98, 1.22);       // cool ambient from above
 const vec3 LOOK_GROUND_TINT = vec3(0.80, 0.74, 0.56);    // bounce from below
@@ -341,14 +347,30 @@ void main()
                 keepF = 1.0f - smoothstep(0.10f, 0.30f, fp);
                 keepB = 1.0f - smoothstep(0.035f, 0.10f, fp);
             }
+            // (2026-12-21, knob nmap) The mesh's normals are those of its vertices, 5 m apart, carried straight
+            // across each triangle: on snow and smooth slopes the grid showed as ribs. Inside the map the normal
+            // is read from the ground's map instead (the relief laid smooth); the bump mapping goes on top
+            vec4 gmap = vec4(0.0f);
+            float inMap = 0.0f;
+            // (the rules that lay rock and snow by the slope keep the mesh's own)
+            float slope = 1.0f - normal.y;
+            if (uni_LookMapP.x > 0.0f)
+            {
+                vec2 muv = P.xz * uni_LookMapP.x;
+                gmap = texture(uni_LookMap, muv + 0.5f);
+                inMap = 1.0f - smoothstep(0.490f, 0.4985f, max(abs(muv.x), abs(muv.y)));
+                if (uni_LookMapP.y > 0.5f)
+                    normal = normalize(mix(normal, vec3(gmap.r, sqrt(max(1.0f - dot(gmap.rg, gmap.rg), 0.01f)), gmap.g), inMap * min(uni_LookMapP.y, 1.0f)));
+            }
             float fine = 0.5f;
             if (all || near > 0.0f) fine = mix(0.5f, TNoise(P.xz * 0.9f) * 0.6f + mix(0.5f, TNoise(P.xz * 3.7f), keepF) * 0.4f, near);
-            float slope = 1.0f - normal.y;
             // Far ground (knob edges): where two grounds meet, the stock tile's border is one motif of teeth and
             // drips repeated along every ridge. From a distance the tile is blurred inside its cell of the 4 x 4
             // sheet (6 taps a fifth of a tile out), which leaves a slope from one ground to the other, and the
             // border is drawn again where that slope crosses a noise laid on the world: an irregular line
             float farE = smoothstep(110.0f, 320.0f, data.Distance) * uni_Look.w;
+            // (with the snow and the grass both laid by rule, nothing reads the far blur: its 6 taps are skipped)
+            if (uni_LookMapP.z > 0.5f && uni_LookQ2.w > 0.5f) farE = 0.0f;
             float edgeN = 0.0f;
             vec3 blurA = albedo;
             if (farE > 0.0f && uni_PrimaryTextureEnabled)
@@ -373,7 +395,9 @@ void main()
             // grass: lush, dark and dry patches at three scales instead of one painted green
             vec3 g = mix(vec3(0.11f, 0.26f, 0.06f), vec3(0.29f, 0.49f, 0.11f), smoothstep(0.25f, 0.75f, clump));
             g = mix(g, vec3(0.50f, 0.48f, 0.18f), smoothstep(0.48f, 0.72f, macro) * 0.65f);
-            g *= (0.74f + 0.52f * fine) * mix(1.0f, lum / 0.33f, 0.35f);
+            // (with the grass laid by the ground's map the tile's own brightness would draw the tile's shape in it:
+            // the grass tile's mean is taken)
+            g *= (0.74f + 0.52f * fine) * mix(1.0f, (uni_LookMapP.z > 0.5f ? 0.507f : lum) / 0.33f, 0.35f);
             // close to the camera: tufts and blades (two fine, stretched layers turned against each other)
             float close = 1.0f - smoothstep(25.0f, 110.0f, data.Distance);
             float blade = 0.0f;
@@ -394,11 +418,30 @@ void main()
             if (all || mid > 0.0f) fray = (TNoise(P.xz * 0.21f + vec2(P.y * 0.1f, 0.0f)) - 0.5f) * mid;
             // (2026-12-21, knob rockedge) the slope changes slowly up a mountain's foot, so the rock came in over
             // a wide band: a grey haze over the grass below every steep face. The same line, drawn sharp and ragged
+            if (uni_LookMapP.z > 0.5f)
+            {
+                // Grass by the map's placement (2026-12-21, knob grassmap): the tiles end the grass in one motif
+                // of teeth up every slope. How much of each tile is grass comes blurred from the ground's map;
+                // the line is drawn where that crosses a half, moved by noise at three scales. Rock where the
+                // tile drew grass outside it.
+                float cg = gmap.b * inMap;
+                float cgn = cg + ((macro - 0.5f) * 1.2f + (clump - 0.5f) * 1.5f + fray * 1.3f + (fine - 0.5f) * 0.6f) * cg * (1.0f - cg) * 2.6f;
+                float cgw = max(0.03f, fwidth(cgn) * 0.7f);
+                float grassP = smoothstep(0.5f - cgw, 0.5f + cgw, cgn);
+                // (the sheet's mean rock where the tile is green, half-green fringes included)
+                // (and wherever the map has grass near: the tiles' borders there carry green and dark fringes)
+                albedo = mix(albedo, vec3(0.485f, 0.389f, 0.300f), max(smoothstep(-0.05f, 0.03f, greenT), smoothstep(0.0f, 0.06f, cg)) * (1.0f - grassP));
+                lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
+                grassK = grassP;
+            }
             if (uni_LookQ3.y > 0.5f) rockK = smoothstep(0.40f, 0.60f, rockK + ((macro - 0.5f) * 1.6f + fray * 1.6f + (fine - 0.5f) * 0.7f) * rockK * (1.0f - rockK));
             bool rocky = all || rockK > 0.0f || grassK < 0.9995f;
             float strata = 0.5f;
             if (rocky) strata = TFbm(vec2(dot(P.xz, vec2(0.6f, 0.8f)) * 0.012f, P.y * 0.05f) + clump * 0.6f);
             vec3 rock = mix(vec3(0.36f, 0.31f, 0.27f), vec3(0.66f, 0.60f, 0.52f), strata) * (0.80f + 0.40f * fine);
+            // (with the grass laid by the ground's map, a steep face is the same rock inside the grass and outside
+            // it, see below: the border between the two would show as a patch on the face)
+            vec3 gFlat = g;
             g = mix(g, rock, rockK);
             // the stock rock is a blurred grey from near: it takes the strata and their colour, keeping its own
             // brightness; the snow stays smooth, with wind drift and a cold tint
@@ -463,7 +506,8 @@ void main()
             // in its tone too, and its hollows (the large noise) lean blue)
             if (uni_LookQ3.w > 0.0f) snow = albedo * mix(vec3(0.86f, 0.92f, 1.03f), vec3(1.0f, 1.0f, 0.99f), clamp(0.5f + ((drift - 0.5f) * 1.7f + (macro - 0.5f) * 0.9f) * uni_LookQ3.w, 0.0f, 1.0f));
             vec3 other = mix(mix(stock * (0.90f + 0.20f * fine), stone, 0.72f), snow, snowK);
-            albedo = mix(other, g, grassK);
+            if (uni_LookMapP.z > 0.5f) albedo = mix(other, gFlat, grassK * (1.0f - rockK));
+            else albedo = mix(other, g, grassK);
             // (the bump's height: h = hp.x + hw.x * hp.y + hw.y * hp.z, see LBump3)
             vec3 hp = vec3(clump * 2.4f * mid + fine * 0.30f * near, (clump * 2.0f + crack * 0.45f) * mid, blade * 0.22f * close);
             vec2 hw = vec2(max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK), grassK);

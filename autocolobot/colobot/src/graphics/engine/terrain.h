@@ -315,6 +315,15 @@ protected:
     bool        m_acSkirtShown = false;
 public:
     void        AcSkirtShow(bool show);
+    //! Autocolobot look 5 (drawing only): the ground's map, one texture over the whole terrain, made at load for
+    //! look 2's ground shader: the normal of the relief laid smooth (the mesh's vertex normals show its grid as
+    //! ribs on snow and smooth slopes) and how much of each tile is grass (the tiles end the grass in one motif of
+    //! teeth; the shader draws the same placement with an edge of its own). 1 / the map's side, 0 = no map.
+    float       AcGroundMapInv() { return m_acGroundMapInv; }
+protected:
+    void        AcCreateGroundMap();
+    float       m_acGroundMapInv = 0.0f;
+public:
     //! Half the map's side (units) where the rim is treated (the ground shader lays the crest's snow), else 0
     float       AcRimHalf();
 protected:

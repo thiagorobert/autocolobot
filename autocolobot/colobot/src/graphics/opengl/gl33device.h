@@ -193,6 +193,7 @@ public:
     bool LookSky(const LookSkyParams& params) override;   // gl33post.cpp
     bool LookDepthPass(CFramebuffer* scene, const LookDepthParams& params) override;   // gl33post.cpp
     bool LookNoise() override;   // gl33post.cpp
+    bool LookGroundMap(const float* rgba, int size) override;   // gl33post.cpp
     void SetLookParam(const char* name, float x, float y = 0.0f, float z = 0.0f, float w = 0.0f) override;
 
     void SetFillMode(FillMode mode) override;

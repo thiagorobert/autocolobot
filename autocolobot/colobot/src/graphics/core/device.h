@@ -583,6 +583,14 @@ public:
         return false;
     }
 
+    //! Autocolobot look 2: the ground's map (CTerrain::AcCreateGroundMap): size x size texels of RGBA floats over the
+    //! whole terrain, for the normal shader (uni_LookMap). False = not available.
+    virtual bool LookGroundMap(const float* rgba, int size)
+    {
+        (void)rgba; (void)size;
+        return false;
+    }
+
     //! Autocolobot look (2026-12-19): sets a named vec4 parameter of the normal render mode's shader
     //! (uni_Look* uniforms in fs_normal.glsl). Devices without such shaders ignore it.
     virtual void SetLookParam(const char* name, float x, float y = 0.0f, float z = 0.0f, float w = 0.0f)

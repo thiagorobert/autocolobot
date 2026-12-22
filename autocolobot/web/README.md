@@ -371,6 +371,16 @@ with `?variant=` (only their `data.sav` differs).
     where the noise is computed, `qterrain:1`; read from the texture it was already filtered by its mip levels).
     `snowform` (default 0.7, 0 = flat as before): from the air a snowfield was one flat white; the wind's ridges
     are drawn in its tone and (stronger) in its bump, and its hollows lean blue.
+    The ground's map (look 5, 2026-12-21; `CTerrain::AcCreateGroundMap`, render only): one 512 x 512 half-float
+    texture over the whole terrain, made at load from the map's own data, read once per ground pixel (unit 5,
+    `uni_LookMap`; `groundmap:0`, read at load = no map). `nmap` (0 = the mesh's normals): the light's normal is
+    that of the relief laid smooth (a cubic B-spline through the grid's heights) in place of the vertex normals
+    carried across each triangle, which showed the 5 m grid as ribs on snow and smooth slopes; the rules that lay
+    rock and snow by the slope keep the mesh's. `grassmap` (0 = the tiles' grass): how much of each tile is grass
+    (from the tiles' edge materials, `grassid` = the grass material's id, default 2, blurred) gives the grass its
+    place, and its edge is drawn where that crosses a half, moved by noise: the tiles' one motif of teeth up every
+    slope is gone. A steep face is then the same rock inside the grass and outside it. With `snow` and `grassmap`
+    both on, the far ground's 6-tap blur (`edges`) is not read any more.
     Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
     unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
     fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze

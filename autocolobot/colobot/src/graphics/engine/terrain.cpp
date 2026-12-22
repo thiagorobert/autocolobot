@@ -1386,6 +1386,7 @@ bool CTerrain::CreateObjects()
 
     AcCreateBlocks();
     AcCreateSkirt();
+    AcCreateGroundMap();
 
     return true;
 }
@@ -1433,6 +1434,120 @@ Math::Vector CTerrain::AcRenderVector(int x, int y)
     p.y += (sum / count - p.y) * w;
 #endif
     return p;
+}
+
+void CTerrain::AcCreateGroundMap()
+{
+    m_acGroundMapInv = 0.0f;
+    const int n = m_mosaicCount * m_brickCount;
+    if (m_relief.empty() || n < 8 || LookGet("groundmap", 1.0f) < 0.5f) return;
+    const int SIZE = 512;
+    std::vector<float> h((n + 1) * (n + 1));
+    for (int y = 0; y <= n; y++)
+        for (int x = 0; x <= n; x++)
+            h[x + y * (n + 1)] = AcRenderVector(x, y).y;
+    auto H = [&](int x, int y) { return h[std::min(std::max(x, 0), n) + std::min(std::max(y, 0), n) * (n + 1)]; };
+
+    // grass per tile edge (TerrainMaterial up / right / down / left), at 4 x 4 points per tile, then blurred
+    const int tile = m_brickCount / m_textureSubdivCount, tiles = tile > 0 ? n / tile : 0;
+    const int G = tiles * 4;
+    std::vector<float> grass;
+    int grassId = -1;
+    if (m_useMaterials && tiles > 0 && static_cast<int>(m_materialPoints.size()) >= m_materialPointCount * m_materialPointCount)
+    {
+        // (which material is the grass is not written in the map's data: look knob "grassid", default 2, the
+        // duel's map)
+        grassId = static_cast<int>(LookGet("grassid", 2.0f));
+        std::vector<float> g(G * G), t(G * G);
+        const float mx[4] = { 0.5f, 1.0f, 0.5f, 0.0f }, my[4] = { 1.0f, 0.5f, 0.0f, 0.5f };
+        for (int y = 0; y < G; y++)
+        {
+            for (int x = 0; x < G; x++)
+            {
+                const TerrainMaterialPoint& mp = m_materialPoints[(x / 4) + (y / 4) * m_materialPointCount];
+                const float u = (x % 4 + 0.5f) / 4.0f, v = (y % 4 + 0.5f) / 4.0f;
+                float sum = 0.0f, wsum = 0.0f;
+                for (int i = 0; i < 4; i++)
+                {
+                    const float d2 = (u - mx[i]) * (u - mx[i]) + (v - my[i]) * (v - my[i]);
+                    const float w = 1.0f / (d2 + 0.03f);
+                    wsum += w;
+                    if (mp.mat[i] == grassId) sum += w;
+                }
+                g[x + y * G] = sum / wsum;
+            }
+        }
+        const float k[5] = { 0.12f, 0.23f, 0.30f, 0.23f, 0.12f };
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int y = 0; y < G; y++)
+                for (int x = 0; x < G; x++)
+                {
+                    float sum = 0.0f;
+                    for (int d = -2; d <= 2; d++)
+                    {
+                        const int xx = std::min(std::max(pass == 0 ? x + d : x, 0), G - 1), yy = std::min(std::max(pass == 0 ? y : y + d, 0), G - 1);
+                        sum += k[d + 2] * g[xx + yy * G];
+                    }
+                    t[x + y * G] = sum;
+                }
+            g.swap(t);
+        }
+        grass.swap(g);
+    }
+
+    std::vector<float> map(static_cast<size_t>(SIZE) * SIZE * 4);
+    for (int ty = 0; ty < SIZE; ty++)
+    {
+        for (int tx = 0; tx < SIZE; tx++)
+        {
+            // the relief as a cubic B-spline through the grid's heights: its slope
+            const float gx = (tx + 0.5f) / SIZE * n, gy = (ty + 0.5f) / SIZE * n;
+            const int ix = static_cast<int>(std::floor(gx)), iy = static_cast<int>(std::floor(gy));
+            const float fx = gx - ix, fy = gy - iy;
+            auto W = [](float t, float* w, float* d)
+            {
+                const float u = 1.0f - t;
+                w[0] = u * u * u / 6.0f;
+                w[1] = (3.0f * t * t * t - 6.0f * t * t + 4.0f) / 6.0f;
+                w[2] = (-3.0f * t * t * t + 3.0f * t * t + 3.0f * t + 1.0f) / 6.0f;
+                w[3] = t * t * t / 6.0f;
+                d[0] = -u * u / 2.0f;
+                d[1] = (9.0f * t * t - 12.0f * t) / 6.0f;
+                d[2] = (-9.0f * t * t + 6.0f * t + 3.0f) / 6.0f;
+                d[3] = t * t / 2.0f;
+            };
+            float wx[4], dx[4], wy[4], dy[4];
+            W(fx, wx, dx);
+            W(fy, wy, dy);
+            float hx = 0.0f, hy = 0.0f, hh = 0.0f;
+            for (int j = 0; j < 4; j++)
+                for (int i = 0; i < 4; i++)
+                {
+                    const float v = H(ix - 1 + i, iy - 1 + j);
+                    hx += dx[i] * wy[j] * v;
+                    hy += wx[i] * dy[j] * v;
+                    hh += wx[i] * wy[j] * v;
+                }
+            Math::Vector nrm = Normalize(Math::Vector(-hx / m_brickSize, 1.0f, -hy / m_brickSize));
+            float* o = &map[(tx + ty * SIZE) * 4];
+            o[0] = nrm.x;
+            o[1] = nrm.z;
+            o[2] = 0.0f;
+            o[3] = hh;
+            if (!grass.empty())
+            {
+                // (bilinear in the 4 x 4-per-tile grid)
+                const float qx = (tx + 0.5f) / SIZE * G - 0.5f, qy = (ty + 0.5f) / SIZE * G - 0.5f;
+                const int jx = static_cast<int>(std::floor(qx)), jy = static_cast<int>(std::floor(qy));
+                const float ax = qx - jx, ay = qy - jy;
+                auto Gr = [&](int x, int y) { return grass[std::min(std::max(x, 0), G - 1) + std::min(std::max(y, 0), G - 1) * G]; };
+                o[2] = (Gr(jx, jy) * (1.0f - ax) + Gr(jx + 1, jy) * ax) * (1.0f - ay) + (Gr(jx, jy + 1) * (1.0f - ax) + Gr(jx + 1, jy + 1) * ax) * ay;
+            }
+        }
+    }
+    if (m_engine->GetDevice()->LookGroundMap(map.data(), SIZE))
+        m_acGroundMapInv = (grass.empty() ? -1.0f : 1.0f) / (n * m_brickSize);
 }
 
 float CTerrain::AcRimHalf()

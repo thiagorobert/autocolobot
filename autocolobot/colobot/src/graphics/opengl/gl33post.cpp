@@ -7,6 +7,8 @@
 
 #include "graphics/opengl/gl33device.h"
 
+#include <vector>
+
 #include "common/logger.h"
 
 #include "graphics/opengl/glframebuffer.h"
@@ -387,6 +389,49 @@ bool CGL33Device::LookNoise()
     else if (m_mode == 1) glUseProgram(m_interfaceProgram);
     else glUseProgram(m_shadowProgram);
     return ok;
+}
+
+// Autocolobot look 2: the ground's map as a texture on unit 5 (fs_normal.glsl uni_LookMap). Half floats (the
+// normals of smooth snow need more than 8 bits), filtered, with mip levels made here (a float texture cannot be
+// relied on as a render target in WebGL 2, which glGenerateMipmap would need).
+bool CGL33Device::LookGroundMap(const float* rgba, int size)
+{
+    static GLuint tex = 0;
+    if (rgba == nullptr || size <= 0) return false;
+    if (!m_acBatch.empty()) AcBatchFlush();
+    if (tex == 0) glGenTextures(1, &tex);
+    glActiveTexture(GL_TEXTURE5);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    std::vector<float> level(rgba, rgba + static_cast<size_t>(size) * size * 4), next;
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);     // (left at the last loaded image's width by CreateTexture)
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    int lod = 0;
+    for (int s = size; ; s /= 2, lod++)
+    {
+        glTexImage2D(GL_TEXTURE_2D, lod, GL_RGBA16F, s, s, 0, GL_RGBA, GL_FLOAT, level.data());
+        if (s <= 1) break;
+        const int h = s / 2;
+        next.resize(static_cast<size_t>(h) * h * 4);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < h; x++)
+                for (int c = 0; c < 4; c++)
+                    next[(x + y * h) * 4 + c] = 0.25f * (level[(2 * x + 2 * y * s) * 4 + c] + level[(2 * x + 1 + 2 * y * s) * 4 + c]
+                                                       + level[(2 * x + (2 * y + 1) * s) * 4 + c] + level[(2 * x + 1 + (2 * y + 1) * s) * 4 + c]);
+        level.swap(next);
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, lod);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glActiveTexture(GL_TEXTURE0);
+    glUseProgram(m_normalProgram);
+    glUniform1i(glGetUniformLocation(m_normalProgram, "uni_LookMap"), 5);
+    if (m_mode == 1) glUseProgram(m_interfaceProgram);
+    else if (m_mode == 2) glUseProgram(m_shadowProgram);
+    GetLogger()->Info("Look: the ground's map as a texture (%d x %d)\n", size, size);
+    return true;
 }
 
 bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& params)
