@@ -11,7 +11,8 @@
     variant=<name>   battle variant (default: the pack's, v5-duo; the picker lists the others, whose files are
                      variants/<name>.<hash>.json, written over /save before start-up)
     autocam=0|1      aerial follow camera (battle; default 1; engine env COLOBOT_AUTOCAM); duel: its camera director
-                     (COLOBOT_AUTOCAM=duel, level/duelcam.cpp), 0 = the referee script's camerafocus()
+                     (COLOBOT_AUTOCAM=duel, level/duelcam.cpp), 0 = the referee script's camerafocus();
+                     battle: autocam=duel tries the duel's director there (it stays on the queens at the vent: a try-out)
     look=0|1|2       the look (COLOBOT_LOOK): 0 = the stock shading, 1 = hemisphere ambient,
                      warm key light / cool shadows, highlights and rim light on the bots (duel, low preset), 2 = + procedural
                      terrain and shore, depth-coloured alpha water, physically based bots, its own sky, effect lights,
@@ -750,7 +751,7 @@
     },
     preRun: [function (m) {
       if (auto) {
-        m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : (duel ? 'duel' : '1');
+        m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : (duel || params.get('autocam') === 'duel' ? 'duel' : '1');
         m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
       }
       // (the battle: only a seed the URL gives, ?seed=<n>: the same battle again; without it the engine draws one)
