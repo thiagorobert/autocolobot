@@ -125,3 +125,9 @@ a token in its address, never by listing tabs), taps and takes pictures through 
 uses `adb shell input text|keyevent` and `adb exec-out screencap` (`text`, `keyevent`, `screen`: the real keyboard
 shows only there) only while its page is visible and has the focus; it leaves fullscreen, closes its tab and reads
 heat and battery before and after.
+
+`playui.mjs` gives a scenario the game's own controls: `const u = ui(h)`, then `await u.tap(/^Missions/)` (a button
+by its name or tooltip), `u.find(re, /List/)`, `u.tapC(control, fx, fy)`, `u.dump()` (every visible control: event
+number, class, the rectangle it is drawn in as fractions of the canvas, enabled, name; the engine's `acweb_ui_dump`)
+and `u.sizes()` (buttons, checks, lists and edits with their size in CSS px: what a finger gets). Positions follow
+the interface's scales, so one scenario runs on any window.

@@ -182,27 +182,45 @@ The page:
     connected). While the keyboard is open the picture moves up so the caret's line stays above the row of keys
     (`acweb_caret`). The editor opens maximized (`editmax`) with a font of ~14 CSS px whatever the quality rung
     (`editfont`, `?edfont=`).
-  - *HUD.* The engine draws the interface over a 640x480 layout stretched to the window, so sideways on a phone a
-    button is ~21 CSS px high. `acweb_setting("uiscale", s)` makes the HUD's windows (object bar, map, messages) and
-    the loose buttons s times higher, anchored to their edge (bottom or top), at draw and for the pointer; the page
-    asks for ~40 CSS px (1.35 on a Moto edge 2022; `?uiscale=`, 1 = stock, at most 1.8). Width is not changed (wide
-    screens have it), so texts in the HUD are taller, not wider. Menus, dialogs, SatCom and the editor are not
-    scaled. The engine's mouse pointer is not drawn.
-  - *Upright* the bar's 19 slots share the phone's ~410 px (21 px each) and no height fixes that: the page says
-    "Turn your phone sideways" with two buttons: "Play sideways, fullscreen" (fullscreen + orientation lock, the
-    picture turns without the phone) and "Stay upright" (stock layout).
+  - *Size.* The engine draws the interface over a 640x480 layout stretched to the window, so sideways on a phone a
+    button is wide enough and ~21 CSS px high. The interface now places each top-level control where the page asks
+    (`Ui::CInterface`, `interface.h`; at draw, for the pointer and for `acweb_ui_at`), and a text under such a
+    placement keeps its place and is drawn in a larger font, never stretched (`CText::AcTextView`):
+    - the *HUD* (object bar, map, messages, shortcuts): `uiscale` up and `uiscalex` across, each part holding on to
+      its edge or corner. The page asks for slots ~40 CSS px high and the same unit across (`?uiscale=`, `?uiw=`):
+      1.35 up and 0.85 across on a Moto edge 2022, so slots are square (40x40) as on a 4:3 screen, and the bar leaves
+      more of the world free. The shortcuts grow square too (34x34). Letters: `uitext` (0 = worked out).
+    - *menus, dialogs, the SatCom, tooltips* (`uimenu`, `?uimenu=`, default 1.5): drawn as large as the screen
+      holds, the same across and up: 1.25 for the screens that take 0.8 of the stock height (their buttons 34 CSS px
+      on the Moto), 1.14 for the SatCom. The rows of their lists are at least `uirow` high (`?uirow=`, 40 CSS px),
+      inside the height the list had. The main menu has its own layout for fingers (two columns of five,
+      `CScreenMainMenu::CreateInterfaceTouch`; the page says so with `Module.acwebTouchLayout`): 44 CSS px buttons.
+    - the *program editor* fills the screen and is not placed; its two rows of keys are `edkeys` times as high
+      (`?edkeys=`, ~36 CSS px).
+    All 1 (0 for `uirow`) = the original, and a desktop never sets them. The engine's mouse pointer is not drawn.
+  - *Tooltips.* A finger does not hover: with `tiphold` the engine shows a tooltip only while `tip` is 1. A button
+    waits for the finger: lifted soon it is a click, moved it is a drag, resting 450 ms it shows its tooltip (above
+    the finger) and is then no click; the tooltip goes when the finger lifts. What must be held (a key that repeats,
+    a slider, a scroll bar: `acweb_ui_at` = 5) is pressed at once.
+  - *Upright* the bar's 19 slots share the phone's ~410 px (21 px each): the page says "Turn your phone sideways"
+    with two buttons: "Play sideways, fullscreen" (fullscreen + orientation lock, the picture turns without the
+    phone) and "Stay upright" (stock layout, none of the sizes above). A layout for upright needs the bar in two
+    rows or scrolling sideways: with slots of 40 px it is 650 px wide.
   - *Camera.* A one-finger drag on the world is the right mouse button (turns the camera), two fingers are the wheel
     (zoom; 26 px per notch); a tap is a click. The engine says what is under a finger (`acweb_ui_at`: nothing, a
-    control, a scrolling text, an editable text).
+    control, a scrolling text, an editable text, a control that is held).
   - *Page.* The bar, the note and the sound hint are gone; three buttons top right: pad on / off (kept in
-    `localStorage`), sound, and a menu (fullscreen, keyboard, source, licenses, status). Under a maximized window
-    (editor, SatCom) only the menu button stays, at the top middle; the pad hides when the game's interface is under
-    it.
+    `localStorage`), sound, and a menu (instructions = F1, the game's menu = Escape, fullscreen, keyboard, source,
+    licenses, status). Under a window that reaches the top right corner (a menu's screen, the editor, the SatCom)
+    only the menu button stays, on the title's stripes; the pad hides when the game's interface is under it.
   - None of it runs for a mouse and keyboard (`acweb.touch` is null there), nor on the duel and battle pages; no
     setting here reaches the simulation (battle seed 1001: the 71,406 `ACDET` steps identical with and without).
   - Tools: `capture/playdrive.mjs` (a scenario of taps, drags, pinches and typing in headless Chrome as a phone),
-    `capture/phoneplay.mjs` (the same on a real Android phone; `capture/README.md`).
-  - Not there: iOS is untried; the phone's clipboard; menus and dialogs at finger size; a layout for upright.
+    `capture/phoneplay.mjs` (the same on a real Android phone), `capture/playui.mjs` (finds the game's buttons by
+    name for both, from `acweb_ui_dump`: every visible control with the rectangle it is drawn in; `capture/README.md`).
+  - Not there: iOS is untried; the phone's clipboard; the options' checkboxes and sliders (17-19 CSS px high: their
+    screens are drawn 1.25 times larger and no more fits), the HUD's half-high buttons (program list, SatCom / help:
+    20 CSS px; the page's menu has the SatCom); a layout for upright.
 - **Fullscreen:** the button puts the stage (canvas + overlays) in fullscreen; an "Exit fullscreen"
   button sits in its corner (or Esc). The resize path does the rest.
   - **Keys (play mode):** in fullscreen the browser takes Esc to leave fullscreen, so the game's pause
