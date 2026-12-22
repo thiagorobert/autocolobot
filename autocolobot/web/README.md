@@ -149,6 +149,11 @@ The page:
   - `?scene=missions102` (letters + 3 digits) starts that level at once, without the menus (the engine's
     `--runscene`). `capture/gameshot.mjs` takes pictures of levels or the menu (`--scenes`, `--at`,
     `--mobile WxH@DPR`, `--clicks x:y,...` as fractions of the canvas, `--query`).
+- **A phone (play mode):** an on-screen stick (the arrow keys, 8 directions) and six keys (fly up = Shift, fly
+  down = Ctrl, Act = Enter, Next = Tab, Cam = Space, Menu = M) lie over the picture while a level is played
+  (`?pad=0` none, `?pad=1` on a desktop too). They send the key events a keyboard would; the engine knows
+  nothing of them. The game's own buttons and menus take taps as clicks. Not there: a text keyboard for the
+  program editor and the name dialog, dragging the camera, pinch.
 - **Fullscreen:** the button puts the stage (canvas + overlays) in fullscreen; an "Exit fullscreen"
   button sits in its corner (or Esc). The resize path does the rest.
   - **Keys (play mode):** in fullscreen the browser takes Esc to leave fullscreen, so the game's pause

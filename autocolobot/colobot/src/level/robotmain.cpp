@@ -7294,8 +7294,8 @@ EMSCRIPTEN_KEEPALIVE void acweb_deepview(double metres)
 // times only then (the menus draw in no time; a level's load is one long frame).
 EMSCRIPTEN_KEEPALIVE int acweb_playing()
 {
-    CRobotMain* main = CRobotMain::GetInstancePointer();
-    return (main != nullptr && main->GetPhase() == PHASE_SIMUL) ? 1 : 0;
+    if (!CRobotMain::IsCreated()) return 0;   // (the page may ask before the engine has started)
+    return CRobotMain::GetInstancePointer()->GetPhase() == PHASE_SIMUL ? 1 : 0;
 }
 EMSCRIPTEN_KEEPALIVE double acweb_gametime()
 {

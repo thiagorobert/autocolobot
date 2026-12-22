@@ -174,6 +174,19 @@
   /* A phone: the note names keys a phone does not have, and every line above the picture is height the game loses */
   body.phone #note.nosave { display: none; }
   body.phone #bar { padding: 1px 8px; gap: 8px; }
+  /* The game on a phone: the game is steered with keys, a phone has none. A stick (the arrow keys) at the left and
+     five keys at the right, over the picture and above the game's own bar; shown while a level is played. */
+  #pad { position: absolute; left: 0; right: 0; bottom: 25%; height: 0; z-index: 5; pointer-events: none;
+         -webkit-user-select: none; user-select: none; }
+  #pad.hidden { display: none; }
+  #pad > * { position: absolute; bottom: 0; pointer-events: auto; touch-action: none; }
+  #padStick { left: 10px; width: 112px; height: 112px; border-radius: 50%; border: 1px solid #fff5; background: #0005; }
+  #padKnob { position: absolute; left: 34px; top: 34px; width: 44px; height: 44px; border-radius: 50%; background: #fff6;
+             pointer-events: none; }
+  #padKeys { right: 10px; display: grid; grid-template-columns: 46px 46px; gap: 6px; }
+  #padKeys button { height: 40px; border-radius: 8px; border: 1px solid #fff5; background: #0005; color: #fff;
+                    font: 12px/1 sans-serif; padding: 0; touch-action: none; }
+  #padKeys button.on { background: #fff5; }
   #log { flex: none; height: 18vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333;
          font: 12px/1.35 monospace; }
   #log.hidden { display: none; }
@@ -221,6 +234,14 @@
   <div id="hint"></div>
   <button id="fsExit" title="Leave fullscreen (Esc)">Exit fullscreen</button>
   <pre id="stats" class="hidden"></pre>
+  <div id="pad" class="hidden">
+    <div id="padStick" title="Move"><div id="padKnob"></div></div>
+    <div id="padKeys">
+      <button data-k="ShiftLeft" title="Fly up (Shift)">&#9650; up</button><button data-k="Enter" title="Action (Enter)">Act</button>
+      <button data-k="ControlLeft" title="Fly down (Ctrl)">&#9660; down</button><button data-k="Tab" title="Next unit (Tab)">Next</button>
+      <button data-k="Space" title="Change the camera (Space)">Cam</button><button data-k="KeyM" title="Menu (M)">Menu</button>
+    </div>
+  </div>
   <button id="sndHint" class="hidden" title="Browsers start sound only after a click">&#128266; Click for sound</button>
 </div>
 <div id="log" class="hidden"></div>
@@ -364,6 +385,50 @@
   acweb.phone = phone;
   acweb.preset = low ? 'low' : phone ? 'phone' : 'high';
   if (phone) document.body.classList.add('phone');
+
+  // The game on a phone (or ?pad=1): an on-screen stick and keys. They send the engine the key events a keyboard
+  // would (arrows, Shift, Ctrl, Enter, Tab, Space, M): nothing in the engine knows of them. ?pad=0: none.
+  if (mode === 'play' && (params.has('pad') ? params.get('pad') !== '0' : phone)) (function () {
+    const pad = document.getElementById('pad'), stick = document.getElementById('padStick'), knob = document.getElementById('padKnob');
+    const KEYS = { ArrowUp: [38, 'ArrowUp'], ArrowDown: [40, 'ArrowDown'], ArrowLeft: [37, 'ArrowLeft'], ArrowRight: [39, 'ArrowRight'],
+      ShiftLeft: [16, 'Shift'], ControlLeft: [17, 'Control'], Enter: [13, 'Enter'], Tab: [9, 'Tab'], Space: [32, ' '], KeyM: [77, 'm'] };
+    const held = {};
+    function key(code, down) {
+      if (!!held[code] === down) return;
+      held[code] = down;
+      window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code: code, key: KEYS[code][1], keyCode: KEYS[code][0],
+        which: KEYS[code][0], location: code.endsWith('Left') && code.length > 9 ? 1 : 0, bubbles: true, cancelable: true }));
+    }
+    function steer(x, y) {     // from the stick's middle, in stick radii; 8 directions, a dead middle
+      const r = Math.hypot(x, y), on = r > 0.28, a = Math.atan2(-y, x) * 180 / Math.PI;
+      key('ArrowUp', on && a > 22.5 && a < 157.5); key('ArrowDown', on && a < -22.5 && a > -157.5);
+      key('ArrowRight', on && Math.abs(a) < 67.5); key('ArrowLeft', on && Math.abs(a) > 112.5);
+      const k = r > 1 ? 1 / r : 1;
+      knob.style.transform = 'translate(' + (x * k * 34).toFixed(0) + 'px,' + (y * k * 34).toFixed(0) + 'px)';
+    }
+    let finger = null;
+    function at(e) { const b = stick.getBoundingClientRect(); steer((e.clientX - b.left) / (b.width / 2) - 1, (e.clientY - b.top) / (b.height / 2) - 1); }
+    stick.addEventListener('pointerdown', function (e) { finger = e.pointerId; try { stick.setPointerCapture(finger); } catch (x) {} at(e); e.preventDefault(); e.stopPropagation(); });
+    stick.addEventListener('pointermove', function (e) { if (e.pointerId === finger) { at(e); e.preventDefault(); } });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      stick.addEventListener(t, function (e) { if (e.pointerId === finger) { finger = null; steer(0, 0); } });
+    for (const b of pad.querySelectorAll('button')) {
+      const code = b.dataset.k;
+      b.addEventListener('pointerdown', function (e) { try { b.setPointerCapture(e.pointerId); } catch (x) {} b.classList.add('on'); key(code, true); e.preventDefault(); e.stopPropagation(); });
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
+        b.addEventListener(t, function () { b.classList.remove('on'); key(code, false); });
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    }
+    pad.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    function release() { finger = null; steer(0, 0); for (const c in held) key(c, false); }
+    setInterval(function () {
+      const on = !!(typeof Module !== "undefined" && Module._acweb_playing && Module._acweb_playing());
+      if (!on && !pad.classList.contains('hidden')) release();
+      pad.classList.toggle('hidden', !on);
+    }, 400);
+    window.addEventListener('blur', release);
+    acweb.pad = { key: key, held: held };
+  })();
 
   // The quality ladder, best first. A rung is a full set of settings: scale (render scale per axis), msaa (samples),
   // shadows + shadowres (the shadow map), ao / dof (look 2's ambient occlusion and depth of field), post (2 = FXAA +
