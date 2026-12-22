@@ -366,7 +366,7 @@ void CWater::DrawSurf()
 
     // Autocolobot look 2 (2026-12-20): the shader computes the surface's colour and opacity itself (fs_normal.glsl,
     // kind 3), so it is blended by alpha (stock: added to the ground under it, which can only brighten).
-    if (LookGet("look", 0.0f) > 1.5f)
+    if (LookGet("look", 0.0f) > 1.5f && m_engine->AcLookFit().water)
     {
         device->SetRenderState(RENDER_STATE_BLENDING, true);
         device->SetRenderState(RENDER_STATE_DEPTH_WRITE, false);

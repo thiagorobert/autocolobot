@@ -134,6 +134,57 @@ The page:
     shows "Loading level…" and returns true, and the engine loads the level 3 frames later
     (`CRobotMain::ChangePhase`), so the overlay is painted before the load blocks the page (~1 s for
     mission 1-1 on a desktop). A world on screen (a restart, the next mission) is paused meanwhile.
+- **The game's graphics (play mode, 2026-12-22):** the game page runs the duel page's renderer: `look=2`,
+  `post=2`, HDR, the quality ladder (it reads frame times only while a level is being played, not in the
+  menus or during a load, and skips a reading with a hitch in it) and the phone preset (start at rung 2,
+  1.0 MP). `?look=0&post=0` is the stock picture. No depth of field in the game. The ladder's settings
+  (anti-aliasing, shadows, particles' draw share) are set at the first level load and override a kept
+  `colobot.ini`; none changes the simulation.
+  - **Per-level fit** (`CEngine::AcLookFit`, knob `lk=fit:1` force / `fit:0` never): look 2's own ground,
+    sky and lake are made for the duel's tile set (`roca2`/`rocb2`). Only a level on those tiles gets them
+    (Terranova). Every other level keeps its own tiles, sky image, planets, clouds, fog colour and stock
+    water or lava, under look 2's lighting, with the sky, ground-bounce and shadow tints taken from the
+    level's sky and fog colours. Objects: `ackit` parts use the material table; people, ants, plants and
+    wood are matte; the rest gets a reduced metal guess.
+  - **The Volcano Arena (the battle page, 2026-12-22; `CTerrain::AcArena`, knob `lk=arena:0` never / `arena:1`
+    on any map).** The battle's map (relief `relief_volcano_big.png`: a cone in a lagoon inside a ring of
+    mountains, the queens on the cone's flat top) is on the green Tropica tiles with a flat green water sheet.
+    Look 2 draws it by rules of its own, from where a point lies (distance from the middle, height, slope), not
+    from the tiles: basalt, ash, scoria and old flows on the cone; fissures that glow, close on its top and
+    thinning out down the flank (HDR, they bloom; knob `lava`, 0 = none); black sand round the lagoon; moss low on
+    the cone; grass from the ring's crest outwards; the duel's lake and shore, clearer (the tanks cross on the
+    bed); a warm haze in the sky (knob `volsky`, default 0.7, 0 = the duel's sky). At the vent a standing plume
+    of ash, embers and an orange light (knob `vent`, 0 = none): their places come from the game time alone,
+    nothing is simulated and no random stream is read, so the battle is the same step for step
+    (`COLOBOT_DETTRACE`) with and without them. The battle page has the duel's renderer, ladder, phone preset and
+    frame pacing; `?seed=<n>` plays the same battle again, `?dettrace=1` prints the trace, `?bench=1` freezes the
+    fight at the vent (game-s 214) and has rows for the arena's parts. The page's 15 s intro flight is about 60
+    game-s at speed 4: `?intro=0` gives the game times of a headless run.
+    The ladder on this page does not read its first seconds (the shaders' first use) and does not step down for
+    a slow reading of which over 70 % was spent inside the page: at speed 4 the game itself takes ~38 ms a
+    frame on a Moto edge 2022 with the stock look too, and fewer pixels gain nothing there (it had gone down to
+    30 % resolution at the same 25 fps; now it stops at rung 4, 50 %, where the picture stops being the limit).
+    Round 6 (2026-12-22): the glow is no longer all over the cone's top. Six lava channels leave the vent and
+    run down the fall line, hot at the top, crusting over and going dark on the way, with thin dim cracks
+    between them (knob `flows`: their reach, 1 = as designed, 0 = cracks only; `lava` still scales all glow).
+    The cone is darker towards the summit with gullies down the fall line, and its flat top is lit as if it
+    rose to the vent (knob `cone`, 0 = none), the ground next to the vent as a bowl (knob `crater`): the
+    normal is leaned, light only. The plume shows from any distance (a puff past the far plane is drawn at
+    it, as much smaller). `?autocam=volcano` (engine `COLOBOT_AUTOCAM=volcano`) is the autocam with the
+    arena's framing: where its look-at is on the cone the eye comes down to 10 degrees
+    (`COLOBOT_AUTOCAM_SUMMIT_PITCH`), moves back by a third and looks above the fight, so the summit, the
+    plume and the horizon are in the frame; the default camera is unchanged.
+    The simulation step: its collision loop (`CPhysics::ObjectAdapt`) no longer asks `dynamic_cast` about
+    every pair of objects nor builds a vector of crash spheres per pair; a battle step costs about half
+    (headless battle with `COLOBOT_FIXED_FRAME=1/60`: 75 s to 38 s), the same game step for step.
+  - `?scene=missions102` (letters + 3 digits) starts that level at once, without the menus (the engine's
+    `--runscene`). `capture/gameshot.mjs` takes pictures of levels or the menu (`--scenes`, `--at`,
+    `--mobile WxH@DPR`, `--clicks x:y,...` as fractions of the canvas, `--query`).
+- **A phone (play mode):** an on-screen stick (the arrow keys, 8 directions) and six keys (fly up = Shift, fly
+  down = Ctrl, Act = Enter, Next = Tab, Cam = Space, Menu = M) lie over the picture while a level is played
+  (`?pad=0` none, `?pad=1` on a desktop too). They send the key events a keyboard would; the engine knows
+  nothing of them. The game's own buttons and menus take taps as clicks. Not there: a text keyboard for the
+  program editor and the name dialog, dragging the camera, pinch.
 - **Fullscreen:** the button puts the stage (canvas + overlays) in fullscreen; an "Exit fullscreen"
   button sits in its corner (or Esc). The resize path does the rest.
   - **Keys (play mode):** in fullscreen the browser takes Esc to leave fullscreen, so the game's pause

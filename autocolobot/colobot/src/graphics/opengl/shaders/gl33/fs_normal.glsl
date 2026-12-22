@@ -103,6 +103,29 @@ uniform vec4 uni_LookQ4;    // z = the scorch mark as burnt ground (knob scorch)
 uniform sampler2D uni_LookMap;
 uniform vec4 uni_LookMapP;  // x = 1 / the map's side (0 = no map), y = its normals are used (knob nmap), z = its grass (knob grassmap)
 
+// The full game (2026-12-22): where look 2's own sky is not drawn (any level but the code battle's map; CEngine::
+// AcLookFit) the light's colours are the level's. x = 1: in use, y = how much haze the level's air has (0 = none: the
+// Moon), z = how much of a mirror a metal may be (little under a black sky)
+uniform vec4 uni_LookLvl;
+uniform vec4 uni_LookLvlZen;      // rgb = the level's sky overhead
+uniform vec4 uni_LookLvlHor;      // rgb = its horizon
+uniform vec4 uni_LookLvlFog;      // rgb = its fog colour
+uniform vec4 uni_LookTintSky;     // rgb = LOOK_SKY_TINT for this level (hue only; the stock brightness is kept)
+uniform vec4 uni_LookTintGnd;
+uniform vec4 uni_LookTintShadow;
+
+// The Volcano Arena (round 5, 2026-12-22; CTerrain::AcArena, knob arena): the autonomous battle's map is a caldera:
+// a cone in a lagoon inside a ring of mountains. Its ground is laid by rule from where a point lies (distance from
+// the map's middle, height, slope), not from the tiles: basalt and ash on the cone, fissures that glow towards the
+// vent at its top, black sand at the lagoon, grass on the ring's crest and outside it. x = 1: in use, y = the
+// fissures' glow (knob lava), z = how far the volcano's ground reaches (world units), w = the vent's flicker (0..1)
+uniform vec4 uni_LookArena;
+// (round 6) x = the lava channels' reach (knob flows: 1 = as designed, 0 = none, only the cracks), y = the cone's
+// shading (knob cone: darker and greyer towards the summit, gullies down the fall line, the flat top lit as a dome;
+// 0 = none), z = the crater (knob crater: the ground round the vent lit as a bowl; 0 = none)
+uniform vec4 uni_LookArena2;
+uniform vec4 uni_LookArenaHor;    // rgb = the horizon's haze over the volcano (the sky pass has the same)
+
 const vec3 LOOK_SUN_TINT = vec3(1.10, 1.00, 0.86);       // warm key light
 const vec3 LOOK_SKY_TINT = vec3(0.86, 0.98, 1.22);       // cool ambient from above
 const vec3 LOOK_GROUND_TINT = vec3(0.80, 0.74, 0.56);    // bounce from below
@@ -233,6 +256,12 @@ float TClump(vec2 p)
 vec3 LSky(vec3 d, float rough)
 {
     vec3 zen = vec3(0.30f, 0.44f, 0.80f), hor = vec3(0.80f, 0.82f, 0.90f), gnd = vec3(0.24f, 0.27f, 0.17f);
+    if (uni_LookLvl.x > 0.5f)
+    {
+        zen = uni_LookLvlZen.rgb; hor = uni_LookLvlHor.rgb;
+        gnd = uni_LookTintGnd.rgb * (0.10f + 0.22f * dot(hor, vec3(0.299f, 0.587f, 0.114f)));
+    }
+    else if (uni_LookArena.x > 0.5f) { hor = uni_LookArenaHor.rgb; zen = vec3(0.27f, 0.40f, 0.72f); gnd = vec3(0.17f, 0.17f, 0.13f); }
     vec3 c = mix(hor, zen, pow(clamp(d.y, 0.0f, 1.0f), 0.55f));
     c = mix(c, gnd, smoothstep(0.0f, -(0.08f + 0.5f * rough), d.y));
     float s = max(dot(d, uni_LookSun.xyz), 0.0f);
@@ -316,6 +345,7 @@ void main()
     vec4 texel0 = vec4(1.0f);
     vec3 albedo = vec3(1.0f);
     float ao = 1.0f, metal = 0.0f, rough = 0.6f, foam = 0.0f, snowK = 0.0f, emis = 0.0f, coat = 0.045f;
+    float lava = 0.0f, lavaHalo = 0.0f, lavaHot = 0.0f;       // (the arena's glowing fissures, see uni_LookArena)
     float lookT = uni_Look.z;
 
 #if LOOK_MAX >= 2
@@ -333,6 +363,10 @@ void main()
             float mid = 1.0f - smoothstep(300.0f, 900.0f, data.Distance);
             float macro = TFbm(P.xz * 0.0045f);
             float clump = TClump(P.xz * 0.045f);
+            // (the arena: vol = 1 on the volcano, 0 on the green land from the ring's crest outwards)
+            bool arena = uni_LookArena.x > 0.5f;
+            float aR = length(P.xz), vol = 0.0f;
+            if (arena) vol = 1.0f - smoothstep(uni_LookArena.z - 500.0f, uni_LookArena.z + 300.0f, aR + (macro - 0.5f) * 600.0f);
             // (2026-12-21: with the noise computed, it is only worked out where its weight is not zero: pure grass
             // needs nothing of the rock and the snow, bare rock nothing of the blades. The same pixels. Not with the
             // noise from a texture ("all"): a texture read inside a condition cannot tell its mip level along the
@@ -448,6 +482,7 @@ void main()
             // the stock rock is a blurred grey from near: it takes the strata and their colour, keeping its own
             // brightness; the snow stays smooth, with wind drift and a cold tint
             snowK = smoothstep(0.60f, 0.80f, lum) * (1.0f - smoothstep(0.10f, 0.26f, mx - mn));
+            if (arena) snowK = 0.0f;     // (no snow on the arena: the tiles' pale rock is not snow)
             if (farE > 0.0f)
             {
                 float snowFar = smoothstep(0.62f, 0.68f, lumB + edgeN * 0.38f) * (1.0f - grassFar);
@@ -468,7 +503,7 @@ void main()
                 float hs = P.y + (macro - 0.5f) * 70.0f + (clump - 0.5f) * 26.0f;
                 float cov = smoothstep(138.0f, 186.0f, hs) * (1.0f - smoothstep(0.20f, 0.44f, slope + (clump - 0.5f) * 0.14f + (macro - 0.5f) * 0.10f));
                 float snowP = 0.0f;
-                if (cov > 0.0f) snowP = smoothstep(0.43f, 0.57f, cov + ((drift - 0.5f) * 2.4f + fray * 1.3f + (fine - 0.5f) * 0.7f) * cov * (1.0f - cov));
+                if (cov > 0.0f && !arena) snowP = smoothstep(0.43f, 0.57f, cov + ((drift - 0.5f) * 2.4f + fray * 1.3f + (fine - 0.5f) * 0.7f) * cov * (1.0f - cov));
                 // (rock under what the tile drew as snow; one white where the snow is laid)
                 albedo = mix(mix(albedo, min(albedo, vec3(0.42f, 0.40f, 0.38f)), snowK), vec3(0.91f, 0.93f, 0.95f), snowP);
                 lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
@@ -487,6 +522,7 @@ void main()
                 if (band > 0.0f)
                 {
                     float snowRim = smoothstep(250.0f, 284.0f, P.y + (macro - 0.5f) * 80.0f + (clump - 0.5f) * 22.0f) * (1.0f - smoothstep(0.30f, 0.46f, slope + (clump - 0.5f) * 0.10f));
+                    if (arena) snowRim = 0.0f;
                     // (one white for the snow: the tiles' own snow and the rock under the laid snow differ, and the teeth showed through)
                     albedo = mix(albedo, mix(min(albedo, vec3(0.42f, 0.40f, 0.38f)), vec3(0.91f, 0.93f, 0.95f), snowRim), band);
                     lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
@@ -508,6 +544,83 @@ void main()
             // in its tone too, and its hollows (the large noise) lean blue)
             if (uni_LookQ3.w > 0.0f) snow = albedo * mix(vec3(0.86f, 0.92f, 1.03f), vec3(1.0f, 1.0f, 0.99f), clamp(0.5f + ((drift - 0.5f) * 1.7f + (macro - 0.5f) * 0.9f) * uni_LookQ3.w, 0.0f, 1.0f));
             vec3 other = mix(mix(stock * (0.90f + 0.20f * fine), stone, 0.72f), snow, snowK);
+            if (arena)
+            {
+                // the green land's rock: the look's own stone, nothing of the tile (its green would tint it)
+                other = stone;
+                if (vol > 0.0f)
+                {
+                    // basalt: near black, its strata and cracks on the steep faces; ash and cinder lying where the
+                    // ground is flat; rust-red scoria in patches on the flank
+                    // (round 6: the ash was a pale sand, and the cone's flat top one tan disc. Now dark, greyer and
+                    // darker towards the summit, with pale gullies and dark ribs down the fall line)
+                    vec2 rd = P.xz / max(aR, 1.0f);
+                    float coneK = uni_LookArena2.y;
+                    float cone = 1.0f - smoothstep(1500.0f, 1900.0f, aR);
+                    float up = 1.0f - smoothstep(250.0f, 1750.0f, aR);
+                    vec3 basalt = mix(vec3(0.120f, 0.112f, 0.112f), vec3(0.310f, 0.285f, 0.262f), strata) * (0.60f + 0.80f * fine) * mix(0.70f, 1.0f, crack);
+                    vec3 ash = mix(vec3(0.215f, 0.196f, 0.180f), vec3(0.385f, 0.352f, 0.312f), smoothstep(0.30f, 0.70f, macro)) * (0.72f + 0.56f * fine);
+                    float ashK = smoothstep(0.36f, 0.60f, clump + (macro - 0.5f) * 0.9f - slope * 2.2f);
+                    vec3 volc = mix(basalt, ash, ashK * 0.85f);
+                    float flank = smoothstep(450.0f, 800.0f, aR) * cone;
+                    volc = mix(volc, vec3(0.300f, 0.125f, 0.075f) * (0.66f + 0.68f * fine), flank * smoothstep(0.58f, 0.72f, TFbm2(P.xz * 0.0105f + 7.3f)) * 0.50f);
+                    // (a noise stretched along the radius, read on a circle so that it has no seam)
+                    float streak = TFbm(rd * (9.0f + aR * 0.0010f) + 5.0f);
+                    volc *= mix(1.0f, 0.60f + 0.80f * smoothstep(0.34f, 0.66f, streak + (clump - 0.5f) * 0.12f), (0.30f + 0.70f * flank) * cone * coneK);
+                    volc = mix(volc, vec3(dot(volc, vec3(0.333f))) * vec3(0.84f, 0.83f, 0.86f), up * 0.50f * coneK);
+                    // the vent (round 6: the fissures lay all over the cone's top, all of one width and brightness: a
+                    // lava field. Now the heat is at the vent: six channels leave it and run down the fall line, wide
+                    // and yellow-hot at the top, narrowing, crusting over and going dark on the way, two of them
+                    // long; between them cold crust with a few thin, dim cracks)
+                    float glow = uni_LookArena.y;
+                    if (glow > 0.0f && cone > 0.0f)
+                    {
+                        float n1 = TFbm(P.xz * 0.0135f + vec2(3.7f, 1.9f)), n2 = TFbm2(P.xz * 0.047f + vec2(1.3f, 8.1f));
+                        float ang = atan(rd.y, rd.x), rr = max(aR, 70.0f);
+                        float T = 0.0f, bank = 0.0f, thread = 0.0f;
+                        if (uni_LookArena2.x > 0.0f)
+                        {
+                            for (int k = 0; k < 6; k++)
+                            {
+                                float fk = float(k), f = fract(fk * 0.618f + 0.15f);
+                                float len = (700.0f + 1750.0f * f * f) * uni_LookArena2.x;
+                                if (aR > len * 1.1f) continue;
+                                float a = fk * 1.047f + 0.55f * sin(fk * 2.4f + 0.7f) + 0.16f * sin(aR * 0.0046f + fk * 2.1f) + 0.07f * sin(aR * 0.013f + fk * 4.0f)
+                                        + (n1 - 0.5f) * 0.22f * smoothstep(100.0f, 500.0f, aR);
+                                float da = ang - a;
+                                float d = abs(da - 6.2832f * floor(da / 6.2832f + 0.5f)) * rr;
+                                float along = aR / len;
+                                float w = (19.0f + 18.0f * fract(fk * 0.37f + 0.3f)) * mix(1.0f, 0.30f, along) * (0.70f + 0.60f * n2) * (0.35f + 0.65f * smoothstep(0.0f, 240.0f, aR));
+                                float end = 1.0f - smoothstep(0.80f, 1.0f, along + (n2 - 0.5f) * 0.14f);
+                                float t = (1.0f - smoothstep(w * 0.25f, w, d)) * end * mix(1.0f, 0.34f, along);
+                                T = max(T, t);
+                                thread = max(thread, (1.0f - smoothstep(0.0f, w * 0.30f, d)) * smoothstep(0.30f, 0.55f, t));
+                                bank = max(bank, (1.0f - smoothstep(w, w * 2.4f + 14.0f, d)) * end);
+                            }
+                        }
+                        // (the crust: plates carried down the channel, fewer where it is hot)
+                        float plates = TFbm2((P.xz - rd * (lookT * 2.5f)) * 0.052f + 2.7f);
+                        float open = max(1.0f - smoothstep(T - 0.26f, T + 0.04f, plates), thread);
+                        float breathe = 0.80f + 0.20f * sin(lookT * 0.9f + n2 * 31.0f + uni_LookArena.w * 6.283f);
+                        lava = T > 0.0f ? smoothstep(0.0f, 0.10f, T) * (0.10f + 0.90f * open) * (0.40f + 0.60f * T) * breathe : 0.0f;
+                        lavaHot = T * open;
+                        // (cracks: wide ones beside a channel, thin dim ones over the rest of the cone's top)
+                        float ridge = 1.0f - abs(2.0f * n1 - 1.0f) - abs(n2 - 0.5f) * 0.55f;
+                        float top = 1.0f - smoothstep(150.0f, 1250.0f, aR);
+                        float cracks = max(smoothstep(0.925f, 0.965f, ridge) * bank * 0.55f, smoothstep(0.962f, 0.985f, ridge) * top * top * 0.32f);
+                        lava = max(lava, cracks * breathe) * glow;
+                        lavaHalo = max(bank * (0.25f + 0.75f * smoothstep(0.0f, 0.5f, T)) * mix(0.60f, 0.15f, smoothstep(0.0f, 1500.0f, aR)), smoothstep(0.80f, 0.96f, ridge) * top * 0.16f) * glow;
+                        // (charred banks, black glass under the glow)
+                        volc *= 1.0f - 0.50f * bank - 0.25f * smoothstep(0.80f, 0.94f, ridge) * top;
+                        volc = mix(volc, vec3(0.045f, 0.040f, 0.040f), smoothstep(0.0f, 0.15f, T));
+                    }
+                    // (a crater that the relief does not have: the ground a little darker towards the vent)
+                    volc *= 1.0f - 0.22f * (1.0f - smoothstep(30.0f, 260.0f, aR)) * uni_LookArena2.z;
+                    other = mix(other, volc, vol);
+                }
+            }
+            // (the arena: what grows on the volcano itself is moss and scrub, olive and dull, not the land's grass)
+            if (arena) gFlat = mix(gFlat, gFlat * vec3(0.50f, 0.47f, 0.40f) + vec3(0.012f, 0.010f, 0.0f), vol);
             if (uni_LookMapP.z > 0.5f) albedo = mix(other, gFlat, grassK * (1.0f - rockK));
             else albedo = mix(other, g, grassK);
             // (the bump's height: h = hp.x + hw.x * hp.y + hw.y * hp.z, see LBump3)
@@ -520,6 +633,7 @@ void main()
                 float e = P.y - uni_LookEnv.x + (clump - 0.5f) * 2.0f;
                 float sandK = 1.0f - smoothstep(1.2f, 4.5f, e);
                 vec3 sand = vec3(0.66f, 0.58f, 0.40f) * (0.82f + 0.36f * fine);
+                if (arena) sand = mix(sand, vec3(0.105f, 0.098f, 0.094f) * (0.80f + 0.50f * fine), vol);     // (black sand round the lagoon)
                 albedo = mix(albedo, sand, sandK * (1.0f - 0.7f * rockK));
                 float e2 = P.y - uni_LookEnv.x;
                 albedo *= mix(0.62f, 1.0f, smoothstep(0.0f, 1.6f, e2));
@@ -585,6 +699,15 @@ void main()
                 if (uni_LookQ3.x > 0.5f) normal = LBump3(P, normal, hp, hw, 0.55f);
                 else normal = LBump(P, normal, hp.x + hw.x * hp.y + hw.y * hp.z, 0.55f);
             }
+            if (arena && vol > 0.0f)
+            {
+                // (round 6: the relief's cone has a flat top 350 m across, which the light showed as a table. Lit as
+                // if it rose to the vent: the normal leans outwards over the top, more towards its edge, and
+                // inwards next to the vent, a bowl. Light only: the ground and its shadows stay where they are)
+                float lean = 0.34f * smoothstep(200.0f, 700.0f, aR) * (1.0f - smoothstep(700.0f, 1150.0f, aR)) * uni_LookArena2.y
+                           - 0.50f * smoothstep(20.0f, 110.0f, aR) * (1.0f - smoothstep(110.0f, 250.0f, aR)) * uni_LookArena2.z;
+                normal = normalize(normal + vec3(P.x, 0.0f, P.z) * (lean * vol / max(aR, 1.0f)));
+            }
         }
         else
         {
@@ -592,7 +715,14 @@ void main()
             float sat = mx - mn;
             metal = (1.0f - smoothstep(0.08f, 0.28f, sat)) * smoothstep(0.30f, 0.60f, lum);
             rough = mix(mix(0.38f, 0.30f, metal), 0.85f, 1.0f - smoothstep(0.05f, 0.22f, lum));
-            if (uni_Look.w > 0.5f)
+            // (the full game) under a level's own sky: a stock texture's grey is painted, worn sheet, not a mirror
+            if (uni_LookLvl.x > 0.5f) { metal *= 0.32f * uni_LookLvl.z; rough = max(rough, 0.42f); }
+            if (uni_Look.w > 1.5f)
+            {
+                // what is no machine (people, aliens, plants, wood; CEngine::Draw3DScene sets w = 2): matte
+                metal = 0.0f; rough = 0.78f; coat = 0.03f;
+            }
+            else if (uni_Look.w > 0.5f)
             {
                 // ... or, on the kit's palette (CEngine::Draw3DScene sets w), read from the material table
                 ivec2 cell = ivec2(clamp(data.TexCoord0 * 8.0f, vec2(0.0f), vec2(7.5f)));
@@ -705,18 +835,20 @@ void main()
             // Hemisphere ambient (sky above, ground bounce below); a warm key light against cool shadows; the
             // scene's negative lights only darken part of the way (stock: slopes facing them went black).
             float up = normal.y * 0.5f + 0.5f;
-            vec3 hemi = mix(LOOK_GROUND_TINT, LOOK_SKY_TINT, up);
+            vec3 tSky = LOOK_SKY_TINT, tGnd = LOOK_GROUND_TINT, tShadow = LOOK_SHADOW_TINT;
+            if (uni_LookLvl.x > 0.5f) { tSky = uni_LookTintSky.rgb; tGnd = uni_LookTintGnd.rgb; tShadow = uni_LookTintShadow.rgb; }
+            vec3 hemi = mix(tGnd, tSky, up);
             vec3 amb = uni_AmbientColor.rgb * (ambient.rgb + uni_GlobalAmbient.rgb) * hemi;
             vec3 lit = max(diffuse.rgb + 0.45f * lookNeg, vec3(0.0f)) * LOOK_SUN_TINT;
             float sh = uni_ShadowTextureEnabled ? clamp((shadow - uni_ShadowColor) / max(1.0f - uni_ShadowColor, 0.001f), 0.0f, 1.0f) : 1.0f;
-            vec3 shade = mix(LOOK_SHADOW_TINT * uni_ShadowColor, vec3(1.0f), sh);
+            vec3 shade = mix(tShadow * uni_ShadowColor, vec3(1.0f), sh);
             vec3 sum = amb + uni_DiffuseColor.rgb * lit * shade;
             if (uni_Look.y > 1.5f)
             {
                 // objects: a tight highlight and a sky-coloured rim at grazing angles (painted metal)
                 float fres = pow(1.0f - max(dot(normal, viewDir), 0.0f), 3.0f);
                 sum += lookSpec * 0.55f * sh * LOOK_SUN_TINT;
-                sum += fres * (0.10f + 0.22f * up) * LOOK_SKY_TINT;
+                sum += fres * (0.10f + 0.22f * up) * tSky;
             }
             else if (uni_Look.y > 0.5f)
             {
@@ -747,6 +879,9 @@ void main()
                     float il = dot(irr, vec3(0.299f, 0.587f, 0.114f));
                     irr = mix(irr, max(irr, vec3(il) * vec3(0.97f, 1.0f, 1.07f) * 1.12f), snowK * 0.85f);
                     c = (irr + LEffectLights(data.WorldPos, normal)) * albedo;
+                    // (the arena's fissures: light of their own, brighter than white on an HDR target, so they bloom)
+                    if (lava + lavaHalo > 0.0f)
+                        c += (mix(mix(vec3(0.80f, 0.11f, 0.02f), vec3(1.0f, 0.34f, 0.06f), smoothstep(0.0f, 0.45f, lavaHot)), vec3(1.0f, 0.58f, 0.17f), smoothstep(0.45f, 1.0f, lavaHot)) * lava * (LOOK_WHITE > 1.5f ? 1.1f + 1.5f * lavaHot * lavaHot : 1.0f) + vec3(0.42f, 0.070f, 0.015f) * lavaHalo) * (1.0f - foam);
                     c = mix(c, vec3(0.95f, 0.97f, 1.0f) * (0.55f + 0.45f * sh), foam * 0.85f);
                 }
                 else
@@ -760,7 +895,8 @@ void main()
                     float dd = nh * nh * (a2 - 1.0f) + 1.0f;
                     float ggx = a2 / (3.14159f * dd * dd) / (4.0f * lh * lh * (rough + 0.5f) + 0.001f);
                     // (a metal mirrors more than its painted swatch is bright: grey steel is not a dark mirror)
-                    vec3 f0 = mix(vec3(coat), uni_Look.w > 0.5f ? albedo * 0.60f + 0.34f : albedo, metal);
+                    bool kit = uni_Look.w > 0.5f && uni_Look.w < 1.5f;
+                    vec3 f0 = mix(vec3(coat), kit ? albedo * 0.60f + 0.34f : albedo, metal);
                     vec3 fr = f0 + (max(vec3(1.0f - rough), f0) - f0) * pow(1.0f - nv, 5.0f);
                     vec3 env = LSky(reflect(-viewDir, normal), rough);
                     vec3 fx = LEffectLights(data.WorldPos, normal);
@@ -768,7 +904,7 @@ void main()
                     c += f0 * min(ggx, 8.0f) * nl * sh * LOOK_SUN_TINT * 1.3f;
                     c += env * fr * ao * (0.55f + 0.45f * sh) * mix(0.55f, 1.0f, metal);
                     c += albedo * emis;
-                    if (uni_Look.w > 0.5f)
+                    if (kit)
                     {
                         // readability (2026-12-21): from 25 m out, a rim of light in the team's colour (the palette's
                         // first swatch, recoloured per team) so a small unit's outline stands off the grass
@@ -781,7 +917,7 @@ void main()
                         }
                     }
                 }
-                c = LUnderwater(c, data.WorldPos, lookT, kind == 2 ? 0.45f : 1.0f);
+                c = LUnderwater(c, data.WorldPos, lookT, kind == 2 ? (uni_LookArena.x > 0.5f ? 0.26f : 0.45f) : (uni_LookArena.x > 0.5f ? 0.75f : 1.0f));
                 result = vec4(c, 1.0f);
             }
 #endif
@@ -856,7 +992,8 @@ void main()
             float wz = uni_LookQ4.x > 0.5f ? 1.0f / mix(uni_LookDepthP.x, uni_LookDepthP.y, gl_FragCoord.z) : data.Distance;
             float thick = max(LSceneZ() - wz, 0.0f);
             float body2 = 1.0f - exp(-thick * 0.035f);
-            color.a = clamp(fres + (1.0f - fres) * (0.10f + 0.62f * body2) + dot(fx, vec3(0.2f)), 0.0f, 1.0f);
+            // (the arena: the tanks cross the lagoon on its bed, 4 to 7 m down: clearer water, so they can be seen)
+            color.a = clamp(fres + (1.0f - fres) * (0.10f + (uni_LookArena.x > 0.5f ? 0.40f : 0.62f) * body2) + dot(fx, vec3(0.2f)), 0.0f, 1.0f);
             float lace = LNoise(data.WorldPos.xz * 0.9f + vec2(t * 0.25f, -t * 0.15f));
             float edge = (1.0f - smoothstep(0.0f, 3.0f, thick)) * smoothstep(0.35f, 0.75f, lace + 0.35f * (1.0f - smoothstep(0.0f, 1.0f, thick)));
             color.rgb = mix(color.rgb, vec3(0.93f, 0.96f, 1.0f), edge * 0.8f);
@@ -865,8 +1002,9 @@ void main()
     }
 #endif
 #if LOOK_MAX >= 1
-    else if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 1.5f)
+    else if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 1.5f && uni_LookLvl.x < 0.5f)
     {
+        // (the full game: not on another planet's ground. It made Crystalium's blue ground green)
         // Autocolobot look, terrain: the stock grass is a neon green. Less saturation, a warmer hue, and broad
         // patches of lighter and darker ground (~100 m) so it doesn't read as one flat colour.
         float l = dot(color.rgb, vec3(0.299f, 0.587f, 0.114f));
@@ -901,7 +1039,10 @@ void main()
         // Autocolobot look: aerial perspective. Distant ground, water and objects drift towards the horizon's
         // light, so the valley has depth (the stock fog only starts near the far plane).
         float haze = 1.0f - exp(-data.Distance * 0.00042f);
-        color.rgb = mix(color.rgb, vec3(0.78f, 0.80f, 0.90f), haze * 0.55f);
+        // (the full game: the level's own horizon, and none where its air has no fog colour)
+        if (uni_LookLvl.x > 0.5f) color.rgb = mix(color.rgb, uni_LookLvlFog.rgb, haze * 0.55f * uni_LookLvl.y);
+        else
+        color.rgb = mix(color.rgb, uni_LookArena.x > 0.5f ? uni_LookArenaHor.rgb : vec3(0.78f, 0.80f, 0.90f), haze * 0.55f);
     }
 #endif
     if (uni_FogEnabled)
@@ -909,7 +1050,7 @@ void main()
         float interpolate = (data.Distance - uni_FogRange.x) / (uni_FogRange.y - uni_FogRange.x);
 
         // Look 2: the far fog is the sky's horizon colour (fs_post_sky.glsl), so the land's end melts into it
-        vec4 fogColor = (uni_Look.x > 1.5f && uni_Look.y > 0.5f && uni_Look.y < 3.5f) ? vec4(0.78f, 0.80f, 0.90f, uni_FogColor.a) : uni_FogColor;
+        vec4 fogColor = (uni_Look.x > 1.5f && uni_Look.y > 0.5f && uni_Look.y < 3.5f && uni_LookLvl.x < 0.5f) ? vec4(uni_LookArena.x > 0.5f ? uni_LookArenaHor.rgb : vec3(0.78f, 0.80f, 0.90f), uni_FogColor.a) : uni_FogColor;
         color = mix(color, fogColor, clamp(interpolate, 0.0f, 1.0f));
     }
 
@@ -950,7 +1091,7 @@ void main()
         float sort = floor(data.TexCoord1.y / 64.0f + 0.01f), seed = data.TexCoord1.y - sort * 64.0f;
         float thick = fract(seed);
         float soft = uni_LookDepthP.x > 0.0f ? clamp((LSceneZ() - data.Distance) * 0.25f, 0.0f, 1.0f) : 1.0f;
-        if (sort > 1.5f)
+        if (sort > 1.5f && sort < 2.5f)
         {
             // the fireball: white-hot and brighter than white at first, a ragged ball that swells, cools through
             // yellow and orange to red and breaks up into soot
@@ -974,10 +1115,17 @@ void main()
             float n2 = TNoise(q * 5.0f + vec2(-seed * 0.3f, seed * 0.17f));
             float dens = 1.0f - smoothstep(0.38f, 1.0f, r + (n - 0.5f) * 0.9f + (n2 - 0.5f) * 0.25f);
             float a = dens * smoothstep(0.0f, 0.035f, life) * pow(1.0f - life, 1.5f) * mix(0.80f, 0.42f, sort) * (0.25f + 0.75f * thick / 0.95f);
+            // (sort 3: a puff of the arena's ash plume, CParticle::AcVentSprites: its thickness is all of its strength,
+            // so it can thin out to nothing next to the camera; ash-brown, lit from the vent below while it is young)
+            bool plume = sort > 2.5f;
+            // (and it ends inside its quad: a large puff's noise reached the quad's edge, a straight cut in the sky)
+            if (plume) { sort = 0.0f; a = dens * (1.0f - smoothstep(0.72f, 0.98f, r)) * smoothstep(0.0f, 0.05f, life) * pow(1.0f - life, 1.3f) * 0.70f * thick / 0.95f; }
             // (lit by the sun from above on the side the light comes from)
             float lit = clamp(0.55f - q.y * 0.45f + q.x * 0.18f * sign(uni_LookSun.x) + (n - 0.5f) * 0.9f, 0.0f, 1.0f);
             vec3 c = mix(vec3(0.045f, 0.04f, 0.04f), vec3(0.40f, 0.385f, 0.37f), lit * (0.35f + 0.65f * smoothstep(0.0f, 0.5f, life)));
             c = mix(c, mix(vec3(0.62f, 0.66f, 0.70f), vec3(1.0f), lit), sort);
+            if (plume) c = mix(vec3(0.150f, 0.132f, 0.122f), vec3(0.520f, 0.480f, 0.440f), lit * (0.45f + 0.55f * smoothstep(0.0f, 0.5f, life))) + vec3(1.0f, 0.36f, 0.08f) * exp(-life * 26.0f) * clamp(0.6f + q.y, 0.0f, 1.0f) * (LOOK_WHITE > 1.5f ? 1.5f : 0.9f);
+            else
             c += vec3(1.0f, 0.42f, 0.10f) * exp(-life * 16.0f) * clamp(0.5f + q.y, 0.0f, 1.0f) * (1.0f - sort) * 1.2f;
             a *= soft;
             color = vec4(c * a, a);

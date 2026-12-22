@@ -557,6 +557,8 @@ public:
         //! From high up (look knob "horizon"; 0 = as before): the sea keeps a tone of its own out to a horizon
         //! line in place of fading into the fog's white. 0..1, grows with the eye's height
         float farSea = 0.0f;
+        //! The Volcano Arena's sky (round 5, look knob "volsky"): 0 = the duel's sky, 1 = warm haze, ash-grey clouds
+        float volcano = 0.0f;
     };
     virtual bool LookSky(const LookSkyParams& params)
     {

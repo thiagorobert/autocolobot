@@ -11,19 +11,32 @@
     variant=<name>   battle variant (default: the pack's, v5-duo; the picker lists the others, whose files are
                      variants/<name>.<hash>.json, written over /save before start-up)
     autocam=0|1      aerial follow camera (battle; default 1; engine env COLOBOT_AUTOCAM); duel: its camera director
-                     (COLOBOT_AUTOCAM=duel, level/duelcam.cpp), 0 = the referee script's camerafocus()
-    look=0|1|2       the look (COLOBOT_LOOK): 0 = the stock shading (battle and play default), 1 = hemisphere ambient,
+                     (COLOBOT_AUTOCAM=duel, level/duelcam.cpp), 0 = the referee script's camerafocus();
+                     battle: autocam=duel tries the duel's director there (it stays on the queens at the vent: a try-out)
+                     battle: autocam=volcano = the autocam with the arena's framing (on the cone the eye comes down
+                     and back, so the summit, the plume and the horizon are in the frame; not the default)
+    look=0|1|2       the look (COLOBOT_LOOK): 0 = the stock shading, 1 = hemisphere ambient,
                      warm key light / cool shadows, highlights and rim light on the bots (duel, low preset), 2 = + procedural
                      terrain and shore, depth-coloured alpha water, physically based bots, its own sky, effect lights,
-                     tracers, ambient occlusion, soft particles, depth of field (duel default; the last three need post >= 1)
-    post=0|1|2       post-processing: 0 off (battle, play and the low preset), 1 grade + vignette, 2 + FXAA and bloom (duel)
+                     tracers, ambient occlusion, soft particles, depth of field (the default on all three pages; the last three need post >= 1;
+                     play: the engine fits it to the level, see lk=fit; no depth of field)
+    post=0|1|2       post-processing: 0 off (the low preset), 1 grade + vignette, 2 + FXAA and bloom (the default)
     lk=name:value,.. look knobs (graphics/engine/look.h): bloom, bloomthreshold, fxaa, contrast, saturation, vignette, splittone;
                      look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke, fxdebris, fill, snow, bumpw, rockedge, grassfade, snowform, nmap, grassmap, groundmap, horizon, waterz, shore, contact, scorch (0 = off);
+                     fit (which levels get look 2's own ground, sky and lake: default by the level's ground, i.e. the code
+                     battle's planet; 1 = every level, 0 = none: the level's own tiles, sky, fog and water under look 2's light);
+                     arena (the battle's Volcano Arena drawn as a volcano, by rules from where a point lies: default by the
+                     map's relief image; 0 = never, r4's fit instead; 1 = on any map), lava (the fissures' glow, 0 = none),
+                     vent (the plume, embers and light at the vent, 0 = none), volsky (the warm haze, 0 = the duel's sky, default 0.7);
+                     flows (the lava channels' reach from the vent, 0 = none, only cracks), cone (the cone's shading: darker
+                     upwards, gullies, the flat top lit as a dome; 0 = none), crater (the ground at the vent lit as a bowl; 0 = none);
                      marks (team rings under units and team-coloured shot streaks: 0 = off, 0.5 = fainter rings);
                      edges (far ground: the borders between snow, rock and grass redrawn without the tile's teeth; 0 = off);
                      hdr (0 = RGBA8 scene, 1 = R11F_G11F_B10F, 2 = RGBA16F), exposure, shoulder (the tone curve)
     seed=<n>         duel: the game's random seed, 1..2147483647 (COLOBOT_SEED; default: a new one each visit, shown
-                     in the status line and the result; the same seed replays the same duel on any machine)
+                     in the status line and the result; the same seed replays the same duel on any machine);
+                     battle: the same battle again (default: the engine draws one)
+    dettrace=1       one ACDET line per simulation step in the console (COLOBOT_DETTRACE: the determinism check)
     view=<m>         duel: how far the free / follow camera sees, metres (default 1300: the whole map from a corner;
                      600 on quality rungs 3-7 and without a GPU; the director's shots see 600)
     freecam=0        duel: no free / follow camera (web/accam.js; default: Tab, click a unit, gamepad, touch)
@@ -59,7 +72,7 @@
     rung=<n>         start on rung n of the ladder and stay there (0 = everything on); auto=0: stay on the start rung
     stats=1          frame rate, frame time, rung, render size and renderer over the picture
     bench=1          measure every rung and every costly setting on this machine: plays seed 1001 to benchat=<game-s>
-                     (default 100.5, the first firefight), freezes it, times each for 2.5 s and shows the table
+                     (default 100.5, the first firefight; battle: 214, the fight at the vent, with rows for the arena's parts), freezes it, times each for 2.5 s and shows the table
                      (acweb.bench) on one fixed view of the fight; a display's refresh rate caps fps, the draw column
                      (page + GPU ms per frame) is not capped. benchonly=<regexp>: only the matching rows; benchms=<ms>
                      per row; benchcam=0: the director's view
@@ -164,6 +177,26 @@
              background: #000a; color: #fff; font: inherit; cursor: pointer; }
   #sndHint:hover { background: #000d; }
   #sndHint.hidden { display: none; }
+  /* The game: its own interface fills the bottom of the picture (the "Click for sound" button sat on its first
+     buttons): top right, under the fullscreen button's place. */
+  body.play #sndHint { left: auto; bottom: auto; right: 8px; top: 8px; padding: 5px 12px; }
+  body.play #stage:fullscreen #sndHint { top: 40px; }
+  /* A phone: the note names keys a phone does not have, and every line above the picture is height the game loses */
+  body.phone #note.nosave { display: none; }
+  body.phone #bar { padding: 1px 8px; gap: 8px; }
+  /* The game on a phone: the game is steered with keys, a phone has none. A stick (the arrow keys) at the left and
+     five keys at the right, over the picture and above the game's own bar; shown while a level is played. */
+  #pad { position: absolute; left: 0; right: 0; bottom: 25%; height: 0; z-index: 5; pointer-events: none;
+         -webkit-user-select: none; user-select: none; }
+  #pad.hidden { display: none; }
+  #pad > * { position: absolute; bottom: 0; pointer-events: auto; touch-action: none; }
+  #padStick { left: 10px; width: 112px; height: 112px; border-radius: 50%; border: 1px solid #fff5; background: #0005; }
+  #padKnob { position: absolute; left: 34px; top: 34px; width: 44px; height: 44px; border-radius: 50%; background: #fff6;
+             pointer-events: none; }
+  #padKeys { right: 10px; display: grid; grid-template-columns: 52px 52px; gap: 6px; }
+  #padKeys button { height: 40px; border-radius: 8px; border: 1px solid #fff5; background: #0005; color: #fff;
+                    font: 12px/1 sans-serif; padding: 0; touch-action: none; }
+  #padKeys button.on { background: #fff5; }
   #log { flex: none; height: 18vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333;
          font: 12px/1.35 monospace; }
   #log.hidden { display: none; }
@@ -211,6 +244,14 @@
   <div id="hint"></div>
   <button id="fsExit" title="Leave fullscreen (Esc)">Exit fullscreen</button>
   <pre id="stats" class="hidden"></pre>
+  <div id="pad" class="hidden">
+    <div id="padStick" title="Move"><div id="padKnob"></div></div>
+    <div id="padKeys">
+      <button data-k="ShiftLeft" title="Fly up (Shift)">&#9650; up</button><button data-k="Enter" title="Action (Enter)">Act</button>
+      <button data-k="ControlLeft" title="Fly down (Ctrl)">&#9660; down</button><button data-k="Tab" title="Next unit (Tab)">Next</button>
+      <button data-k="Space" title="Change the camera (Space)">Cam</button><button data-k="KeyM" title="Menu (M)">Menu</button>
+    </div>
+  </div>
   <button id="sndHint" class="hidden" title="Browsers start sound only after a click">&#128266; Click for sound</button>
 </div>
 <div id="log" class="hidden"></div>
@@ -248,6 +289,8 @@
     document.title = 'Colobot (autocolobot web build)';
     document.getElementById('title').textContent = 'Colobot';
     document.getElementById('note').classList.remove('hidden');
+    document.getElementById('note').classList.add('nosave');   // (a phone hides it unless it has to say that nothing is saved)
+    document.body.classList.add('play');
     document.getElementById('fs').title = 'Fullscreen (M opens the menu there)';
   }
 
@@ -351,6 +394,51 @@
   const phone = !low && askedQuality !== 'high' && (askedQuality === 'phone' || (params.has('phone') ? params.get('phone') !== '0' : isPhone()));
   acweb.phone = phone;
   acweb.preset = low ? 'low' : phone ? 'phone' : 'high';
+  if (phone) document.body.classList.add('phone');
+
+  // The game on a phone (or ?pad=1): an on-screen stick and keys. They send the engine the key events a keyboard
+  // would (arrows, Shift, Ctrl, Enter, Tab, Space, M): nothing in the engine knows of them. ?pad=0: none.
+  if (mode === 'play' && (params.has('pad') ? params.get('pad') !== '0' : phone)) (function () {
+    const pad = document.getElementById('pad'), stick = document.getElementById('padStick'), knob = document.getElementById('padKnob');
+    const KEYS = { ArrowUp: [38, 'ArrowUp'], ArrowDown: [40, 'ArrowDown'], ArrowLeft: [37, 'ArrowLeft'], ArrowRight: [39, 'ArrowRight'],
+      ShiftLeft: [16, 'Shift'], ControlLeft: [17, 'Control'], Enter: [13, 'Enter'], Tab: [9, 'Tab'], Space: [32, ' '], KeyM: [77, 'm'] };
+    const held = {};
+    function key(code, down) {
+      if (!!held[code] === down) return;
+      held[code] = down;
+      window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code: code, key: KEYS[code][1], keyCode: KEYS[code][0],
+        which: KEYS[code][0], location: code.endsWith('Left') && code.length > 9 ? 1 : 0, bubbles: true, cancelable: true }));
+    }
+    function steer(x, y) {     // from the stick's middle, in stick radii; 8 directions, a dead middle
+      const r = Math.hypot(x, y), on = r > 0.28, a = Math.atan2(-y, x) * 180 / Math.PI;
+      key('ArrowUp', on && a > 22.5 && a < 157.5); key('ArrowDown', on && a < -22.5 && a > -157.5);
+      key('ArrowRight', on && Math.abs(a) < 67.5); key('ArrowLeft', on && Math.abs(a) > 112.5);
+      const k = r > 1 ? 1 / r : 1;
+      knob.style.transform = 'translate(' + (x * k * 34).toFixed(0) + 'px,' + (y * k * 34).toFixed(0) + 'px)';
+    }
+    let finger = null;
+    function at(e) { const b = stick.getBoundingClientRect(); steer((e.clientX - b.left) / (b.width / 2) - 1, (e.clientY - b.top) / (b.height / 2) - 1); }
+    stick.addEventListener('pointerdown', function (e) { finger = e.pointerId; try { stick.setPointerCapture(finger); } catch (x) {} at(e); e.preventDefault(); e.stopPropagation(); });
+    stick.addEventListener('pointermove', function (e) { if (e.pointerId === finger) { at(e); e.preventDefault(); } });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      stick.addEventListener(t, function (e) { if (e.pointerId === finger) { finger = null; steer(0, 0); } });
+    for (const b of pad.querySelectorAll('button')) {
+      const code = b.dataset.k;
+      b.addEventListener('pointerdown', function (e) { try { b.setPointerCapture(e.pointerId); } catch (x) {} b.classList.add('on'); key(code, true); e.preventDefault(); e.stopPropagation(); });
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
+        b.addEventListener(t, function () { b.classList.remove('on'); key(code, false); });
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    }
+    pad.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    function release() { finger = null; steer(0, 0); for (const c in held) key(c, false); }
+    setInterval(function () {
+      const on = !!(typeof Module !== "undefined" && Module._acweb_playing && Module._acweb_playing());
+      if (!on && !pad.classList.contains('hidden')) release();
+      pad.classList.toggle('hidden', !on);
+    }, 400);
+    window.addEventListener('blur', release);
+    acweb.pad = { key: key, held: held };
+  })();
 
   // The quality ladder, best first. A rung is a full set of settings: scale (render scale per axis), msaa (samples),
   // shadows + shadowres (the shadow map), ao / dof (look 2's ambient occlusion and depth of field), post (2 = FXAA +
@@ -365,10 +453,17 @@
   // anti-aliasing), then the extra full-screen passes (each one is a framebuffer switch, which a phone's tiled GPU
   // pays for), then more pixels, then the look itself. The low preset (no GPU) only has resolution to give: its
   // shader is compiled without look 2 and lights per vertex.
-  const rungBase = low ? { msaa: 1, shadows: 0, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: 0, look: duel ? 1 : 0, fxlights: 1, particles: 0.5, hdr: 0, qterrain: 1 }
-                       : { msaa: 2, shadows: 1, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: duel ? 2 : 0, look: duel ? 2 : 0, fxlights: 1, particles: 1, hdr: !duel ? 0 : phone ? 1 : 2, qterrain: phone ? 2 : 1 };
-  const rung = function (name, scale, over) { return Object.assign({ name: name, scale: scale }, rungBase, over || {}); };
-  const RUNGS = !duel ? [rung('fixed', 1)] : low ? [
+  // The full game (play, 2026-12-22) draws with the same renderer, ladder and phone preset as the duel (gfx). The
+  // engine fits look 2 to each level by itself (CEngine::AcLookFit: its ground, sky and lake only on the code
+  // battle's planet; elsewhere the level's own, under look 2's light). Depth of field stays off in the game: the
+  // player has to see what is far. ?look=0&post=0 = the stock renderer.
+  // The Volcano battle (2026-12-22) too: the engine knows its map (CTerrain::AcArena) and draws it by the arena's own
+  // rules: basalt and ash on the cone, glowing fissures and a plume at its vent, a lagoon, green land outside.
+  const gfx = true;
+  const rungBase = low ? { msaa: 1, shadows: 0, shadowres: mode !== 'play' ? 2048 : 1024, ao: 1, dof: duel ? 1 : 0, post: 0, look: gfx ? 1 : 0, fxlights: 1, particles: 0.5, hdr: 0, qterrain: 1 }
+                       : { msaa: 2, shadows: 1, shadowres: mode !== 'play' ? 2048 : 1024, ao: 1, dof: duel ? 1 : 0, post: gfx ? 2 : 0, look: gfx ? 2 : 0, fxlights: 1, particles: 1, hdr: !gfx ? 0 : phone ? 1 : 2, qterrain: phone ? 2 : 1 };
+  const rung = function (name, scale, over) { const r = Object.assign({ name: name, scale: scale }, rungBase, over || {}); if (!duel) r.dof = 0; return r; };
+  const RUNGS = !gfx ? [rung('fixed', 1)] : low ? [
     rung('low', 1), rung('low, resolution 75%', 0.75), rung('low, resolution 60%', 0.6), rung('low, resolution 50%', 0.5),
   ] : [
     rung('everything', 1),
@@ -387,7 +482,7 @@
   const pin = { scale: params.has('scale'), msaa: params.has('msaa'), shadows: params.has('shadows'), shadowres: params.has('shadowres'),
                 particles: params.has('particles'), post: params.has('post') || !!lkHas('post'), look: params.has('look'),
                 ao: !!lkHas('ao'), dof: !!lkHas('dof'), fxlights: !!lkHas('fxlights'), hdr: !!lkHas('hdr'), qterrain: !!lkHas('qterrain') };
-  const startRung = params.has('rung') ? Math.round(num('rung', 0, 0, RUNGS.length - 1)) : Math.min(RUNGS.length - 1, phone && duel ? PHONE_RUNG : 0);
+  const startRung = params.has('rung') ? Math.round(num('rung', 0, 0, RUNGS.length - 1)) : Math.min(RUNGS.length - 1, phone && gfx ? PHONE_RUNG : 0);
   acweb.rung = startRung;
   // The settings in use: the start rung's, with the URL's on top.
   const cur = Object.assign({}, RUNGS[startRung]);
@@ -493,6 +588,7 @@
         try { m.FS.unmount('/save'); } catch (e) { /* not mounted */ }
         addLog('saves: browser storage unavailable (' + storage.error + '); playing without saves');
         document.getElementById('noteSave').textContent = 'This browser window blocks storage, so progress isn\'t saved. ';
+        document.getElementById('note').classList.remove('nosave');
       } else {
         storage.state = 'indexeddb';
         m.IDBFS.onAutoPersistStateChanged = function (active) {
@@ -626,11 +722,14 @@
   }
   for (const type of ['visibilitychange', 'freeze', 'resume']) document.addEventListener(type, lifecycle);
 
+  // play: ?scene=<level> starts that level at once, without the menus (the engine's --runscene: missions101,
+  // freemissions301, exercises201, challenges101, battles101, ...)
+  const playScene = mode === 'play' && /^[a-z]+\d{3}$/.test(params.get('scene') || '') ? params.get('scene') : null;
   var Module = {
     canvas: canvas,
     // The engine's command line (CApplication::ParseArguments). /data is the preloaded pack
     // (colobot-data.js); /save starts empty and is writable (in memory).
-    arguments: (auto ? ['--runscene', 'missions303', '--autocolobot'] : []).concat(
+    arguments: (auto ? ['--runscene', 'missions303', '--autocolobot'] : playScene ? ['--runscene', playScene] : []).concat(
                ['--datadir', '/data', '--savedir', '/save', '--windowed', '--resolution', startSize.join('x'),
                 '-graphics', 'gl33', '--loglevel', params.get('loglevel') || 'info']),
     // Hashed file names (build.sh): the engine asks for colobot.wasm, the pack loader for colobot.data.
@@ -656,10 +755,12 @@
     },
     preRun: [function (m) {
       if (auto) {
-        m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : (duel ? 'duel' : '1');
+        m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : (duel || params.get('autocam') === 'duel' ? 'duel' : (!duel && params.get('autocam') === 'volcano' ? 'volcano' : '1'));
         m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
       }
-      if (duel) m.ENV.COLOBOT_SEED = String(acweb.seed);
+      // (the battle: only a seed the URL gives, ?seed=<n>: the same battle again; without it the engine draws one)
+      if (acweb.seed) m.ENV.COLOBOT_SEED = String(acweb.seed);
+      if (params.get('dettrace') === '1') m.ENV.COLOBOT_DETTRACE = '1';   // one ACDET line per simulation step in the log (README: COLOBOT_DETTRACE)
       // The duel is watch-only: the engine drops keyboard, mouse, gamepad and touch events (accam.js flies the
       // camera through a render-only hook). ?input=1 lets them through, as before (debugging).
       if (duel && params.get('input') !== '1') m.ENV.COLOBOT_INPUT = '0';
@@ -776,6 +877,7 @@
     // ChangePhase). The battle page shows its overlay before start-up instead.
     onLevelLoading: function () {
       if (mode !== 'play') return false;
+      if (acweb.ladderSettle) acweb.ladderSettle(3);
       showLoading('Loading level…', '', true);
       return true;
     },
@@ -787,7 +889,19 @@
       acweb.levelLoaded = true;
       acweb.levelLoads++;
       mark('level');
-      if (!auto) { hideLoading(); if (statsOn) startMeter(); return; }
+      if (!auto) {
+        hideLoading();
+        // the game: the ladder watches from the first level on; what the start rung asks for is put in force (a kept
+        // colobot.ini may say otherwise), unless the URL set it
+        if (acweb.auto || params.has('rung')) {
+          if (acweb.levelLoads === 1 && Module._acweb_setting) {
+            for (const k of ['msaa', 'shadows', 'shadowres', 'particles']) if (!pin[k]) Module.ccall('acweb_setting', null, ['string', 'number'], [k, cur[k]]);
+          }
+          watchFrameTime();
+          if (acweb.ladderSettle) acweb.ladderSettle(2);
+        } else if (statsOn) startMeter();
+        return;
+      }
       const t0 = performance.now();
       let last = t0, n = 0, good = 0;
       (function warm(now) {
@@ -801,7 +915,7 @@
           hideLoading();
           // a phone held upright shows a narrow slice of the battlefield
           if (phone && window.innerHeight > window.innerWidth * 1.2) showHint('Turn the phone sideways for a wider view', 5000);
-          if (duel) { watchFrameTime(); runBench(); } else if (statsOn) startMeter();
+          watchFrameTime(); runBench();
           return;
         }
         requestAnimationFrame(warm);
@@ -887,7 +1001,7 @@
         if (behind(t)) { raf(run); return; }
         const t0 = performance.now();
         cb(t);
-        if (statsOn) meter.cpu += performance.now() - t0;
+        meter.cpu += performance.now() - t0;
       });
     };
     // meter.sync (the benchmark): what a frame costs to draw, even where the display's refresh rate caps the frame
@@ -946,8 +1060,9 @@
   // A rung the machine had to leave is tried again only after 20 s, then 60 s, then 3 min: no see-sawing.
   // A step down that only lowered the resolution and gained under 5 %: pixels are not what is slow (a slow CPU, or
   // a software renderer bound by the scene's geometry): the resolution goes back and stays, the other rungs still apply.
+  // The battle: a slow reading spent inside the page (the simulation at speed 4 on a phone) moves nothing.
   acweb.autoQuality = [];
-  acweb.auto = duel && !params.has('rung') && !params.has('bench') && params.get('auto') !== '0'
+  acweb.auto = gfx && !params.has('rung') && !params.has('bench') && params.get('auto') !== '0'
     && (askedQuality === 'auto' || askedQuality === 'phone') && (!fixedRes || params.get('auto') === '1');
   let scaleFloor = 0;
   function goToRung(i, why, ms) {
@@ -961,21 +1076,43 @@
   }
   function watchFrameTime() {
     startMeter();
-    if (!acweb.auto) return;
+    if (!acweb.auto || acweb.ladderFeed) return;   // (the game: called at every level's load, started once)
     const downMs = low ? 36 : 25, upMs = low ? 26 : 18.5;
     const retryAt = RUNGS.map(function () { return 0; }), left = RUNGS.map(function () { return 0; });
-    let settle = 1, slow = 0, fast = 0, check = null, trial = 0, sag = 0, sags = [];
+    // (the battle: its first five seconds on a phone are the shaders' first use, frames of 100 to 300 ms: not read)
+    let settle = (!duel && mode !== 'play') ? 6 : 1, slow = 0, fast = 0, check = null, trial = 0, sag = 0, sags = [];
+    let cpuHeld = false;
     const climbed = RUNGS.map(function () { return false; });
     const others = function (r) { return JSON.stringify(Object.assign({}, r, { name: 0, scale: 0 })); };
     // acweb.ladderFeed(ms, now): a made-up reading, for tests; the real ones are ignored from then on
     let fed = false;
     acweb.ladderFeed = function (ms, now) { fed = true; reading({ ms: ms, now: now }, true); return acweb.rung; };
     meter.listeners.push(function (r) { if (!fed) reading(r, false); });
+    // the game: a level's load is one long frame and the menus draw in no time. Only a level on screen is measured,
+    // and not the readings around a load or with one long frame in them (a model read from the pack, a save)
+    acweb.ladderSettle = function (n) { settle = Math.max(settle, n); slow = 0; fast = 0; };
     function reading(r, test) {
+      if (!test && mode === 'play') {
+        if (!Module._acweb_playing || !Module._acweb_playing()) { slow = 0; fast = 0; settle = Math.max(settle, 1); return; }
+        if (r.worst > 250 && r.worst > 0.4 * r.ms * r.frames) return;
+      }
       // after the result the ladder goes on only where the battlefield stays (it is still drawn, and flown over)
       if (!test && ((acweb.result && !acweb.stayed) || acweb.frozenAt != null)) { slow = 0; fast = 0; return; }
       if (settle > 0) { settle--; return; }     // the reading after a change has the change itself in it (a resize)
       const ms = r.ms;
+      // The battle runs at speed 4: on a phone the simulation takes the frame, not the picture (a Moto edge 2022:
+      // 37 ms of 39 inside the page with the stock look too; the ladder went down to 30 % resolution and gained
+      // nothing). A slow reading with over 70 % of it inside the page is not the picture's: no step down for it.
+      if (!test && !duel && mode !== 'play' && ms > downMs && r.cpu > 0.7 * ms) {
+        if (!cpuHeld) {
+          cpuHeld = true;
+          acweb.autoQuality.push({ step: 'held on ' + acweb.rung + ': the game, not the picture, takes the frame', rung: acweb.rung, why: 'page ' + r.cpu.toFixed(1) + ' ms of', frameMs: Math.round(ms * 10) / 10,
+                                   post: acweb.post, look: acweb.look, scale: acweb.scale, t: Math.round(performance.now() / 100) / 10 });
+          addLog('auto quality: ' + ms.toFixed(1) + ' ms per frame, ' + r.cpu.toFixed(1) + ' of them inside the page: the game is what is slow, the picture stays');
+        }
+        slow = 0; fast = 0;
+        return;
+      }
       if (check) {
         const c = check;
         check = null;
@@ -1051,7 +1188,7 @@
   acweb.benchState = params.has('bench') ? 'waiting' : 'off';
   function runBench() {
     if (!params.has('bench') || !Module._acweb_freeze_at) return;
-    const at = num('benchat', 100.5, 0, 3000), own = acweb.speed || 2, benchMs = num('benchms', 1500, 500, 20000);
+    const at = num('benchat', duel ? 100.5 : 214, 0, 3000), own = acweb.speed || 2, benchMs = num('benchms', 1500, 500, 20000);   // (the battle: the fight at the vent)
     const top = Object.assign({}, RUNGS[0]);
     const cases = RUNGS.map(function (r, i) { return ['rung ' + i, r]; });
     if (!low) {
@@ -1069,6 +1206,8 @@
       // (looks 3-6, 2026-12-21: every per-pixel part added on the phone rungs since the last phone session, each off on its own)
       part('  no fill in the shade', { fill: 0 }); part('  tile snow', { snow: 0 }); part('  soft rock edge', { rockedge: 0 }); part('  no grass fade', { grassfade: 0 });
       part('  mesh normals', { nmap: 0 }); part('  tile grass edge', { grassmap: 0 }); part('  shore foam as before', { shore: 0 }); part('  no contact shadows', { contact: 0 }); part('  no blast smoke', { fxsmoke: 0 });
+      // (the Volcano Arena's parts, round 5)
+      if (!duel) { part('  arena: r4 fit instead', { arena: 0 }); part('  arena: no fissure glow', { lava: 0 }); part('  arena: no plume / embers', { vent: 0 }); part('  arena: the duel\'s sky', { volsky: 0 }); }
       one('  all off', { msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 100%', { scale: 1, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 50%', { scale: 0.5, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
@@ -1302,7 +1441,8 @@
 
   // Duel: the seed (a new one each visit unless ?seed=), and the outcome from the referee's log lines
   // (CBTEAM team=<n> side=<A|B|C> strategy=<name>; CBRESULT winner=<team|0> reason=<wipe|ko|ko-energy|ko-eco|timeout>).
-  acweb.seed = duel ? Math.round(num('seed', params.has('bench') ? 1001 : 1 + Math.floor(Math.random() * 2147483646), 1, 2147483647)) : null;
+  acweb.seed = duel ? Math.round(num('seed', params.has('bench') ? 1001 : 1 + Math.floor(Math.random() * 2147483646), 1, 2147483647))
+    : auto && (params.has('seed') || params.has('bench')) ? Math.round(num('seed', 1001, 1, 2147483647)) : null;
   acweb.duel = { teams: {}, winner: null, reason: null };
   const TEAM_NAMES = { 1: 'Blue', 2: 'Red' };
   const cap = function (t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : '?'; };

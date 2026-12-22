@@ -7005,7 +7005,9 @@ void CRobotMain::ToggleAutocolobot()
           const char* autocam = getenv("COLOBOT_AUTOCAM");
           if (autocam != nullptr && std::string(autocam) == "duel")
               m_duelcam->SetEnabled(true);         // the duel's director (level/duelcam.cpp)
-          if (autocam != nullptr && std::string(autocam) == "1")
+          // ("volcano", round 6: the same camera with the Volcano Arena's framing on the cone, CAutoCam::SetSummit)
+          if (autocam != nullptr) m_autocam->SetSummit(std::string(autocam) == "volcano");
+          if (autocam != nullptr && (std::string(autocam) == "1" || std::string(autocam) == "volcano"))
               m_autocam->SetEnabled(true, true);   // at level start: intro flyover (COLOBOT_AUTOCAM_INTRO), then the flyer phase (COLOBOT_AUTOCAM_FLYER*)
      } else {
           GetLogger()->Info("Autocolobot disabled!\n");
@@ -7343,6 +7345,13 @@ EMSCRIPTEN_KEEPALIVE void acweb_deepview(double metres)
     if (std::fabs(engine->GetDeepView(0) - deep) < 0.5f) return;
     engine->SetDeepView(deep, 0);
     engine->SetFocus(engine->GetFocus());
+}
+// 1 while a level is on screen and playing (PHASE_SIMUL, not paused): the game page's automatic quality reads frame
+// times only then (the menus draw in no time; a level's load is one long frame).
+EMSCRIPTEN_KEEPALIVE int acweb_playing()
+{
+    if (!CRobotMain::IsCreated()) return 0;   // (the page may ask before the engine has started)
+    return CRobotMain::GetInstancePointer()->GetPhase() == PHASE_SIMUL ? 1 : 0;
 }
 EMSCRIPTEN_KEEPALIVE double acweb_gametime()
 {

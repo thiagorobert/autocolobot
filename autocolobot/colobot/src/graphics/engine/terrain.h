@@ -320,9 +320,19 @@ public:
     //! ribs on snow and smooth slopes) and how much of each tile is grass (the tiles end the grass in one motif of
     //! teeth; the shader draws the same placement with an edge of its own). 1 / the map's side, 0 = no map.
     float       AcGroundMapInv() { return m_acGroundMapInv; }
+    //! Autocolobot, the full game (2026-12-22, drawing only): is this the ground look 2's rules were made for? They
+    //! lay rock, snow and grass for the code battle's map (the tile sheets roca2 / rocb2: Terranova's); any other
+    //! planet's ground keeps its own tiles. Look knob "fit": 1 = every ground, 0 = none.
+    bool        AcLookGround();
+    //! The Volcano Arena (round 5): the autonomous battle's map (its relief image names it). Look 2 then draws its
+    //! ground by the arena's own rules (fs_normal.glsl uni_LookArena). Look knob "arena": 1 = on any map, 0 = never.
+    bool        AcArena();
+    //! The arena's vent: the middle of the map, on the ground (world units)
+    Math::Vector AcArenaVent();
 protected:
     void        AcCreateGroundMap();
     float       m_acGroundMapInv = 0.0f;
+    std::string m_acReliefName;      //!< the relief image's file name (AcArena)
 public:
     //! Half the map's side (units) where the rim is treated (the ground shader lays the crest's snow), else 0
     float       AcRimHalf();

@@ -351,6 +351,10 @@ public:
     //! Look 2 (render only), deaths: sparks thrown out of a fresh blast on ballistic arcs (no particle is created:
     //! their places follow from the blast's slot and age), one draw call for all
     void        AcDrawSparks();
+    //! The Volcano Arena's vent (round 5, look knob "vent"): embers rising out of it, streaks in one draw call. Like
+    //! the plume's puffs (AcDrawSmoke) their places follow from the game time alone: nothing is simulated and no
+    //! random stream is read.
+    void        AcDrawEmbers();
     //! Autocolobot look 2 (render only): a shot's tracer streak and its muzzle flash, drawn with the shot's state
     void        AcDrawShotExtras(int i);
     //! Autocolobot look 2: the team streaks of this frame's shots, drawn together after the particles

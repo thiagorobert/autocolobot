@@ -8,7 +8,7 @@
 #version 330 core
 
 uniform vec4 uni_Right;     // camera right * tan(fov x / 2); w = the far sea from high up (0 = as before, see below)
-uniform vec4 uni_Up;        // camera up * tan(fov y / 2)
+uniform vec4 uni_Up;        // camera up * tan(fov y / 2); w = the volcano's sky (0 = the duel's, see below)
 uniform vec4 uni_Fwd;       // camera forward
 uniform vec4 uni_Sun;       // xyz = direction to the sun, w = time (s)
 uniform vec4 uni_Eye;       // xyz = the eye (world units), w = the water level (below -1e5: the level has no water)
@@ -65,7 +65,11 @@ void main()
     float h = d.y;
 
     vec3 zen = vec3(0.20f, 0.38f, 0.78f), hor = vec3(0.78f, 0.80f, 0.90f);
-    vec3 c = mix(hor, zen, pow(clamp(h, 0.0f, 1.0f), 0.48f));
+    // The Volcano Arena (round 5, knob volsky): daylight still, but the air carries the vent's dust: a warm, sulphur
+    // haze at the horizon that reaches higher up the sky, a paler blue overhead, clouds with brown-grey undersides
+    float vol = uni_Up.w;
+    if (vol > 0.0f) { hor = mix(hor, vec3(0.86f, 0.77f, 0.64f), vol); zen = mix(zen, vec3(0.25f, 0.38f, 0.68f), vol); }
+    vec3 c = mix(hor, zen, pow(clamp(h, 0.0f, 1.0f), 0.48f + 0.22f * vol));
     float s = max(dot(d, sun), 0.0f);
     c += vec3(1.0f, 0.82f, 0.58f) * (0.22f * pow(s, 6.0f) + 0.5f * pow(s, 48.0f));
 
@@ -125,7 +129,7 @@ void main()
         // lit from the sun's side: thinner towards the sun = bright, the cloud's own bulk in the way = grey
         float toSun = Fbm(q + sun.xz * 0.16f);
         float lit = clamp(0.62f + (shape - toSun) * 9.0f - thick * 0.30f, 0.0f, 1.0f);
-        vec3 cloud = mix(vec3(0.47f, 0.53f, 0.68f), vec3(1.0f, 0.985f, 0.95f), lit);
+        vec3 cloud = mix(mix(vec3(0.47f, 0.53f, 0.68f), vec3(0.40f, 0.36f, 0.35f), vol), mix(vec3(1.0f, 0.985f, 0.95f), vec3(1.0f, 0.93f, 0.82f), vol), lit);
         cloud += vec3(1.0f, 0.82f, 0.60f) * (0.30f * pow(s, 5.0f) + 0.45f * pow(s, 24.0f)) * (1.0f - 0.6f * thick);   // a bright rim towards the sun
         cloud = mix(hor, cloud, hz);
         c = mix(c, cloud, cover * 0.96f);
@@ -144,7 +148,7 @@ void main()
         vec3 N = normalize(vec3(slope.x * near, 1.0f, slope.y * near));
         float fres = pow(1.0f - clamp(dot(N, -d), 0.0f, 1.0f), 4.0f);
         vec3 sea = vec3(0.055f, 0.27f, 0.42f) * (0.86f + 0.5f * (w1 - 0.5f) * near + 0.25f * (w2 - 0.5f) * near);
-        sea = mix(sea, vec3(0.78f, 0.83f, 0.96f), clamp(fres * 0.75f, 0.0f, 1.0f));
+        sea = mix(sea, mix(vec3(0.78f, 0.83f, 0.96f), hor, vol), clamp(fres * 0.75f, 0.0f, 1.0f));
         sea += vec3(1.0f, 0.95f, 0.85f) * pow(max(dot(reflect(-sun, N), -d), 0.0f), 90.0f) * 0.55f * near;
         vec3 sea0 = sea;
         sea = mix(sea, hor, (1.0f - exp(-dist * 0.00042f)) * 0.55f);

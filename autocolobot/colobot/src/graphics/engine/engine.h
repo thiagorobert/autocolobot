@@ -590,6 +590,13 @@ class CEngine : public CSingleton<CEngine>
 public:
     //! Autocolobot look: the scene is drawn into a float target (light above white is kept)
     bool AcHdr() const { return m_lookHdr != 0; }
+    //! Autocolobot, the full game (2026-12-22, drawing only): which of look 2's map-made parts fit the level on
+    //! screen. Its ground rules, its sky and its lake were made for the code battle's map; on any other planet the
+    //! level's own tiles, sky (image, planets, clouds), fog colour and water or lava are drawn, under look 2's
+    //! lighting, and the light's colours come from the level (AcLookLevelColors). Look knob "fit": 1 = all of look
+    //! 2 on every level, 0 = on none, default: by the level's ground (CTerrain::AcLookGround).
+    struct AcFit { bool ground = false, sky = false, water = false; };
+    AcFit AcLookFit();
 
 public:
     CEngine(CApplication* app, CSystemUtils* systemUtils);
@@ -1382,6 +1389,10 @@ protected:
     Math::Matrix    m_matProjInterface;
     //! Autocolobot look 2: this frame's background is the look's own sky (CDevice::LookSky)
     bool            m_lookSkyDrawn = false;
+    //! The level's sky colours, for the light where look 2's own sky is not drawn (see AcLookFit): zenith and horizon
+    void            AcLookLevelColors(Color& zen, Color& hor);
+    std::string     m_acSkyName = "?";
+    Color           m_acSkyZen, m_acSkyHor;
     //! Autocolobot look: the scene framebuffer's colour format this frame (FramebufferParams::colorFormat; 0 = RGBA8)
     int             m_lookHdr = 0;
     //! View matrix for 2D interface

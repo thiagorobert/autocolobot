@@ -496,9 +496,15 @@ GLint LoadShader(GLint type, const char* filename, const char* defines)
         return 0;
     }
 
-    GLchar source[65536];
+    // Autocolobot (2026-12-22): the whole file, whatever its size. The buffer was 65536 bytes on the stack, and a
+    // file of that size or more was cut off (and its closing zero written one past the end): fs_normal.glsl
+    // reached it.
+    const PHYSFS_sint64 fileLength = PHYSFS_fileLength(file);
+    std::vector<GLchar> sourceBuffer(static_cast<size_t>(fileLength > 0 ? fileLength : 65536) + 1);
+    GLchar* source = sourceBuffer.data();
     GLchar *sources[] = { source };
-    int length = PHYSFS_read(file, source, 1, 65536);
+    PHYSFS_sint64 length = PHYSFS_read(file, source, 1, static_cast<PHYSFS_uint32>(sourceBuffer.size() - 1));
+    if (length < 0) length = 0;
     source[length] = '\0';
 
     PHYSFS_close(file);

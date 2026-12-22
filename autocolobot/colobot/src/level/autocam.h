@@ -44,6 +44,11 @@ public:
     void IntroFrame(float realDt, float gameTime);
     bool GetEnabled() const { return m_enabled; }
 
+    //! The Volcano Arena's framing (round 6, COLOBOT_AUTOCAM=volcano; the page's ?autocam=volcano): the same camera
+    //! and story, but where the look-at is on the cone the eye comes down and back and looks a little above the
+    //! fight, so the summit, the plume over the vent and the horizon are in the frame (see PlaceCamera).
+    void SetSummit(bool on) { m_summit = on; }
+
     //! Called every simulation frame (rTime = game seconds since the last frame).
     void Frame(float rTime, float gameTime);
 
@@ -107,6 +112,9 @@ private:
         Math::Vector look;
         float dist, pitch, az, lift;
     };
+    bool m_summit = false;        // COLOBOT_AUTOCAM=volcano
+    float m_summitPitch = 0.1745f; // COLOBOT_AUTOCAM_SUMMIT_PITCH (env in degrees, default 10): the pitch on the cone
+    float m_summitK = 0.0f;       // how much of the summit framing is on (0..1; log)
     float m_introLen = 15.0f;     // real seconds (env COLOBOT_AUTOCAM_INTRO)
     // flyer-first knobs (env, see autocam.cpp)
     bool m_flyerOn = true;        // COLOBOT_AUTOCAM_FLYER
