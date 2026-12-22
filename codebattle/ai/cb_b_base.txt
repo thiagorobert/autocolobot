@@ -47,6 +47,9 @@ extern void object::CB_B_Base()
   int made = 0;
   int fo[];                                      // (12-11) shared cb_fodelay.txt: 1 once our first factory order was
   fo[0] = 0;                                     // delayed (filled here, so passed by reference; not int fo[1])
+  float est[];                                   // (12-22) cb_eco.txt: the time of our last factory order
+  est[0] = -1000;
+  est[1] = -1000;
   float tlog = abstime() + 30;
   while (true)
   {
@@ -71,6 +74,10 @@ extern void object::CB_B_Base()
     // the PowerStation after the first unit (or earlier if the grabber runs low), as Blitz does
     bool lowE = false;
     if (energyCell != null) { if (energyCell.energyLevel < 0.45) lowE = true; }
+    // (12-22) with cb_eco.txt the builder drives more and reaches 0.45 before its first unit has its cell (stock
+    // start: the PowerStation then came first and the unit waited 60 s): a unit in or at the factory is served
+    // first while the cell holds 0.28 (a station costs ~55 s; 0.28 lasts ~70 s of driving)
+    if (lowE and EcoOn() == 1) { if (energyCell.energyLevel > 0.28 and ecUnitPending()) lowE = false; }
     if ((made >= 1 or lowE) and hkMine(PowerStation) == null)
     {
       hkBuild(PowerStation, hkSlot(home, bx, by, 17, 12), home);
@@ -85,6 +92,11 @@ extern void object::CB_B_Base()
       cat = WheeledShooter;
       if (researched(ResearchTracked)) cat = TrackedShooter;
       prog = HkGuardProg();
+    }
+    if (EcoOn() == 1)                            // (12-22) shared cb_eco.txt: one job per pass, no waiting at a machine
+    {
+      if (ecProduce(cat, prog, home, fo, est, "CBB") == 1) made = made + 1;
+      continue;
     }
     if (hkProduce(cat, prog, home, fo) == 1) made = made + 1;
     wait(0.1);

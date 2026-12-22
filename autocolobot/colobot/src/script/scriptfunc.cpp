@@ -3543,7 +3543,21 @@ void CScriptFunctions::uObject(CBotVar* botThis, void* user)
 
     // Updates the velocity of the object.
     pVar = pVar->GetNext();  // "velocity"
-    if (IsObjectBeingTransported(object) || physics == nullptr)
+    if (physics == nullptr && !IsObjectBeingTransported(object))
+    {
+        // Autocolobot (Duel 503): a thing that cannot move (a building, an item on the ground) has velocity 0.
+        // Original: "not a number" as for a carried object, which only flags the three fields and leaves their
+        // stored values as they were; a program that computed with them (the duel's shooters lead their target by
+        // t.velocity, also when it is a building) got values that depended on the memory's history, so the same
+        // seeded game could go two ways.
+        pSub = pVar->GetItemList();  // "x"
+        pSub->SetValFloat(0.0f);
+        pSub = pSub->GetNext();  // "y"
+        pSub->SetValFloat(0.0f);
+        pSub = pSub->GetNext();  // "z"
+        pSub->SetValFloat(0.0f);
+    }
+    else if (IsObjectBeingTransported(object) || physics == nullptr)
     {
         pSub = pVar->GetItemList();  // "x"
         pSub->SetInit(CBotVar::InitType::IS_NAN);

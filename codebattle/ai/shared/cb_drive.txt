@@ -104,16 +104,20 @@ int drBlock(point a, point b, float[] ox, float[] oy, float[] orr, int[] oid, in
     float cx = ox[i] - a.x;
     float cy = oy[i] - a.y;
     float t = cx * dx + cy * dy;
-    if (cx * cx + cy * cy < orr[i] * orr[i])
+    float pd = abs(cx * dy - cy * dx);
+    float te = 0;                                              // where the way enters the circle (the first one counts:
+    if (cx * cx + cy * cy < orr[i] * orr[i])                   // a unit in the factory's door must not hide the factory)
     {
       if (t <= 0) continue;                                    // inside it, heading out
-      if (t < bt) { bt = t; best = i; }
-      continue;
+      te = -1000 + t;
     }
-    if (t < 0 or t > len) continue;
-    float pd = abs(cx * dy - cy * dx);
-    if (pd >= orr[i]) continue;
-    if (t < bt) { bt = t; best = i; }
+    else
+    {
+      if (t < 0 or t > len) continue;
+      if (pd >= orr[i]) continue;
+      te = t - sqrt(orr[i] * orr[i] - pd * pd);
+    }
+    if (te < bt) { bt = te; best = i; }
   }
   return best;
 }
@@ -137,11 +141,12 @@ void object::drSteer(point p, float speed)
   motor(l, r);
 }
 
-// Back out of the circle we stand in when what we want lies behind us (we have just used that building and
-// face it): straight back until we are out of it. Returns after at most 3 s.
+// Back out of the circle we stand in when its centre is in front of us (we have just used that building and
+// face it): straight back until we are out of it, whatever comes next (12-22: with "only when the next target
+// lies behind us" a builder that had taken the Converter's Titanium drove on through the Converter).
+// Returns after at most 3 s.
 void object::drLeave(point p, float[] ox, float[] oy, float[] orr, int n)
 {
-  if (abs(direction(p)) < 75) return;
   int ins = -1;
   for (int i = 0; i < n; i = i + 1)
   {
@@ -222,7 +227,7 @@ int object::drDrive(point p, float tol, bool stop, int skip)
       float rr = orr[b] + 0.7;
       float dc = sqrt(cx * cx + cy * cy);
       float ac = atan2(cy, cx);
-      float h = ac - side * 100;                               // inside the wider circle: turn out of it
+      float h = ac - side * 125;                               // inside the wider circle: turn out of it
       float reach = 3;
       if (dc > rr)
       {

@@ -76,6 +76,9 @@ extern void object::CB_C_Base()
   int made = 0;
   int fo[];                                      // shared cb_fodelay.txt: 1 once our first factory order was delayed
   fo[0] = 0;
+  float est[];                                   // (12-22) cb_eco.txt: the time of our last factory order
+  est[0] = -1000;
+  est[1] = -1000;
   float tlog = abstime() + 30;
   while (true)
   {
@@ -95,9 +98,18 @@ extern void object::CB_C_Base()
     if (!researched(ResearchShooter)) { thResearch(ResearchShooter, home, bx, by); continue; }
     bool lowE = false;
     if (energyCell != null) { if (energyCell.energyLevel < 0.45) lowE = true; }
+    // (12-22) with cb_eco.txt the builder drives more and reaches 0.45 before its first unit has its cell (stock
+    // start: the PowerStation then came first and the unit waited 60 s): a unit in or at the factory is served
+    // first while the cell holds 0.28 (a station costs ~55 s; 0.28 lasts ~70 s of driving)
+    if (lowE and EcoOn() == 1) { if (energyCell.energyLevel > 0.28 and ecUnitPending()) lowE = false; }
     if ((made >= 1 or lowE) and thMine(PowerStation) == null)
     {
       thBuild(PowerStation, thSlot(home, bx, by, 17, 12), home);
+      continue;
+    }
+    if (EcoOn() == 1)                            // (12-22) shared cb_eco.txt: one job per pass, no waiting at a machine
+    {
+      if (ecProduce(WheeledShooter, ThUnitProg(), home, fo, est, "CBC") == 1) made = made + 1;
       continue;
     }
     if (thProduce(WheeledShooter, home, fo) == 1) made = made + 1;

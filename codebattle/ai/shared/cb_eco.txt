@@ -1,0 +1,393 @@
+
+// ---------------------------------------------------------------- shared: production without idle hands (12-22, round 4)
+// ai/shared/cb_eco.txt - appended to the base programs by tools/install_cb.sh (needs cb_drive.txt and cb_fodelay.txt).
+// Why: the bases made a unit as one chain of blocking steps: ore to the Converter and WAIT 14.5 s in front of it,
+// Titanium to the PowerPlant and WAIT 12 s, Titanium to the BotFactory, order, fetch the cell and WAIT for the
+// factory. The builder stood in front of one machine while the others stood idle: a quick-start Blitz powered a
+// unit every 110-150 s although its Derrick gives the ore for one every 40 s, and to a watcher the builder
+// "pauses" for 15 s at a time. ecProduce() is one PASS: look at every machine and do the one job that is ready
+// now (see the rules in it); it never waits for a machine while something else can be done. The base's main loop
+// calls it again and again (and between two passes runs its own checks: recharge, flee, rebuilding).
+// ECO=0 at install (EcoOn() 0) = each base's old chain (xxProduce), as before.
+int EcoOn() { return 1; }
+float EcoZone() { return 45; }      // m: items within this radius of home are ours (as the bases' xxZoneR)
+float EcoCellLead() { return 11; }  // game-s after an order: from then on the unit's cell comes before other jobs
+                                    // (the factory takes ~21 s; fetching a cell and reaching the door ~9 s)
+int EcoLog() { return 0; }
+
+// a unit of ours is in the factory or waits at it for its cell (the bases: power it before the PowerStation is built)
+bool object::ecUnitPending()
+{
+  object fac = ecMine(BotFactory);
+  if (fac == null) return false;
+  if (fac.busy()) return true;
+  return ecWaiting(fac.position) != null;
+}          // 1 = one "CBECO" line per job (log only)
+
+object object::ecMine(int cat)
+{
+  return radar(cat, 0, 360, 0, 1000, 1, FilterFriendly);
+}
+
+bool object::ecNearMine(int cat, point p, float r)
+{
+  object[] l = radarall(cat, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    if (l[i] == null) continue;
+    if (distance2d(l[i].position, p) < r) return true;
+  }
+  return false;
+}
+
+// a loose item of category cat that is ours to take: in our zone, not the input of one of our buildings
+// (Titanium at the BotFactory / PowerPlant, ore in the Converter); a PowerCell only charged
+object object::ecFree(int cat, point home)
+{
+  object[] l = radarall(cat, 0, 360, 0, 1000);
+  object best = null;
+  float bd = 100000;
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    point p = o.position;
+    if (distance2d(p, home) > EcoZone()) continue;
+    if (ecNearMine(BotFactory, p, 6)) continue;
+    if (ecNearMine(PowerPlant, p, 5)) continue;
+    if (cat == TitaniumOre and ecNearMine(Converter, p, 2.5)) continue;   // the ore in the Converter
+    if (cat == PowerCell) { if (o.energyLevel < 0.9) continue; }
+    float d = distance2d(position, p);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+
+// a finished unit of ours standing at the factory without a cell
+object object::ecWaiting(point fp)
+{
+  object[] l = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (o.category != WheeledShooter and o.category != TrackedShooter and o.category != WingedShooter
+        and o.category != LeggedShooter and o.category != WheeledGrabber) continue;
+    if (distance2d(o.position, fp) > 8) continue;
+    if (o.energyCell == null) return o;
+  }
+  return null;
+}
+
+// go to an item and take it; 1 = it is in the claw
+int object::ecTake(object o)
+{
+  if (o == null) return 0;
+  int cat = o.category;
+  point p = o.position;
+  if (drGoto(p) != 0) return 0;
+  grab();
+  if (load == null) return 0;
+  if (load.category == cat) return 1;
+  return 0;
+}
+
+// a point d metres in front of a building, on its axis
+point ecFront(object o, float d)
+{
+  point p = o.position;
+  p.x = p.x + d * cos(o.orientation);
+  p.y = p.y + d * sin(o.orientation);
+  return p;
+}
+
+// where to put down something that has no use right now: 9 m in front of the factory, 6 m to the side home lies on
+// (out of the door's way, outside the factory's own 6 m, inside our zone)
+point object::ecPark(object fac, point home, float slot)
+{
+  point f = ecFront(fac, 9);
+  float sx = -sin(fac.orientation);
+  float sy = cos(fac.orientation);
+  float sd = 1;
+  if ((home.x - f.x) * sx + (home.y - f.y) * sy < 0) sd = -1;
+  f.x = f.x + sd * sx * (6 + slot * 2.5);
+  f.y = f.y + sd * sy * (6 + slot * 2.5);
+  return f;
+}
+
+void object::ecSay(string tag, string what)
+{
+  if (EcoLog() == 1) message("CBECO team=" + team + " t=" + round(abstime() * 10) / 10 + " " + what);
+}
+
+// One pass. cat / prog: the unit to order next and its program; fo: the first-order delay's flag (cb_fodelay.txt);
+// st[0] = the time of our last order, st[1] = of our last ore put into the Converter (the caller keeps them; start
+// both at -1000). Returns 1 when a unit got its cell.
+int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, string tag)
+{
+  object fac = ecMine(BotFactory);
+  if (fac == null) return 0;
+  point fp = fac.position;
+  bool facBusy = fac.busy();
+  object waiting = null;
+  if (!facBusy) waiting = ecWaiting(fp);
+  object tiIn = search(Titanium, fp);
+  if (tiIn != null) { if (distance2d(tiIn.position, fp) > 5) tiIn = null; }
+  bool facFree = !facBusy and waiting == null and tiIn == null;
+
+  object conv = ecMine(Converter);
+  bool convBusy = false;
+  object convOut = null;
+  if (conv != null)
+  {
+    convBusy = conv.busy();
+    convOut = search(Titanium, conv.position);
+    if (convOut != null) { if (distance2d(convOut.position, conv.position) > 3) convOut = null; }
+  }
+  // ore: at the Derrick (where it blocks the next one), or put down by us near the Converter ("staged")
+  object oreD = null;
+  object oreS = null;
+  int nStaged = 0;
+  bool oreIn = false;                            // ore lies in the Converter (it may not have started yet)
+  object[] ol = radarall(TitaniumOre, 0, 360, 0, 1000);
+  object[] dl = radarall(Derrick, 0, 360, 0, 1000);
+  for (int i = 0; i < sizeof(ol); i = i + 1)
+  {
+    object o = ol[i];
+    if (o == null) continue;
+    if (distance2d(o.position, home) > EcoZone()) continue;
+    if (conv != null) { if (distance2d(o.position, conv.position) < 2.5) { oreIn = true; continue; } }
+    bool atD = false;
+    for (int k = 0; k < sizeof(dl); k = k + 1)
+    {
+      if (dl[k] == null) continue;
+      if (distance2d(o.position, dl[k].position) < 3.5) atD = true;
+    }
+    if (atD) { if (oreD == null) oreD = o; }
+    else { nStaged = nStaged + 1; if (oreS == null) oreS = o; }
+  }
+  bool convFree = conv != null and !convBusy and convOut == null and !oreIn;
+  object plant = ecMine(PowerPlant);
+  int pst = -1;                                  // -1 no plant, 0 empty, 1 making a cell, 2 a cell is ready
+  if (plant != null)
+  {
+    pst = 0;
+    if (plant.energyCell != null)
+    {
+      pst = 1;
+      if (plant.energyCell.category == PowerCell) pst = 2;
+    }
+  }
+  object cellLoose = ecFree(PowerCell, home);
+  bool unitComing = waiting != null or facBusy;
+  bool wantCell = cellLoose == null or unitComing;
+
+  // ---- the claw is full: carry it where it is wanted
+  if (load != null)
+  {
+    int lc = load.category;
+    if (lc == PowerCell)
+    {
+      if (load.energyLevel < 0.9)
+      {
+        object st0 = ecMine(PowerStation);         // a station charges the cell in the claw too
+        if (st0 == null) { drop(); return 0; }
+        drGoto(st0.position);
+        float tq = abstime() + 15;
+        while (abstime() < tq)
+        {
+          if (load == null) break;
+          if (load.energyLevel > 0.97) break;
+          wait(0.5);
+        }
+        return 0;
+      }
+      if (waiting != null)
+      {
+        int eg = drGoto(fp);
+        // the unit may have been destroyed during the drive (it then burns, invisible to radar): keep the cell
+        if (ecWaiting(fp) == null) { message(tag + " team=" + team + " unit gone, cell kept"); move(-5); return 0; }
+        int ed = drop();
+        message(tag + " team=" + team + " deliver cell goto=" + eg + " drop=" + ed
+                + " d=" + round(distance2d(position, fp) * 10) / 10);
+        move(-5);
+        if (ecWaiting(fp) == null) { message(tag + " team=" + team + " unit powered"); return 1; }
+        return 0;
+      }
+      if (facBusy)
+      {
+        // the unit is not out yet: wait at the door with its cell
+        point door = ecFront(fac, 7.6);
+        if (distance2d(position, door) > 1.6) drGoto(door);
+        float e = direction(fp);
+        if (abs(e) > 20) turn(e);
+        wait(0.3);
+        return 0;
+      }
+      // nobody to give it to: put it down out of the way if another job needs the claw
+      if (facFree and (convOut != null or ecFree(Titanium, home) != null))
+      {
+        drGoto(ecPark(fac, home, 1));
+        drop();
+        move(-2);
+        return 0;
+      }
+      wait(0.3);
+      return 0;
+    }
+    if (lc == Titanium)
+    {
+      if (facFree)
+      {
+        int eg = drGoto(fp);
+        int ed = drop();
+        message(tag + " team=" + team + " deliver ti goto=" + eg + " drop=" + ed
+                + " d=" + round(distance2d(position, fp) * 10) / 10);
+        move(-6);
+        return ecOrder(cat, prog, fo, st, tag);
+      }
+      if (pst == 0 and wantCell)
+      {
+        drGoto(plant.position);
+        drop();
+        move(-2.5);
+        ecSay(tag, "ti to plant");
+        return 0;
+      }
+      drGoto(ecPark(fac, home, 0));              // no use for it now: put it down, a later pass finds it
+      drop();
+      move(-2);
+      ecSay(tag, "ti parked");
+      return 0;
+    }
+    if (lc == TitaniumOre)
+    {
+      if (convFree)
+      {
+        drGoto(conv.position);
+        if (drop() == 0) st[1] = abstime();
+        move(-2.5);
+        ecSay(tag, "ore to converter");
+        return 0;
+      }
+      if (conv == null) { drop(); return 0; }
+      // the Converter is at work: put the ore down beside its front, the next pass that finds it free loads it
+      // (beside it, not in front: on the quick start the Converter's front is 6 m from the plateau's edge)
+      point sp = ecFront(conv, 1.5);
+      float sx = -sin(conv.orientation);
+      float sy = cos(conv.orientation);
+      float side = 7;
+      if ((home.x - sp.x) * sx + (home.y - sp.y) * sy < 0) side = -7;   // first on the side home lies on
+      if (nStaged > 0) side = -side;
+      sp.x = sp.x + side * sx;
+      sp.y = sp.y + side * sy;
+      drGoto(sp);
+      drop();
+      move(-2);
+      ecSay(tag, "ore staged");
+      return 0;
+    }
+    drop();
+    return 0;
+  }
+
+  // ---- the claw is empty: the first job that is ready
+  // 0. Titanium lies in the factory but nothing is on order (an order that failed)
+  if (!facBusy and waiting == null and tiIn != null) return ecOrder(cat, prog, fo, st, tag);
+
+  // 1. the unit's cell, when the unit is out or will be soon
+  if (waiting != null or (facBusy and abstime() - st[0] > EcoCellLead()))
+  {
+    if (cellLoose != null) { ecTake(cellLoose); ecSay(tag, "cell taken (loose)"); return 0; }
+    if (pst == 2)
+    {
+      drGoto(plant.position);
+      grab();
+      ecSay(tag, "cell taken (plant)");
+      return 0;
+    }
+  }
+  object ti = convOut;
+  if (ti == null) ti = ecFree(Titanium, home);
+  // 2. Titanium for the next unit, 3. Titanium for its cell
+  if (ti != null and (facFree or (pst == 0 and wantCell)))
+  {
+    ecTake(ti);
+    return 0;
+  }
+  // 4. ore to the Converter: what we put down near it first, else the Derrick's
+  if (convFree and (oreS != null or oreD != null))
+  {
+    if (oreS != null) ecTake(oreS); else ecTake(oreD);
+    return 0;
+  }
+  // 5. the Converter's Titanium has no use yet and blocks it while ore waits: move it aside (at most 2 lie about)
+  if (conv != null and !convBusy and convOut != null and (oreS != null or oreD != null))
+  {
+    int spare = 0;
+    object[] tl = radarall(Titanium, 0, 360, 0, 1000);
+    for (int i = 0; i < sizeof(tl); i = i + 1)
+    {
+      if (tl[i] == null) continue;
+      if (distance2d(tl[i].position, home) > EcoZone()) continue;
+      if (distance2d(tl[i].position, conv.position) < 3) continue;
+      if (ecNearMine(BotFactory, tl[i].position, 6)) continue;
+      if (ecNearMine(PowerPlant, tl[i].position, 5)) continue;
+      spare = spare + 1;
+    }
+    if (spare < 2)
+    {
+      if (ecTake(convOut) == 1)
+      {
+        drGoto(ecPark(fac, home, spare));
+        drop();
+        move(-2);
+        ecSay(tag, "ti moved aside");
+      }
+      return 0;
+    }
+  }
+  // 5b. ore at the Derrick stops the next one: bring it to the Converter's side (at most 2 wait there)
+  // (not while the Converter is about to give Titanium that a pass wants at once: the trip takes ~11 s of its 14.5)
+  bool tiWanted = facFree or (pst == 0 and wantCell);
+  if (conv != null and oreD != null and nStaged < 2 and (!tiWanted or !convBusy or abstime() - st[1] < 4))
+  {
+    ecTake(oreD);
+    return 0;
+  }
+  // 6. nothing is ready: go where the next thing will be, and look again
+  point w = position;
+  bool go = false;
+  if (unitComing and pst == 1) { w = ecFront(plant, 6.5); go = true; }
+  else if (convBusy) { w = ecFront(conv, 5); go = true; }
+  else if (conv != null and convOut == null and oreS == null)
+  {
+    object dk = radar(Derrick, 0, 360, 0, EcoZone() + 30);
+    if (dk != null) { if (distance2d(dk.position, home) < EcoZone()) { w = ecFront(dk, 6); go = true; } }
+  }
+  if (go) { if (distance2d(position, w) > 2.5) drGoto(w); }
+  wait(0.3);
+  return 0;
+}
+
+// order the unit (the Titanium lies in the factory); always returns 0 (no unit is powered by an order)
+int object::ecOrder(int cat, string prog, int[] fo, float[] st, string tag)
+{
+  foFirstOrder(tag, fo);                         // shared cb_fodelay.txt: seeded random delay before our FIRST order
+  int err = 1;
+  for (int k = 0; k < 6 and err != 0; k = k + 1)
+  {
+    object fac = ecMine(BotFactory);
+    if (fac == null) return 0;
+    err = fac.factory(cat, prog);
+    if (err != 0)
+    {
+      if (k == 3) { turn(90); move(6); }         // maybe we stand in the door
+      wait(1.5);
+    }
+  }
+  if (err != 0) { message(tag + " team=" + team + " factory err=" + err); return 0; }
+  message(tag + " team=" + team + " order cat=" + cat);
+  st[0] = abstime();
+  return 0;
+}
