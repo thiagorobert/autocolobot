@@ -17,7 +17,7 @@
 #   duel    the duel (the code battle: Blue vs Red on the stock code-battle map, both scripted; codebattle/):
 #           its data (data-manifest-duel.txt + what codebattle/tools/install_cb.sh installs) packed into
 #           $BUILD_DIR/pack-duel, and the page (mode duel) in $BUILD_DIR/duel. DUEL_VARIANT (default quick-A1) is
-#           the pack's game, DUEL_VARIANTS (default "quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC stock-A1") the ?variant= ones.
+#           the pack's game, DUEL_VARIANTS (default "quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC quick-WA quick-BW quick-WR stock-A1") the ?variant= ones.
 #   all     engine, data, sound, site, play, duel.
 #
 # Env:
@@ -44,7 +44,7 @@ BUILD_DIR=${BUILD_DIR:-$ROOT-web-build}
 VARIANT=${VARIANT:-v5-duo}
 VARIANTS=${VARIANTS-v5-dry-ants v5-aim2 v5-pace}
 DUEL_VARIANT=${DUEL_VARIANT:-quick-A1}
-DUEL_VARIANTS=${DUEL_VARIANTS-quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC stock-A1}
+DUEL_VARIANTS=${DUEL_VARIANTS-quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC quick-WA quick-BW quick-WR stock-A1}
 JOBS=${JOBS:-4}
 BUILD_TYPE=${BUILD_TYPE:-Release}
 STEP=${1:-all}
