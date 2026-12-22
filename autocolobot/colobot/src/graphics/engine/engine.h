@@ -1222,6 +1222,12 @@ public:
 
     void            SetWindowCoordinates();
     void            SetInterfaceCoordinates();
+    //! Autocolobot (phones): what is drawn in interface coordinates from here on is drawn at x' = sx*x + tx,
+    //! y' = sy*y + ty; texts keep their place in that picture and are scaled by `text` in both directions alike
+    //! (render only; CInterface::Draw sets it round a placed control and puts back 1, 1, 0, 0, 1). Original: no such thing.
+    void            AcInterfaceView(float sx, float sy, float tx, float ty, float text);
+    //! The view now (sx, sy, tx, ty, text); false = none
+    bool            AcViewOn(float* view = nullptr);
 
     void            EnablePauseBlur();
     void            DisablePauseBlur();
@@ -1536,6 +1542,11 @@ protected:
 
     //! True when drawing 2D UI
     bool            m_interfaceMode;
+    float           m_acView[5] = { 1.0f, 1.0f, 0.0f, 0.0f, 1.0f };   // Autocolobot: AcInterfaceView
+    bool            m_acViewOn = false;
+public:
+    bool            m_acNoCursor = false;                 // Autocolobot (touch): the engine's mouse pointer is not drawn
+protected:
 
     bool            m_debugLights;
     bool            m_debugDumpLights;

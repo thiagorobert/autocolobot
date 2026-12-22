@@ -20,6 +20,9 @@
 
 #include "ui/controls/control.h"
 
+#include <cstdio>
+#include <typeinfo>
+
 #include "app/app.h"
 
 #include "common/restext.h"
@@ -825,6 +828,25 @@ bool CControl::Detect(Math::Point pos)
               pos.x <= m_pos.x + m_dim.x &&
               pos.y >= m_pos.y           &&
               pos.y <= m_pos.y + m_dim.y );
+}
+
+void CControl::AcDump(std::string &out, const float* v)
+{
+    if ((m_state & STATE_VISIBLE) == 0) return;
+    std::string name = m_name.empty() ? m_tooltip : m_name;
+    for (char &c : name) if (c == '\n' || c == '\t' || c == '\\') c = ' ';
+    char line[160];
+    snprintf(line, sizeof(line), "%d\t%s\t%.4f\t%.4f\t%.4f\t%.4f\t%d\t", static_cast<int>(m_eventType), typeid(*this).name(),
+             m_pos.x * v[0] + v[2], 1.0f - ((m_pos.y + m_dim.y) * v[1] + v[3]), m_dim.x * v[0], m_dim.y * v[1],
+             (m_state & STATE_ENABLE) != 0 ? 1 : 0);
+    out += line;
+    out += name;
+    out += "\n";
+}
+
+int CControl::AcKindAt(Math::Point pos)
+{
+    return ((m_state & STATE_VISIBLE) != 0 && Detect(pos)) ? 1 : 0;
 }
 
 std::string CControl::GetResourceName(EventType eventType)

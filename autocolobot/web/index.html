@@ -69,6 +69,17 @@
                      The phone preset: at most 1.0 megapixel (a phone's screen has 2.5), start on rung 2 (75 %
                      resolution = 0.56 megapixel, no ambient occlusion / depth of field, FXAA only, shadow map 1024).
     phone=0|1        is this a phone or tablet (default: detected: the browser says "mobile", or a touch-only screen)
+    touch=0|1        play: the game under a finger (default: on a phone). The phone's keyboard types into the game's
+                     edit boxes, one finger turns the camera, two zoom, a drag scrolls a text, a long press selects;
+                     the page's bar becomes three buttons (pad, sound, menu); a finger resting on a button shows its
+                     tooltip and lifting it then is not a click. uiscale=<f>: the HUD's height (default: buttons ~40
+                     CSS px, at most 1.8; 1 = stock). uiw=<f>: the HUD's width (default: the same unit across as up,
+                     so slots are square and letters not stretched; 1 = the stock width). uimenu=<f>: menus and
+                     dialogs are drawn as large as the screen holds, at most f times (default 1.5; 1 = stock).
+                     uirow=<px>: the least height of a row in a menu's list (default 40; 0 = stock). edkeys=<f>: the
+                     program editor's two rows of keys, times the stock height (default: ~36 CSS px). edfont=<n>: the editor's font (default 21 = ~14 CSS
+                     px). kbm=<px>: taken off the keyboard's reported top in fullscreen (default 24). kbh=<px>: pretend
+                     a keyboard that high is open (tests on a desktop)
     rung=<n>         start on rung n of the ladder and stay there (0 = everything on); auto=0: stay on the start rung
     stats=1          frame rate, frame time, rung, render size and renderer over the picture
     bench=1          measure every rung and every costly setting on this machine: plays seed 1001 to benchat=<game-s>
@@ -188,7 +199,8 @@
      five keys at the right, over the picture and above the game's own bar; shown while a level is played. */
   #pad { position: absolute; left: 0; right: 0; bottom: 25%; height: 0; z-index: 5; pointer-events: none;
          -webkit-user-select: none; user-select: none; }
-  #pad.hidden { display: none; }
+  #pad.hidden, #pad.off { display: none; }
+  #pad.covered { visibility: hidden; }
   #pad > * { position: absolute; bottom: 0; pointer-events: auto; touch-action: none; }
   #padStick { left: 10px; width: 112px; height: 112px; border-radius: 50%; border: 1px solid #fff5; background: #0005; }
   #padKnob { position: absolute; left: 34px; top: 34px; width: 44px; height: 44px; border-radius: 50%; background: #fff6;
@@ -197,6 +209,42 @@
   #padKeys button { height: 40px; border-radius: 8px; border: 1px solid #fff5; background: #0005; color: #fff;
                     font: 12px/1 sans-serif; padding: 0; touch-action: none; }
   #padKeys button.on { background: #fff5; }
+  /* The game under a finger (body.touch: play mode on a phone, or ?touch=1). The page's bar is gone (every line above
+     the picture is height the game loses): three small buttons in the top right corner stand in for it, the third
+     opens the bar's content as a panel. */
+  body.touch #bar, body.touch #note, body.touch #sndHint, body.touch #fsExit, body.touch #stage:fullscreen #fsExit { display: none; }
+  body.touch #stage { overflow: hidden; }
+  #tbar { position: absolute; right: 6px; top: 6px; z-index: 8; display: none; gap: 6px; }
+  body.touch #tbar { display: flex; }
+  #tbar button, #kbdBar button, #tmenu button, #tmenu a, #turn button { font: 15px/1 sans-serif; color: #fff; background: #000a; border: 1px solid #fff5;
+                 border-radius: 8px; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  #tbar button { width: 40px; height: 34px; padding: 0; }
+  #tbar button.off { opacity: 0.55; }
+  /* over one of the game's windows (the program editor's own buttons are in that corner): the third button alone, top middle */
+  #tbar.covered { right: auto; left: 72%; transform: translateX(-50%); opacity: 0.6; }
+  #tbar.covered #tPad, #tbar.covered #tSnd { display: none; }
+  #tbar.covered ~ #tmenu { right: auto; left: 72%; transform: translateX(-50%); }
+  #tmenu { position: absolute; right: 6px; top: 46px; z-index: 9; display: none; flex-direction: column; gap: 6px; padding: 8px;
+           border-radius: 10px; background: #000c; min-width: 190px; }
+  #tmenu.shown { display: flex; }
+  #tmenu button, #tmenu a { display: block; padding: 11px 12px; text-align: left; text-decoration: none; background: #222c; }
+  #tmenu small { color: #aaa; font-size: 11px; padding: 0 4px; }
+  /* A phone's keyboard: an invisible text field holds the focus while the game wants text; what is typed into it goes
+     to the game's edit box. 16 px: iOS zooms the page on a smaller field. */
+  #kbd { position: absolute; left: 0; top: 0; width: 2px; height: 20px; padding: 0; border: 0; margin: 0; opacity: 0; resize: none;
+         font: 16px monospace; background: transparent; color: transparent; caret-color: transparent; outline: none; z-index: -1; }
+  /* The keys a phone's keyboard hides or lacks, in a row on top of it while it is open */
+  #kbdBar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; display: none; gap: 3px; padding: 3px; background: #111d;
+            overflow-x: auto; white-space: nowrap; box-sizing: border-box; height: 40px; }
+  #kbdBar.shown { display: flex; }
+  #kbdBar button { flex: 1 0 auto; min-width: 34px; height: 34px; padding: 0 6px; font: 16px/1 monospace; }
+  /* A phone held upright: the game's own interface is laid out for a wide screen */
+  #turn { position: absolute; inset: 0; z-index: 12; display: none; flex-direction: column; align-items: center; justify-content: center;
+          gap: 14px; padding: 20px; background: #000d; color: #eee; text-align: center; font-size: 17px; }
+  #turn.shown { display: flex; }
+  #turn .ico { font-size: 54px; line-height: 1; transform: rotate(90deg); }
+  #turn button { padding: 12px 18px; font-size: 17px; background: #2a5c; }
+  #turn button.minor { background: none; border: 0; color: #9ab; font-size: 14px; text-decoration: underline; }
   #log { flex: none; height: 18vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333;
          font: 12px/1.35 monospace; }
   #log.hidden { display: none; }
@@ -253,6 +301,28 @@
     </div>
   </div>
   <button id="sndHint" class="hidden" title="Browsers start sound only after a click">&#128266; Click for sound</button>
+  <div id="tbar">
+    <button id="tPad" title="Show or hide the stick and keys">&#127918;</button>
+    <button id="tSnd" class="off" title="Sound on/off">&#128263;</button>
+    <button id="tMenu" title="More">&#8942;</button>
+  </div>
+  <div id="tmenu">
+    <button id="tHelp">Instructions (SatCom)</button>
+    <button id="tEsc">Game menu</button>
+    <button id="tFs">Fullscreen</button>
+    <button id="tKbd">Keyboard</button>
+    <a id="tSrc" target="_blank" rel="noopener">Source (GPLv3)</a>
+    <a id="tLic" target="_blank" rel="noopener">Licenses</a>
+    <small id="tStatus"></small>
+  </div>
+  <textarea id="kbd" rows="1" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" tabindex="-1" aria-label="Text for the game"></textarea>
+  <div id="turn">
+    <div class="ico">&#128241;</div>
+    <div>Colobot is laid out for a wide screen.<br>Turn your phone sideways.</div>
+    <button id="turnFs">Play sideways, fullscreen</button>
+    <button id="turnSkip" class="minor">Stay upright</button>
+  </div>
+  <div id="kbdBar"></div>
 </div>
 <div id="log" class="hidden"></div>
 <script src="acsound.js"></script><!-- ACWEB_SOUND_JS: the build gives it a content-hashed name -->
@@ -433,11 +503,402 @@
     function release() { finger = null; steer(0, 0); for (const c in held) key(c, false); }
     setInterval(function () {
       const on = !!(typeof Module !== "undefined" && Module._acweb_playing && Module._acweb_playing());
+      // not over a window (the program editor, a dialog, the SatCom): what does the engine have under the stick?
+      const c = canvas.getBoundingClientRect(), k = stick.getBoundingClientRect();
+      if (on && Module._acweb_ui_at && c.width > 0 && k.width > 0) {
+        const covered = !!Module._acweb_ui_at((k.left + k.width / 2 - c.left) / c.width, (k.top + k.height / 2 - c.top) / c.height);
+        if (covered && !pad.classList.contains('covered')) release();
+        pad.classList.toggle('covered', covered);
+      }
       if (!on && !pad.classList.contains('hidden')) release();
       pad.classList.toggle('hidden', !on);
     }, 400);
     window.addEventListener('blur', release);
-    acweb.pad = { key: key, held: held };
+    acweb.pad = { key: key, held: held, release: release };
+  })();
+
+  // The game under a finger (play mode on a phone; ?touch=1 / ?touch=0 force it). Nothing here runs for a mouse and
+  // a keyboard. Four parts, all on the page's side of the engine's ordinary mouse, wheel, key and text events:
+  //  1. Fingers. The page takes the canvas's touch events (SDL would turn the first finger into a left mouse button
+  //     and nothing else) and asks the engine what lies under the finger (acweb_ui_at):
+  //       a button, a window             -> a tap is a click; a drag is the left button held; resting shows the tooltip
+  //                                         (the engine shows one only while told: "tiphold", "tip") and is then no click
+  //       a slider, a key that is held   -> the left button, as a mouse: press, drag, release
+  //       the world                      -> a tap is a left click (select); a drag is the RIGHT button held (the
+  //                                         game turns its camera with it); two fingers pinching are the wheel (zoom)
+  //       a text or a list               -> a tap is a left click (the caret, a row); a drag scrolls (the wheel, one
+  //                                         notch per line); a long press, then a drag, selects text (the left button)
+  //  2. Typing. A tap on an editable text gives the focus to an invisible text field, so the phone's keyboard opens;
+  //     what changes in the field is sent on (text: acweb_text; Backspace, Enter, arrows: key events). The keyboard
+  //     closes when the engine says that no edit box has the focus any more (Module.acwebTextInput), and the picture
+  //     moves up while it is open so the line with the caret (acweb_caret) stays above it. A row of keys a phone's
+  //     keyboard hides ({ } ( ) ; arrows, Tab) sits on top of the keyboard.
+  //  3. Size. The engine's interface is a 4:3 layout stretched over the window: sideways its HUD buttons are 20 CSS
+  //     px high. "uiscale" (the engine's HUD scale) makes them ~40; ?uiscale=<n> sets it (1 = stock). Upright the
+  //     bar's 19 slots share 400 px: a "turn your phone" overlay, with a way past it.
+  //  4. The page's own bar goes; three small buttons (pad, sound, more) stand in.
+  const touchUi = mode === 'play' && (params.has('touch') ? params.get('touch') !== '0' : phone);
+  acweb.touch = touchUi ? { mode: null, kbd: false, pan: 0, uiscale: 1 } : null;
+  // Key events as a keyboard would send them (the engine listens on the window).
+  const KEYCODES = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38,
+                     ArrowRight: 39, ArrowDown: 40, Delete: 46 };
+  function synthKey(name, opt) {
+    opt = opt || {};
+    const init = { code: opt.code || name, key: opt.key || name, keyCode: opt.keyCode || KEYCODES[name] || 0, which: opt.keyCode || KEYCODES[name] || 0,
+                   ctrlKey: !!opt.ctrl, shiftKey: !!opt.shift, bubbles: true, cancelable: true };
+    if (opt.ctrl) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ControlLeft', key: 'Control', keyCode: 17, which: 17, ctrlKey: true, location: 1, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', init));
+    window.dispatchEvent(new KeyboardEvent('keyup', init));
+    if (opt.ctrl) window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ControlLeft', key: 'Control', keyCode: 17, which: 17, location: 1, bubbles: true }));
+  }
+  if (touchUi) (function () {
+    const T = acweb.touch;
+    document.body.classList.add('touch');
+    const ready = () => typeof Module !== 'undefined' && !!Module._acweb_ui_at && acweb.state === 'running';
+    const rect = () => canvas.getBoundingClientRect();
+    function mouse(type, x, y, button, buttons) {
+      canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, screenX: x, screenY: y, button: button, buttons: buttons,
+                                                  bubbles: true, cancelable: true, view: window }));
+    }
+    function wheel(x, y, notches) {      // notches > 0: the wheel turned away from the user (zoom in, scroll up)
+      const n = Math.abs(notches);
+      for (let i = 0; i < n; i++)
+        canvas.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaY: notches > 0 ? -100 : 100, deltaMode: 0, bubbles: true, cancelable: true, view: window }));
+    }
+    const kindAt = function (x, y) { const r = rect(); return ready() ? Module._acweb_ui_at((x - r.left) / r.width, (y - r.top) / r.height) : 1; };
+
+    // ---- 1. fingers
+    const DRAG = 9, LONG = 450, PINCH = 26;   // CSS px before a touch is a drag; ms of a long press; px of pinch per wheel notch
+    let g = null;                             // the gesture: { id, mode, kind, x0, y0, x, y, acc, timer }
+    const lineH = function () {               // a text line's height, CSS px (the focused edit's, or a list's guess)
+      const r = rect(), h = ready() && Module._acweb_caret(3) ? Module._acweb_caret(2) * r.height : 0;
+      return h > 6 ? h : 15;
+    };
+    // The engine shows a tooltip only while the page says so (acweb_setting "tiphold"): a finger does not hover.
+    function tip(on) { if (ready()) Module.ccall('acweb_setting', null, ['string', 'number'], ['tip', on]); T.tip = !!on; }
+    function end(cancel) {
+      if (!g) return;
+      clearTimeout(g.timer);
+      const read = !!g.tip;      // the finger rested and read a tooltip: lifting it is not a click
+      if (read) tip(0);
+      else if (g.mode === 'ui' || g.mode === 'select') mouse('mouseup', g.x, g.y, 0, 0);
+      else if (g.mode === 'cam') mouse('mouseup', g.x, g.y, 2, 0);
+      else if (!cancel && (g.mode === 'world?' || g.mode === 'text?' || g.mode === 'ui?')) {      // a tap
+        mouse('mousedown', g.x0, g.y0, 0, 1); mouse('mouseup', g.x0, g.y0, 0, 0);
+        if (g.kind >= 3) kbdOpen(); else if (g.kind !== 0 || !T.kbd) kbdReset();
+      }
+      T.mode = null;
+      g = g.mode === 'pinch' ? { mode: 'done' } : null;
+    }
+    function start(e) {
+      const t = e.changedTouches[0];
+      if (g && g.mode === 'done' && e.touches.length === 1) g = null;
+      const second = function () {      // a second finger: over the world it is a pinch; a button or a selection keeps its one finger
+        if (e.touches.length === 2 && (g.mode === 'world?' || g.mode === 'cam' || g.mode === 'text?' || g.mode === 'scroll')) {
+          const a = e.touches[0], b = e.touches[1];
+          if (g.mode === 'cam') mouse('mouseup', g.x, g.y, 2, 0);
+          clearTimeout(g.timer);
+          g = { mode: 'pinch', d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), acc: 0 };
+          T.mode = 'pinch';
+          mouse('mousemove', (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, 0, 0);
+        }
+      };
+      if (g) { second(); return; }
+      const x = t.clientX, y = t.clientY, kind = kindAt(x, y);
+      // a button waits ('ui?'): lifted soon it is a click, moved it is a drag from where the finger came down, resting
+      // it shows its tooltip and is no click. What must be held (a key that repeats, a slider: kind 5) is pressed at once.
+      g = { id: t.identifier, kind: kind, x0: x, y0: y, x: x, y: y, acc: 0, timer: 0, mode: kind === 0 ? 'world?' : kind === 1 ? 'ui?' : (kind === 3 || kind === 5) ? 'ui' : 'text?' };
+      mouse('mousemove', x, y, 0, 0);
+      if (g.mode === 'ui') { mouse('mousedown', x, y, 0, 1); if (kind === 3) kbdOpen(); else kbdReset(); }
+      if (g.mode === 'ui?') kbdReset();
+      if (kind <= 1) {      // a finger that rests on a button or on something in the world: its tooltip, for as long as it rests
+        const mine = g;
+        g.timer = setTimeout(function () {
+          if (g !== mine || (g.mode !== 'ui?' && g.mode !== 'world?')) return;
+          g.tip = true; tip(1);
+          if (navigator.vibrate) navigator.vibrate(10);
+        }, LONG);
+      }
+      else if (g.mode === 'text?') {
+        const mine = g;
+        g.timer = setTimeout(function () { if (g === mine && g.mode === 'text?') { g.mode = T.mode = 'select'; mouse('mousedown', g.x0, g.y0, 0, 1); if (navigator.vibrate) navigator.vibrate(15); } }, LONG);
+      }
+      T.mode = g.mode;
+      if (e.touches.length > 1) second();      // (both fingers came down in one event)
+    }
+    function move(e) {
+      if (!g) return;
+      if (g.mode === 'pinch') {
+        if (e.touches.length < 2) return;
+        const a = e.touches[0], b = e.touches[1], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        g.acc += d - g.d; g.d = d;
+        const n = Math.trunc(g.acc / PINCH);
+        if (n) { g.acc -= n * PINCH; wheel((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, n); }
+        return;
+      }
+      let t = null;
+      for (const c of e.changedTouches) if (c.identifier === g.id) t = c;
+      if (!t) return;
+      g.x = t.clientX; g.y = t.clientY;
+      const far = Math.hypot(g.x - g.x0, g.y - g.y0) > DRAG;
+      if (far && g.tip) { g.tip = false; tip(0); }      // the finger went on: a drag after all
+      if (g.mode === 'ui?' && far) { g.mode = 'ui'; mouse('mousedown', g.x0, g.y0, 0, 1); }
+      if (g.mode === 'world?' && far) { g.mode = 'cam'; mouse('mousedown', g.x0, g.y0, 2, 2); }
+      if (g.mode === 'text?' && far) { clearTimeout(g.timer); g.mode = 'scroll'; g.ys = g.y; }
+      if (g.mode === 'ui' || g.mode === 'select') mouse('mousemove', g.x, g.y, 0, 1);
+      else if (g.mode === 'cam') mouse('mousemove', g.x, g.y, 2, 2);
+      else if (g.mode === 'scroll') {
+        const h = lineH(), n = Math.trunc((g.y - g.ys) / h);     // the finger moves down: the text follows it (the wheel turned up)
+        if (n) { g.ys += n * h; wheel(g.x0, g.y0, n); }
+      }
+      T.mode = g.mode;
+    }
+    const mine = (e) => e.target === canvas;
+    window.addEventListener('touchstart', function (e) { if (!mine(e)) return; e.preventDefault(); e.stopImmediatePropagation(); closeMenu(); start(e); }, { capture: true, passive: false });
+    window.addEventListener('touchmove', function (e) { if (!mine(e)) return; e.preventDefault(); e.stopImmediatePropagation(); move(e); }, { capture: true, passive: false });
+    for (const type of ['touchend', 'touchcancel'])
+      window.addEventListener(type, function (e) {
+        if (!mine(e)) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (!g) return;
+        if (g.mode === 'pinch' || g.mode === 'done') { if (g.mode === 'pinch') end(); if (e.touches.length === 0) g = null; return; }
+        for (const c of e.changedTouches) if (c.identifier === g.id) end(type === 'touchcancel');
+      }, { capture: true, passive: false });
+    window.addEventListener('blur', function () { end(true); });
+
+    // ---- 2. typing
+    const kbd = document.getElementById('kbd'), kbdBar = document.getElementById('kbdBar');
+    const SENT = '\u00a0\u00a0';              // the field is never empty: a Backspace always has something to delete
+    let shadow = SENT, composing = false, offTimer = 0;
+    const fakeKb = num('kbh', 0, 0, 2000);    // ?kbh=<px>: pretend a keyboard that high is open (tests on a desktop)
+    const vk = navigator.virtualKeyboard;      // (secure pages only; used to show the keyboard again, not for its place)
+    function kbdReset() {
+      shadow = SENT;
+      if (kbd.value !== SENT) kbd.value = SENT;
+      try { kbd.setSelectionRange(SENT.length, SENT.length); } catch (e) { /* not focused */ }
+    }
+    function kbdOpen() {
+      clearTimeout(offTimer);
+      kbdReset();
+      if (document.activeElement !== kbd) kbd.focus({ preventScroll: true });
+      else if (vk && vk.show) vk.show();     // the phone's Back key hid the keyboard and left the focus
+      T.kbd = true;
+      kbdBar.classList.add('shown');
+      follow();
+    }
+    function kbdClose() {
+      T.kbd = false;
+      kbdBar.classList.remove('shown');
+      if (document.activeElement === kbd) kbd.blur();
+      follow();
+    }
+    acweb.keyboard = { open: kbdOpen, close: kbdClose };
+    // What is typed goes to the engine in order and at most 20 events a frame: the engine's event queue holds 100,
+    // and a pasted line or a fast keyboard would overflow it (the rest was dropped).
+    const outQ = [];
+    let outRaf = 0, outAt = -1e9;
+    function pump() {
+      outRaf = 0; outAt = performance.now();
+      let budget = 20;
+      while (outQ.length && budget > 0) {
+        const op = outQ[0];
+        if (op.key) { outQ.shift(); synthKey(op.key, op.opt); budget -= 4; }
+        else {
+          const n = Math.min(budget, op.text.length);
+          Module.ccall('acweb_text', null, ['string'], [op.text.slice(0, n)]);
+          op.text = op.text.slice(n); budget -= n;
+          if (!op.text) outQ.shift();
+        }
+      }
+      if (outQ.length) outRaf = requestAnimationFrame(pump);
+    }
+    function out(op) {
+      outQ.push(op);
+      if (outRaf) return;
+      if (performance.now() - outAt > 30) pump(); else outRaf = requestAnimationFrame(pump);
+    }
+    const sendKey = (name, opt) => out({ key: name, opt: opt });
+    function sendText(text) {
+      let run = '';
+      const flush = function () { if (run) { out({ text: run }); run = ''; } };
+      for (const ch of text) {
+        if (ch === '\n') { flush(); sendKey('Enter'); }
+        else if (ch === '\t') { flush(); sendKey('Tab'); }
+        else if (ch === '\u00a0') run += ' ';
+        else if (ch >= ' ' && ch <= '~') run += ch;      // (the engine's edit boxes take one byte a key: ASCII)
+      }
+      flush();
+    }
+    function sync() {      // the field changed: send the difference from what was sent before
+      const cur = kbd.value;
+      let k = 0;
+      while (k < cur.length && k < shadow.length && cur[k] === shadow[k]) k++;
+      for (let i = shadow.length; i > k; i--) sendKey('Backspace');
+      if (cur.length > k) sendText(cur.slice(k));
+      shadow = cur;
+      if (!composing) kbdReset();
+    }
+    kbd.addEventListener('compositionstart', function () { composing = true; });
+    kbd.addEventListener('compositionend', function () { composing = false; sync(); });
+    kbd.addEventListener('input', function (e) { if (e.isComposing === false) composing = false; sync(); });
+    // Keys from a real keyboard (or `adb shell input`): characters arrive as the field's input; the others go on as
+    // they are. Nothing typed into the field reaches the engine a second time.
+    kbd.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.keyCode === 229 || e.isComposing) return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (e.key === 'Backspace' || (e.key.length === 1 && !ctrl)) return;      // through the field (sync)
+      if (e.key === 'Enter' || e.key === 'Tab' || KEYCODES[e.key] || ctrl || /^F\d+$/.test(e.key)) {
+        e.preventDefault();
+        if (e.key === 'Control' || e.key === 'Meta' || e.key === 'Shift') return;
+        sendKey(e.key, { code: e.code, key: e.key, keyCode: e.keyCode, ctrl: ctrl, shift: e.shiftKey });
+      }
+    });
+    for (const type of ['keyup', 'keypress']) kbd.addEventListener(type, function (e) { e.stopPropagation(); });
+    kbd.addEventListener('blur', function () { if (T.kbd) { T.kbd = false; kbdBar.classList.remove('shown'); follow(); } });
+    // The engine: an edit box took the focus (nothing to do: the keyboard opens on a tap, never by itself) or no
+    // edit box has it any more (close; a moment later, in case the focus only passes from one box to the next).
+    acweb.onTextInput = function (on) {
+      acweb.textInput = !!on;
+      clearTimeout(offTimer);
+      if (!on) offTimer = setTimeout(function () { if (!acweb.textInput && T.kbd) kbdClose(); }, 200);
+    };
+    // The row of keys on top of the keyboard
+    const BAR = [['{', '{'], ['}', '}'], ['(', '('], [')', ')'], [';', ';'], ['=', '='], ['"', '"'], ['<', '<'], ['>', '>'], ['+', '+'], ['-', '-'], ['*', '*'], ['/', '/'],
+                 ['\u21e5', 'Tab'], ['\u2190', 'ArrowLeft'], ['\u2191', 'ArrowUp'], ['\u2193', 'ArrowDown'], ['\u2192', 'ArrowRight'], ['undo', 'undo'], ['\u2328\u2193', 'close']];
+    for (const [label, what] of BAR) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.addEventListener('pointerdown', function (e) {
+        e.preventDefault();                  // (the field keeps the focus, the keyboard stays)
+        if (composing) { composing = false; sync(); }
+        kbdReset();
+        if (what === 'close') kbdClose();
+        else if (what === 'undo') sendKey('z', { code: 'KeyZ', key: 'z', keyCode: 90, ctrl: true });
+        else if (what.length > 1) sendKey(what);
+        else sendText(what);
+      });
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      kbdBar.appendChild(b);
+    }
+    // Where the keyboard's top edge is, in CSS px from the top of the window (the window's height when there is none)
+    const kbMargin = num('kbm', 24, 0, 80);
+    function kbTop() {
+      if (fakeKb) return T.kbd ? innerHeight - fakeKb : innerHeight;
+      const vv = window.visualViewport;      // (an open keyboard makes the visible part of the page smaller: Android and iOS)
+      if (!vv) return innerHeight;
+      let top = Math.min(innerHeight, vv.offsetTop + vv.height);
+      // Chrome for Android in fullscreen says the keyboard is lower than it is, by the height of the status bar it has
+      // hidden (Moto edge 2022, Chrome 159: 24 CSS px). ?kbm= is that margin.
+      if (document.fullscreenElement && top < innerHeight - 60) top -= kbMargin;
+      return top;
+    }
+    // The picture (the canvas alone: the row of keys and the page's buttons stay) moves up so the line with the caret
+    // stays above the keyboard and its row of keys
+    function follow() {
+      let pan = 0;
+      const top = kbTop();
+      kbdBar.style.bottom = Math.max(0, Math.round(stage.getBoundingClientRect().bottom - top)) + 'px';
+      if (T.kbd && ready() && Module._acweb_caret(3)) {
+        const r = rect(), h = r.height, y0 = r.top + T.pan;                       // the canvas's top without the pan
+        const caret = y0 + (1 - Module._acweb_caret(1)) * h, line = Module._acweb_caret(2) * h;
+        pan = Math.max(0, Math.min(h - 60, Math.round(caret + 0.4 * line - (top - 42))));     // 42: the row of keys and a little air
+      }
+      T.kbTop = top;
+      if (pan !== T.pan) { T.pan = pan; canvas.style.transform = pan ? 'translateY(' + (-pan) + 'px)' : ''; }
+    }
+    setInterval(follow, 150);
+    if (window.visualViewport) for (const type of ['resize', 'scroll']) window.visualViewport.addEventListener(type, follow);
+
+    // ---- 3. size
+    const askedScale = num('uiscale', 0, 0, 2.5);
+    const askedW = num('uiw', 0, 0, 2.5), askedMenu = num('uimenu', 1.5, 1, 2.5), askedRow = num('uirow', 40, 0, 120), askedKeys = num('edkeys', 0, 0, 3);
+    const turn = document.getElementById('turn');
+    let upright = false;
+    try { upright = sessionStorage.getItem('acweb.upright') === '1'; } catch (e) { /* no storage */ }
+    function size() {
+      const r = rect(), wide = r.width >= r.height;
+      // a HUD button is 33 of the layout's 480 rows high: ~40 CSS px wanted, at most 1.8 times the stock height
+      const s = askedScale || (wide && r.height > 0 ? Math.min(1.8, Math.max(1, 40 / (33 / 480 * r.height))) : 1);
+      const scale = Math.round(s * 20) / 20;
+      if (ready() && scale !== T.uiscale) { Module.ccall('acweb_setting', null, ['string', 'number'], ['uiscale', scale]); T.uiscale = scale; }
+      // The same scale across as up: the layout's unit is as many CSS px wide as it is high, so a slot is square and a
+      // letter is not stretched (stock sideways a slot is 1.6 times as wide as high). Never wider than stock: the bar
+      // and the map must still fit side by side. ?uiw=<f> sets it (1 = the stock width).
+      const sx = Math.round((askedW || (wide && r.width > 0 ? Math.min(1, scale * (r.height / 480) / (r.width / 640)) : 1)) * 200) / 200;
+      // Menus and dialogs: drawn as large as the screen holds, at most ?uimenu=<f> times (default 1.5; 1 = stock);
+      // rows of their lists at least ?uirow=<px> high (default 40; 0 = stock).
+      const menu = wide ? askedMenu : 1, row = wide && r.height > 0 && askedRow > 0 ? Math.round(askedRow / r.height / Math.min(menu, 1.25) * 1000) / 1000 : 0;
+      if (ready()) {
+        const set = (k, v) => { if (T[k] !== v) { Module.ccall('acweb_setting', null, ['string', 'number'], [k, v]); T[k] = v; } };
+        set('uiscalex', sx); set('uimenu', menu); set('uirow', row); set('tiphold', 1);
+        // the program editor's two rows of keys: 25 of the layout's 480 rows high, ~36 CSS px wanted (?edkeys=<f>, 1 = stock)
+        set('edkeys', askedKeys || (wide && r.height > 0 ? Math.round(Math.min(2.2, Math.max(1, 36 / (25 / 480 * r.height))) * 20) / 20 : 1));
+      }
+      if (ready() && !T.cursorOff) {      // once: no mouse pointer; the program editor opens maximized, in a font a phone can show
+        const set = (k, v) => Module.ccall('acweb_setting', null, ['string', 'number'], [k, v]);
+        set('cursor', 0); set('editmax', 1);
+        T.cursorOff = true;
+      }
+      // The program editor's font: the engine keeps it a fixed number of drawn pixels, and the page draws 1.2 to 2.6
+      // pixels per CSS pixel (the quality rung): ?edfont=<n> (default 21) per drawn pixel per CSS pixel, ~14 CSS px.
+      const font = r.width > 0 ? Math.round(num('edfont', 21, 8, 40) * canvas.width / r.width) : 0;
+      if (ready() && font && font !== T.editfont) { Module.ccall('acweb_setting', null, ['string', 'number'], ['editfont', font]); T.editfont = font; }
+      // the pad sits above the map (100 rows; the object's bar is 86) whatever the scale
+      document.getElementById('pad').style.bottom = Math.round(104 / 480 * T.uiscale * 100 + 1) + '%';
+      if (ready()) document.getElementById('tbar').classList.toggle('covered', !!Module._acweb_ui_at(1 - 70 / r.width, 23 / r.height));
+      turn.classList.toggle('shown', !wide && !upright && phone);
+      T.upright = !wide;
+    }
+    setInterval(size, 400);
+    window.addEventListener('resize', size);
+    document.getElementById('turnSkip').addEventListener('click', function () {
+      upright = true;
+      try { sessionStorage.setItem('acweb.upright', '1'); } catch (e) { /* no storage */ }
+      size();
+    });
+    // Fullscreen with the screen held sideways: a phone turns its picture for a fullscreen page that asks
+    function goFullscreen() {
+      const lock = function () { try { const p = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (p && p.catch) p.catch(function () {}); } catch (e) { /* not here */ } };
+      if (document.fullscreenElement) { lock(); return; }
+      if (!stage.requestFullscreen) return;
+      stage.requestFullscreen({ navigationUI: 'hide' }).then(lock, function () {});
+    }
+    document.getElementById('turnFs').addEventListener('click', goFullscreen);
+    if (!document.fullscreenEnabled) document.getElementById('turnFs').style.display = 'none';   // (an iPhone: turn it by hand)
+
+    // ---- 4. the bar's stand-ins
+    const tmenu = document.getElementById('tmenu'), padEl = document.getElementById('pad'), tPad = document.getElementById('tPad');
+    function closeMenu() { tmenu.classList.remove('shown'); }
+    document.getElementById('tMenu').addEventListener('click', function () {
+      document.getElementById('tStatus').textContent = statusEl.textContent + (acweb.size ? ' \u00b7 ' + acweb.size : '');
+      document.getElementById('tFs').textContent = document.fullscreenElement ? 'Leave fullscreen' : 'Fullscreen';
+      tmenu.classList.toggle('shown');
+    });
+    document.getElementById('tFs').addEventListener('click', function () { closeMenu(); if (document.fullscreenElement) document.exitFullscreen(); else goFullscreen(); });
+    document.getElementById('tKbd').addEventListener('click', function () { closeMenu(); if (T.kbd) kbdClose(); else kbdOpen(); });
+    if (!document.fullscreenEnabled) document.getElementById('tFs').style.display = 'none';
+    // the SatCom's and the help's buttons in the HUD are half a slot high: the same from here (F1), and the game's menu (Escape)
+    document.getElementById('tHelp').addEventListener('click', function () { closeMenu(); synthKey('F1', { keyCode: 112 }); });
+    document.getElementById('tEsc').addEventListener('click', function () { closeMenu(); synthKey('Escape'); });
+    document.getElementById('tSrc').href = document.getElementById('src').href;
+    document.getElementById('tLic').href = document.getElementById('lic').href;
+    let padOff = false;
+    try { padOff = localStorage.getItem('acweb.pad') === '0'; } catch (e) { /* no storage */ }
+    const showPad = function () { padEl.classList.toggle('off', padOff); tPad.classList.toggle('off', padOff); };
+    tPad.addEventListener('click', function () {
+      padOff = !padOff;
+      try { localStorage.setItem('acweb.pad', padOff ? '0' : '1'); } catch (e) { /* no storage */ }
+      if (padOff && acweb.pad) acweb.pad.release();
+      showPad();
+    });
+    showPad();
+    document.getElementById('tSnd').addEventListener('click', function () { document.getElementById('snd').click(); });
+    new MutationObserver(function () {
+      const on = /on$/.test(document.getElementById('snd').textContent);
+      document.getElementById('tSnd').textContent = on ? '\ud83d\udd0a' : '\ud83d\udd07';
+      document.getElementById('tSnd').classList.toggle('off', !on);
+    }).observe(document.getElementById('snd'), { childList: true, characterData: true, subtree: true });
   })();
 
   // The quality ladder, best first. A rung is a full set of settings: scale (render scale per axis), msaa (samples),
@@ -657,10 +1118,10 @@
       fsBtn.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
       acweb.fullscreen = !!document.fullscreenElement;
       canvas.focus();
-      if (mode === 'play') fullscreenKeys(acweb.fullscreen);
+      if (mode === 'play' && !touchUi) fullscreenKeys(acweb.fullscreen);      // (under a finger: no keys to tell of)
     });
   }
-  canvas.addEventListener('mousedown', function () { canvas.focus(); });
+  canvas.addEventListener('mousedown', function () { if (!touchUi) canvas.focus(); });
 
   // play mode, fullscreen: the browser takes Esc to leave fullscreen, so the game's pause menu (Esc) is also on
   // M (an engine binding on the web). Where the Keyboard Lock API exists (Chromium) the page asks for Esc too:
@@ -726,6 +1187,10 @@
   // freemissions301, exercises201, challenges101, battles101, ...)
   const playScene = mode === 'play' && /^[a-z]+\d{3}$/.test(params.get('scene') || '') ? params.get('scene') : null;
   var Module = {
+    // the engine: an edit box took (1) or lost (0) the focus (CApplication::SetTextInput); the touch layer listens
+    acwebTextInput: function (on) { if (acweb.onTextInput) acweb.onTextInput(on); },
+    // the engine asks when it makes the main menu (CScreenMainMenu::AcTouchLayout): fingers get it in two columns
+    acwebTouchLayout: touchUi && !(params.get('uimenu') === '1'),
     canvas: canvas,
     // The engine's command line (CApplication::ParseArguments). /data is the preloaded pack
     // (colobot-data.js); /save starts empty and is writable (in memory).

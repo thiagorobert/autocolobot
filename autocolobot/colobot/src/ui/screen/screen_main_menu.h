@@ -30,6 +30,9 @@ public:
     CScreenMainMenu();
 
     void CreateInterface() override;
+    // Autocolobot (web, a finger): the same menu in two columns (screen_main_menu.cpp)
+    static bool AcTouchLayout();
+    void CreateInterfaceTouch();
     bool EventProcess(const Event &event) override;
 };
 

@@ -374,7 +374,7 @@ CObject* CMainMap::DetectMap(Math::Point pos, bool &bInMap)
     pm = static_cast<CMap*>(pw->SearchControl(EVENT_OBJECT_MAP));
     if (pm == nullptr)
         return nullptr;
-    return pm->DetectObject(pos, bInMap);
+    return pm->DetectObject(m_interface->AcUnwarp(EVENT_WINDOW1, pos), bInMap);   // Autocolobot: the HUD's placement. Original: pos.
 }
 
 

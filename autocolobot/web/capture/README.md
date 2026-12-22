@@ -144,3 +144,25 @@ Checked with it on 2026-12-22 (stock renderer against look 2 with HDR, 1080p): t
 Crystalium 4-1, 4-3 has no black squares and is not blown out (no pixel at 255 in a 600x300 crop of 6-4; mean colour
 215/85/15 against stock's 156/83/24: hotter and redder, its cell pattern kept). Mission 6-6 fails by itself within
 40 s under both renderers, so it has no picture.
+
+## Playing the game page with fingers (`playdrive.mjs`, `phoneplay.mjs`)
+
+```bash
+$NODE autocolobot/web/capture/playdrive.mjs --site $BUILD_DIR/play --out <dir> --script scenario.mjs --mobile 915x412@2.625 --query "scene=exercises101&kbh=200"
+$NODE autocolobot/web/capture/phoneplay.mjs --serial <adb serial> --url http://<lan host>:<port>/<build>/?scene=exercises101 --out <dir> --script scenario.mjs
+```
+
+A scenario is a module whose default export gets a helper: `tap(x, y)` / `drag` / `pinch` (fractions of the canvas, real
+touch events through the debugging protocol), `type` / `ime` / `key` (playdrive: text as a keyboard or as an input
+method would send it), `ev(js)`, `shot(name)`, `sleep`, `log`. `playdrive.mjs` runs it in headless Chrome as a phone
+(`?kbh=<px>` stands in for a keyboard). `phoneplay.mjs` runs it on a real phone: it opens one tab of its own (found by
+a token in its address, never by listing tabs), taps and takes pictures through that tab's own debugging socket, and
+uses `adb shell input text|keyevent` and `adb exec-out screencap` (`text`, `keyevent`, `screen`: the real keyboard
+shows only there) only while its page is visible and has the focus; it leaves fullscreen, closes its tab and reads
+heat and battery before and after.
+
+`playui.mjs` gives a scenario the game's own controls: `const u = ui(h)`, then `await u.tap(/^Missions/)` (a button
+by its name or tooltip), `u.find(re, /List/)`, `u.tapC(control, fx, fy)`, `u.dump()` (every visible control: event
+number, class, the rectangle it is drawn in as fractions of the canvas, enabled, name; the engine's `acweb_ui_dump`)
+and `u.sizes()` (buttons, checks, lists and edits with their size in CSS px: what a finger gets). Positions follow
+the interface's scales, so one scenario runs on any window.

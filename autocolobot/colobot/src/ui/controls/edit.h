@@ -118,6 +118,7 @@ public:
 
     bool        EventProcess(const Event &event) override;
     void        Draw() override;
+    int         AcKindAt(Math::Point pos) override;   // Autocolobot (control.h)
 
     void               SetText(const std::string& text, bool bNew=true);
     std::string        GetText(int max);
@@ -247,6 +248,11 @@ protected:
     bool        m_bGeneric;         // true -> generic that defile
     bool        m_bAutoIndent;          // true -> automatic indentation
     float       m_lineHeight;           // height of a row
+    // Autocolobot: the window's size the text measures below were taken for. They are fractions of the window that
+    // follow its shape; the web page's canvas changes shape under an open screen (a phone turned), so Draw() measures anew.
+    int         m_acWinX = 0, m_acWinY = 0;
+    float       m_acCreateDimY = 0.0f;  // the box's height when it was made
+    void        AcReshape();
     float       m_lineAscent;           // height above the baseline
     float       m_lineDescent;          // height below the baseline
     int     m_lineVisible;          // total number of viewable lines

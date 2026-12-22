@@ -5557,6 +5557,8 @@ void CEngine::DrawMouse()
     MouseMode mode = m_app->GetMouseMode();
     if (mode != MOUSE_ENGINE && mode != MOUSE_BOTH)
         return;
+    if (m_acNoCursor)   // Autocolobot (touch): a finger has no pointer to draw. Original: no such test.
+        return;
 
     SetWindowCoordinates();
 
@@ -6012,7 +6014,31 @@ void CEngine::SetInterfaceCoordinates()
 {
     m_device->SetTransform(TRANSFORM_VIEW,       m_matViewInterface);
     m_device->SetTransform(TRANSFORM_PROJECTION, m_matProjInterface);
+    if (m_acViewOn)   // Autocolobot: a placed control (AcInterfaceView). Original: the line below only.
+    {
+        Math::Matrix world;
+        world.LoadIdentity();
+        world.Set(1, 1, m_acView[0]);
+        world.Set(2, 2, m_acView[1]);
+        world.Set(1, 4, m_acView[2]);
+        world.Set(2, 4, m_acView[3]);
+        m_device->SetTransform(TRANSFORM_WORLD, world);
+        return;
+    }
     m_device->SetTransform(TRANSFORM_WORLD,      m_matWorldInterface);
+}
+
+void CEngine::AcInterfaceView(float sx, float sy, float tx, float ty, float text)
+{
+    m_acView[0] = sx; m_acView[1] = sy; m_acView[2] = tx; m_acView[3] = ty; m_acView[4] = text;
+    m_acViewOn = (sx != 1.0f || sy != 1.0f || tx != 0.0f || ty != 0.0f || text != 1.0f);
+    SetInterfaceCoordinates();
+}
+
+bool CEngine::AcViewOn(float* view)
+{
+    if (view != nullptr) for (int i = 0; i < 5; i++) view[i] = m_acView[i];
+    return m_acViewOn;
 }
 
 void CEngine::EnablePauseBlur()

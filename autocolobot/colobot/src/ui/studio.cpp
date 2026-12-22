@@ -700,6 +700,8 @@ void CStudio::StartEditScript(CScript *script, std::string name, Program* progra
 
 // Repositions all the editing controls.
 
+float g_acStudioKeys = 1.0f;   // Autocolobot (web, a finger): acweb_setting "edkeys" (robotmain.cpp)
+
 void CStudio::AdjustEditScript()
 {
     CWindow*    pw;
@@ -725,10 +727,13 @@ void CStudio::AdjustEditScript()
     if ( m_bRunning ) hList = 80.0f/480.0f;
     else              hList = 20.0f/480.0f;
 
+    // Autocolobot (a finger): the two rows of keys are g_acStudioKeys times as high (1 = the original, and then the
+    // lines below compute what they always did); the text and the list give them the room.
+    const float acGrow = 25.0f/480.0f*(g_acStudioKeys-1.0f);
     pos.x = wpos.x+0.01f;
-    pos.y = wpos.y+0.09f+hList;
+    pos.y = wpos.y+0.09f+hList+acGrow;
     dim.x = wdim.x-0.02f;
-    dim.y = wdim.y-0.22f-hList;
+    dim.y = wdim.y-0.22f-hList-acGrow*2.0f;
     edit = static_cast< CEdit* >(pw->SearchControl(EVENT_STUDIO_EDIT));
     if ( edit != nullptr )
     {
@@ -737,7 +742,7 @@ void CStudio::AdjustEditScript()
     }
 
     pos.x = wpos.x+0.01f;
-    pos.y = wpos.y+0.09f;
+    pos.y = wpos.y+0.09f+acGrow;
     dim.x = wdim.x-0.02f;
     dim.y = hList;
     list = static_cast< CList* >(pw->SearchControl(EVENT_STUDIO_LIST));
@@ -749,7 +754,7 @@ void CStudio::AdjustEditScript()
 
     dim.x = 0.04f;
     dim.y = 0.04f*1.5f;
-    dim.y = 25.0f/480.0f;
+    dim.y = 25.0f/480.0f*g_acStudioKeys;   // Autocolobot (a finger): the keys' height. Original: 25.0f/480.0f.
 
     pos.y = wpos.y+wdim.y-dim.y-0.06f;
     pos.x = wpos.x+0.01f;
@@ -838,7 +843,7 @@ void CStudio::AdjustEditScript()
     pos.y = wpos.y+0.02f;
     pos.x = wpos.x+0.01f;
     dim.x = 80.0f/640.0f;
-    dim.y = 25.0f/480.0f;
+    dim.y = 25.0f/480.0f*g_acStudioKeys;   // Autocolobot (a finger): the keys' height. Original: 25.0f/480.0f.
     button = static_cast< CButton* >(pw->SearchControl(EVENT_STUDIO_OK));
     if ( button != nullptr )
     {
@@ -846,7 +851,7 @@ void CStudio::AdjustEditScript()
         button->SetDim(dim);
     }
     dim.x = 25.0f/480.0f;
-    dim.y = 25.0f/480.0f;
+    dim.y = 25.0f/480.0f*g_acStudioKeys;   // Autocolobot (a finger): the keys' height. Original: 25.0f/480.0f.
     pos.x = wpos.x+0.01f+0.125f+0.005f;
     button = static_cast< CButton* >(pw->SearchControl(EVENT_STUDIO_CLONE));
     if ( button != nullptr )
@@ -855,7 +860,7 @@ void CStudio::AdjustEditScript()
         button->SetDim(dim);
     }
     dim.x = 80.0f/640.0f - 25.0f/480.0f;
-    dim.y = 25.0f/480.0f;
+    dim.y = 25.0f/480.0f*g_acStudioKeys;   // Autocolobot (a finger): the keys' height. Original: 25.0f/480.0f.
     pos.x = wpos.x+0.01f+0.125f+0.005f+(25.0f/480.0f)+0.005f;
     button = static_cast< CButton* >(pw->SearchControl(EVENT_STUDIO_CANCEL));
     if ( button != nullptr )

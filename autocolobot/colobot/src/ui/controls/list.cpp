@@ -25,10 +25,14 @@
 #include "graphics/engine/engine.h"
 
 #include <cassert>
+#include <algorithm>
 #include <cstring>
 
 namespace Ui
 {
+
+float g_acListRowMin = 0.0f;   // Autocolobot (list.h)
+
 
 const float MARGING = 4.0f;
 
@@ -71,6 +75,7 @@ CList::~CList()
 bool CList::Create(Math::Point pos, Math::Point dim, int icon, EventType eventMsg, float expand)
 {
     m_expand = expand;
+    m_acDimY = dim.y;   // Autocolobot (list.h)
 
     if (eventMsg == EVENT_NULL)
         eventMsg = GetUniqueEventType();
@@ -98,6 +103,10 @@ bool CList::MoveAdjust()
     Math::Point ipos, idim, ppos, ddim;
     float marging, h;
 
+    m_acWinX = m_engine->GetWindowSize().x;  m_acWinY = m_engine->GetWindowSize().y;   // Autocolobot (list.h)
+    const float acRow = m_acMenu ? g_acListRowMin : 0.0f;
+    if (acRow != m_acRowUsed && m_acDimY > 0.0f) m_dim.y = m_acDimY;   // the rows change height: from the height the list was made with
+    m_acRowUsed = acRow;
     for (auto& button : m_buttons)
         button.reset();
 
@@ -113,7 +122,17 @@ bool CList::MoveAdjust()
 
     //If m_expand is less then zero, then try to apply it's absolute value
     h = m_engine->GetText()->GetHeight(m_fontType, m_fontSize) * ((m_expand < 0) ? -m_expand : m_expand);
-    m_displayLine = static_cast<int>(idim.y / h);
+    // Autocolobot (a finger): rows at least g_acListRowMin high in a menu's list; they share the height the list has
+    // with the original's rows, so what stands round it keeps its place.
+    // Original: the line computing m_displayLine only.
+    int acLines = 0;
+    if (acRow > h && static_cast<int>(idim.y / h) > 0)
+    {
+        if (m_expand >= 0) idim.y = h * static_cast<int>(idim.y / h);   // the height the original cuts the list to (below)
+        acLines = std::max(1, static_cast<int>(idim.y / acRow));
+        h = idim.y / acLines;
+    }
+    m_displayLine = acLines > 0 ? acLines : static_cast<int>(idim.y / h);
 
     if (m_displayLine == 0)
         return false;
@@ -192,6 +211,7 @@ void CList::SetPos(Math::Point pos)
 void CList::SetDim(Math::Point dim)
 {
     m_dim = dim;
+    m_acDimY = dim.y;   // Autocolobot (list.h)
     MoveAdjust();
     CControl::SetDim(dim);
 }
@@ -348,6 +368,11 @@ bool CList::EventProcess(const Event &event)
 
 // Draws the list.
 
+int CList::AcKindAt(Math::Point pos)
+{
+    return ((m_state & STATE_VISIBLE) != 0 && Detect(pos)) ? 2 : 0;
+}
+
 void CList::Draw()
 {
     Math::Point uv1, uv2, corner, pos, dim, ppos, ddim;
@@ -358,6 +383,14 @@ void CList::Draw()
 
     if ((m_state & STATE_VISIBLE) == 0)
         return;
+
+    // Autocolobot: the window has another shape than when the rows were measured (list.h)
+    if ((m_acWinX != 0 && (m_engine->GetWindowSize().x != m_acWinX || m_engine->GetWindowSize().y != m_acWinY)) ||
+        (m_acMenu ? g_acListRowMin : 0.0f) != m_acRowUsed)
+    {
+        MoveAdjust();
+        UpdateScroll();
+    }
 
     if (m_state & STATE_SHADOW)
         DrawShadow(m_pos, m_dim);

@@ -44,6 +44,20 @@
 
 #include <cstring>
 
+// Autocolobot (web): where the focused edit box's caret was last drawn, for the page (a phone's keyboard must not
+// cover the line being typed): x, y (the caret's bottom), the line's height, in interface coordinates; when (ms);
+// 1 for a text of several lines.
+static double g_acCaret[5] = { 0.0, 0.0, 0.0, -1.0e9, 0.0 };
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+extern "C" EMSCRIPTEN_KEEPALIVE double acweb_caret(int what);
+extern "C" EMSCRIPTEN_KEEPALIVE double acweb_caret(int what)
+{
+    if (what == 3) return (emscripten_get_now() - g_acCaret[3] < 300.0) ? 1.0 : 0.0;   // 1 = an edit box has the focus and is drawn
+    return (what >= 0 && what < 5) ? g_acCaret[what] : 0.0;
+}
+#endif
+
 namespace Ui
 {
 namespace
@@ -170,6 +184,7 @@ bool CEdit::Create(Math::Point pos, Math::Point dim, int icon, EventType eventTy
     m_timeLastClick = 0.0f;
     m_timeLastScroll = 0.0f;
 
+    m_acCreateDimY = dim.y;   // Autocolobot (AcReshape)
     m_bMulti = false;
     MoveAdjust();
     if ( m_lineVisible <= 1 )
@@ -186,6 +201,29 @@ bool CEdit::Create(Math::Point pos, Math::Point dim, int icon, EventType eventTy
     }
 
     return true;
+}
+
+// Autocolobot: the window changed shape under this box (the web page's canvas on a phone that was turned). Create()
+// above decides "one line or many" by how many lines of the small font the box holds, and a line's height is a fraction
+// of the window that follows its shape: the name dialog's box, made while the phone is upright, is a text of many lines
+// with a scroll bar, and shows nothing once the phone lies sideways. So that decision is taken again, with the box's
+// height as it was made, and the lines are measured anew. The text, the caret and the selection stay.
+void CEdit::AcReshape()
+{
+    const float line = m_engine->GetText()->GetHeight(m_fontType, Gfx::FONT_SIZE_SMALL);
+    const bool multi = line > 0.0f && static_cast<int>((m_acCreateDimY-MARGY1)/line) > 1;
+    if ( multi != m_bMulti )
+    {
+        m_bMulti = multi;
+        if ( !multi )  m_scroll.reset();
+        else if ( m_scroll == nullptr )
+        {
+            m_scroll = MakeUnique<Ui::CScroll>();
+            m_scroll->Create(m_pos, m_dim, -1, EVENT_NULL);
+        }
+        if ( !multi )  m_lineFirst = 0;
+    }
+    MoveAdjust();
 }
 
 
@@ -206,6 +244,7 @@ void CEdit::MoveAdjust()
     Math::Point     pos, dim;
     float       height;
 
+    m_acWinX = m_engine->GetWindowSize().x;  m_acWinY = m_engine->GetWindowSize().y;   // Autocolobot (edit.h)
     m_lineDescent = m_engine->GetText()->GetDescent(m_fontType, m_fontSize);
     m_lineAscent  = m_engine->GetText()->GetAscent(m_fontType, m_fontSize);
     m_lineHeight  = m_engine->GetText()->GetHeight(m_fontType, m_fontSize);
@@ -913,6 +952,9 @@ void CEdit::Draw()
 
     if ( (m_state & STATE_VISIBLE) == 0 )  return;
 
+    // Autocolobot: the window has another shape than when the lines were measured (edit.h)
+    if ( m_acWinX != 0 && (m_engine->GetWindowSize().x != m_acWinX || m_engine->GetWindowSize().y != m_acWinY) )  AcReshape();
+
     if ( m_state & STATE_SHADOW )
     {
         DrawShadow(m_pos, m_dim);
@@ -1110,7 +1152,9 @@ void CEdit::Draw()
     }
 
     // Shows the cursor.
-    if ( (m_bEdit && m_bFocus && m_bHilite && Math::Mod(m_timeBlink, 1.0f) <= 0.5f) )  // it blinks
+    // Autocolobot: the caret's place is worked out in every frame (and kept for the page: acweb_caret); it is drawn
+    // while it blinks on, as before. Original: if ( (m_bEdit && m_bFocus && m_bHilite && Math::Mod(m_timeBlink, 1.0f) <= 0.5f) )
+    if ( m_bEdit && m_bFocus && m_bHilite )
     {
         pos.y = m_pos.y+m_dim.y-m_lineHeight-(m_bMulti?MARGY:MARGY1*2.0f);
         for ( i=m_lineFirst ; i<m_lineTotal ; i++ )
@@ -1148,6 +1192,11 @@ void CEdit::Draw()
         pos.x -= 1.0f / 640.0f;
         dim.x = 2.0f / 640.0f;
         dim.y = m_lineHeight;
+        g_acCaret[0] = pos.x; g_acCaret[1] = pos.y; g_acCaret[2] = m_lineHeight; g_acCaret[4] = m_bMulti ? 1.0 : 0.0;
+#ifdef __EMSCRIPTEN__
+        g_acCaret[3] = emscripten_get_now();
+#endif
+        if ( Math::Mod(m_timeBlink, 1.0f) <= 0.5f )  // it blinks
         DrawColor(pos, dim, Gfx::Color(1.0f, 0.0f, 0.0f, 1.0f));  // red
     }
 
@@ -3309,6 +3358,15 @@ void CEdit::SetFocus(CControl* control)
     {
         UpdateFocus();
     }
+}
+
+// Autocolobot (web, touch): see control.h. The scroll bar of a text counts as a control (it is dragged).
+int CEdit::AcKindAt(Math::Point pos)
+{
+    if ((m_state & STATE_VISIBLE) == 0 || !Detect(pos)) return 0;
+    if (m_bMulti && pos.x >= m_pos.x+m_dim.x-(MARGX+SCROLL_WIDTH)) return 5;
+    if (m_bEdit && (m_state & STATE_ENABLE) != 0) return m_bMulti ? 4 : 3;
+    return m_bMulti ? 2 : 1;
 }
 
 void CEdit::UpdateFocus()

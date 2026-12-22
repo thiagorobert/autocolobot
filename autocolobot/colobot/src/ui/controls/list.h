@@ -34,6 +34,9 @@
 namespace Ui
 {
 
+extern float g_acListRowMin;   // Autocolobot (phones): see CList::m_acMenu
+
+
 const int LISTMAXDISPLAY = 20;  // maximum number of visible lines
 
 
@@ -55,6 +58,7 @@ public:
 
     bool        EventProcess(const Event &event) override;
     void        Draw() override;
+    int         AcKindAt(Math::Point pos) override;   // Autocolobot (control.h)
 
     void        Flush();
 
@@ -105,6 +109,15 @@ protected:
     float       m_expand;
     int         m_totalLine;    // total number of lines
     int         m_displayLine;  // number of visible lines
+    // Autocolobot: the window's size the text measures below were taken for. They are fractions of the window that
+    // follow its shape; the web page's canvas changes shape under an open screen (a phone turned), so Draw() measures anew.
+    int         m_acWinX = 0, m_acWinY = 0;
+    // Autocolobot (a finger): a list of a menu's screen or of a dialog (CWindow::CreateList says so) has rows at least
+    // g_acListRowMin of the window's height high (0 = as the font says: the original).
+    float       m_acDimY = 0.0f, m_acRowUsed = 0.0f;
+public:
+    bool        m_acMenu = false;
+protected:
     int         m_selectLine;   // selected line
     int         m_firstLine;    // first visible line
     bool        m_bBlink;

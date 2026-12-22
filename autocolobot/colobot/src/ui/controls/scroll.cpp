@@ -298,6 +298,12 @@ bool CScroll::EventProcess(const Event &event)
 }
 
 
+// Autocolobot (web, touch): see control.h. 5 = pressed at once and held (a key that repeats, a bar that is dragged).
+int CScroll::AcKindAt(Math::Point pos)
+{
+    return ((m_state & STATE_VISIBLE) != 0 && Detect(pos)) ? 5 : 0;
+}
+
 // Draws the button.
 
 void CScroll::Draw()
