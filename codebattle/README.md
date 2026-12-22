@@ -968,8 +968,9 @@ with `COLOBOT_UNITTRACE=1`; `tools/stalls.py` lists each builder's end, its coll
 | Rush vs Skyrush | 10 / 10 | 14 / 6 | 0 | 10 / 10 | 20 / 0 | 0 | 267 s |
 
 "No kill" = a winner although nothing was destroyed. Cell flat with no fight (traces): 40 before, 0 after. On the
-stock start Rush and Skyrush have no loose cell and open as Blitz, and the Thieves now do too: those rows are the
-same programs on both sides.
+stock start Rush and Skyrush have no loose cell and play Blitz's game: the three rows among Blitz, Rush and Skyrush
+are the same programs on both sides. The Thieves now open as Blitz too, with their own base program otherwise
+(Thieves' wins after, as south / as north: vs Blitz 7 / 0, vs Hawk 6 / 5, vs Rush 8 / 0, vs Skyrush 8 / 0).
 
 | quick start, N=20 per pairing | before: wins | south / north | after: wins | south / north | median first kill |
 |---|---|---|---|---|---|
