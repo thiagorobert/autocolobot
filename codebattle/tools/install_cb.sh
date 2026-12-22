@@ -14,7 +14,7 @@
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
 #   [DRIVE=0|1] [ECO=0|1] [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [HEIST=0|1] [THTARGET=1|2]
-#   install_cb.sh <stock|quick>-<A1|B1|CA|AC|CB|BC>
+#   install_cb.sh <stock|quick>-<A1|B1|CA|AC|CB|BC|RA|AR|RB|BR|RC|CR>
 #   (A1/B1 = Blitz vs Hawk with Blitz / Hawk as team 1; 12-12: XY = team 1 strategy X vs team 2 strategy Y, C = Thieves)
 #   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's;
 #    IPF: the scripts' instructions-per-step factor, unset = cb_ipf.txt's default; AIM: burst-rise aim mode, unset = cb_aim.txt's;
@@ -25,7 +25,7 @@
 #           grabber's own cell first, 2 = loose cells and the PowerPlant's cell only), unset = the file's)
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-VARIANT=${1:?variant: <stock|quick>-<A1|B1|CA|AC|CB|BC>}
+VARIANT=${1:?variant: <stock|quick>-<A1|B1|CA|AC|CB|BC|RA|AR|RB|BR|RC|CR>}
 RT=${RT:-/workspace/autocolobot-runtime}
 SAVEDIR=${CB_SAVEDIR:-$RT/codebattle/save}
 [ -f "$HERE/saves/$VARIANT/data.sav" ] || { echo "no save $HERE/saves/$VARIANT/data.sav" >&2; exit 1; }
@@ -118,6 +118,16 @@ done
 # their own log tag: "CBA unit" -> "CBC unit", CBUNIT side=A -> side=C, entry CB_A_Shooter -> CB_C_Shooter
 sed -e 's/"CBA unit /"CBC unit /g' -e 's/CBUNIT side=A /CBUNIT side=C /' -e 's/CB_A_Shooter/CB_C_Shooter/' \
   "$SAVEDIR/ai/cb_a_shooter.txt" > "$SAVEDIR/ai/cb_c_shooter.txt"
+# (12-22, round 4) the team "Rush" = Blitz's installed base with BzRush() 1 under its own tag (CBA -> CBR, side=R,
+# entry CB_R_Base), and its units = Blitz's shooter with the enemy's builder as first target (BzGrabberW() 12)
+sed -e 's/"CBA /"CBR /g' -e 's/, "CBA")/, "CBR")/g' -e 's/side=A strategy=blitz/side=R strategy=rush/' -e 's/CB_A_Base/CB_R_Base/' \
+  -e 's/cb_a_shooter\.txt/cb_r_shooter.txt/g' -e 's/^int BzRush() { return 0; }/int BzRush() { return 1; }/' \
+  "$SAVEDIR/ai/cb_a_base.txt" > "$SAVEDIR/ai/cb_r_base.txt"
+[ "${RUSHOWN:-0}" = 1 ] && sed -i "s/^int BzRushOwn() { return 0; }/int BzRushOwn() { return 1; }/" "$SAVEDIR/ai/cb_r_base.txt"
+[ -n "${RUSHCAT:-}" ] && sed -i "s/^int BzRushCat() { return TrackedShooter; }/int BzRushCat() { return $RUSHCAT; }/" "$SAVEDIR/ai/cb_r_base.txt"
+sed -e 's/"CBA unit /"CBR unit /g' -e 's/CBUNIT side=A /CBUNIT side=R /' -e 's/CB_A_Shooter/CB_R_Shooter/' \
+  -e 's/^float BzGrabberW() { return 3.0; }/float BzGrabberW() { return 12.0; }/' \
+  "$SAVEDIR/ai/cb_a_shooter.txt" > "$SAVEDIR/ai/cb_r_shooter.txt"
 cp -r "$HERE/level/levels/battles/chapter001/level004/." "$LV/"
 # wreck decay (12-09, engine scene line "WreckDecay delay=<game-s>"): WRECK=<s> overrides the scene's value,
 # WRECK=0 = stock (wrecks of destroyed bots stay for good); unset = whatever scene.txt says

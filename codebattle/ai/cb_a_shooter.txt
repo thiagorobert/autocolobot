@@ -42,6 +42,8 @@ bool BzOpenRange() { return true; } // (12-10, brief-07, the human) equal openin
                                     // stop and fire from up to OpenRange() (45) m when the line of fire is clear, by the
                                     // rule Hawk's guard uses at its post (shared cb_range.txt); otherwise keep closing.
                                     // false = drive on until within 34 m first (before 12-10)
+float BzGrabberW() { return 3.0; }   // target weight of the enemy's builder; Rush's units (cb_r_shooter.txt, written by
+                                     // tools/install_cb.sh) get 12: the builder first, wherever it is
 int BzSlope() { return 1; }         // (12-11, brief-11) 1 = on "target above the gun" at a ground target, drive to a firing
                                     // spot the gun reaches; 0 = reverse 1 s straight away from it (before). SLOPE=0|1 at install
 float BzSlopeEl() { return 6; }     // deg: the most body-relative gun elevation a spot may need (limit +10; margin for the
@@ -242,8 +244,8 @@ bool bzIsBuilding(int c)
 
 float bzWeight(int c, float d)
 {
-  if (bzIsArmed(c)) { if (d < 45) return 5.0; return 1.5; }
-  if (bzIsGrabber(c)) return 3.0;
+  if (bzIsArmed(c)) { if (d < 45) return 5.0 + (BzGrabberW() - 3.0) * 1.5; return 1.5; }   // self-defence stays first
+  if (bzIsGrabber(c)) return BzGrabberW();
   if (c == BotFactory) return 2.5;
   if (c == PowerStation or c == PowerPlant) return 1.5;
   if (c == Converter) return 1.2;
@@ -355,6 +357,7 @@ bool object::bzFriendInLine(point q, float av, float dist)
 // ---------------------------------------------------------------- movement
 void object::bzDrive(point tp)
 {
+  tp = lofAround(tp);                           // (12-22) shared cb_lof.txt: round a building in the way
   float dir = direction(tp);
   if (abs(dir) > 60) { motor(0, 0); turn(dir); dir = direction(tp); }
   float l = 1;
@@ -607,6 +610,15 @@ void object::bzLeaveFactory()
   while (energyCell == null) wait(0.5);         // nothing to do without power
   float tq = abstime() + 12;
   while (radar(Any, 180, 45, 0, 5) != null and abstime() < tq) wait(0.25);
+  // (12-22) still something behind (Rush's builder, which cannot move once its own cell is in us): turn until it
+  // is abeam, so that backing out leads away from it; backing straight out wedged us between it and the factory
+  object bh = radar(Any, 180, 100, 0, 5);
+  if (bh != null)
+  {
+    float bd = direction(bh.position);
+    if (bd > 90) turn(bd - 90);
+    if (bd < -90) turn(bd + 90);
+  }
   move(-7.5);
   turn(180);
 }

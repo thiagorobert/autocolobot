@@ -24,6 +24,32 @@ bool object::ecUnitPending()
   return ecWaiting(fac.position) != null;
 }          // 1 = one "CBECO" line per job (log only)
 
+// (12-22, round 4) the answer to a rush: the enemy has an armed unit and we have none with a cell. The unit in our
+// factory then gets its cell first (the builder waits with it at the door), as Rush does for its own first unit.
+// EcoAlarm() 0 = off.
+int EcoAlarm() { return 1; }
+bool ecArmedCat(int c)
+{
+  return c == WheeledShooter or c == TrackedShooter or c == WingedShooter or c == LeggedShooter;
+}
+bool object::ecAlarm()
+{
+  if (EcoAlarm() == 0) return false;
+  object[] l = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    if (l[i] == null) continue;
+    if (ecArmedCat(l[i].category) and l[i].energyCell != null) return false;
+  }
+  object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    if (e[i] == null) continue;
+    if (ecArmedCat(e[i].category)) return true;
+  }
+  return false;
+}
+
 object object::ecMine(int cat)
 {
   return radar(cat, 0, 360, 0, 1000, 1, FilterFriendly);
@@ -296,7 +322,10 @@ int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, st
   if (!facBusy and waiting == null and tiIn != null) return ecOrder(cat, prog, fo, st, tag);
 
   // 1. the unit's cell, when the unit is out or will be soon
-  if (waiting != null or (facBusy and abstime() - st[0] > EcoCellLead()))
+  float lead = EcoCellLead();
+  if (sizeof(st) > 2) lead = st[2];              // the caller's own lead (Rush: 0, the cell waits at the door)
+  if (lead > 0 and facBusy) { if (ecAlarm()) lead = 0; }
+  if (waiting != null or (facBusy and abstime() - st[0] > lead))
   {
     if (cellLoose != null) { ecTake(cellLoose); ecSay(tag, "cell taken (loose)"); return 0; }
     if (pst == 2)

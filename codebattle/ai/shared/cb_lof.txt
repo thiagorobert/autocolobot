@@ -97,8 +97,78 @@ point object::lofSpot(object t, float up, point anchor, float leash)
 }
 
 // one steering step towards p (the stock steer-while-driving formula), 0.6 s
+// (12-22, round 4) Round a building in the way. The ground shooters steer straight at their point (bzDrive, hkDrive,
+// lofDrive); with a building between, they pushed into it until the stuck rule turned them away at random (Rush's
+// first unit: 474 contacts with its own Converter, 20 s lost on the way out). Each building counts as a circle
+// (its size + the unit's); when the straight line to tp enters one within LofAvoidLook() m, the unit aims along the
+// tangent of the nearest such circle instead, on the side the line already passes. A point inside a circle (the
+// target building itself, a spot beside one) does not count that circle. LofAvoid() 0 = straight at tp as before.
+int LofAvoid() { return 1; }
+float LofAvoidLook() { return 16; }
+
+float lofBuildingR(int c)
+{
+  if (c == BotFactory) return 7.6;
+  if (c == ResearchCenter or c == RepairCenter or c == NuclearPlant or c == AutoLab) return 6.0;
+  if (c == Converter or c == PowerStation or c == PowerPlant or c == RadarStation or c == ExchangePost) return 5.0;
+  if (c == Derrick or c == DefenseTower or c == PowerCaptor) return 3.6;
+  return 0;
+}
+
+point object::lofAround(point tp)
+{
+  if (LofAvoid() == 0) return tp;
+  float d = distance2d(position, tp);
+  if (d < 2) return tp;
+  float dx = (tp.x - position.x) / d;
+  float dy = (tp.y - position.y) / d;
+  object[] bl = radarall(Any, 0, 360, 0, LofAvoidLook() + 8);
+  int best = -1;
+  float bt = 1000;
+  float bR = 0;
+  for (int i = 0; i < sizeof(bl); i = i + 1)
+  {
+    object o = bl[i];
+    if (o == null) continue;
+    float R = lofBuildingR(o.category);
+    if (R == 0) continue;
+    point c = o.position;
+    if (distance2d(c, tp) < R) continue;         // tp is at or in this building: not ours to round
+    float cx = c.x - position.x;
+    float cy = c.y - position.y;
+    float t = cx * dx + cy * dy;                 // along the line
+    if (t < 0 or t > d) continue;
+    float perp = abs(cx * dy - cy * dx);
+    if (perp >= R) continue;
+    float te = t - sqrt(R * R - perp * perp);    // where the line enters the circle
+    if (te > LofAvoidLook()) continue;
+    if (te < bt) { bt = te; best = i; bR = R; }
+  }
+  if (best < 0) return tp;
+  point c = bl[best].position;
+  float cx = c.x - position.x;
+  float cy = c.y - position.y;
+  float side = 1;                                // 1 = pass with it on our left
+  if (cx * dy - cy * dx > 0) side = -1;
+  float dc = sqrt(cx * cx + cy * cy);
+  float ac = atan2(cy, cx);
+  float h = ac - side * 110;                     // inside the circle: turn out of it
+  float reach = 4;
+  if (dc > bR)
+  {
+    h = ac - side * asin(bR / dc);
+    reach = sqrt(dc * dc - bR * bR);
+    if (reach < 4) reach = 4;
+  }
+  point w = tp;
+  w.x = position.x + reach * cos(h);
+  w.y = position.y + reach * sin(h);
+  return w;
+}
+
 void object::lofDrive(point p)
 {
+  p = lofAround(p);
   float dir = direction(p);
   if (abs(dir) > 60) { motor(0, 0); turn(dir); dir = direction(p); }
   float l = 1;

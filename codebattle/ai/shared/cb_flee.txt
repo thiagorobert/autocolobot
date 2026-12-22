@@ -26,6 +26,9 @@ void object::flFlee(point home, string who)
   cats[7] = WingedOrgaShooter; cats[8] = LeggedOrgaShooter;
   object en = radar(cats, 0, 360, 0, FleeR(), 1, FilterEnemy);
   if (en == null) return;
+  // (12-22, round 4) a unit of ours is in or at the factory and none of ours has a cell: arming it is the defence
+  // (against Rush the builder fled with the cell in its claw and the unit was shot in the door without it)
+  if (EcoOn() == 1) { if (ecUnitPending() and ecAlarm()) return; }
   message(who + " team=" + team + " grabber flees d=" + round(distance(position, en.position)) + " cat="
           + en.category + " at=" + round(position.x) + "," + round(position.y));
   // the back of the base: home + FleeLat() along the bank + FleeBack() away from the river

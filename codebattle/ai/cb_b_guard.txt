@@ -836,6 +836,7 @@ bool object::hkFriendInLine(point q, float av, float dist)
 // ---------------------------------------------------------------- movement
 void object::hkDrive(point tp)
 {
+  tp = lofAround(tp);                           // (12-22) shared cb_lof.txt: round a building in the way
   float dir = direction(tp);
   if (abs(dir) > 60) { motor(0, 0); turn(dir); dir = direction(tp); }
   float l = 1;
