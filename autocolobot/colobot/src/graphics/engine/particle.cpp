@@ -4607,6 +4607,7 @@ void CParticle::AcDrawSmoke()
     {
         const float VENT_LIFE = 64.0f;
         const Math::Vector v = m_terrain->AcArenaVent();
+        const float farLimit = 0.90f * m_engine->GetDeepView(0) * m_engine->GetClippingDistance();
         for (int k = 0; k < VENT_PUFFS; k++)
         {
             const float ph = now / VENT_LIFE + static_cast<float>(k) / VENT_PUFFS;
@@ -4618,9 +4619,19 @@ void CParticle::AcDrawSmoke()
             s.at = v + Math::Vector((h1 - 0.5f) * spread, 14.0f + rise, (h2 - 0.5f) * spread) + breeze * (a * 1.1f + a * a * 0.045f);
             s.size = 30.0f + 6.5f * a + 22.0f * h1;
             s.life = a / VENT_LIFE;
-            const float d = Math::Distance(s.at, eye);
+            float d = Math::Distance(s.at, eye);
             const float nearK = Math::Min(Math::Max((d - s.size - 60.0f) / (s.size + 260.0f), 0.0f), 1.0f);
             s.code = 192.0f + floorf(h2 * 60.0f) + 0.95f * nearK * Math::Min(vent, 1.0f);
+            // (round 6: from far away the plume was not there: the camera's far plane, 600 m with the autocam, cut
+            // its sprites off, though the sky behind them is drawn to the horizon. A puff past 90 % of the far
+            // plane is drawn on the line to the eye at that distance, as much smaller: the same picture. Ground
+            // nearer than that still hides it; ground past it is in the fog)
+            if (d + s.size > farLimit && d > 1.0f)
+            {
+                const float k = farLimit / (d + s.size);
+                s.at = eye + (s.at - eye) * k;
+                s.size *= k;
+            }
         }
     }
     if (debrisOn > 0.5f) AcDrawDebris();

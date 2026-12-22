@@ -120,6 +120,10 @@ uniform vec4 uni_LookTintShadow;
 // vent at its top, black sand at the lagoon, grass on the ring's crest and outside it. x = 1: in use, y = the
 // fissures' glow (knob lava), z = how far the volcano's ground reaches (world units), w = the vent's flicker (0..1)
 uniform vec4 uni_LookArena;
+// (round 6) x = the lava channels' reach (knob flows: 1 = as designed, 0 = none, only the cracks), y = the cone's
+// shading (knob cone: darker and greyer towards the summit, gullies down the fall line, the flat top lit as a dome;
+// 0 = none), z = the crater (knob crater: the ground round the vent lit as a bowl; 0 = none)
+uniform vec4 uni_LookArena2;
 uniform vec4 uni_LookArenaHor;    // rgb = the horizon's haze over the volcano (the sky pass has the same)
 
 const vec3 LOOK_SUN_TINT = vec3(1.10, 1.00, 0.86);       // warm key light
@@ -341,7 +345,7 @@ void main()
     vec4 texel0 = vec4(1.0f);
     vec3 albedo = vec3(1.0f);
     float ao = 1.0f, metal = 0.0f, rough = 0.6f, foam = 0.0f, snowK = 0.0f, emis = 0.0f, coat = 0.045f;
-    float lava = 0.0f, lavaHalo = 0.0f;       // (the arena's glowing fissures, see uni_LookArena)
+    float lava = 0.0f, lavaHalo = 0.0f, lavaHot = 0.0f;       // (the arena's glowing fissures, see uni_LookArena)
     float lookT = uni_Look.z;
 
 #if LOOK_MAX >= 2
@@ -547,38 +551,76 @@ void main()
                 if (vol > 0.0f)
                 {
                     // basalt: near black, its strata and cracks on the steep faces; ash and cinder lying where the
-                    // ground is flat, paler and warm; rust-red scoria in patches up the cone
+                    // ground is flat; rust-red scoria in patches on the flank
+                    // (round 6: the ash was a pale sand, and the cone's flat top one tan disc. Now dark, greyer and
+                    // darker towards the summit, with pale gullies and dark ribs down the fall line)
+                    vec2 rd = P.xz / max(aR, 1.0f);
+                    float coneK = uni_LookArena2.y;
+                    float cone = 1.0f - smoothstep(1500.0f, 1900.0f, aR);
+                    float up = 1.0f - smoothstep(250.0f, 1750.0f, aR);
                     vec3 basalt = mix(vec3(0.120f, 0.112f, 0.112f), vec3(0.310f, 0.285f, 0.262f), strata) * (0.60f + 0.80f * fine) * mix(0.70f, 1.0f, crack);
-                    vec3 ash = mix(vec3(0.270f, 0.240f, 0.215f), vec3(0.480f, 0.435f, 0.380f), smoothstep(0.30f, 0.70f, macro)) * (0.72f + 0.56f * fine);
+                    vec3 ash = mix(vec3(0.215f, 0.196f, 0.180f), vec3(0.385f, 0.352f, 0.312f), smoothstep(0.30f, 0.70f, macro)) * (0.72f + 0.56f * fine);
                     float ashK = smoothstep(0.36f, 0.60f, clump + (macro - 0.5f) * 0.9f - slope * 2.2f);
                     vec3 volc = mix(basalt, ash, ashK * 0.85f);
-                    float cone = 1.0f - smoothstep(1500.0f, 1900.0f, aR);
-                    volc = mix(volc, vec3(0.300f, 0.125f, 0.075f) * (0.66f + 0.68f * fine), cone * smoothstep(0.56f, 0.70f, TFbm2(P.xz * 0.0105f + 7.3f)) * 0.62f);
-                    // old flows: glassy black tongues down the cone's fall line (noise stretched along the radius)
-                    float flow = 0.0f;
-                    if (cone > 0.0f)
-                    {
-                        vec2 rd = P.xz / max(aR, 1.0f);
-                        flow = cone * smoothstep(0.57f, 0.64f, TFbm(vec2(atan(rd.y, rd.x) * 7.0f, aR * 0.00042f) + 11.0f) + (clump - 0.5f) * 0.10f) * smoothstep(250.0f, 600.0f, aR);
-                        volc = mix(volc, vec3(0.075f, 0.073f, 0.080f) * (0.60f + 0.80f * crack), flow * 0.50f);
-                    }
-                    // the vent: fissures that glow, close and wide at the cone's top, thinning out down its flank
-                    float heat = (1.0f - smoothstep(180.0f, 1250.0f, aR)) * uni_LookArena.y;
-                    if (heat > 0.0f)
+                    float flank = smoothstep(450.0f, 800.0f, aR) * cone;
+                    volc = mix(volc, vec3(0.300f, 0.125f, 0.075f) * (0.66f + 0.68f * fine), flank * smoothstep(0.58f, 0.72f, TFbm2(P.xz * 0.0105f + 7.3f)) * 0.50f);
+                    // (a noise stretched along the radius, read on a circle so that it has no seam)
+                    float streak = TFbm(rd * (9.0f + aR * 0.0010f) + 5.0f);
+                    volc *= mix(1.0f, 0.60f + 0.80f * smoothstep(0.34f, 0.66f, streak + (clump - 0.5f) * 0.12f), (0.30f + 0.70f * flank) * cone * coneK);
+                    volc = mix(volc, vec3(dot(volc, vec3(0.333f))) * vec3(0.84f, 0.83f, 0.86f), up * 0.50f * coneK);
+                    // the vent (round 6: the fissures lay all over the cone's top, all of one width and brightness: a
+                    // lava field. Now the heat is at the vent: six channels leave it and run down the fall line, wide
+                    // and yellow-hot at the top, narrowing, crusting over and going dark on the way, two of them
+                    // long; between them cold crust with a few thin, dim cracks)
+                    float glow = uni_LookArena.y;
+                    if (glow > 0.0f && cone > 0.0f)
                     {
                         float n1 = TFbm(P.xz * 0.0135f + vec2(3.7f, 1.9f)), n2 = TFbm2(P.xz * 0.047f + vec2(1.3f, 8.1f));
+                        float ang = atan(rd.y, rd.x), rr = max(aR, 70.0f);
+                        float T = 0.0f, bank = 0.0f, thread = 0.0f;
+                        if (uni_LookArena2.x > 0.0f)
+                        {
+                            for (int k = 0; k < 6; k++)
+                            {
+                                float fk = float(k), f = fract(fk * 0.618f + 0.15f);
+                                float len = (700.0f + 1750.0f * f * f) * uni_LookArena2.x;
+                                if (aR > len * 1.1f) continue;
+                                float a = fk * 1.047f + 0.55f * sin(fk * 2.4f + 0.7f) + 0.16f * sin(aR * 0.0046f + fk * 2.1f) + 0.07f * sin(aR * 0.013f + fk * 4.0f)
+                                        + (n1 - 0.5f) * 0.22f * smoothstep(100.0f, 500.0f, aR);
+                                float da = ang - a;
+                                float d = abs(da - 6.2832f * floor(da / 6.2832f + 0.5f)) * rr;
+                                float along = aR / len;
+                                float w = (19.0f + 18.0f * fract(fk * 0.37f + 0.3f)) * mix(1.0f, 0.30f, along) * (0.70f + 0.60f * n2) * (0.35f + 0.65f * smoothstep(0.0f, 240.0f, aR));
+                                float end = 1.0f - smoothstep(0.80f, 1.0f, along + (n2 - 0.5f) * 0.14f);
+                                float t = (1.0f - smoothstep(w * 0.25f, w, d)) * end * mix(1.0f, 0.34f, along);
+                                T = max(T, t);
+                                thread = max(thread, (1.0f - smoothstep(0.0f, w * 0.30f, d)) * smoothstep(0.30f, 0.55f, t));
+                                bank = max(bank, (1.0f - smoothstep(w, w * 2.4f + 14.0f, d)) * end);
+                            }
+                        }
+                        // (the crust: plates carried down the channel, fewer where it is hot)
+                        float plates = TFbm2((P.xz - rd * (lookT * 2.5f)) * 0.052f + 2.7f);
+                        float open = max(1.0f - smoothstep(T - 0.26f, T + 0.04f, plates), thread);
+                        float breathe = 0.80f + 0.20f * sin(lookT * 0.9f + n2 * 31.0f + uni_LookArena.w * 6.283f);
+                        lava = T > 0.0f ? smoothstep(0.0f, 0.10f, T) * (0.10f + 0.90f * open) * (0.40f + 0.60f * T) * breathe : 0.0f;
+                        lavaHot = T * open;
+                        // (cracks: wide ones beside a channel, thin dim ones over the rest of the cone's top)
                         float ridge = 1.0f - abs(2.0f * n1 - 1.0f) - abs(n2 - 0.5f) * 0.55f;
-                        float open = heat * heat;
-                        lava = smoothstep(0.930f - 0.022f * open, 0.972f - 0.010f * open, ridge) * smoothstep(0.0f, 0.25f, heat)
-                             * (0.72f + 0.28f * sin(lookT * 0.9f + n2 * 31.0f + uni_LookArena.w * 6.283f));
-                        lavaHalo = smoothstep(0.70f, 0.95f, ridge) * heat * 0.50f;
-                        volc *= 1.0f - 0.45f * smoothstep(0.70f, 0.90f, ridge) * heat;      // (charred along the fissures)
+                        float top = 1.0f - smoothstep(150.0f, 1250.0f, aR);
+                        float cracks = max(smoothstep(0.925f, 0.965f, ridge) * bank * 0.55f, smoothstep(0.962f, 0.985f, ridge) * top * top * 0.32f);
+                        lava = max(lava, cracks * breathe) * glow;
+                        lavaHalo = max(bank * (0.25f + 0.75f * smoothstep(0.0f, 0.5f, T)) * mix(0.60f, 0.15f, smoothstep(0.0f, 1500.0f, aR)), smoothstep(0.80f, 0.96f, ridge) * top * 0.16f) * glow;
+                        // (charred banks, black glass under the glow)
+                        volc *= 1.0f - 0.50f * bank - 0.25f * smoothstep(0.80f, 0.94f, ridge) * top;
+                        volc = mix(volc, vec3(0.045f, 0.040f, 0.040f), smoothstep(0.0f, 0.15f, T));
                     }
+                    // (a crater that the relief does not have: the ground a little darker towards the vent)
+                    volc *= 1.0f - 0.22f * (1.0f - smoothstep(30.0f, 260.0f, aR)) * uni_LookArena2.z;
                     other = mix(other, volc, vol);
                 }
             }
             // (the arena: what grows on the volcano itself is moss and scrub, olive and dull, not the land's grass)
-            if (arena) gFlat = mix(gFlat, gFlat * vec3(0.70f, 0.60f, 0.52f) + vec3(0.020f, 0.016f, 0.0f), vol);
+            if (arena) gFlat = mix(gFlat, gFlat * vec3(0.50f, 0.47f, 0.40f) + vec3(0.012f, 0.010f, 0.0f), vol);
             if (uni_LookMapP.z > 0.5f) albedo = mix(other, gFlat, grassK * (1.0f - rockK));
             else albedo = mix(other, g, grassK);
             // (the bump's height: h = hp.x + hw.x * hp.y + hw.y * hp.z, see LBump3)
@@ -656,6 +698,15 @@ void main()
             {
                 if (uni_LookQ3.x > 0.5f) normal = LBump3(P, normal, hp, hw, 0.55f);
                 else normal = LBump(P, normal, hp.x + hw.x * hp.y + hw.y * hp.z, 0.55f);
+            }
+            if (arena && vol > 0.0f)
+            {
+                // (round 6: the relief's cone has a flat top 350 m across, which the light showed as a table. Lit as
+                // if it rose to the vent: the normal leans outwards over the top, more towards its edge, and
+                // inwards next to the vent, a bowl. Light only: the ground and its shadows stay where they are)
+                float lean = 0.34f * smoothstep(200.0f, 700.0f, aR) * (1.0f - smoothstep(700.0f, 1150.0f, aR)) * uni_LookArena2.y
+                           - 0.50f * smoothstep(20.0f, 110.0f, aR) * (1.0f - smoothstep(110.0f, 250.0f, aR)) * uni_LookArena2.z;
+                normal = normalize(normal + vec3(P.x, 0.0f, P.z) * (lean * vol / max(aR, 1.0f)));
             }
         }
         else
@@ -830,7 +881,7 @@ void main()
                     c = (irr + LEffectLights(data.WorldPos, normal)) * albedo;
                     // (the arena's fissures: light of their own, brighter than white on an HDR target, so they bloom)
                     if (lava + lavaHalo > 0.0f)
-                        c += (vec3(1.0f, 0.36f, 0.07f) * lava * (LOOK_WHITE > 1.5f ? 2.1f : 1.0f) + vec3(0.42f, 0.070f, 0.015f) * lavaHalo) * (1.0f - foam);
+                        c += (mix(mix(vec3(0.80f, 0.11f, 0.02f), vec3(1.0f, 0.34f, 0.06f), smoothstep(0.0f, 0.45f, lavaHot)), vec3(1.0f, 0.58f, 0.17f), smoothstep(0.45f, 1.0f, lavaHot)) * lava * (LOOK_WHITE > 1.5f ? 1.1f + 1.5f * lavaHot * lavaHot : 1.0f) + vec3(0.42f, 0.070f, 0.015f) * lavaHalo) * (1.0f - foam);
                     c = mix(c, vec3(0.95f, 0.97f, 1.0f) * (0.55f + 0.45f * sh), foam * 0.85f);
                 }
                 else
