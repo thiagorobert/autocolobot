@@ -164,6 +164,12 @@ The page:
     a slow reading of which over 70 % was spent inside the page: at speed 4 the game itself takes ~38 ms a
     frame on a Moto edge 2022 with the stock look too, and fewer pixels gain nothing there (it had gone down to
     30 % resolution at the same 25 fps; now it stops at rung 4, 50 %, where the picture stops being the limit).
+    Round 7 (2026-12-22): the duel and the game have the same reading, with their own answer. A slow reading with
+    over 70 % of it inside the page still takes them down, but to the next rung that changes more than the
+    resolution (no ambient occlusion, a smaller shadow map, fewer particles, no shadows: fewer draws, which is
+    page time), and the resolution stays as it is; where the rungs below only lower the resolution (the low
+    preset) nothing moves. A step up never lowers the resolution. Test with made-up readings:
+    `capture.mjs --no-shots --query auto=1 --eval capture/ladder-rule.js` (`acweb.ladderFeed(ms, now, cpu)`).
     Round 6 (2026-12-22): the glow is no longer all over the cone's top. Six lava channels leave the vent and
     run down the fall line, hot at the top, crusting over and going dark on the way, with thin dim cracks
     between them (knob `flows`: their reach, 1 = as designed, 0 = cracks only; `lava` still scales all glow).

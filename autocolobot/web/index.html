@@ -1060,14 +1060,18 @@
   // A rung the machine had to leave is tried again only after 20 s, then 60 s, then 3 min: no see-sawing.
   // A step down that only lowered the resolution and gained under 5 %: pixels are not what is slow (a slow CPU, or
   // a software renderer bound by the scene's geometry): the resolution goes back and stays, the other rungs still apply.
-  // The battle: a slow reading spent inside the page (the simulation at speed 4 on a phone) moves nothing.
+  // A slow reading with over 70 % of it spent inside the page (the game's own work, not the picture's pixels):
+  // the battle moves nothing (its simulation at speed 4 is what takes a phone's frame); the duel and the game still
+  // go down, but to the next rung that changes something besides the resolution, and the resolution stays as it is
+  // (fewer pixels buy nothing there; no shadows, no ambient occlusion and fewer particles are fewer draws, which do).
   acweb.autoQuality = [];
   acweb.auto = gfx && !params.has('rung') && !params.has('bench') && params.get('auto') !== '0'
     && (askedQuality === 'auto' || askedQuality === 'phone') && (!fixedRes || params.get('auto') === '1');
   let scaleFloor = 0;
-  function goToRung(i, why, ms) {
+  function goToRung(i, why, ms, keepScale) {
     const from = acweb.rung, want = Object.assign({}, RUNGS[i]);
-    want.scale = Math.max(want.scale, scaleFloor);
+    // (a step up never lowers the resolution: a rung reached with the resolution kept has more of it than the rung above)
+    want.scale = Math.max(want.scale, scaleFloor, (keepScale || i < from) && !pin.scale ? acweb.scale : 0);
     acweb.rung = i;
     applySettings(want, false);
     acweb.autoQuality.push({ step: (i > from ? 'down to ' : 'up to ') + i + ': ' + RUNGS[i].name, rung: i, why: why, frameMs: Math.round(ms * 10) / 10,
@@ -1084,9 +1088,10 @@
     let cpuHeld = false;
     const climbed = RUNGS.map(function () { return false; });
     const others = function (r) { return JSON.stringify(Object.assign({}, r, { name: 0, scale: 0 })); };
-    // acweb.ladderFeed(ms, now): a made-up reading, for tests; the real ones are ignored from then on
+    // acweb.ladderFeed(ms, now[, cpu]): a made-up reading, for tests; the real ones are ignored from then on
+    // (cpu = the ms of it inside the page; left out, the reading is taken as the picture's)
     let fed = false;
-    acweb.ladderFeed = function (ms, now) { fed = true; reading({ ms: ms, now: now }, true); return acweb.rung; };
+    acweb.ladderFeed = function (ms, now, cpu) { fed = true; reading({ ms: ms, now: now, cpu: cpu }, true); return acweb.rung; };
     meter.listeners.push(function (r) { if (!fed) reading(r, false); });
     // the game: a level's load is one long frame and the menus draw in no time. Only a level on screen is measured,
     // and not the readings around a load or with one long frame in them (a model read from the pack, a save)
@@ -1103,7 +1108,8 @@
       // The battle runs at speed 4: on a phone the simulation takes the frame, not the picture (a Moto edge 2022:
       // 37 ms of 39 inside the page with the stock look too; the ladder went down to 30 % resolution and gained
       // nothing). A slow reading with over 70 % of it inside the page is not the picture's: no step down for it.
-      if (!test && !duel && mode !== 'play' && ms > downMs && r.cpu > 0.7 * ms) {
+      const cpuBound = r.cpu !== undefined && ms > downMs && r.cpu > 0.7 * ms;
+      if (cpuBound && !duel && mode !== 'play') {
         if (!cpuHeld) {
           cpuHeld = true;
           acweb.autoQuality.push({ step: 'held on ' + acweb.rung + ': the game, not the picture, takes the frame', rung: acweb.rung, why: 'page ' + r.cpu.toFixed(1) + ' ms of', frameMs: Math.round(ms * 10) / 10,
@@ -1144,11 +1150,26 @@
         return;
       }
       if ((slow >= 2 || far) && i < RUNGS.length - 1) {
-        const to = Math.min(RUNGS.length - 1, i + (ms > 4 * downMs ? 3 : far ? 2 : 1));
+        let to = Math.min(RUNGS.length - 1, i + (ms > 4 * downMs ? 3 : far ? 2 : 1));
+        if (cpuBound) {
+          // (the duel, the game) the page's own work is what is slow: the next rung that is more than fewer pixels,
+          // at the resolution in use; where the rungs below only lower the resolution, nothing moves
+          while (to < RUNGS.length - 1 && others(RUNGS[to]) === others(RUNGS[i])) to++;
+          if (others(RUNGS[to]) === others(RUNGS[i])) {
+            if (!cpuHeld) {
+              cpuHeld = true;
+              acweb.autoQuality.push({ step: 'held on ' + i + ': the game, not the picture, takes the frame', rung: i, why: 'page ' + r.cpu.toFixed(1) + ' ms of', frameMs: Math.round(ms * 10) / 10,
+                                       post: acweb.post, look: acweb.look, scale: acweb.scale, t: Math.round(performance.now() / 100) / 10 });
+              addLog('auto quality: ' + ms.toFixed(1) + ' ms per frame, ' + r.cpu.toFixed(1) + ' of them inside the page: the game is what is slow, the picture stays');
+            }
+            slow = 0; fast = 0;
+            return;
+          }
+        }
         for (let k = i; k < to; k++) { retryAt[k] = r.now + 20000 * Math.pow(3, Math.min(left[k], 4)); left[k]++; }
         const scaleOnly = to === i + 1 && others(RUNGS[i]) === others(RUNGS[to]) && RUNGS[to].scale < acweb.scale;
         const before = { ms: ms, scale: acweb.scale };
-        goToRung(to, far ? 'far too slow' : 'slow', ms);
+        goToRung(to, cpuBound ? 'slow inside the page: resolution kept' : far ? 'far too slow' : 'slow', ms, cpuBound);
         check = scaleOnly && acweb.scale < before.scale ? before : null;
         settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0;
       } else if (fast >= 5 && i > 0 && r.now >= retryAt[i - 1]) {

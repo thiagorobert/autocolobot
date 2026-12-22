@@ -10,7 +10,8 @@
 // controls panel and the result card lie inside the window and do not cover each other (at the start, with the free
 // camera, following a unit, at the result, with the result card shrunk); a double-tap takes the camera, one finger
 // looks, two fingers dragged fly, a pinch flies forward / back (free) and zooms (follow), a tap on a unit follows it;
-// the quality ladder steps down when the page's thread is slowed (DevTools CPU throttling) and comes back up after
+// the quality ladder steps down when the page's thread is slowed (DevTools CPU throttling), without lowering the
+// resolution (the made-up-readings test of that rule: capture.mjs --eval ladder-rule.js), and comes back up after
 // (skipped with --no-ladder); the duel plays to its result with the camera in use (--no-end skips that).
 // Out: NN-<name>.png (the whole window), phonecam.json, console.log. Exit 1 if a check failed.
 //
@@ -250,7 +251,7 @@ try {
 
   // ---- the ladder, both ways ---------------------------------------------------------------------------------
   if (!args['no-ladder']) {
-    const rung0 = await ev('acweb.rung');
+    const rung0 = await ev('acweb.rung'), scale0 = await ev('acweb.scale');
     await cdp('Emulation.setCPUThrottlingRate', { rate: Number(args.throttle || 20) });
     let low = rung0;
     const tEnd = Date.now() + 60000;
@@ -258,6 +259,9 @@ try {
     const fpsSlow = await ev('document.getElementById("stats").textContent.split("\\n")[0]');
     await cdp('Emulation.setCPUThrottlingRate', { rate: 1 });
     check('ladder: the rung goes down when the page is slowed', low > rung0, { from: rung0, to: low, stats: fpsSlow });
+    // (round 7) a slowed page thread is the game's own work, not the picture's: the resolution is not what goes
+    const scaleLow = await ev('acweb.scale');
+    check('ladder: and the resolution stays (the page, not the picture, is slow)', scaleLow >= scale0, { from: scale0, to: scaleLow, steps: JSON.parse(await ev('JSON.stringify(acweb.autoQuality.slice(-4))')) });
     await layout('ladder-down', { want: ['bar', 'stats'] });
     let up = low;
     const tEnd2 = Date.now() + 90000;
