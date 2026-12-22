@@ -4143,7 +4143,11 @@ void CParticle::AcDrawMarks()
     m_engine->AddStatisticTriangle(count * 12);
     m_device->SetRenderState(RENDER_STATE_DEPTH_TEST, true);
     m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
-    m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK);     // the next effect sets its own blending again
+    // the next effect sets its own blending again. (2026-12-22: through another state, or the engine's state cache
+    // makes this a no-op and the next sprite drawn in this state and colour keeps the rings' alpha blending: in the
+    // game a vehicle's position lamps were black squares)
+    m_engine->SetState(ENG_RSTATE_NORMAL);
+    m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK);
 }
 
 void CParticle::AcNoteHit(const Math::Vector& pos)
