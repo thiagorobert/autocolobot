@@ -51,6 +51,7 @@ public:
 
     bool        EventProcess(const Event &event) override;
     void        Draw() override;
+    int         AcKindAt(Math::Point pos) override;   // Autocolobot (control.h)
 
     void        SetVisibleValue(float value);
     float       GetVisibleValue();

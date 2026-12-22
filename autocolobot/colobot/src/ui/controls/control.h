@@ -115,7 +115,8 @@ protected:
     virtual bool    Detect(Math::Point pos);
 public:
     //! Autocolobot (web, touch): what a finger at pos would touch here. 0 nothing, 1 a control, 2 a text or list that
-    //! scrolls, 3 an editable line, 4 an editable text of several lines. Read only; the page's touch code asks.
+    //! scrolls, 3 an editable line, 4 an editable text of several lines, 5 a control that is pressed at once and held
+    //! (a key that repeats, a slider, a scroll bar). Read only; the page's touch code asks.
     virtual int     AcKindAt(Math::Point pos);
     //! Autocolobot (web): a line for CInterface::AcDump; v = where its top-level control is drawn
     virtual void    AcDump(std::string &out, const float* v);

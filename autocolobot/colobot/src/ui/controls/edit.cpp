@@ -3364,7 +3364,7 @@ void CEdit::SetFocus(CControl* control)
 int CEdit::AcKindAt(Math::Point pos)
 {
     if ((m_state & STATE_VISIBLE) == 0 || !Detect(pos)) return 0;
-    if (m_bMulti && pos.x >= m_pos.x+m_dim.x-(MARGX+SCROLL_WIDTH)) return 1;
+    if (m_bMulti && pos.x >= m_pos.x+m_dim.x-(MARGX+SCROLL_WIDTH)) return 5;
     if (m_bEdit && (m_state & STATE_ENABLE) != 0) return m_bMulti ? 4 : 3;
     return m_bMulti ? 2 : 1;
 }

@@ -38,6 +38,8 @@ public:
 
     void    Draw() override;
 
+    int     AcKindAt(Math::Point pos) override;   // Autocolobot (control.h)
+
     void    SetImmediat(bool immediat);
     bool    GetImmediat();
 

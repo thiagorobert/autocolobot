@@ -345,17 +345,21 @@ bool CInterface::AcView(CControl* control, float* v)
         ay = (pos.y + dim.y * 0.5f >= 0.5f) ? 1 : -1;
         ax = (pos.x + dim.x * 0.5f >= 0.5f) ? 1 : -1;
     }
-    v[0] = m_acScaleX;
+    // The bar, the map and the messages are scaled across by m_acScaleX. The shortcuts and the other loose buttons
+    // are small squares already on a wide screen: they grow across as they grow up.
+    const bool loose = !(id >= EVENT_WINDOW0 && id <= EVENT_WINDOW2);
+    v[0] = loose ? m_acScale : m_acScaleX;
     v[1] = m_acScale;
-    v[2] = ax < 0 ? 0.0f : (ax > 0 ? 1.0f - m_acScaleX : 0.5f * (1.0f - m_acScaleX));
+    v[2] = ax < 0 ? 0.0f : (ax > 0 ? 1.0f - v[0] : 0.5f * (1.0f - v[0]));
     v[3] = ay < 0 ? 0.0f : 1.0f - m_acScale;
     if (m_acHudText > 0.0f) v[4] = m_acHudText;
     else
     {
-        // letters as large as the slots' width allows on a 4:3 layout, never higher than the rows grew
+        // letters a fifth larger than a 4:3 layout as wide as this has them (the HUD's texts have the room), never
+        // higher than the rows grew
         const Math::IntPoint size = m_engine->GetWindowSize();
         const float diag = std::sqrt(static_cast<float>(size.x) * size.x + static_cast<float>(size.y) * size.y);
-        v[4] = std::min(m_acScale, m_acScaleX * 1.25f * (diag > 0.0f ? size.x / diag : 0.8f));
+        v[4] = std::min(m_acScale, v[0] * 1.25f * (diag > 0.0f ? size.x / diag : 0.8f) * 1.2f);
     }
     return true;
 }

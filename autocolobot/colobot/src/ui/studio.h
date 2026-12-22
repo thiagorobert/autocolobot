@@ -49,6 +49,9 @@ enum StudioDialog
 
 
 
+//! Autocolobot (web, a finger): how many times higher than the original the editor's two rows of keys are
+extern float g_acStudioKeys;
+
 class CStudio
 {
 public:

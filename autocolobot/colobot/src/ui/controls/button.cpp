@@ -134,6 +134,13 @@ bool CButton::EventProcess(const Event &event)
 }
 
 
+// Autocolobot (web, touch): see control.h. 5 = pressed at once and held (a key that repeats, a bar that is dragged).
+int CButton::AcKindAt(Math::Point pos)
+{
+    if ((m_state & STATE_VISIBLE) == 0 || !Detect(pos)) return 0;
+    return (m_bImmediat || m_bRepeat) ? 5 : 1;
+}
+
 // Draw button.
 
 void CButton::Draw()

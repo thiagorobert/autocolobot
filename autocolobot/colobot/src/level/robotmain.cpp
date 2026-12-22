@@ -110,6 +110,7 @@
 #include "ui/mainmap.h"
 #include "ui/mainshort.h"
 #include "ui/mainui.h"
+#include "ui/studio.h"
 
 #include "ui/controls/button.h"
 #include "ui/controls/edit.h"
@@ -7328,9 +7329,12 @@ EMSCRIPTEN_KEEPALIVE void acweb_setting(const char* name, double value)
         if (edit != nullptr) edit->SetFontSize(size / (engine->GetWindowSize().x / 640.0f));
     }
     else if (n == "editmax") CSettings::GetInstancePointer()->SetWindowMax(value != 0.0);
+    // "edkeys": the editor's two rows of keys are that many times as high (Ui::CStudio::AdjustEditScript; 1 = the original)
+    else if (n == "edkeys") Ui::g_acStudioKeys = static_cast<float>(value < 1.0 ? 1.0 : (value > 3.0 ? 3.0 : value));
 }
 // What a finger at (x, y) would touch, x and y in fractions of the canvas from its top left corner: 0 the world, 1 a
-// button or a window, 2 a text or list that scrolls, 3 an editable line, 4 an editable text (Ui::CControl::AcKindAt).
+// button or a window, 2 a text or list that scrolls, 3 an editable line, 4 an editable text, 5 a control that is
+// pressed at once and held (Ui::CControl::AcKindAt).
 // Read only: the page's touch code asks before it decides what a finger's move means.
 // Where a point of a top-level control's layout is drawn: `window` 0..9 (EVENT_WINDOW0..9: 0 the object's bar, 1 the
 // map, 2 the messages, 5 a menu's screen, 9 a dialog), -1 the shortcuts at the top left; x, y in the layout's 640x480
