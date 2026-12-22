@@ -284,9 +284,17 @@ int object::ecGuard(int cat, string prog, string fprog, point home, int[] fo, fl
       if (bl < 1) { bx = 0; by = -1; bl = 1; }
       bx = bx / bl;
       by = by / bl;
+      // (12-22, round 8) the two points were laid out by turning the "back" vector, which is a rotation, not the
+      // mirror the two bases are: the south builder ran toward its own factory (x = -14), the north one away from it
+      // (x = +14), and with the same delays Skyrush beat Blitz only as north. Now as the bases' slots are laid out:
+      // lateral = the same world axis for both teams (x on this map). EcoPrep() 0 = as before.
+      float lx = 1;
+      float ly = 0;
+      if (abs(bx) > abs(by)) { lx = 0; ly = 1; }
+      if (EcoPrep() == 0) { lx = by; ly = -bx; }
       point w = home;
-      if (st[4] == 0) { w.x = home.x + 14 * by + 6 * bx; w.y = home.y - 14 * bx + 6 * by; }
-      else            { w.x = home.x - 2 * by + 16 * bx; w.y = home.y + 2 * bx + 16 * by; }
+      if (st[4] == 0) { w.x = home.x + 14 * lx + 6 * bx; w.y = home.y + 14 * ly + 6 * by; }
+      else            { w.x = home.x - 2 * lx + 16 * bx; w.y = home.y - 2 * ly + 16 * by; }
       if (distance2d(position, w) < 3.5) st[4] = 1 - st[4];
       else drDrive(w, 3, false, -1);
       return 1;
