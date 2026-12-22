@@ -68,6 +68,8 @@
 namespace Ui
 {
 
+bool g_acHudFinger = false;   // Autocolobot (web, a finger): acweb_setting "uihud" (robotmain.cpp); object_interface.h
+
 CObjectInterface::CObjectInterface(COldObject* object)
 {
     m_object      = object;
@@ -875,15 +877,17 @@ bool CObjectInterface::CreateInterface(bool bSelect)
     {
         if (m_main->GetMissionType() != MISSION_RETRO)
         {
+            // Autocolobot (a finger, g_acHudFinger): the list is one slot high and the five buttons under it a whole
+            // slot each (the original: the list a slot and a half, the buttons half a slot: 20 px under a finger).
             ddim.x = dim.x*5.1f;
-            ddim.y = dim.y*1.5f;
+            ddim.y = dim.y*(g_acHudFinger ? 1.0f : 1.5f);
             pos.x = ox+sx*0.0f;
-            pos.y = oy+sy*0.5f;
+            pos.y = oy+sy*(g_acHudFinger ? 1.0f : 0.5f);
 
             pw->CreateList(pos, ddim, -1, EVENT_OBJECT_PROGLIST, -1.10f);
             UpdateScript(pw);
 
-            ddim.y = dim.y*0.5f;
+            ddim.y = dim.y*(g_acHudFinger ? 1.0f : 0.5f);
             pos.y = oy+sy*0.0f;
             ddim.x = dim.x*1.1f;
             pos.x = ox+sx*0.0f;
@@ -1291,6 +1295,16 @@ bool CObjectInterface::CreateInterface(bool bSelect)
         ddim.y = dim.y*2.1f;
         pw->CreateGroup(pos, ddim, 20, EVENT_NULL);  // solid blue bottom
 
+        if (g_acHudFinger)   // Autocolobot (a finger): the two buttons a whole slot each, in place of the sign and the two half slots
+        {
+            pos.x = ox+sx*12.3f;
+            pos.y = oy+sy*1.0f;
+            pw->CreateButton(pos, dim, 18, EVENT_OBJECT_BHELP);
+            pos.y = oy+sy*0.0f;
+            pw->CreateButton(pos, dim, 19, EVENT_OBJECT_HELP);
+        }
+        else
+        {
         pos.x = ox+sx*12.3f;
         pos.y = oy+sy*1;
         pw->CreateGroup(pos, dim, 19, EVENT_NULL);  // sign SatCom
@@ -1302,6 +1316,7 @@ bool CObjectInterface::CreateInterface(bool bSelect)
         pw->CreateButton(pos, ddim, 18, EVENT_OBJECT_BHELP);
         pos.y = oy+sy*0.0f;
         pw->CreateButton(pos, ddim, 19, EVENT_OBJECT_HELP);
+        }
     }
 
 //camera button no more disabled for humans

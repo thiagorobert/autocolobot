@@ -42,6 +42,10 @@ class CParticle;
 
 namespace Ui
 {
+
+// Autocolobot (web, a finger): the object's bar is laid out for fingers (the program list's five buttons and the
+// SatCom's two a whole slot high). Read when an object's bar is made. false = the original layout.
+extern bool g_acHudFinger;
 class CStudio;
 class CInterface;
 class CWindow;

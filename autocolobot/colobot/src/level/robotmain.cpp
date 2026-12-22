@@ -115,6 +115,7 @@
 #include "ui/mainmap.h"
 #include "ui/mainshort.h"
 #include "ui/mainui.h"
+#include "ui/object_interface.h"
 #include "ui/studio.h"
 
 #include "ui/controls/button.h"
@@ -7386,6 +7387,7 @@ EMSCRIPTEN_KEEPALIVE void acweb_setting(const char* name, double value)
     }
     else if (n == "editmax") CSettings::GetInstancePointer()->SetWindowMax(value != 0.0);
     // "edkeys": the editor's two rows of keys are that many times as high (Ui::CStudio::AdjustEditScript; 1 = the original)
+    else if (n == "uihud") Ui::g_acHudFinger = (value != 0.0);
     else if (n == "edkeys") Ui::g_acStudioKeys = static_cast<float>(value < 1.0 ? 1.0 : (value > 3.0 ? 3.0 : value));
 }
 // What a finger at (x, y) would touch, x and y in fractions of the canvas from its top left corner: 0 the world, 1 a

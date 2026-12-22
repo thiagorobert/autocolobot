@@ -78,7 +78,8 @@
                      CSS px, at most 1.8; 1 = stock). uiw=<f>: the HUD's width (default: the same unit across as up,
                      so slots are square and letters not stretched; 1 = the stock width). uimenu=<f>: menus and
                      dialogs are drawn as large as the screen holds, at most f times (default 1.5; 1 = stock).
-                     uirow=<px>: the least height of a row in a menu's list (default 40; 0 = stock). edkeys=<f>: the
+                     uirow=<px>: the least height of a row in a menu's list (default 40; 0 = stock). uihud=0: the
+                     object's bar as stock (default sideways: its half-high buttons a whole slot high). edkeys=<f>: the
                      program editor's two rows of keys, times the stock height (default: ~36 CSS px). edfont=<n>: the editor's font (default 21 = ~14 CSS
                      px). kbm=<px>: taken off the keyboard's reported top in fullscreen (default 24). kbh=<px>: pretend
                      a keyboard that high is open (tests on a desktop)
@@ -834,6 +835,9 @@
       if (ready()) {
         const set = (k, v) => { if (T[k] !== v) { Module.ccall('acweb_setting', null, ['string', 'number'], [k, v]); T[k] = v; } };
         set('uiscalex', sx); set('uimenu', menu); set('uirow', row); set('tiphold', 1);
+        // the object's bar: the program list's five buttons and the SatCom's two a whole slot high (stock: half a
+        // slot, 20 CSS px); ?uihud=0 = the stock bar. Read by the engine when a bar is made (an object selected).
+        set('uihud', wide && params.get('uihud') !== '0' ? 1 : 0);
         // the program editor's two rows of keys: 25 of the layout's 480 rows high, ~36 CSS px wanted (?edkeys=<f>, 1 = stock)
         set('edkeys', askedKeys || (wide && r.height > 0 ? Math.round(Math.min(2.2, Math.max(1, 36 / (25 / 480 * r.height))) * 20) / 20 : 1));
       }

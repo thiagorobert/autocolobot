@@ -228,6 +228,10 @@ The page:
       `CScreenMainMenu::CreateInterfaceTouch`; the page says so with `Module.acwebTouchLayout`): 44 CSS px buttons.
     - the *program editor* fills the screen and is not placed; its two rows of keys are `edkeys` times as high
       (`?edkeys=`, ~36 CSS px).
+    - round 9: the object's bar has no half-high buttons under a finger (`uihud`, `?uihud=0` = stock): the program
+      list is one slot high and its five buttons (new, delete, copy, move up, move down) a whole slot each under it;
+      the SatCom's two (instructions, help about the object) a whole slot each in place of the sign and two half
+      slots. 40 x 40 CSS px in a 915 x 412 window (20 high before). Read when a bar is made (an object selected).
     All 1 (0 for `uirow`) = the original, and a desktop never sets them. The engine's mouse pointer is not drawn.
   - *Tooltips.* A finger does not hover: with `tiphold` the engine shows a tooltip only while `tip` is 1. A button
     waits for the finger: lifted soon it is a click, moved it is a drag, resting 450 ms it shows its tooltip (above
