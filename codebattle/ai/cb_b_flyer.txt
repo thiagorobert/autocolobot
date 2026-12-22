@@ -21,6 +21,11 @@ float HkBullet() { return 50.0; }
 float HkAlt() { return 14; }
 float HkFireE() { return 0.10; }   // cell needed before a 0.4-s burst (engine minimum 0.09, + margin)
 
+// (12-22, round 5) 1 = a rush flyer (tools/install_cb.sh writes it as cb_r_flyer.txt / cb_w_flyer.txt): it does not rally and goes for the enemy's builder
+// first (weight HkRushGrabberW() instead of 4)
+int HkFlRush() { return 0; }
+float HkRushGrabberW() { return 12; }
+
 extern void object::CB_B_Flyer()
 {
   errmode(0);
@@ -45,6 +50,7 @@ extern void object::CB_B_Flyer()
   float tlog = abstime() + 30;
   float trally = abstime() + 45;
   bool go = false;
+  if (HkFlRush() == 1) go = true;
   int nnofire = 0;                               // fire() calls that failed (cell too weak)
   int nhold = 0;                                 // waits for lack of energy with no station to go to
   while (true)
@@ -164,6 +170,7 @@ object object::hkTargetAir()
     float w = hkWeight(c, d);
     if (hkIsArmed(c) and d < 60) { w = 5; if (hkIsFlyer(c)) w = 6; }
     if (hkIsGrabber(c)) w = 4;
+    if (hkIsGrabber(c) and HkFlRush() == 1) w = HkRushGrabberW();
     float s = w / (d + 25);
     if (s > bs) { bs = s; best = o; }
   }

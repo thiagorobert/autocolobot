@@ -101,6 +101,28 @@ bool object::ecArmedOurs()
   return false;
 }
 
+// (12-22, round 5) the answer to a flyer rush (Skyrush: a WingedShooter powered at 45 s, over our builder at 65 s; a
+// ground gun stops at +10 deg and cannot reach it). The enemy has a WingedShooter, even one still in its factory,
+// and we have none: our next unit is a WingedShooter with a flyer's program, and while a charged cell lies loose
+// at home it is ordered at once, before anything else (ecGuard, as against a thief). EcoAir() 0 = off (AIR=0).
+int EcoAir() { return 1; }
+bool object::ecAirAlarm()
+{
+  if (EcoAir() == 0) return false;
+  if (radar(WingedShooter, 0, 360, 0, 1000, 1, FilterEnemy) == null) return false;
+  return radar(WingedShooter, 0, 360, 0, 1000, 1, FilterFriendly) == null;
+}
+
+// would ecGuard() act now? (the bases ask before build(), which stands for 13 s)
+bool object::ecGuardWants(point home)
+{
+  if (EcoGuard() == 0 and EcoAir() == 0) return false;
+  if (ecMine(BotFactory) == null) return false;
+  if (ecThief(home) != null and !ecArmedOurs()) return true;
+  if (ecAirAlarm()) { if (ecHoldsCell() or ecFree(PowerCell, home) != null) return true; }
+  return false;
+}
+
 // stand with our back to a building of ours: backed into the BotFactory's door, or (no factory yet) against the
 // Converter's front
 void object::ecHide(object bld)
@@ -148,9 +170,9 @@ bool object::ecGuardNoFac(point home, string tag)
 
 // One pass of the answer. 0 = not used (no thief, or nothing to do about it), 1 = the pass is used, 2 = used and a
 // unit got its cell. cat / prog / fo / st: as ecProduce().
-int object::ecGuard(int cat, string prog, point home, int[] fo, float[] st, string tag)
+int object::ecGuard(int cat, string prog, string fprog, point home, int[] fo, float[] st, string tag)
 {
-  if (EcoGuard() == 0) return 0;
+  if (EcoGuard() == 0 and EcoAir() == 0) return 0;
   if (energyCell == null)
   {
     if (!ecHoldsCell()) return 0;
@@ -159,10 +181,25 @@ int object::ecGuard(int cat, string prog, point home, int[] fo, float[] st, stri
     return 1;
   }
   object th = ecThief(home);
-  if (th == null) return 0;
-  if (ecArmedOurs()) return 0;
+  if (th != null) { if (ecArmedOurs()) th = null; }
+  bool air = ecAirAlarm();
+  if (air) { cat = WingedShooter; prog = fprog; fo[0] = 1; }   // against a flyer every second counts: no first-order delay
+  if (th == null and !air) return 0;
   object fac = ecMine(BotFactory);
-  if (sizeof(st) > 3) { if (st[3] == 0) { st[3] = abstime(); message(tag + " team=" + team + " thief seen id=" + th.id + " d=" + round(distance2d(position, th.position)) + " t=" + round(abstime() * 10) / 10); } }
+  if (sizeof(st) > 3)
+  {
+    if (st[3] == 0)
+    {
+      st[3] = abstime();
+      if (th != null) message(tag + " team=" + team + " thief seen id=" + th.id + " d=" + round(distance2d(position, th.position)) + " t=" + round(abstime() * 10) / 10);
+      else message(tag + " team=" + team + " enemy flyer seen t=" + round(abstime() * 10) / 10);
+    }
+  }
+  if (th == null)                                // a flyer only: act while there is a cell to give our own flyer
+  {
+    if (fac == null) return 0;
+    if (!ecHoldsCell() and ecFree(PowerCell, home) == null) return 0;
+  }
   if (fac == null)
   {
     if (ecGuardNoFac(home, tag)) return 1;       // no factory yet (the stock start): hide at the Converter
@@ -187,7 +224,7 @@ int object::ecGuard(int cat, string prog, point home, int[] fo, float[] st, stri
         int eg = drGoto(fp);
         int ed = drop();
         message(tag + " team=" + team + " deliver ti goto=" + eg + " drop=" + ed + " d=" + round(distance2d(position, fp) * 10) / 10);
-        move(-6);
+        move(-4.5);
         ecOrder(cat, prog, fo, st, tag);
         return 1;
       }
@@ -221,7 +258,29 @@ int object::ecGuard(int cat, string prog, point home, int[] fo, float[] st, stri
     if (ecWaiting(fp) == null) { message(tag + " team=" + team + " unit powered"); move(-5); return 2; }
     return 1;
   }
-  // 4. wait with our back in the door
+  // 4. wait: from a thief with our back in the door. With a flyer near we keep moving instead, between two points
+  // behind home (a standing builder is dead in 7 s; behind the factory the shots meant for us took the factory)
+  if (th == null)
+  {
+    object ef = radar(WingedShooter, 0, 360, 0, 70, 1, FilterEnemy);
+    bool near = false;
+    if (ef != null) { if (ef.energyCell != null) near = true; }
+    if (near and sizeof(st) > 4)
+    {
+      float bx = home.x;
+      float by = home.y;
+      float bl = sqrt(bx * bx + by * by);
+      if (bl < 1) { bx = 0; by = -1; bl = 1; }
+      bx = bx / bl;
+      by = by / bl;
+      point w = home;
+      if (st[4] == 0) { w.x = home.x + 14 * by + 6 * bx; w.y = home.y - 14 * bx + 6 * by; }
+      else            { w.x = home.x - 2 * by + 16 * bx; w.y = home.y + 2 * bx + 16 * by; }
+      if (distance2d(position, w) < 3.5) st[4] = 1 - st[4];
+      else drDrive(w, 3, false, -1);
+      return 1;
+    }
+  }
   ecHide(fac);
   return 1;
 }

@@ -18,7 +18,7 @@ import os, re, subprocess, sys, shutil, collections
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STRAT = {'A': 'Blitz', 'B': 'Hawk', 'C': 'Thieves', 'R': 'Rush'}
+STRAT = {'A': 'Blitz', 'B': 'Hawk', 'C': 'Thieves', 'R': 'Rush', 'W': 'Skyrush'}
 
 def seeds_of(spec):
     out = []

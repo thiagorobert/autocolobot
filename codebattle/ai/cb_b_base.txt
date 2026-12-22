@@ -52,6 +52,7 @@ extern void object::CB_B_Base()
   est[1] = -1000;
   est[2] = EcoCellLead();
   est[3] = 0;                                    // (12-22, round 5) cb_eco.txt: when we first saw a thief
+  est[4] = 0;                                    // ... and which of its two points the builder runs to under a flyer
   float tlog = abstime() + 30;
   while (true)
   {
@@ -72,7 +73,7 @@ extern void object::CB_B_Base()
     {
       int gcat = WheeledShooter;
       if (researched(ResearchTracked)) gcat = TrackedShooter;
-      int g = ecGuard(gcat, HkGuardProg(), home, fo, est, "CBB");
+      int g = ecGuard(gcat, HkGuardProg(), HkFlyerProg(), home, fo, est, "CBB");
       if (g == 2) made = made + 1;
       if (g != 0) continue;
     }
@@ -105,6 +106,7 @@ extern void object::CB_B_Base()
     }
     if (EcoOn() == 1)                            // (12-22) shared cb_eco.txt: one job per pass, no waiting at a machine
     {
+      if (ecAirAlarm()) { cat = WingedShooter; prog = HkFlyerProg(); }   // (12-22, round 5) the enemy flies: a flyer first
       if (ecProduce(cat, prog, home, fo, est, "CBB") == 1) made = made + 1;
       continue;
     }
@@ -346,7 +348,7 @@ int object::hkBuild(int cat, point slot, point home)
     if (drop() != 0) continue;
     move(-1);
     // (12-22, round 5) build() stands for 13 s: not with a thief on its way (cb_eco.txt's guard uses the Titanium)
-    if (EcoOn() == 1) { if (ecThief(home) != null and !ecArmedOurs() and hkMine(BotFactory) != null) { grab(); return 0; } }
+    if (EcoOn() == 1) { if (ecGuardWants(home)) { grab(); return 0; } }
     int err = build(cat);
     if (err == 0)
     {

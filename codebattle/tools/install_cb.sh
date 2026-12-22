@@ -14,7 +14,7 @@
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
 #   [DRIVE=0|1] [ECO=0|1] [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [HEIST=0|1] [THTARGET=1|2]
-#   install_cb.sh <stock|quick>-<A1|B1|CA|AC|CB|BC|RA|AR|RB|BR|RC|CR>
+#   install_cb.sh <stock|quick>-<A1|B1|CA|AC|CB|BC|RA|AR|RB|BR|RC|CR|WA|AW|WB|BW|WC|CW|RW|WR>
 #   (A1/B1 = Blitz vs Hawk with Blitz / Hawk as team 1; 12-12: XY = team 1 strategy X vs team 2 strategy Y, C = Thieves)
 #   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's;
 #    IPF: the scripts' instructions-per-step factor, unset = cb_ipf.txt's default; AIM: burst-rise aim mode, unset = cb_aim.txt's;
@@ -25,7 +25,7 @@
 #           grabber's own cell first, 2 = loose cells and the PowerPlant's cell only), unset = the file's)
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-VARIANT=${1:?variant: <stock|quick>-<A1|B1|CA|AC|CB|BC|RA|AR|RB|BR|RC|CR>}
+VARIANT=${1:?variant: <stock|quick>-<A1|B1|CA|AC|CB|BC|RA|AR|RB|BR|RC|CR|WA|AW|WB|BW|WC|CW|RW|WR>}
 RT=${RT:-/workspace/autocolobot-runtime}
 SAVEDIR=${CB_SAVEDIR:-$RT/codebattle/save}
 [ -f "$HERE/saves/$VARIANT/data.sav" ] || { echo "no save $HERE/saves/$VARIANT/data.sav" >&2; exit 1; }
@@ -93,12 +93,17 @@ for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
     cat "$HERE/ai/shared/cb_eco.txt" >> "$SAVEDIR/ai/$f"
   fi
 done
-# (12-22, round 5) GUARD=0: the builders have no answer to a thief (EcoGuard()); THTAIL=0: the thief of round 3
+# (12-22, round 5) GUARD=0: the builders have no answer to a thief (EcoGuard()); THTAIL=0: the thief of round 3;
+# AIR=0: nor to a flyer rush (EcoAir()); THLURK=<m>: the thief's shortest waiting distance (ThLurkD())
 GUARD=${GUARD:-}; THTAIL=${THTAIL:-}
 case "$GUARD" in ''|0|1) ;; *) echo "GUARD must be 0 or 1" >&2; exit 1;; esac
 case "$THTAIL" in ''|0|1) ;; *) echo "THTAIL must be 0 or 1" >&2; exit 1;; esac
 if [ -n "$GUARD" ]; then for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
   sed -i "s/^int EcoGuard() { return [01]; }/int EcoGuard() { return $GUARD; }/" "$SAVEDIR/ai/$f"; done; fi
+AIR=${AIR:-}
+case "$AIR" in ''|0|1) ;; *) echo "AIR must be 0 or 1" >&2; exit 1;; esac
+if [ -n "$AIR" ]; then for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+  sed -i "s/^int EcoAir() { return [01]; }/int EcoAir() { return $AIR; }/" "$SAVEDIR/ai/$f"; done; fi
 [ -n "${THLURK:-}" ] && sed -i "s/^float ThLurkD() { return [0-9.]*; }/float ThLurkD() { return $THLURK; }/" "$SAVEDIR/ai/cb_c_base.txt"
 [ -n "$THTAIL" ] && sed -i "s/^int ThTail() { return [01]; }/int ThTail() { return $THTAIL; }/" "$SAVEDIR/ai/cb_c_base.txt"
 # shared first-order delay (12-11, brief-09 §4): both bases (the rule) and the referee (CBSTART fodelay=); FODELAY=0 = off
@@ -131,11 +136,27 @@ sed -e 's/"CBA unit /"CBC unit /g' -e 's/CBUNIT side=A /CBUNIT side=C /' -e 's/C
 sed -e 's/"CBA /"CBR /g' -e 's/, "CBA")/, "CBR")/g' -e 's/side=A strategy=blitz/side=R strategy=rush/' -e 's/CB_A_Base/CB_R_Base/' \
   -e 's/cb_a_shooter\.txt/cb_r_shooter.txt/g' -e 's/^int BzRush() { return 0; }/int BzRush() { return 1; }/' \
   "$SAVEDIR/ai/cb_a_base.txt" > "$SAVEDIR/ai/cb_r_base.txt"
-[ "${RUSHOWN:-0}" = 1 ] && sed -i "s/^int BzRushOwn() { return 0; }/int BzRushOwn() { return 1; }/" "$SAVEDIR/ai/cb_r_base.txt"
-[ -n "${RUSHCAT:-}" ] && sed -i "s/^int BzRushCat() { return TrackedShooter; }/int BzRushCat() { return $RUSHCAT; }/" "$SAVEDIR/ai/cb_r_base.txt"
+# RUSHOWN=1: on a start without a loose cell Rush's builder gives the unit its own cell (default 0: the unit cannot
+# leave the factory past the builder, cb_a_base.txt); RUSHCAT=<category> = R's first unit (default TrackedShooter)
+RUSHOWN=${RUSHOWN:-0}
+case "$RUSHOWN" in 0|1) ;; *) echo "RUSHOWN must be 0 or 1" >&2; exit 1;; esac
+sed -i "s/^int BzRushOwn() { return 0; }/int BzRushOwn() { return $RUSHOWN; }/" "$SAVEDIR/ai/cb_r_base.txt"
 sed -e 's/"CBA unit /"CBR unit /g' -e 's/CBUNIT side=A /CBUNIT side=R /' -e 's/CB_A_Shooter/CB_R_Shooter/' \
   -e 's/^float BzGrabberW() { return 3.0; }/float BzGrabberW() { return 12.0; }/' \
   "$SAVEDIR/ai/cb_a_shooter.txt" > "$SAVEDIR/ai/cb_r_shooter.txt"
+sed -e 's/"CBB flyer /"CBR flyer /g' -e 's/CBUNIT side=B /CBUNIT side=R /' -e 's/CB_B_Flyer/CB_R_Flyer/' \
+  -e 's/^int HkFlRush() { return 0; }/int HkFlRush() { return 1; }/' \
+  "$SAVEDIR/ai/cb_b_flyer.txt" > "$SAVEDIR/ai/cb_r_flyer.txt"
+# (12-22, round 5) the team "Skyrush" (side letter W) = Rush whose first unit is a WingedShooter (cb_w_flyer.txt)
+sed -e 's/"CBR /"CBW /g' -e 's/, "CBR")/, "CBW")/g' -e 's/side=R strategy=rush/side=W strategy=skyrush/' -e 's/CB_R_Base/CB_W_Base/' \
+  -e 's/cb_r_shooter\.txt/cb_w_shooter.txt/g' -e 's/cb_r_flyer\.txt/cb_w_flyer.txt/g' \
+  -e 's/^int BzRushCat() { return TrackedShooter; }/int BzRushCat() { return WingedShooter; }/' \
+  "$SAVEDIR/ai/cb_r_base.txt" > "$SAVEDIR/ai/cb_w_base.txt"
+sed -e 's/"CBR unit /"CBW unit /g' -e 's/CBUNIT side=R /CBUNIT side=W /' -e 's/CB_R_Shooter/CB_W_Shooter/' \
+  "$SAVEDIR/ai/cb_r_shooter.txt" > "$SAVEDIR/ai/cb_w_shooter.txt"
+sed -e 's/"CBR flyer /"CBW flyer /g' -e 's/CBUNIT side=R /CBUNIT side=W /' -e 's/CB_R_Flyer/CB_W_Flyer/' \
+  "$SAVEDIR/ai/cb_r_flyer.txt" > "$SAVEDIR/ai/cb_w_flyer.txt"
+[ -n "${RUSHCAT:-}" ] && sed -i "s/^int BzRushCat() { return TrackedShooter; }/int BzRushCat() { return $RUSHCAT; }/" "$SAVEDIR/ai/cb_r_base.txt"
 cp -r "$HERE/level/levels/battles/chapter001/level004/." "$LV/"
 # wreck decay (12-09, engine scene line "WreckDecay delay=<game-s>"): WRECK=<s> overrides the scene's value,
 # WRECK=0 = stock (wrecks of destroyed bots stay for good); unset = whatever scene.txt says

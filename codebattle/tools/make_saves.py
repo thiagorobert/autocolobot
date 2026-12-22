@@ -62,7 +62,7 @@ def fmt(v):
     return ('%.2f' % v).rstrip('0').rstrip('.')
 
 
-PROG = {'A': 'cb_a_base.txt', 'B': 'cb_b_base.txt', 'C': 'cb_c_base.txt', 'R': 'cb_r_base.txt'}
+PROG = {'A': 'cb_a_base.txt', 'B': 'cb_b_base.txt', 'C': 'cb_c_base.txt', 'R': 'cb_r_base.txt', 'W': 'cb_w_base.txt'}
 
 
 def team_objects(team, side, start, ids):
@@ -116,7 +116,8 @@ def make(start, sides):
 
 
 for start in ('stock', 'quick'):
-    for sides in ('A1', 'B1', 'CA', 'AC', 'CB', 'BC', 'RA', 'AR', 'RB', 'BR', 'RC', 'CR'):
+    for sides in ('A1', 'B1', 'CA', 'AC', 'CB', 'BC', 'RA', 'AR', 'RB', 'BR', 'RC', 'CR',
+                  'WA', 'AW', 'WB', 'BW', 'WC', 'CW', 'RW', 'WR'):
         print(make(start, sides))
 # sanity: ground heights used
 for x, y in ((0, -40), (0, 40), (0, -57.5), (0, 57.5), (-17, -55), (17, 52)):
