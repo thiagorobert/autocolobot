@@ -101,7 +101,7 @@ checks, default 0.25; slower so that the followed unit lives through them).
 Since 12-22 (round 5, Hawk opens with a flyer and Blitz answers with one) seed 1001 is another game again: the two
 flyers meet at ~122 game-s and both fall by 128, the ground units meet at 218-222, and Blue wins by KO at 254.4 game-s
 (referee `t=249.3`). Run it with `--start 118 --fight 122 --slow 0.08 --expect-winner 1 --expect-seconds 254.4
---state-at 200` (the flyers' duel), or `--start 215 --fight 219.5` without `--state-at` (the ground fight: the game
+--state-at 200` (the flyers' duel), or `--start 212 --fight 216` without `--state-at` (the ground fight: the game
 ends 35 s later, so the play-to-the-end part starts after any useful `--state-at`).
 Since round 7 add `--expect-referee 249.3`: the end check then asks for the referee's own time exactly (the same in
 every run of a game) and for the page's clock within 0.5 s of `--expect-seconds` (it is read at the frame that shows
@@ -112,7 +112,7 @@ Since round 8 (12-22, the builders' shared programs; codebattle/README.md 4r) se
 the ground fight: the flyers meet at ~122 game-s as before, the ground units meet at 218 and now both fall, and after
 a second round Blue wins by KO at 389.7 game-s (referee `t=384.6`). Run it with `--start 118 --fight 122 --slow 0.08
 --expect-winner 1 --expect-seconds 389.7 --expect-referee 384.6 --state-at 200` (the flyers' duel) or with
-`--start 215 --fight 219.5` and no `--state-at` (the ground fight). The state at 200 s is a new reference (the
+`--start 212 --fight 216` and no `--state-at` (the ground fight; at 219.5 the two units are 0.8 s from falling and Firefox's run followed one of them to its end: a script error, not a failed check). The state at 200 s is a new reference (the
 builders drive a few centimetres differently from 67 s on): compare the plain, Chrome and Firefox runs with each other.
 `--no-reload` skips the reload; `--query stay=0` checks the old quit at the result. `--state-at T` writes every object's position and
 shield at game time T to `state.json`; the `--plain` run (no camera, no input) must give the same file (`cmp`).
