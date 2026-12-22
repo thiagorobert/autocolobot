@@ -5048,7 +5048,10 @@ void CEngine::DrawBackground()
     m_device->SetRenderMode(RENDER_MODE_INTERFACE);
 
     // Autocolobot look 2: the look's own sky (gradient, sun, clouds; fs_post_sky.glsl) instead of the level's image
-    if (LookGet("look", 0.0f) > 1.5f && LookGet("sky", 1.0f) > 0.5f && LookGet("post", 0.0f) > 0.5f)
+    // (2026-12-21: look 1, and look 2 without post-processing, get its plain form: a gradient and a flat sea, so the
+    // free camera can climb over the rim on every quality rung; before, the level's image and cloud layer were drawn
+    // there, which from above are a disc of cloud in a void)
+    if (LookGet("look", 0.0f) > 0.5f && LookGet("sky", 1.0f) > 0.5f)
     {
         Math::Vector fwd = Normalize(m_lookatPt - m_eyePt);
         Math::Vector right = CrossProduct(Math::Vector(0.0f, 1.0f, 0.0f), fwd);
@@ -5070,6 +5073,12 @@ void CEngine::DrawBackground()
             sp.fogEnd = m_deepView[m_rankView] * m_clippingDistance;
             sp.hdrMax = m_lookHdr != 0 ? 16.0f : 1.0f;
             sp.dither = m_lookHdr == 1;
+            sp.plain = !(LookGet("look", 0.0f) > 1.5f && LookGet("post", 0.0f) > 0.5f);
+            if (sp.plain)
+            {
+                const Color& fog = m_fogColor[m_rankView];
+                sp.horizon[0] = fog.r; sp.horizon[1] = fog.g; sp.horizon[2] = fog.b;
+            }
             if (m_device->LookSky(sp))
             {
                 m_lookSkyDrawn = true;

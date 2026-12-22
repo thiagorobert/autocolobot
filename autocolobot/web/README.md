@@ -275,9 +275,11 @@ with `?variant=` (only their `data.sav` differs).
   Flying high (2026-12-21): the free / follow camera sees 1300 m (`acweb_deepview`, eased; `?view=<m>`; the director's
   shots see 600 m, and the map is 800 m square), and below the horizon the sky pass paints a sea around the map's rim
   (`fs_post_sky.glsl`: the lakes' colour, haze and fog range). On the slow quality rungs it is bounded: 600 m from
-  rung 3 down and without a GPU (1300 m from a corner at the ceiling = 1290 draw calls instead of 830), and under 72 m
-  and 30 m inside the rim where the stock sky is drawn (look 1 or no post-processing: rungs 5-7, no GPU), which from
-  above is a disc of cloud in a void.
+  rung 3 down and without a GPU (1300 m from a corner at the ceiling = 1290 draw calls instead of 830). The ceiling is
+  220 m on every rung since 2026-12-21: look 1 and a page without post-processing (rungs 5-7, no GPU) get the sky
+  pass's plain form (a gradient from the level's fog colour at the horizon, the sun, a flat sea; no clouds, no noise:
+  no cost measured in the 6x-throttled phone window) where the level's image and cloud layer were drawn, which from
+  above are a disc of cloud in a void. Only with `lk=sky:0` or `look=0` it stays under 72 m and 30 m inside the rim.
   **Follow a unit** (2026-12-21): a click or a tap on a bot or a building (also with the automatic camera), **N** (the
   unit nearest the middle of the view; again: the next bot, **B** the previous one; Blue first, by id) or the pad's X
   (then LB / RB, d-pad left / right). The camera glides onto an orbit around the unit and stays on it: look input

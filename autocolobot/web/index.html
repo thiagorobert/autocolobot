@@ -1279,8 +1279,10 @@
       // How high it flies, metres. Where the stock sky is drawn (the simpler look, or no post-processing: rungs 5-7
       // and no GPU) it stays under the map's rim (77 m) and the stock cloud layer (87 m): from above, that sky is a
       // flat disc of cloud in a void, and nothing lies beyond the rim.
-      ceiling: function () { return acweb.look < 2 || acweb.post < 1 ? 72 : 220; },
-      edge: function () { return acweb.look < 2 || acweb.post < 1 ? 30 : 6; },      // not onto the rim either
+      // (2026-12-21: those rungs now get the look's plain sky and its sea, fs_post_sky.glsl, so the ceiling is the
+      // same on every rung; only with the look's sky off, lk=sky:0, or the stock shading, look=0, it stays low)
+      ceiling: function () { return acweb.look < 1 || lkNum('sky', 1) < 0.5 ? 72 : 220; },
+      edge: function () { return acweb.look < 1 || lkNum('sky', 1) < 0.5 ? 30 : 6; },      // not onto the rim either
       viewDist: function () { return params.has('view') ? num('view', 1300, 300, 2000) : (low || acweb.rung >= 3 ? 600 : 1300); },
       onMode: function (m) {
         camBtn.textContent = m === 'free' ? 'Camera: free' : m === 'follow' ? 'Camera: follow' : 'Camera: auto';

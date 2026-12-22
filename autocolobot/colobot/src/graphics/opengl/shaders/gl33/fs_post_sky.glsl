@@ -13,6 +13,7 @@ uniform vec4 uni_Fwd;       // camera forward
 uniform vec4 uni_Sun;       // xyz = direction to the sun, w = time (s)
 uniform vec4 uni_Eye;       // xyz = the eye (world units), w = the water level (below -1e5: the level has no water)
 uniform vec4 uni_Fog;       // x, y = the scene's fog range (world units)
+uniform vec4 uni_Mode;      // x = 1: the plain sky (look 1, or no post-processing); yzw = its horizon colour (the level's fog)
 
 in vec2 v_uv;
 out vec4 out_FragColor;
@@ -68,6 +69,33 @@ void main()
     float s = max(dot(d, sun), 0.0f);
     c += vec3(1.0f, 0.82f, 0.58f) * (0.22f * pow(s, 6.0f) + 0.5f * pow(s, 48.0f));
 
+    if (uni_Mode.x > 0.5f)
+    {
+        // The plain sky (2026-12-21): where the ground's haze is the level's fog colour, the horizon is that colour;
+        // a deeper blue overhead, the sun's glow, and below the horizon a flat sea that fades into the same haze.
+        // No clouds and no noise: a few operations per pixel, for the slowest rungs and a software renderer.
+        hor = uni_Mode.yzw;
+        zen = hor * vec3(0.22f, 0.42f, 0.90f);
+        // (no slope at the horizon: seen from high up, the sea below it has faded to the same colour, and a
+        // gradient that starts steeply there shows as a line across the sky)
+        float k = clamp(h * 2.2f, 0.0f, 1.0f);
+        c = mix(hor, zen, 0.9f * k * k * (3.0f - 2.0f * k));
+        c += vec3(1.0f, 0.82f, 0.58f) * (0.20f * s * s * s * s + 0.9f * smoothstep(0.9975f, 0.9997f, s));
+        if (h <= 0.0f)
+        {
+            c = hor;
+            if (uni_Eye.w > -1.0e5f && uni_Eye.y > uni_Eye.w + 2.0f)
+            {
+                float dist = (uni_Eye.y - uni_Eye.w) / max(-h, 1.0e-4f);
+                float fres = 1.0f + h;
+                fres *= fres; fres *= fres;
+                vec3 sea = mix(vec3(0.10f, 0.38f, 0.50f), hor, fres * 0.6f);
+                c = mix(sea, hor, clamp((dist - uni_Fog.x) / max(uni_Fog.y - uni_Fog.x, 1.0f), 0.0f, 1.0f));
+            }
+        }
+        out_FragColor = vec4(min(c, vec3(max(uni_Fog.z, 1.0f))), 1.0f);
+        return;
+    }
     if (h > 0.0f)
     {
         // Clouds on a plane above; nearer the horizon it is seen at a slant, smaller and hazier.

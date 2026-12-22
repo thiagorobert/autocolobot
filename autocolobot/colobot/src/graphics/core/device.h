@@ -550,6 +550,10 @@ public:
         float eye[3] = {}, water = -1.0e9f, fogStart = 0.0f, fogEnd = 1.0f;
         float hdrMax = 1.0f;       //!< the brightest value the target holds (1 = RGBA8)
         bool dither = false;       //!< the target is R11F_G11F_B10F: noise against banding
+        //! Look 1 and where there is no post-processing (the slow rungs, no GPU): the plain sky: a gradient from
+        //! the level's fog colour at the horizon, the sun's glow, a flat sea; no clouds, no noise
+        bool plain = false;
+        float horizon[3] = { 0.78f, 0.80f, 0.90f };
     };
     virtual bool LookSky(const LookSkyParams& params)
     {
