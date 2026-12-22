@@ -197,7 +197,8 @@
   /* The game under a finger (body.touch: play mode on a phone, or ?touch=1). The page's bar is gone (every line above
      the picture is height the game loses): three small buttons in the top right corner stand in for it, the third
      opens the bar's content as a panel. */
-  body.touch #bar, body.touch #note, body.touch #sndHint, body.touch #fsExit { display: none; }
+  body.touch #bar, body.touch #note, body.touch #sndHint, body.touch #fsExit, body.touch #stage:fullscreen #fsExit { display: none; }
+  body.touch #stage { overflow: hidden; }
   #tbar { position: absolute; right: 6px; top: 6px; z-index: 8; display: none; gap: 6px; }
   body.touch #tbar { display: flex; }
   #tbar button, #kbdBar button, #tmenu button, #tmenu a, #turn button { font: 15px/1 sans-serif; color: #fff; background: #000a; border: 1px solid #fff5;
@@ -218,8 +219,8 @@
   #kbd { position: absolute; left: 0; top: 0; width: 2px; height: 20px; padding: 0; border: 0; margin: 0; opacity: 0; resize: none;
          font: 16px monospace; background: transparent; color: transparent; caret-color: transparent; outline: none; z-index: -1; }
   /* The keys a phone's keyboard hides or lacks, in a row on top of it while it is open */
-  #kbdBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: none; gap: 3px; padding: 3px; background: #111d;
-            overflow-x: auto; white-space: nowrap; }
+  #kbdBar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; display: none; gap: 3px; padding: 3px; background: #111d;
+            overflow-x: auto; white-space: nowrap; box-sizing: border-box; height: 40px; }
   #kbdBar.shown { display: flex; }
   #kbdBar button { flex: 1 0 auto; min-width: 34px; height: 34px; padding: 0 6px; font: 16px/1 monospace; }
   /* A phone held upright: the game's own interface is laid out for a wide screen */
@@ -304,8 +305,8 @@
     <button id="turnFs">Play sideways, fullscreen</button>
     <button id="turnSkip" class="minor">Stay upright</button>
   </div>
+  <div id="kbdBar"></div>
 </div>
-<div id="kbdBar"></div>
 <div id="log" class="hidden"></div>
 <script src="acsound.js"></script><!-- ACWEB_SOUND_JS: the build gives it a content-hashed name -->
 <script src="accam.js"></script><!-- ACWEB_CAM_JS: the duel's free camera; hashed name, dropped from the other pages -->
@@ -634,8 +635,7 @@
     const SENT = '\u00a0\u00a0';              // the field is never empty: a Backspace always has something to delete
     let shadow = SENT, composing = false, offTimer = 0;
     const fakeKb = num('kbh', 0, 0, 2000);    // ?kbh=<px>: pretend a keyboard that high is open (tests on a desktop)
-    const vk = navigator.virtualKeyboard;
-    if (vk) try { vk.overlaysContent = true; } catch (e) { /* not allowed here */ }
+    const vk = navigator.virtualKeyboard;      // (secure pages only; used to show the keyboard again, not for its place)
     function kbdReset() {
       shadow = SENT;
       if (kbd.value !== SENT) kbd.value = SENT;
@@ -746,28 +746,33 @@
       kbdBar.appendChild(b);
     }
     // Where the keyboard's top edge is, in CSS px from the top of the window (the window's height when there is none)
+    const kbMargin = num('kbm', 24, 0, 80);
     function kbTop() {
       if (fakeKb) return T.kbd ? innerHeight - fakeKb : innerHeight;
-      if (vk && vk.boundingRect && vk.boundingRect.height > 0) return vk.boundingRect.y || innerHeight - vk.boundingRect.height;
-      const vv = window.visualViewport;
-      return vv ? Math.min(innerHeight, vv.offsetTop + vv.height) : innerHeight;
+      const vv = window.visualViewport;      // (an open keyboard makes the visible part of the page smaller: Android and iOS)
+      if (!vv) return innerHeight;
+      let top = Math.min(innerHeight, vv.offsetTop + vv.height);
+      // Chrome for Android in fullscreen says the keyboard is lower than it is, by the height of the status bar it has
+      // hidden (Moto edge 2022, Chrome 159: 24 CSS px). ?kbm= is that margin.
+      if (document.fullscreenElement && top < innerHeight - 60) top -= kbMargin;
+      return top;
     }
-    // The picture moves up so the line with the caret stays above the keyboard and its row of keys
+    // The picture (the canvas alone: the row of keys and the page's buttons stay) moves up so the line with the caret
+    // stays above the keyboard and its row of keys
     function follow() {
       let pan = 0;
       const top = kbTop();
-      kbdBar.style.bottom = Math.max(0, innerHeight - top) + 'px';
+      kbdBar.style.bottom = Math.max(0, Math.round(stage.getBoundingClientRect().bottom - top)) + 'px';
       if (T.kbd && ready() && Module._acweb_caret(3)) {
         const r = rect(), h = r.height, y0 = r.top + T.pan;                       // the canvas's top without the pan
         const caret = y0 + (1 - Module._acweb_caret(1)) * h, line = Module._acweb_caret(2) * h;
         pan = Math.max(0, Math.min(h - 60, Math.round(caret + 0.4 * line - (top - 42))));     // 42: the row of keys and a little air
       }
       T.kbTop = top;
-      if (pan !== T.pan) { T.pan = pan; stage.style.transform = pan ? 'translateY(' + (-pan) + 'px)' : ''; }
+      if (pan !== T.pan) { T.pan = pan; canvas.style.transform = pan ? 'translateY(' + (-pan) + 'px)' : ''; }
     }
     setInterval(follow, 150);
-    if (vk) vk.addEventListener('geometrychange', follow);
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', follow);
+    if (window.visualViewport) for (const type of ['resize', 'scroll']) window.visualViewport.addEventListener(type, follow);
 
     // ---- 3. size
     const askedScale = num('uiscale', 0, 0, 2.5);
@@ -1060,7 +1065,7 @@
       fsBtn.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
       acweb.fullscreen = !!document.fullscreenElement;
       canvas.focus();
-      if (mode === 'play') fullscreenKeys(acweb.fullscreen);
+      if (mode === 'play' && !touchUi) fullscreenKeys(acweb.fullscreen);      // (under a finger: no keys to tell of)
     });
   }
   canvas.addEventListener('mousedown', function () { if (!touchUi) canvas.focus(); });
