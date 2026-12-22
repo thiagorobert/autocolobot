@@ -504,6 +504,12 @@ with `?variant=` (only their `data.sav` differs).
     place, and its edge is drawn where that crosses a half, moved by noise: the tiles' one motif of teeth up every
     slope is gone. A steep face is then the same rock inside the grass and outside it. With `snow` and `grassmap`
     both on, the far ground's 6-tap blur (`edges`) is not read any more.
+    `grassedge` (round 9; 0 = as before), two leftovers of `grassmap`: (1) a steep face inside the grass is drawn
+    as rock, and that rock took part of its tone from the tile, which is green there: a pale green wash on the
+    rock beside the grass. The tile's green is now replaced by the sheet's mean rock inside the grass too (the
+    grass's colour never came from the tile). (2) The noise that moves the grass's line was strong enough away
+    from it to cross the half on its own: small rock holes in the grass near the camera. It now fades faster away
+    from the line and its metre-size layer is weaker. No texture read added.
     `horizon` (look 5; 0 = as before): from high up the sea beyond the rim faded into the land's fog, white from
     the fog's end out: a band a hand wide under the horizon from 220 m, a wall of fog. With the eye above 60 m over
     the water (all of it from 180 m) the sea drifts to a hazy blue with distance instead, never all the way, and

@@ -101,7 +101,7 @@ uniform vec4 uni_LookQ3;    // x = the bump's height in parts (knob bumpw; see L
 // (look 6, 2026-12-21) x = the water's own depth per pixel (knob waterz), y = the shore's foam as a line (knob shore)
 uniform vec4 uni_LookQ4;    // z = the scorch mark as burnt ground (knob scorch)
 uniform sampler2D uni_LookMap;
-uniform vec4 uni_LookMapP;  // x = 1 / the map's side (0 = no map), y = its normals are used (knob nmap), z = its grass (knob grassmap)
+uniform vec4 uni_LookMapP;  // x = 1 / the map's side (0 = no map), y = its normals are used (knob nmap), z = its grass (knob grassmap), w = the grass's edge without specks (knob grassedge)
 
 // The full game (2026-12-22): where look 2's own sky is not drawn (any level but the code battle's map; CEngine::
 // AcLookFit) the light's colours are the level's. x = 1: in use, y = how much haze the level's air has (0 = none: the
@@ -464,10 +464,24 @@ void main()
                 float cg = gmap.b * inMap;
                 float cgn = cg + ((macro - 0.5f) * 1.2f + (clump - 0.5f) * 1.5f + fray * 1.3f + (fine - 0.5f) * 0.6f) * cg * (1.0f - cg) * 2.6f;
                 float cgw = max(0.03f, fwidth(cgn) * 0.7f);
+                if (uni_LookMapP.w > 0.5f)
+                {
+                    // (2026-12-22, knob grassedge) The noise was strong enough, far from the line, to cross the half
+                    // on its own: specks of grass on the rock beside it and small rock holes in the grass near the
+                    // camera; from a distance the specks, smaller than a pixel, were a pale green wash over the rock.
+                    // The noise now fades faster away from the line (its weight squared), the metre-size layer is
+                    // weaker, and the line is never drawn wider than a fifth of the coverage.
+                    float cw = cg * (1.0f - cg) * 4.0f;
+                    cgn = cg + ((macro - 0.5f) * 1.2f + (clump - 0.5f) * 1.5f + fray * 1.3f + (fine - 0.5f) * 0.25f) * cw * cw * 0.65f;
+                    cgw = clamp(fwidth(cgn) * 0.7f, 0.03f, 0.20f);
+                }
                 float grassP = smoothstep(0.5f - cgw, 0.5f + cgw, cgn);
                 // (the sheet's mean rock where the tile is green, half-green fringes included)
                 // (and wherever the map has grass near: the tiles' borders there carry green and dark fringes)
-                albedo = mix(albedo, vec3(0.485f, 0.389f, 0.300f), max(smoothstep(-0.05f, 0.03f, greenT), smoothstep(0.0f, 0.06f, cg)) * (1.0f - grassP));
+                // (knob grassedge: inside the grass too. A steep face there is drawn as rock by the rock rule, and that
+                // rock took a third of its tone from the tile, which is green there: a pale green wash on the rock
+                // beside the grass. The grass's own colour does not come from the tile.)
+                albedo = mix(albedo, vec3(0.485f, 0.389f, 0.300f), max(smoothstep(-0.05f, 0.03f, greenT), smoothstep(0.0f, 0.06f, cg)) * (uni_LookMapP.w > 0.5f ? 1.0f : 1.0f - grassP));
                 lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
                 grassK = grassP;
             }

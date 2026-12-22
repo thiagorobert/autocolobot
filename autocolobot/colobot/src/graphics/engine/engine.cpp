@@ -3476,7 +3476,7 @@ void CEngine::Draw3DScene()
         // the ground's map (CTerrain::AcCreateGroundMap): x = 1 / the map's side (0 = none), y = its normals (knob
         // nmap), z = its grass (knob grassmap)
         const float inv = m_terrain->AcGroundMapInv();
-        m_device->SetLookParam("uni_LookMapP", lookFit.ground ? std::fabs(inv) : 0.0f, LookGet("nmap", 1.0f), inv > 0.0f ? LookGet("grassmap", 1.0f) : 0.0f, 0.0f);
+        m_device->SetLookParam("uni_LookMapP", lookFit.ground ? std::fabs(inv) : 0.0f, LookGet("nmap", 1.0f), inv > 0.0f ? LookGet("grassmap", 1.0f) : 0.0f, LookGet("grassedge", 1.0f));
     }
     m_device->SetLookParam("uni_LookQ4", LookGet("waterz", 1.0f), LookGet("shore", 1.0f), LookGet("scorch", 1.0f), 0.0f);
     m_device->SetLookParam("uni_LookQ2", lookFit.water ? LookGet("qwater", 1.0f) : 0.0f, m_terrain->AcRimHalf(), LookGet("fill", 1.0f), LookGet("snow", 1.0f));
