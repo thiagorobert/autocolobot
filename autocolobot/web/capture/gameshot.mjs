@@ -12,6 +12,10 @@
 //   --keys    keys pressed (one per --at time, in order) after each picture: to walk through panels
 //   --clicks  clicks made after each picture, one per --at time: x:y in fractions of the canvas (0.5:0.33), "-" = none
 //   --eval    a script evaluated in the page after the level has loaded (async function body; `page` is not there)
+//   --water   put the camera on the level's water (lava on Volcano and Crystalium): N views (default 2), each from
+//             the shore over the largest stretches of it, pinned (acweb_camera). Pictures <scene>-water<k>-<at>.png;
+//             shots.json gets the level of the water and the views. A level without water in reach: one line, no picture.
+//   --cam     one pinned view instead: ex,ey,ez,lx,ly,lz in metres (eye, look-at; y is up)
 // Out: <out>/<tag->scene-<at>.png, <out>/<tag->shots.json (acweb per scene: look, rung, size, fps reading, errors)
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -23,6 +27,7 @@ const args = {};
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (!a.startsWith('--')) { console.error('unexpected argument ' + a); process.exit(2); }
+  if (a === '--water' && !/^\d+$/.test(process.argv[i + 1] || '')) { args.water = '2'; continue; }
   args[a.slice(2)] = process.argv[++i];
 }
 if (!args.site || !args.out || !args.playwright) { console.error('usage: gameshot.mjs --site <dir> --out <dir> --playwright <dir> [options]'); process.exit(2); }
@@ -74,6 +79,30 @@ const ctxOpts = mobile
       userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' }
   : { viewport: { width: resW, height: resH + 60 }, deviceScaleFactor: 1 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// --water: where the level's water is. acweb_ground(x, z) is the higher of the ground and the water, so over water
+// it reads one value, the lowest on the map, at many points. Views: a point of open water (as far from land as it
+// gets, one per region of the map), looked at from the nearest land, the eye 6 m over the ground and 30 m back.
+const WATER_VIEWS = `(function (want) {
+  const g = Module._acweb_ground, half = Module._acweb_bounds() - 8, step = Math.max(4, half / 60), pts = [];
+  let lo = Infinity;
+  for (let x = -half; x <= half; x += step) for (let z = -half; z <= half; z += step) { const h = g(x, z); pts.push([x, z, h]); if (h < lo) lo = h; }
+  const wet = pts.filter(function (p) { return p[2] < lo + 0.02; }), dry = pts.filter(function (p) { return p[2] > lo + 0.5; });
+  if (wet.length < 12 || !dry.length) return { level: lo, wet: wet.length, of: pts.length, views: [] };
+  const near = function (p, list) { let b = null, bd = Infinity; for (const q of list) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; b = q; } } return [b, bd]; };
+  // open water within reach of land: 12 to 45 m from the shore, the farther the better
+  const cand = wet.map(function (p) { const n = near(p, dry); return { p: p, land: n[0], d: n[1] }; }).filter(function (c) { return c.d >= 12 && c.d <= 45; })
+    .sort(function (a, b) { return b.d - a.d; });
+  const views = [];
+  for (const c of cand) {
+    if (views.length >= want) break;
+    if (views.some(function (v) { return Math.hypot(v.look[0] - c.p[0], v.look[2] - c.p[1]) < half / 3; })) continue;
+    const dx = c.land[0] - c.p[0], dz = c.land[1] - c.p[1], l = Math.hypot(dx, dz) || 1;
+    const ex = c.p[0] + dx / l * (c.d + 18), ez = c.p[1] + dz / l * (c.d + 18);
+    views.push({ eye: [ex, Math.max(g(ex, ez), c.land[2]) + 6, ez], look: [c.p[0], lo, c.p[1]], shore: Math.round(c.d) });
+  }
+  return { level: lo, wet: wet.length, of: pts.length, views: views };
+})`;
+const pinCam = (v) => 'Module._acweb_camera(1, ' + v.eye.concat(v.look).join(', ') + ')';
 const results = {};
 let failed = 0;
 for (const scene of scenes) {
@@ -90,8 +119,21 @@ for (const scene of scenes) {
     else await page.waitForFunction('window.acweb && acweb.levelLoaded && !document.getElementById("loading").classList.contains("shown")', null, { timeout: tmo });
     if (args.eval) await page.evaluate('(async function () {' + fs.readFileSync(args.eval, 'utf8') + '})()');
     const t0 = Date.now();
+    let water = null, views = [];
+    if (args.water && scene !== 'menu') {
+      water = await page.evaluate(WATER_VIEWS + '(' + Number(args.water) + ')');
+      views = water.views;
+      if (!views.length) console.log('gameshot: ' + scene + ': no water in reach of land (lowest ' + water.level.toFixed(1) + ' m at ' + water.wet + ' of ' + water.of + ' points)');
+    }
+    if (args.cam) views = [{ eye: args.cam.split(',').map(Number).slice(0, 3), look: args.cam.split(',').map(Number).slice(3, 6) }];
     for (let i = 0; i < ats.length; i++) {
       await sleep(Math.max(0, ats[i] * 1000 - (Date.now() - t0)));
+      for (let k = 0; k < views.length; k++) {
+        await page.evaluate(pinCam(views[k]));
+        await sleep(700);
+        await page.screenshot({ path: path.join(out, tag + scene + (args.cam ? '-cam-' : '-water' + (k + 1) + '-') + ats[i] + '.png') });
+      }
+      if (views.length) continue;
       await page.screenshot({ path: path.join(out, tag + scene + '-' + ats[i] + '.png') });
       if (keys[i] && keys[i] !== '-') await page.keyboard.press(keys[i]);
       if (clicks[i] && clicks[i] !== '-') {
@@ -103,6 +145,7 @@ for (const scene of scenes) {
     }
     results[scene] = await page.evaluate(`(function () { const a = window.acweb; return { state: a.state, look: a.look, post: a.post, rung: a.rung, preset: a.preset, size: a.size,
       auto: a.auto, levelLoads: a.levelLoads, autoQuality: a.autoQuality, stats: (document.getElementById('stats') || {}).textContent || '' }; })()`);
+    if (water) results[scene].water = water;
   } catch (e) {
     failed++;
     results[scene] = { error: String(e).slice(0, 300) };

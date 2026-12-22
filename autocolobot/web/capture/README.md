@@ -120,3 +120,22 @@ frame rate, the frames over 33 / 50 / 100 ms, whether the slow frames were the p
 ladder's steps; with `bench=1` in the address it waits for the benchmark and writes its table (`bench.txt`,
 `phonelab.json`). It opens one tab of its own, never looks at the phone's other tabs, closes its tab at the end, and
 reads heat and battery before and after. The LAN must serve the build (the phone cannot reach 127.0.0.1).
+
+## The full game: `gameshot.mjs`
+
+Pictures of the game page (`build.sh play`) per level, started with `?scene=<level>`; options in the file's header.
+`--water [N]` (round 7) puts the camera on the level's water, which is lava on Volcano and Crystalium: it reads the
+map through `acweb_ground` (the lowest value, where many points share it, is the water's level), takes the points of
+open water 12-45 m from land and pins up to N views from the shore (`acweb_camera`). Use `--at 40` or later: a
+mission starts with the ship's landing, during which the ground is not drawn. `--cam ex,ey,ez,lx,ly,lz` pins one
+view by hand.
+
+```
+node gameshot.mjs --site $BUILD_DIR/play --out <dir> --playwright <dir> \
+     --scenes missions601,missions602,missions604,missions401,missions403 --water 2 --at 40 [--query 'look=0&post=0']
+```
+
+Checked with it on 2026-12-22 (stock renderer against look 2 with HDR, 1080p): the lava of Volcano 6-1, 6-2, 6-4 and
+Crystalium 4-1, 4-3 has no black squares and is not blown out (no pixel at 255 in a 600x300 crop of 6-4; mean colour
+215/85/15 against stock's 156/83/24: hotter and redder, its cell pattern kept). Mission 6-6 fails by itself within
+40 s under both renderers, so it has no picture.
