@@ -761,35 +761,62 @@ int object::thGetTitanium(point home)
 {
   thCharge(0.25);
   if (thCarrying(Titanium)) return 1;
-  if (load != null) drop();                      // holding something else: put it down here
+  // (12-22, round 7) ore in the claw (a drop at the Converter that failed, or cb_eco's pass was carrying it): it
+  // goes on to the Converter below. It was put down "here", which in front of the Converter is where the next
+  // grab() finds it again instead of the Titanium.
+  bool haveOre = thCarrying(TitaniumOre);
+  if (load != null and !haveOre) drop();         // holding something else: put it down here
 
   object conv = thMine(Converter);
-  if (conv != null)
+  float tq = 0;
+  if (!haveOre)
   {
-    object out = thTiAt(conv.position, 3);
-    if (out != null) { if (thTake(out) == 1) return 1; }
-  }
-  object ti = thFreeItem(Titanium, home);
-  if (ti != null) { if (thTake(ti) == 1) return 1; }
-  if (conv == null) return 0;                    // no Converter: only loose Titanium counts
+    if (conv != null)
+    {
+      object out = thTiAt(conv.position, 3);
+      if (out != null) { if (thTake(out) == 1) return 1; }
+    }
+    object ti = thFreeItem(Titanium, home);
+    if (ti != null) { if (thTake(ti) == 1) return 1; }
+    if (conv == null) return 0;                  // no Converter: only loose Titanium counts
 
-  // ore from our Derrick (one every ~20 s)
-  object ore = null;
-  float tq = abstime() + 40;
-  while (ore == null and abstime() < tq)
-  {
-    ore = thFreeItem(TitaniumOre, home);
-    if (ore == null) { thFleeHome(home); wait(1); }
+    // ore from our Derrick (one every ~20 s)
+    object ore = null;
+    tq = abstime() + 40;
+    while (ore == null and abstime() < tq)
+    {
+      ore = thFreeItem(TitaniumOre, home);
+      if (ore == null) { thFleeHome(home); wait(1); }
+    }
+    if (ore == null) return 0;
+    if (thTake(ore) == 0) return 0;
   }
-  if (ore == null) return 0;
-  if (thTake(ore) == 0) return 0;
 
   conv = thMine(Converter);
-  if (conv == null) return 0;
+  if (conv == null) { if (load != null) drop(); return 0; }
   point cp = conv.position;
   drGoto(cp);
-  drop();
-  move(-2.5);
+  // (12-22, round 7) the Converter takes no ore while it works or while its Titanium still lies in it (drop() =
+  // 106). That happens when cb_eco's pass loaded it just before this chain ran (the stock start: Converter loaded
+  // at 187 s, the PowerStation's Titanium wanted at 199 s). The ore stayed in the claw, grab() could not take the
+  // Titanium, and the builder went to and fro with it until its cell was flat (60 of 60 stock games lost).
+  // Now the ore goes down beside the Converter's front (cb_eco's staging place) and the Titanium is taken.
+  if (drop() != 0 and load != null)
+  {
+    move(-2.5);
+    point sp = ecFront(conv, 1.5);
+    float sx = -sin(conv.orientation);
+    float sy = cos(conv.orientation);
+    float side = 7;
+    if ((home.x - sp.x) * sx + (home.y - sp.y) * sy < 0) side = -7;
+    sp.x = sp.x + side * sx;
+    sp.y = sp.y + side * sy;
+    drGoto(sp);
+    drop();
+    move(-2);
+    message("CBC team=" + team + " converter full: ore put aside t=" + round(abstime() * 10) / 10);
+  }
+  else move(-2.5);
   object t = null;
   tq = abstime() + 35;
   while (t == null and abstime() < tq)

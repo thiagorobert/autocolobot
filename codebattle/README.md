@@ -901,6 +901,28 @@ flat (open). Rush and Skyrush have no loose cell there and play Blitz's opening:
 **Replays.** 80 quick games (Hawk's four pairings) played 5 at a time and again 8 at a time: the same referee line in
 all 80. Seed 1001 quick-A1 is now Blue (Blitz) by KO, referee `t=249.3` (was 514.7).
 
+### 4q. Round 7 (12-22): the Thieves' builder no longer carries one ore to and fro on the stock start
+
+- **The bug** (`cb_c_base.txt`, `thGetTitanium()`): on the stock start the Thieves lost every game (60 of 60) by KO at
+  303 s without a shot. Their builder's cell is under 0.45 after the PowerPlant (the heist's drive), so the
+  PowerStation comes next, through the old blocking chain. `cb_eco.txt`'s pass had loaded the Converter 12 s before;
+  the chain took the ore staged beside it, and at the Converter `drop()` returned 106: the finished Titanium still lay
+  in it. The ore stayed in the claw, `grab()` could not take the Titanium, the next call put the ore down in front of
+  the Converter, where the next `grab()` took it again. That went on until the cell was flat (~285 s).
+- **The fix**: ore already in the claw goes on to the Converter instead of being put down; when the Converter does
+  not take it, the ore is put down 7 m beside the Converter's front (`cb_eco.txt`'s staging place) and the Titanium is
+  taken. One log line: `CBC team=<n> converter full: ore put aside`.
+- **Stock start, seeds 1001-1005 on both sides, N=10 per pairing:** Thieves vs Blitz 0 → 5, vs Hawk 0 → 5, vs Rush
+  0 → 5. Now the PowerStation is built at 239 s and the first unit ordered at 298 s.
+- **All 15 wins are as south, and none is a fight.** As north the Thieves' builder is shot at ~302 s by a unit powered
+  at 267 s: their first order comes ~115 s after Blitz's (the heist's 29 s, then the PowerStation before the first
+  unit). As south they win by KO at 326 s because the north team's builder stalls: after a `grab()` at the PowerPlant
+  that takes nothing, it takes the Converter's Titanium and drives round the Converter in collision from 271 s until
+  its cell is flat (trace: unit 2001, `stock-CA`, seed 1001). That is in the shared `cb_eco.txt` / `cb_drive.txt`,
+  used by every team, and was left alone here: this round changes the Thieves' games only.
+- Quick start, 20 pairings x seeds 1001-1010: 199 of 200 referee lines as before; `quick-CR` seed 1005 (a Thieves
+  game) ends by `ko-eco` at 524.6 s instead of a wipe at 511.6 s, same winner.
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`
