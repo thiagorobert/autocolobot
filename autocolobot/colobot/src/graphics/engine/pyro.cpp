@@ -116,8 +116,13 @@ bool CPyro::Create(PyroType type, CObject* obj, float force)
     // Autocolobot look 2: a unit or building blowing up is noted for the renderer (flash, shock ring, smoke, scorch
     // mark; CParticle::AcNoteBlast). Nothing is created and no random number is drawn here.
     if (m_size > 10.0f && (type == PT_EXPLOT || type == PT_FRAGT || type == PT_EXPLOO || type == PT_FRAGO || type == PT_EXPLOW || type == PT_FRAGW || type == PT_BURNT))
-        m_particle->AcNoteBlast(m_pos, m_size);
+        m_particle->AcNoteBlast(m_pos, m_size, type == PT_BURNT ? 0 : 1);
     if (type == PT_SHOTT) m_particle->AcNoteHit(m_pos);     // (a shot struck: a flash and a light, render only)
+    // (log only: which deaths a seed has, to pick seeds for looking at them; 2026-12-21)
+    if (type == PT_EXPLOT || type == PT_FRAGT || type == PT_FRAGW || type == PT_EXPLOW || type == PT_BURNT)
+        GetLogger()->Info("ACBLAST t=%.2f pyro=%s otype=%d team=%d size=%.1f at=%.1f,%.1f,%.1f\n", m_main->GetGameTime(),
+                          type == PT_BURNT ? "burn" : type == PT_EXPLOT ? "explo" : type == PT_FRAGT ? "frag" : "water",
+                          static_cast<int>(oType), obj->GetTeam(), m_size, m_pos.x, m_pos.y, m_pos.z);
     m_progress = 0.0f;
     m_speed = 1.0f/20.0f;    m_time = 0.0f;
     m_lastParticle = 0.0f;
@@ -2202,10 +2207,14 @@ void CPyro::BurnTerminate()
          m_burnType == OBJECT_END      )
     {
         m_object->SetType(OBJECT_RUINfactory); // Ruin
+        // Autocolobot look 3 (render only, as in Create): a building that has burnt out goes up as it falls in:
+        // a fireball, pieces thrown out, more smoke (the game only swaps the model for the ruin here)
+        m_particle->AcNoteBlast(m_pos, m_size, 1);
     }
     else
     {
         m_object->SetType(OBJECT_RUINmobilew1); // Wreck (recoverable by Recycler)
+        if (m_size > 10.0f) m_particle->AcNoteBlast(m_pos, m_size * 0.6f, 1);     // (a unit: a smaller one)
     }
     m_object->SetLock(false);
     // Autocolobot (2026-12-09): ACWRECK log line + the scene's optional WreckDecay (stock: wrecks stay).

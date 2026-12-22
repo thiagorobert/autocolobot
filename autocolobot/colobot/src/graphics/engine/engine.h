@@ -588,6 +588,10 @@ enum EngineMouseType
 class CEngine : public CSingleton<CEngine>
 {
 public:
+    //! Autocolobot look: the scene is drawn into a float target (light above white is kept)
+    bool AcHdr() const { return m_lookHdr != 0; }
+
+public:
     CEngine(CApplication* app, CSystemUtils* systemUtils);
     ~CEngine();
 

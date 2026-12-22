@@ -408,9 +408,13 @@ void main()
             {
                 if (uni_LookScorch[i].w <= 0.0f) continue;
                 vec3 d = P - uni_LookScorch[i].xyz;
-                float rr = length(d.xz) / 15.0f + abs(d.y) / 20.0f;
-                float k = uni_LookScorch[i].w * (1.0f - smoothstep(0.35f, 1.0f, rr + (fine - 0.5f) * 0.35f + (clump - 0.5f) * 0.5f));
-                albedo = mix(albedo, vec3(0.045f, 0.040f, 0.036f) * (0.7f + 0.6f * fine), k * 0.88f);
+                // (w = the mark's radius, whole units, + its strength; rays of soot thrown outwards past the burnt disc)
+                float rad = floor(uni_LookScorch[i].w), str = fract(uni_LookScorch[i].w) / 0.98f;
+                float rr = length(d.xz) / rad + abs(d.y) / 20.0f;
+                float rays = TNoise(vec2(atan(d.z, d.x) * 5.0f, float(i) * 7.3f)) * smoothstep(0.2f, 0.7f, rr);
+                float k = str * (1.0f - smoothstep(0.30f, 1.0f, rr + (fine - 0.5f) * 0.35f + (clump - 0.5f) * 0.45f - rays * 0.38f + 0.12f));
+                albedo = mix(albedo, vec3(0.040f, 0.036f, 0.033f) * (0.7f + 0.6f * fine), k * 0.90f);
+                h *= 1.0f - 0.6f * k;
             }
             if (uni_LookQ.y > 0.5f) normal = LBump(P, normal, h, 0.55f);
         }
@@ -749,25 +753,66 @@ void main()
         ring *= 1.0f - hit;
         core = mix(core, exp(-r * r * 20.0f) * 1.1f + exp(-r * 3.2f) * rays * 1.3f, hit);
         float hdr = step(1.5f, LOOK_WHITE);     // HDR: the flash is brighter than white (it blooms and rolls off)
-        vec3 c = vec3(1.0f, 0.80f, 0.52f) * ring * mix(0.40f, 1.0f, lying) * (1.0f + 0.3f * hdr) + vec3(1.0f, 0.93f, 0.80f) * core * fl * fl * (1.0f - lying) * (1.0f + 2.0f * hdr);
+        vec3 c = vec3(1.0f, 0.80f, 0.52f) * ring * mix(0.16f, 1.0f, lying) * (1.0f + 0.3f * hdr) + vec3(1.0f, 0.93f, 0.80f) * core * fl * fl * (1.0f - lying) * (1.0f + 1.3f * hdr);
         c *= 1.0f - smoothstep(0.88f, 1.0f, r);
         if (uni_LookDepthP.x > 0.0f) c *= clamp((LSceneZ() - data.Distance) * mix(0.25f, 1.2f, lying), 0.0f, 1.0f);
         color = vec4(min(c, vec3(LOOK_WHITE)), 1.0f);
     }
     if (uni_Look.x > 1.5f && kind == 6)
     {
-        // Look 2, a puff of smoke after a blast (CParticle::AcDrawSmoke; z = its age + a seed, w = age / life):
-        // billowing noise, dark and glowing from below at first, grey and thin as it rises. Blended by alpha.
+        // Look 3, a blast's sprites (CParticle::AcDrawSmoke; all in one draw call, so what each one is rides on its
+        // vertices: TexCoord1.x = its life 0..1, y = a seed 0..63 (its fraction = how thick) + 64 x the sort:
+        // 0 smoke, 1 steam off the water, 2 the fireball). The colour is already multiplied by the alpha: the
+        // blending adds the fire and lays the smoke over what is behind.
         vec2 q = data.TexCoord0 * 2.0f - 1.0f;
-        float r = length(q), life = uni_Look.w, seed = uni_Look.z;
-        float n = LFbm(q * 1.7f + vec2(seed * 0.13f, -seed * 0.22f));
-        float n2 = LNoise(q * 5.0f + vec2(-seed * 0.3f, seed * 0.17f));
-        float dens = 1.0f - smoothstep(0.40f, 1.0f, r + (n - 0.5f) * 0.9f + (n2 - 0.5f) * 0.25f);
-        float a = dens * smoothstep(0.0f, 0.04f, life) * pow(1.0f - life, 1.4f) * 0.62f;
-        vec3 c = mix(vec3(0.07f, 0.065f, 0.06f), vec3(0.46f, 0.44f, 0.42f), clamp(n * 0.9f + life * 0.6f - q.y * 0.15f, 0.0f, 1.0f));
-        c += vec3(1.0f, 0.45f, 0.12f) * exp(-life * 22.0f) * clamp(0.6f + q.y, 0.0f, 1.0f) * dens;
-        if (uni_LookDepthP.x > 0.0f) a *= clamp((LSceneZ() - data.Distance) * 0.25f, 0.0f, 1.0f);
-        color = vec4(c, a);
+        float r = length(q), life = data.TexCoord1.x;
+        float sort = floor(data.TexCoord1.y / 64.0f + 0.01f), seed = data.TexCoord1.y - sort * 64.0f;
+        float thick = fract(seed);
+        float soft = uni_LookDepthP.x > 0.0f ? clamp((LSceneZ() - data.Distance) * 0.25f, 0.0f, 1.0f) : 1.0f;
+        if (sort > 1.5f)
+        {
+            // the fireball: white-hot and brighter than white at first, a ragged ball that swells, cools through
+            // yellow and orange to red and breaks up into soot
+            float n = TFbm(q * 2.3f + vec2(seed * 0.37f, seed * 0.21f - life * 1.6f));
+            float n2 = TNoise(q * 6.0f + vec2(-seed * 0.3f, seed * 0.17f + life * 3.0f));
+            float d = r + (n - 0.5f) * (0.45f + 0.5f * life) + (n2 - 0.5f) * 0.16f;
+            float body = 1.0f - smoothstep(0.50f, 0.92f, d);
+            float heat = clamp((1.15f - d * 1.1f) * (1.0f - life) * (1.0f - life) * 1.6f + (n - 0.5f) * 0.7f * life, 0.0f, 1.5f);
+            vec3 fire = vec3(1.0f, 0.20f, 0.03f) * smoothstep(0.03f, 0.40f, heat) + vec3(0.6f, 0.45f, 0.06f) * smoothstep(0.30f, 0.80f, heat)
+                      + vec3(0.5f, 0.6f, 0.6f) * smoothstep(0.80f, 1.30f, heat);
+            float hdr = step(1.5f, LOOK_WHITE);
+            fire *= body * (1.0f + 2.2f * hdr * (1.0f - life)) * (1.0f - smoothstep(0.75f, 1.0f, life));
+            float soot = body * smoothstep(0.15f, 0.6f, life) * (1.0f - smoothstep(0.7f, 1.0f, life)) * (1.0f - smoothstep(0.1f, 0.5f, heat)) * 0.75f;
+            color = vec4(min(fire, vec3(LOOK_WHITE)) + vec3(0.05f, 0.045f, 0.04f) * soot, max(soot, 0.004f)) * soft;
+        }
+        else
+        {
+            // a puff of the column: billowing, dark and lit from below by the fire at first, grey and thin as it
+            // rises and spreads. Steam: white and thinner.
+            float n = TFbm(q * 1.7f + vec2(seed * 0.13f, -seed * 0.22f + life * 1.3f));
+            float n2 = TNoise(q * 5.0f + vec2(-seed * 0.3f, seed * 0.17f));
+            float dens = 1.0f - smoothstep(0.38f, 1.0f, r + (n - 0.5f) * 0.9f + (n2 - 0.5f) * 0.25f);
+            float a = dens * smoothstep(0.0f, 0.035f, life) * pow(1.0f - life, 1.5f) * mix(0.80f, 0.42f, sort) * (0.25f + 0.75f * thick / 0.95f);
+            // (lit by the sun from above on the side the light comes from)
+            float lit = clamp(0.55f - q.y * 0.45f + q.x * 0.18f * sign(uni_LookSun.x) + (n - 0.5f) * 0.9f, 0.0f, 1.0f);
+            vec3 c = mix(vec3(0.045f, 0.04f, 0.04f), vec3(0.40f, 0.385f, 0.37f), lit * (0.35f + 0.65f * smoothstep(0.0f, 0.5f, life)));
+            c = mix(c, mix(vec3(0.62f, 0.66f, 0.70f), vec3(1.0f), lit), sort);
+            c += vec3(1.0f, 0.42f, 0.10f) * exp(-life * 16.0f) * clamp(0.5f + q.y, 0.0f, 1.0f) * (1.0f - sort) * 1.2f;
+            a *= soft;
+            color = vec4(c * a, a);
+        }
+    }
+    if (uni_Look.x > 1.5f && kind == 8)
+    {
+        // Look 3, a piece thrown out of a blast (CParticle::AcDrawDebris): charred metal lit by the sun and the sky,
+        // glowing while it is hot (TexCoord1.x = heat 1..0, y = its shade)
+        vec3 n = normalize(data.Normal);
+        if (dot(n, data.ViewDir) < 0.0f) n = -n;
+        float nl = max(dot(n, uni_LookSun.xyz), 0.0f);
+        vec3 c = vec3(0.10f, 0.095f, 0.09f) * data.TexCoord1.y * (0.45f + 0.35f * (n.y * 0.5f + 0.5f) + 1.25f * nl);
+        float heat = data.TexCoord1.x;
+        c += vec3(1.0f, 0.36f, 0.07f) * heat * heat * (LOOK_WHITE > 1.5f ? 3.0f : 1.0f);
+        color = vec4(min(c, vec3(LOOK_WHITE)), 1.0f);
     }
     if (uni_Look.x > 1.5f && kind == 7)
     {

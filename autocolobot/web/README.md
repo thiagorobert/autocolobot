@@ -340,6 +340,14 @@ with `?variant=` (only their `data.sav` differs).
     inside its cell of the 4 x 4 sheet (6 more fetches) and draws the border again where that slope crosses a
     noise laid on the world: snow lies in drifts, grass ends in an irregular line.
     Knobs (`?lk=name:0`): `sky`, `depth`, `ao`, `aoradius`, `dof`, `dofradius`, `fxlights`, `fxsmoke`, `marks`, `edges`.
+    Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
+    unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
+    fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze
+    for as long as it burns) and ~15 s later, burnt out, it goes up (a second fireball, more pieces, the smoke thins
+    over the next ~18 s). Pieces follow arcs worked out once and lie where they land; the scorch mark stays. In the
+    lake: steam and a ring on the water, no fire. Fireball and smoke of all blasts are one draw call (kind 6,
+    colour times alpha), the pieces one (kind 8). `fxsmoke:0` = all of it off, `fxdebris:0` = no pieces.
+    Light added to an HDR scene is added plainly (`AcAddBlend`): the engine's screen blend turns negative above white.
   - `?post=2` (look knob `post`, `gl33post.cpp`, `fs_post_*.glsl`): FXAA, bloom, contrast curve, split toning, vignette,
     dither. 1 = grade + vignette only, 0 = off (the low preset). `?lk=name:value,...` sets the other knobs
     (`graphics/engine/look.h`); `Module.ccall('acweb_look', null, ['string', 'number'], [name, value])` at run time.

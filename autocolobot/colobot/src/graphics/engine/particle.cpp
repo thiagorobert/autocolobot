@@ -47,6 +47,7 @@
 
 #include "sound/sound.h"
 
+#include <algorithm>
 #include <cstring>
 
 
@@ -3941,6 +3942,17 @@ int CParticle::AcLights(const Math::Vector& eye, float pos[][4], float col[][3],
     }
     // a shot striking home lights what is around it for an instant
     float now = CRobotMain::GetInstancePointer()->GetGameTime();
+    // ... and a fresh fireball, for a second, a wide warm light
+    for (int j = 0; j < AC_BLASTS && n < max; j++)
+    {
+        float age = now - m_acBlasts[j].time;
+        if (age < 0.0f || age >= 1.1f || m_acBlasts[j].wet || m_acBlasts[j].size <= 0.0f) continue;
+        float power = (m_acBlasts[j].kind == 1 ? 2.8f : 1.8f) * (1.0f - age / 1.1f) * (1.0f - age / 1.1f);
+        pos[n][0] = m_acBlasts[j].pos.x; pos[n][1] = m_acBlasts[j].pos.y + 6.0f; pos[n][2] = m_acBlasts[j].pos.z;
+        pos[n][3] = Math::Min(150.0f, m_acBlasts[j].size * 3.2f);
+        col[n][0] = power; col[n][1] = 0.62f * power; col[n][2] = 0.28f * power;
+        n++;
+    }
     for (int j = 0; j < 8 && n < max; j++)
     {
         float age = now - m_acHits[j].time;
@@ -3962,6 +3974,14 @@ Math::Vector AcTeamLight(int team)
     Math::Vector v(c.r * 0.80f + 0.20f, c.g * 0.80f + 0.20f + 0.32f * c.b * (1.0f - c.r), c.b * 0.80f + 0.20f);
     return v;
 }
+}
+
+// Light added to the scene. The engine's "black is transparent" blending is a screen (dst x (1 - src) + src): right
+// for values up to white, but with HDR both sides go above 1 and the product turns negative (a fireball under a
+// flash came out cyan). Under HDR these effects are added plainly.
+void CParticle::AcAddBlend()
+{
+    if (m_engine->AcHdr()) m_device->SetBlendFunc(BLEND_ONE, BLEND_ONE);
 }
 
 void CParticle::AcDrawShotExtras(int i)
@@ -4075,6 +4095,7 @@ void CParticle::AcDrawMarks()
     if (count == 0) return;
 
     m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+    AcAddBlend();
     m_device->SetBlendFunc(BLEND_SRC_ALPHA, BLEND_INV_SRC_ALPHA);
     m_device->SetRenderState(RENDER_STATE_DEPTH_TEST, false);     // the box's far faces too: the shader places the ring
     Math::Matrix identity;
@@ -4132,6 +4153,7 @@ void CParticle::AcDrawHits()
         if (!drawn)
         {
             m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+        AcAddBlend();
             Math::Matrix identity;
             identity.LoadIdentity();
             m_device->SetTransform(TRANSFORM_WORLD, identity);
@@ -4160,10 +4182,10 @@ void CParticle::AcDrawSparks()
     Math::Vector eye = m_engine->GetEyePt();
     Math::Vector col = Normalize(Math::Vector(1.0f, 0.50f, 0.14f));
     int count = 0;
-    for (int j = 0; j < 6; j++)
+    for (int j = 0; j < AC_BLASTS; j++)
     {
         float age = now - m_acBlasts[j].time;
-        if (age < 0.02f || age >= LIFE) continue;
+        if (age < 0.02f || age >= LIFE || m_acBlasts[j].wet) continue;
         Math::Vector base = m_acBlasts[j].pos + Math::Vector(0.0f, 2.0f, 0.0f);
         if (m_water != nullptr && base.y < m_water->GetLevel()) continue;       // (no sparks out of the lake)
         float scale = Math::Min(1.6f, Math::Max(0.7f, m_acBlasts[j].size / 22.0f));
@@ -4198,6 +4220,7 @@ void CParticle::AcDrawSparks()
     }
     if (count == 0) return;
     m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+    AcAddBlend();
     Math::Matrix identity;
     identity.LoadIdentity();
     m_device->SetTransform(TRANSFORM_WORLD, identity);
@@ -4208,23 +4231,73 @@ void CParticle::AcDrawSparks()
     m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
 }
 
-void CParticle::AcNoteBlast(const Math::Vector& pos, float size)
+namespace
+{
+// a fixed number in 0..1 from three others (the effects' variety: no random stream is read)
+float AcHash(float a, float b, float c)
+{
+    float v = sinf(a * 12.9898f + b * 78.233f + c * 37.719f) * 43758.5453f;
+    return v - floorf(v);
+}
+// the breeze the smoke leans with: the level's wind when it has one, else a light one from the south-west
+Math::Vector AcBreeze(CTerrain* terrain)
+{
+    Math::Vector w = terrain != nullptr ? terrain->GetWind() : Math::Vector();
+    w.y = 0.0f;
+    if (w.Length() < 0.5f) return Math::Vector(2.3f, 0.0f, 1.1f);
+    return w * (Math::Min(w.Length(), 4.0f) / w.Length());
+}
+}
+
+void CParticle::AcNoteBlast(const Math::Vector& pos, float size, int kind)
 {
     float now = CRobotMain::GetInstancePointer()->GetGameTime();
     int slot = 0;
-    for (int j = 0; j < 6; j++)
+    for (int j = 0; j < AC_BLASTS; j++)
     {
-        if (now - m_acBlasts[j].time < 3.0f && Math::Distance(m_acBlasts[j].pos, pos) < 3.0f) return;   // the same wreck
-        if (m_acBlasts[j].time < m_acBlasts[slot].time) slot = j;
+        if (now - m_acBlasts[j].time < 3.0f && now >= m_acBlasts[j].time && Math::Distance(m_acBlasts[j].pos, pos) < 3.0f) return;   // the same wreck
+        if (m_acBlasts[j].time < m_acBlasts[slot].time || m_acBlasts[j].time > now) slot = j;
     }
-    m_acBlasts[slot].pos = pos;
-    m_acBlasts[slot].size = size;
-    m_acBlasts[slot].time = now;
+    AcBlastMark& b = m_acBlasts[slot];
+    b.pos = pos;
+    b.size = size;
+    b.time = now;
+    b.kind = kind;
+    b.wet = m_water != nullptr && m_water->GetLevel() > 0.01f && pos.y < m_water->GetLevel() - 1.0f;
+
+    // the pieces it throws: each one's arc is followed here, once, to where it meets the ground (heights are read,
+    // nothing is created). A wreck that burns throws a few small ones; one that blows apart, many.
+    const float G = 48.0f;
+    float scale = Math::Min(2.2f, Math::Max(0.8f, size / 27.0f));
+    int count = b.wet ? 0 : (kind == 1 ? AC_DEBRIS : (size > 50.0f ? 9 : 6));
+    for (int k = 0; k < AC_DEBRIS; k++)
+    {
+        AcDebris& d = m_acDebris[slot][k];
+        d.dim = 0.0f;
+        if (k >= count) continue;
+        float h1 = AcHash(k, slot, now), h2 = AcHash(k + 31.0f, now, slot), h3 = AcHash(now, k + 57.0f, slot);
+        float az = (k + h1) * (2.0f * Math::PI / count), el = 0.55f + 0.75f * h2;
+        float v = (13.0f + 22.0f * h3) * (kind == 1 ? 1.15f : 0.8f) * sqrtf(scale);
+        d.vel = Math::Vector(cosf(az) * cosf(el) * v, sinf(el) * v, sinf(az) * cosf(el) * v);
+        d.dim = (0.55f + 0.75f * h1 * h1) * scale * (kind == 1 ? 1.25f : 1.0f);
+        Math::Vector base = pos + Math::Vector(0.0f, 2.0f, 0.0f), at = base;
+        d.landT = 0.0f;
+        for (float t = 0.05f; t < 6.0f; t += 0.05f)
+        {
+            at = base + d.vel * t + Math::Vector(0.0f, -0.5f * G * t * t, 0.0f);
+            float gy = m_terrain != nullptr ? m_terrain->GetFloorLevel(at, true) : pos.y;
+            if (at.y <= gy + d.dim * 0.3f) { at.y = gy + d.dim * 0.3f; d.landT = t; break; }
+        }
+        d.land = at;
+        if (d.landT == 0.0f || (m_water != nullptr && m_water->GetLevel() > 0.01f && at.y < m_water->GetLevel())) d.landT = -1.0f;
+    }
 }
 
 void CParticle::AcDrawBlast(const Math::Vector& pos, float blastSize, float progress)
 {
     if (progress > 0.7f) return;
+    // (under the water's surface: no flash, only the ring on the water over it)
+    bool wet = m_water != nullptr && m_water->GetLevel() > 0.01f && pos.y < m_water->GetLevel() - 1.0f;
     Math::Vector eye = m_engine->GetEyePt();
     Math::Vector at = pos + Math::Vector(0.0f, 1.0f, 0.0f);
     Math::Vector fwd = at - eye;
@@ -4239,6 +4312,7 @@ void CParticle::AcDrawBlast(const Math::Vector& pos, float blastSize, float prog
     at -= fwd * 2.0f;      // a little towards the eye, in front of the wreck
 
     m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+    AcAddBlend();
     Math::Matrix identity;
     identity.LoadIdentity();
     m_device->SetTransform(TRANSFORM_WORLD, identity);
@@ -4246,12 +4320,15 @@ void CParticle::AcDrawBlast(const Math::Vector& pos, float blastSize, float prog
     m_device->SetLookParam("uni_Look", look, 5.0f, 0.0f, progress);
     Math::Vector n(0.0f, 0.0f, -1.0f);
     Vertex vertex[4];
-    vertex[0] = Vertex(at - x + y, n, Math::Point(0.0f, 0.0f));
-    vertex[1] = Vertex(at + x + y, n, Math::Point(1.0f, 0.0f));
-    vertex[2] = Vertex(at - x - y, n, Math::Point(0.0f, 1.0f));
-    vertex[3] = Vertex(at + x - y, n, Math::Point(1.0f, 1.0f));
-    m_device->DrawPrimitive(PRIMITIVE_TRIANGLE_STRIP, vertex, 4, Color(1.0f, 1.0f, 1.0f, 1.0f));
-    m_engine->AddStatisticTriangle(2);
+    if (!wet)
+    {
+        vertex[0] = Vertex(at - x + y, n, Math::Point(0.0f, 0.0f));
+        vertex[1] = Vertex(at + x + y, n, Math::Point(1.0f, 0.0f));
+        vertex[2] = Vertex(at - x - y, n, Math::Point(0.0f, 1.0f));
+        vertex[3] = Vertex(at + x - y, n, Math::Point(1.0f, 1.0f));
+        m_device->DrawPrimitive(PRIMITIVE_TRIANGLE_STRIP, vertex, 4, Color(1.0f, 1.0f, 1.0f, 1.0f));
+        m_engine->AddStatisticTriangle(2);
+    }
 
     // the shock ring again, lying on the ground (or on the water over it): it races outwards over the terrain
     // instead of being cut where the camera-facing disc meets it (uni_Look.z = 1: the ring alone)
@@ -4278,80 +4355,204 @@ void CParticle::AcDrawBlast(const Math::Vector& pos, float blastSize, float prog
 
 int CParticle::AcScorches(float out[][4], int max) const
 {
+    // the newest marks on dry ground; they stay (a mark goes when its slot is used again). w = its radius, whole
+    // units, + its strength (under 1)
     float now = CRobotMain::GetInstancePointer()->GetGameTime();
     int n = 0;
-    for (int j = 0; j < 6 && n < max; j++)
+    bool used[AC_BLASTS] = { false };
+    while (n < max)
     {
-        float age = now - m_acBlasts[j].time;
-        if (age < 0.0f || age > 60.0f) continue;
-        out[n][0] = m_acBlasts[j].pos.x;
-        out[n][1] = m_acBlasts[j].pos.y;
-        out[n][2] = m_acBlasts[j].pos.z;
-        out[n][3] = Math::Min(1.0f, age / 0.4f) * Math::Min(1.0f, (60.0f - age) / 15.0f);
+        int best = -1;
+        for (int j = 0; j < AC_BLASTS; j++)
+        {
+            float age = now - m_acBlasts[j].time;
+            if (used[j] || age < 0.0f || m_acBlasts[j].wet || m_acBlasts[j].size <= 0.0f) continue;
+            // (one mark per place: a wreck that burnt and then went up left two notes)
+            bool same = false;
+            for (int i = 0; i < AC_BLASTS; i++) if (used[i] && Math::Distance(m_acBlasts[i].pos, m_acBlasts[j].pos) < 5.0f) same = true;
+            if (same) { used[j] = true; continue; }
+            if (best < 0 || m_acBlasts[j].time > m_acBlasts[best].time) best = j;
+        }
+        if (best < 0) break;
+        used[best] = true;
+        const AcBlastMark& b = m_acBlasts[best];
+        float age = now - b.time;
+        out[n][0] = b.pos.x;
+        out[n][1] = m_terrain != nullptr ? m_terrain->GetFloorLevel(b.pos, true) : b.pos.y;     // (a building's middle is well above its ground)
+        out[n][2] = b.pos.z;
+        float radius = floorf(Math::Min(30.0f, Math::Max(15.0f, b.size * 0.55f)));
+        // (a burning wreck chars the ground as it burns; a blast at once)
+        out[n][3] = radius + 0.98f * Math::Min(1.0f, b.kind == 1 ? age / 0.3f : 0.35f + age / 9.0f);
         n++;
     }
     return n;
 }
 
-void CParticle::AcDrawSmoke()
+void CParticle::AcDrawDebris()
 {
-    const float LIFE = 8.0f;
+    const float G = 48.0f;
+    static VertexTex2 vertex[AC_BLASTS * AC_DEBRIS * 12];
+    // a shard: four corners, four faces
+    static const float CORNER[4][3] = { { -1.0f, -0.35f, -0.7f }, { 1.1f, -0.35f, -0.5f }, { 0.0f, -0.35f, 1.0f }, { 0.1f, 0.75f, 0.0f } };
+    static const int FACE[4][3] = { { 0, 2, 1 }, { 0, 1, 3 }, { 1, 2, 3 }, { 2, 0, 3 } };
     float now = CRobotMain::GetInstancePointer()->GetGameTime();
-    float look = LookGet("look", 0.0f);
-    Math::Vector eye = m_engine->GetEyePt();
-    bool drawn = false;
-    // the smoke first (it is behind the flash), then each fresh blast's flash and shock ring
-    for (int j = 0; j < 6; j++)
+    int count = 0;
+    for (int j = 0; j < AC_BLASTS; j++)
     {
         float age = now - m_acBlasts[j].time;
-        if (age < 0.12f || age > LIFE) continue;
-        // three puffs per blast, each a little later, higher and wider than the last
-        for (int k = 0; k < 3; k++)
+        if (age < 0.03f || m_acBlasts[j].size <= 0.0f) continue;
+        Math::Vector base = m_acBlasts[j].pos + Math::Vector(0.0f, 2.0f, 0.0f);
+        for (int k = 0; k < AC_DEBRIS; k++)
         {
-            float a = age - 0.25f * k;
-            if (a <= 0.0f) continue;
-            float size = m_acBlasts[j].size * (0.17f + 0.075f * a + 0.04f * k);
-            Math::Vector at = m_acBlasts[j].pos + Math::Vector(0.5f * a + 0.6f * k, 2.5f + (2.6f - 0.4f * k) * a - 0.10f * a * a, 0.25f * a - 0.5f * k);
-            Math::Vector fwd = at - eye;
-            if (fwd.Length() < 1.0f) continue;
-            fwd = Normalize(fwd);
+            const AcDebris& d = m_acDebris[j][k];
+            if (d.dim <= 0.0f) continue;
+            if (d.landT < 0.0f && age > 6.0f) continue;
+            float t = d.landT > 0.0f ? Math::Min(age, d.landT) : age;
+            Math::Vector at = (d.landT > 0.0f && age >= d.landT) ? d.land : base + d.vel * t + Math::Vector(0.0f, -0.5f * G * t * t, 0.0f);
+            if (d.landT < 0.0f && m_water != nullptr && at.y < m_water->GetLevel()) continue;
+            // it tumbles while it flies and lies as it lands
+            float h = AcHash(k + 3.0f, j, m_acBlasts[j].time);
+            float a1 = h * 6.28f + (3.0f + 9.0f * h) * t, a2 = h * 17.0f + (2.0f + 5.0f * (1.0f - h)) * t;
+            float c1 = cosf(a1), s1 = sinf(a1), c2 = cosf(a2), s2 = sinf(a2);
+            Math::Vector p[4];
+            for (int c = 0; c < 4; c++)
+            {
+                float x = CORNER[c][0] * (0.7f + 0.6f * h), y = CORNER[c][1], z = CORNER[c][2] * (1.3f - 0.6f * h);
+                float x1 = x * c1 - z * s1, z1 = x * s1 + z * c1;             // about the vertical
+                float y2 = y * c2 - z1 * s2, z2 = y * s2 + z1 * c2;           // about a level axis
+                p[c] = at + Math::Vector(x1, y2, z2) * d.dim;
+            }
+            // hot out of the blast, dark within a few seconds (x = glow, y = its shade of charred metal)
+            Math::Point heat(Math::Max(0.0f, 1.0f - age / (m_acBlasts[j].kind == 1 ? 3.5f : 2.2f)), 0.6f + 0.8f * h);
+            VertexTex2* q = vertex + count * 12;
+            for (int f = 0; f < 4; f++)
+            {
+                Math::Vector n = CrossProduct(p[FACE[f][1]] - p[FACE[f][0]], p[FACE[f][2]] - p[FACE[f][0]]);
+                if (n.Length() > 0.00001f) n = Normalize(n);
+                for (int c = 0; c < 3; c++) q[f * 3 + c] = VertexTex2(p[FACE[f][c]], n, Math::Point(0.0f, 0.0f), heat);
+            }
+            count++;
+        }
+    }
+    if (count == 0) return;
+    m_engine->SetState(ENG_RSTATE_TTEXTURE_ALPHA | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+    m_device->SetBlendFunc(BLEND_SRC_ALPHA, BLEND_INV_SRC_ALPHA);
+    Math::Matrix identity;
+    identity.LoadIdentity();
+    m_device->SetTransform(TRANSFORM_WORLD, identity);
+    float look = LookGet("look", 0.0f);
+    m_device->SetLookParam("uni_Look", look, 8.0f, 0.0f, 0.0f);
+    m_device->DrawPrimitive(PRIMITIVE_TRIANGLES, vertex, count * 12);
+    m_engine->AddStatisticTriangle(count * 4);
+    m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
+    m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK);
+}
+
+void CParticle::AcDrawSmoke()
+{
+    // Look 3: every blast's fireball and its column of smoke, as camera-facing sprites in ONE draw call (kind 6;
+    // what each sprite is rides on its vertices: texCoord2 = its life 0..1, a seed + 64 x its sort: 0 smoke,
+    // 1 steam, 2 fireball). Far ones first; colour times alpha is worked out in the shader, so fire (added) and
+    // smoke (covering) share the blending.
+    const int PUFFS = 12, MAXQ = AC_BLASTS * (PUFFS + 2);
+    const float PUFF_LIFE = 13.0f;
+    struct Sprite { Math::Vector at; float size, life, code, dist; };
+    static Sprite sprite[MAXQ];
+    static VertexTex2 vertex[MAXQ * 6];
+    float now = CRobotMain::GetInstancePointer()->GetGameTime();
+    float look = LookGet("look", 0.0f);
+    float debrisOn = LookGet("fxdebris", 1.0f);
+    Math::Vector eye = m_engine->GetEyePt();
+    Math::Vector breeze = AcBreeze(m_terrain);
+    int count = 0;
+    for (int j = 0; j < AC_BLASTS; j++)
+    {
+        const AcBlastMark& b = m_acBlasts[j];
+        float age = now - b.time;
+        if (age < 0.0f || b.size <= 0.0f) continue;
+        float scale = Math::Min(2.2f, Math::Max(0.8f, b.size / 27.0f));
+        // a wreck that burns smokes for as long as it burns (~14 s), one blown apart for a few seconds
+        float emit = b.kind == 1 ? 5.0f : 13.0f;
+        if (age > emit + PUFF_LIFE) continue;
+        Math::Vector base = b.pos;
+        if (b.wet) base.y = m_water->GetLevel();
+        // the fireball: one at once; a wreck blown apart gets a second, rising one
+        if (!b.wet)
+        {
+            float life = age / (b.kind == 1 ? 1.25f : 0.8f);
+            if (life < 1.0f)
+            {
+                float grow = 1.0f - expf(-life * 5.0f);
+                Sprite& s = sprite[count++];
+                s.at = base + Math::Vector(0.0f, 2.0f + (b.kind == 1 ? 9.0f : 5.0f) * scale * life, 0.0f);
+                s.size = b.size * (b.kind == 1 ? 0.62f : 0.40f) * (0.30f + 0.70f * grow);
+                s.life = life;
+                s.code = 128.0f + AcHash(j, b.time, 1.0f) * 60.0f;
+            }
+        }
+        for (int k = 0; k < PUFFS; k++)
+        {
+            float a = age - 0.12f - emit * k / PUFFS;
+            if (a <= 0.0f || a >= PUFF_LIFE) continue;
+            float h1 = AcHash(k, j, b.time), h2 = AcHash(j, k + 9.0f, b.time);
+            float rise = (b.wet ? 14.0f : 32.0f) * scale * (1.0f - expf(-a / 6.0f)) + (b.wet ? 0.6f : 1.3f) * a;
+            Sprite& s = sprite[count++];
+            s.at = base + Math::Vector((h1 - 0.5f) * 2.5f * scale, 2.5f + rise, (h2 - 0.5f) * 2.5f * scale)
+                 + breeze * (a * (0.35f + 0.65f * Math::Min(1.0f, rise / 30.0f)));
+            s.size = b.size * (0.15f + 0.036f * a + 0.03f * h1) * (b.wet ? 0.8f : 1.0f);
+            s.life = a / PUFF_LIFE;
+            // (the later puffs of a wreck burning out are thinner: the shader reads that off the seed's fraction)
+            s.code = (b.wet ? 64.0f : 0.0f) + floorf(h2 * 60.0f) + 0.95f * (1.0f - 0.55f * k / PUFFS);
+        }
+    }
+    if (debrisOn > 0.5f) AcDrawDebris();
+    // each fresh blast's flash and shock ring, the sparks, the hits; the fire and the smoke go over them
+    for (int j = 0; j < AC_BLASTS; j++)
+    {
+        float age = now - m_acBlasts[j].time;
+        if (age >= 0.0f && age < 1.4f && m_acBlasts[j].size > 0.0f) AcDrawBlast(m_acBlasts[j].pos, m_acBlasts[j].size, age / 2.0f);
+    }
+    AcDrawSparks();
+    AcDrawHits();
+    if (count > 0)
+    {
+        for (int i = 0; i < count; i++) sprite[i].dist = Math::Distance(sprite[i].at, eye);
+        std::sort(sprite, sprite + count, [](const Sprite& a, const Sprite& b) { return a.dist > b.dist; });
+        int quads = 0;
+        for (int i = 0; i < count; i++)
+        {
+            const Sprite& s = sprite[i];
+            if (s.dist < 1.0f) continue;
+            Math::Vector fwd = (s.at - eye) * (1.0f / s.dist);
             Math::Vector right = CrossProduct(Math::Vector(0.0f, 1.0f, 0.0f), fwd);
             if (right.Length() < 0.001f) continue;
             right = Normalize(right);
             Math::Vector up = CrossProduct(fwd, right);
-            Math::Vector x = right * size, y = up * size;
-            if (!drawn)
-            {
-                m_engine->SetState(ENG_RSTATE_TTEXTURE_ALPHA | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
-                m_device->SetBlendFunc(BLEND_SRC_ALPHA, BLEND_INV_SRC_ALPHA);
-                Math::Matrix identity;
-                identity.LoadIdentity();
-                m_device->SetTransform(TRANSFORM_WORLD, identity);
-                drawn = true;
-            }
-            m_device->SetLookParam("uni_Look", look, 6.0f, a + 7.3f * j + 2.1f * k, a / LIFE);
-            Math::Vector n(0.0f, 0.0f, -1.0f);
-            Vertex vertex[4];
-            vertex[0] = Vertex(at - x + y, n, Math::Point(0.0f, 0.0f));
-            vertex[1] = Vertex(at + x + y, n, Math::Point(1.0f, 0.0f));
-            vertex[2] = Vertex(at - x - y, n, Math::Point(0.0f, 1.0f));
-            vertex[3] = Vertex(at + x - y, n, Math::Point(1.0f, 1.0f));
-            m_device->DrawPrimitive(PRIMITIVE_TRIANGLE_STRIP, vertex, 4, Color(1.0f, 1.0f, 1.0f, 1.0f));
-            m_engine->AddStatisticTriangle(2);
+            Math::Vector x = right * s.size, y = up * s.size, n(0.0f, 0.0f, -1.0f);
+            Math::Point par(s.life, s.code);
+            VertexTex2* q = vertex + quads * 6;
+            q[0] = VertexTex2(s.at - x + y, n, Math::Point(0.0f, 0.0f), par);
+            q[1] = VertexTex2(s.at + x + y, n, Math::Point(1.0f, 0.0f), par);
+            q[2] = VertexTex2(s.at - x - y, n, Math::Point(0.0f, 1.0f), par);
+            q[3] = q[2];
+            q[4] = q[1];
+            q[5] = VertexTex2(s.at + x - y, n, Math::Point(1.0f, 1.0f), par);
+            quads++;
+        }
+        if (quads > 0)
+        {
+            m_engine->SetState(ENG_RSTATE_TTEXTURE_ALPHA | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+            m_device->SetBlendFunc(BLEND_ONE, BLEND_INV_SRC_ALPHA);
+            Math::Matrix identity;
+            identity.LoadIdentity();
+            m_device->SetTransform(TRANSFORM_WORLD, identity);
+            m_device->SetLookParam("uni_Look", look, 6.0f, 0.0f, 0.0f);
+            m_device->DrawPrimitive(PRIMITIVE_TRIANGLES, vertex, quads * 6);
+            m_engine->AddStatisticTriangle(quads * 2);
+            m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
+            m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK);     // the next effect sets its own blending again
         }
     }
-    if (drawn)
-    {
-        m_device->SetLookParam("uni_Look", look, 4.0f, 0.0f, 0.0f);
-        m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK);     // the next effect sets its own blending again
-    }
-    for (int j = 0; j < 6; j++)
-    {
-        float age = now - m_acBlasts[j].time;
-        if (age >= 0.0f && age < 1.4f) AcDrawBlast(m_acBlasts[j].pos, m_acBlasts[j].size, age / 2.0f);
-    }
-    AcDrawSparks();
-    AcDrawHits();
 }
 
 void CParticle::AcDumpState(long long step) const

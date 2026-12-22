@@ -326,8 +326,23 @@ public:
         Math::Vector pos;
         float size = 0.0f;
         float time = -1000.0f;     //!< game time it went off
+        int kind = 0;              //!< 0 = it burns (the wreck stays), 1 = it blows apart
+        bool wet = false;          //!< under the water's surface: steam, no fire, no debris, no scorch mark
     };
-    AcBlastMark m_acBlasts[6];
+    static const int AC_BLASTS = 8, AC_DEBRIS = 12;
+    AcBlastMark m_acBlasts[AC_BLASTS];
+    //! Look 3 (render only), deaths: the pieces thrown out of each blast. Their arcs are worked out once when the
+    //! blast is noted (start, speed, the instant and place they land: terrain heights are only read); after
+    //! landing they lie there until the slot is used again. One draw call for all (fs_normal.glsl kind 8).
+    struct AcDebris
+    {
+        Math::Vector vel, land;
+        float landT = 0.0f;        //!< seconds after the blast; < 0: it falls into water and is gone
+        float dim = 0.0f;
+    };
+    AcDebris m_acDebris[AC_BLASTS][AC_DEBRIS];
+    void        AcDrawDebris();
+    void        AcAddBlend();
     //! Look 2 (render only), hits: where a shot struck a unit or a building in the last instants (CPyro::Create,
     //! PT_SHOTT): a short flash brighter than white and a light on the scene, so a hit lands from any distance
     AcBlastMark m_acHits[8];
@@ -345,7 +360,7 @@ public:
     void        AcDrawBlast(const Math::Vector& pos, float size, float progress);
     //! Autocolobot look 2: a unit or building blows up here (CPyro::Create). Only noted for the renderer: the blast,
     //! the smoke and the scorch mark are drawn from it; no particle is created and the game never reads it.
-    void        AcNoteBlast(const Math::Vector& pos, float size);
+    void        AcNoteBlast(const Math::Vector& pos, float size, int kind = 0);
 
 protected:
     //! Removes a particle of given rank
