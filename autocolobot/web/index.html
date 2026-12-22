@@ -12,13 +12,16 @@
                      variants/<name>.<hash>.json, written over /save before start-up)
     autocam=0|1      aerial follow camera (battle; default 1; engine env COLOBOT_AUTOCAM); duel: its camera director
                      (COLOBOT_AUTOCAM=duel, level/duelcam.cpp), 0 = the referee script's camerafocus()
-    look=0|1|2       the look (COLOBOT_LOOK): 0 = the stock shading (battle and play default), 1 = hemisphere ambient,
+    look=0|1|2       the look (COLOBOT_LOOK): 0 = the stock shading (battle default), 1 = hemisphere ambient,
                      warm key light / cool shadows, highlights and rim light on the bots (duel, low preset), 2 = + procedural
                      terrain and shore, depth-coloured alpha water, physically based bots, its own sky, effect lights,
-                     tracers, ambient occlusion, soft particles, depth of field (duel default; the last three need post >= 1)
-    post=0|1|2       post-processing: 0 off (battle, play and the low preset), 1 grade + vignette, 2 + FXAA and bloom (duel)
+                     tracers, ambient occlusion, soft particles, depth of field (duel and play default; the last three need post >= 1;
+                     play: the engine fits it to the level, see lk=fit; no depth of field)
+    post=0|1|2       post-processing: 0 off (battle and the low preset), 1 grade + vignette, 2 + FXAA and bloom (duel, play)
     lk=name:value,.. look knobs (graphics/engine/look.h): bloom, bloomthreshold, fxaa, contrast, saturation, vignette, splittone;
                      look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke, fxdebris, fill, snow, bumpw, rockedge, grassfade, snowform, nmap, grassmap, groundmap, horizon, waterz, shore, contact, scorch (0 = off);
+                     fit (which levels get look 2's own ground, sky and lake: default by the level's ground, i.e. the code
+                     battle's planet; 1 = every level, 0 = none: the level's own tiles, sky, fog and water under look 2's light);
                      marks (team rings under units and team-coloured shot streaks: 0 = off, 0.5 = fainter rings);
                      edges (far ground: the borders between snow, rock and grass redrawn without the tile's teeth; 0 = off);
                      hdr (0 = RGBA8 scene, 1 = R11F_G11F_B10F, 2 = RGBA16F), exposure, shoulder (the tone curve)
@@ -164,6 +167,13 @@
              background: #000a; color: #fff; font: inherit; cursor: pointer; }
   #sndHint:hover { background: #000d; }
   #sndHint.hidden { display: none; }
+  /* The game: its own interface fills the bottom of the picture (the "Click for sound" button sat on its first
+     buttons): top right, under the fullscreen button's place. */
+  body.play #sndHint { left: auto; bottom: auto; right: 8px; top: 8px; padding: 5px 12px; }
+  body.play #stage:fullscreen #sndHint { top: 40px; }
+  /* A phone: the note names keys a phone does not have, and every line above the picture is height the game loses */
+  body.phone #note.nosave { display: none; }
+  body.phone #bar { padding: 1px 8px; gap: 8px; }
   #log { flex: none; height: 18vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333;
          font: 12px/1.35 monospace; }
   #log.hidden { display: none; }
@@ -248,6 +258,8 @@
     document.title = 'Colobot (autocolobot web build)';
     document.getElementById('title').textContent = 'Colobot';
     document.getElementById('note').classList.remove('hidden');
+    document.getElementById('note').classList.add('nosave');   // (a phone hides it unless it has to say that nothing is saved)
+    document.body.classList.add('play');
     document.getElementById('fs').title = 'Fullscreen (M opens the menu there)';
   }
 
@@ -351,6 +363,7 @@
   const phone = !low && askedQuality !== 'high' && (askedQuality === 'phone' || (params.has('phone') ? params.get('phone') !== '0' : isPhone()));
   acweb.phone = phone;
   acweb.preset = low ? 'low' : phone ? 'phone' : 'high';
+  if (phone) document.body.classList.add('phone');
 
   // The quality ladder, best first. A rung is a full set of settings: scale (render scale per axis), msaa (samples),
   // shadows + shadowres (the shadow map), ao / dof (look 2's ambient occlusion and depth of field), post (2 = FXAA +
@@ -365,10 +378,15 @@
   // anti-aliasing), then the extra full-screen passes (each one is a framebuffer switch, which a phone's tiled GPU
   // pays for), then more pixels, then the look itself. The low preset (no GPU) only has resolution to give: its
   // shader is compiled without look 2 and lights per vertex.
-  const rungBase = low ? { msaa: 1, shadows: 0, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: 0, look: duel ? 1 : 0, fxlights: 1, particles: 0.5, hdr: 0, qterrain: 1 }
-                       : { msaa: 2, shadows: 1, shadowres: duel ? 2048 : 1024, ao: 1, dof: 1, post: duel ? 2 : 0, look: duel ? 2 : 0, fxlights: 1, particles: 1, hdr: !duel ? 0 : phone ? 1 : 2, qterrain: phone ? 2 : 1 };
-  const rung = function (name, scale, over) { return Object.assign({ name: name, scale: scale }, rungBase, over || {}); };
-  const RUNGS = !duel ? [rung('fixed', 1)] : low ? [
+  // The full game (play, 2026-12-22) draws with the same renderer, ladder and phone preset as the duel (gfx). The
+  // engine fits look 2 to each level by itself (CEngine::AcLookFit: its ground, sky and lake only on the code
+  // battle's planet; elsewhere the level's own, under look 2's light). Depth of field stays off in the game: the
+  // player has to see what is far. ?look=0&post=0 = the stock renderer.
+  const gfx = duel || mode === 'play';
+  const rungBase = low ? { msaa: 1, shadows: 0, shadowres: duel ? 2048 : 1024, ao: 1, dof: duel ? 1 : 0, post: 0, look: gfx ? 1 : 0, fxlights: 1, particles: 0.5, hdr: 0, qterrain: 1 }
+                       : { msaa: 2, shadows: 1, shadowres: duel ? 2048 : 1024, ao: 1, dof: duel ? 1 : 0, post: gfx ? 2 : 0, look: gfx ? 2 : 0, fxlights: 1, particles: 1, hdr: !gfx ? 0 : phone ? 1 : 2, qterrain: phone ? 2 : 1 };
+  const rung = function (name, scale, over) { const r = Object.assign({ name: name, scale: scale }, rungBase, over || {}); if (!duel) r.dof = 0; return r; };
+  const RUNGS = !gfx ? [rung('fixed', 1)] : low ? [
     rung('low', 1), rung('low, resolution 75%', 0.75), rung('low, resolution 60%', 0.6), rung('low, resolution 50%', 0.5),
   ] : [
     rung('everything', 1),
@@ -387,7 +405,7 @@
   const pin = { scale: params.has('scale'), msaa: params.has('msaa'), shadows: params.has('shadows'), shadowres: params.has('shadowres'),
                 particles: params.has('particles'), post: params.has('post') || !!lkHas('post'), look: params.has('look'),
                 ao: !!lkHas('ao'), dof: !!lkHas('dof'), fxlights: !!lkHas('fxlights'), hdr: !!lkHas('hdr'), qterrain: !!lkHas('qterrain') };
-  const startRung = params.has('rung') ? Math.round(num('rung', 0, 0, RUNGS.length - 1)) : Math.min(RUNGS.length - 1, phone && duel ? PHONE_RUNG : 0);
+  const startRung = params.has('rung') ? Math.round(num('rung', 0, 0, RUNGS.length - 1)) : Math.min(RUNGS.length - 1, phone && gfx ? PHONE_RUNG : 0);
   acweb.rung = startRung;
   // The settings in use: the start rung's, with the URL's on top.
   const cur = Object.assign({}, RUNGS[startRung]);
@@ -493,6 +511,7 @@
         try { m.FS.unmount('/save'); } catch (e) { /* not mounted */ }
         addLog('saves: browser storage unavailable (' + storage.error + '); playing without saves');
         document.getElementById('noteSave').textContent = 'This browser window blocks storage, so progress isn\'t saved. ';
+        document.getElementById('note').classList.remove('nosave');
       } else {
         storage.state = 'indexeddb';
         m.IDBFS.onAutoPersistStateChanged = function (active) {
@@ -779,6 +798,7 @@
     // ChangePhase). The battle page shows its overlay before start-up instead.
     onLevelLoading: function () {
       if (mode !== 'play') return false;
+      if (acweb.ladderSettle) acweb.ladderSettle(3);
       showLoading('Loading level…', '', true);
       return true;
     },
@@ -790,7 +810,19 @@
       acweb.levelLoaded = true;
       acweb.levelLoads++;
       mark('level');
-      if (!auto) { hideLoading(); if (statsOn) startMeter(); return; }
+      if (!auto) {
+        hideLoading();
+        // the game: the ladder watches from the first level on; what the start rung asks for is put in force (a kept
+        // colobot.ini may say otherwise), unless the URL set it
+        if (acweb.auto || params.has('rung')) {
+          if (acweb.levelLoads === 1 && Module._acweb_setting) {
+            for (const k of ['msaa', 'shadows', 'shadowres', 'particles']) if (!pin[k]) Module.ccall('acweb_setting', null, ['string', 'number'], [k, cur[k]]);
+          }
+          watchFrameTime();
+          if (acweb.ladderSettle) acweb.ladderSettle(2);
+        } else if (statsOn) startMeter();
+        return;
+      }
       const t0 = performance.now();
       let last = t0, n = 0, good = 0;
       (function warm(now) {
@@ -950,7 +982,7 @@
   // A step down that only lowered the resolution and gained under 5 %: pixels are not what is slow (a slow CPU, or
   // a software renderer bound by the scene's geometry): the resolution goes back and stays, the other rungs still apply.
   acweb.autoQuality = [];
-  acweb.auto = duel && !params.has('rung') && !params.has('bench') && params.get('auto') !== '0'
+  acweb.auto = gfx && !params.has('rung') && !params.has('bench') && params.get('auto') !== '0'
     && (askedQuality === 'auto' || askedQuality === 'phone') && (!fixedRes || params.get('auto') === '1');
   let scaleFloor = 0;
   function goToRung(i, why, ms) {
@@ -964,7 +996,7 @@
   }
   function watchFrameTime() {
     startMeter();
-    if (!acweb.auto) return;
+    if (!acweb.auto || acweb.ladderFeed) return;   // (the game: called at every level's load, started once)
     const downMs = low ? 36 : 25, upMs = low ? 26 : 18.5;
     const retryAt = RUNGS.map(function () { return 0; }), left = RUNGS.map(function () { return 0; });
     let settle = 1, slow = 0, fast = 0, check = null, trial = 0, sag = 0, sags = [];
@@ -974,7 +1006,14 @@
     let fed = false;
     acweb.ladderFeed = function (ms, now) { fed = true; reading({ ms: ms, now: now }, true); return acweb.rung; };
     meter.listeners.push(function (r) { if (!fed) reading(r, false); });
+    // the game: a level's load is one long frame and the menus draw in no time. Only a level on screen is measured,
+    // and not the readings around a load or with one long frame in them (a model read from the pack, a save)
+    acweb.ladderSettle = function (n) { settle = Math.max(settle, n); slow = 0; fast = 0; };
     function reading(r, test) {
+      if (!test && !duel) {
+        if (!Module._acweb_playing || !Module._acweb_playing()) { slow = 0; fast = 0; settle = Math.max(settle, 1); return; }
+        if (r.worst > 250 && r.worst > 0.4 * r.ms * r.frames) return;
+      }
       // after the result the ladder goes on only where the battlefield stays (it is still drawn, and flown over)
       if (!test && ((acweb.result && !acweb.stayed) || acweb.frozenAt != null)) { slow = 0; fast = 0; return; }
       if (settle > 0) { settle--; return; }     // the reading after a change has the change itself in it (a resize)

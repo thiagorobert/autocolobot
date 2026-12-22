@@ -3417,19 +3417,60 @@ void CEngine::Draw3DScene()
     // (z = the brightest value the scene target holds: 1 for RGBA8, more for an HDR target; see UseMSAA)
     // (the parts of the look with a knob of their own: fs_normal.glsl uni_LookQ)
     // (qterrain 2 = the ground's noise read from a texture: the phone rungs; 1 where the device cannot make it)
-    float qterrain = LookGet("qterrain", 1.0f);
+    const AcFit lookFit = AcLookFit();
+    float qterrain = lookFit.ground ? LookGet("qterrain", 1.0f) : 0.0f;
     if (qterrain > 1.5f && !(lookLevel > 1.5f && m_device->LookNoise())) qterrain = 1.0f;
+    if (lookLevel > 0.5f)
+    {
+        // The full game (2026-12-22): where look 2's own sky is not drawn, the light takes the level's colours.
+        // uni_LookLvl: x = 1 the level's colours are in use, y = how much haze the level's air has, z = how much
+        // of a mirror a metal may be (little under a black sky). The tints keep the stock brightness: hue only.
+        if (lookFit.sky)
+            m_device->SetLookParam("uni_LookLvl", 0.0f, 0.0f, 0.0f, 0.0f);
+        else
+        {
+            Color zen, hor;
+            AcLookLevelColors(zen, hor);
+            const Color& fog = m_fogColor[m_rankView];
+            auto lum = [](float r, float g, float b) { return 0.299f * r + 0.587f * g + 0.114f * b; };
+            // the horizon: the level's fog colour where it has one (it is what distant ground fades to)
+            const float fogL = lum(fog.r, fog.g, fog.b);
+            float hr = hor.r, hg = hor.g, hb = hor.b;
+            if (fogL > 0.02f) { hr = 0.5f * (hr + fog.r); hg = 0.5f * (hg + fog.g); hb = 0.5f * (hb + fog.b); }
+            const float skyL = lum(0.5f * (zen.r + hr), 0.5f * (zen.g + hg), 0.5f * (zen.b + hb));
+            // hue of a colour, pulled part of the way from white (a black sky gives white: no tint)
+            auto tint = [&](float r, float g, float b, float amount, float gain, float out[3])
+            {
+                const float l = lum(r, g, b);
+                const float k = amount * std::min(l / 0.12f, 1.0f);
+                const float c[3] = { r, g, b };
+                for (int i = 0; i < 3; i++) out[i] = gain * std::min(std::max(1.0f + k * (c[i] / std::max(l, 0.02f) - 1.0f), 0.55f), 1.45f);
+            };
+            float tSky[3], tGnd[3], tShadow[3];
+            tint(0.6f * zen.r + 0.4f * hr, 0.6f * zen.g + 0.4f * hg, 0.6f * zen.b + 0.4f * hb, 0.40f, 1.02f, tSky);
+            tint(0.5f * hr + 0.40f, 0.5f * hg + 0.37f, 0.5f * hb + 0.28f, 0.60f, 0.74f, tGnd);
+            tint(0.6f * zen.r + 0.4f * hr, 0.6f * zen.g + 0.4f * hg, 0.6f * zen.b + 0.4f * hb, 0.30f, 0.88f, tShadow);
+            m_device->SetLookParam("uni_LookLvl", 1.0f, std::min(fogL / 0.15f, 1.0f), std::min(std::max(skyL * 2.5f, 0.30f), 1.0f), 0.0f);
+            m_device->SetLookParam("uni_LookLvlZen", zen.r, zen.g, zen.b, 0.0f);
+            m_device->SetLookParam("uni_LookLvlHor", hr, hg, hb, 0.0f);
+            m_device->SetLookParam("uni_LookLvlFog", fog.r, fog.g, fog.b, 0.0f);
+            m_device->SetLookParam("uni_LookTintSky", tSky[0], tSky[1], tSky[2], 0.0f);
+            m_device->SetLookParam("uni_LookTintGnd", tGnd[0], tGnd[1], tGnd[2], 0.0f);
+            m_device->SetLookParam("uni_LookTintShadow", tShadow[0], tShadow[1], tShadow[2], 0.0f);
+        }
+    }
     m_device->SetLookParam("uni_LookQ", qterrain, LookGet("qbump", 1.0f), LookGet("qshadow", 1.0f), LookGet("qobj", 1.0f));
     m_device->SetLookParam("uni_LookQ3", LookGet("bumpw", 1.0f), LookGet("rockedge", 1.0f), LookGet("grassfade", 1.0f), LookGet("snowform", 0.7f));
     {
         // the ground's map (CTerrain::AcCreateGroundMap): x = 1 / the map's side (0 = none), y = its normals (knob
         // nmap), z = its grass (knob grassmap)
         const float inv = m_terrain->AcGroundMapInv();
-        m_device->SetLookParam("uni_LookMapP", std::fabs(inv), LookGet("nmap", 1.0f), inv > 0.0f ? LookGet("grassmap", 1.0f) : 0.0f, 0.0f);
+        m_device->SetLookParam("uni_LookMapP", lookFit.ground ? std::fabs(inv) : 0.0f, LookGet("nmap", 1.0f), inv > 0.0f ? LookGet("grassmap", 1.0f) : 0.0f, 0.0f);
     }
     m_device->SetLookParam("uni_LookQ4", LookGet("waterz", 1.0f), LookGet("shore", 1.0f), LookGet("scorch", 1.0f), 0.0f);
-    m_device->SetLookParam("uni_LookQ2", LookGet("qwater", 1.0f), m_terrain->AcRimHalf(), LookGet("fill", 1.0f), LookGet("snow", 1.0f));
-    m_device->SetLookParam("uni_LookEnv", m_water->GetLevel(), m_water->GetLevel() > 0.01f ? 1.0f : 0.0f, m_lookHdr != 0 ? 16.0f : 1.0f, m_lookHdr == 1 ? 1.0f : 0.0f);
+    m_device->SetLookParam("uni_LookQ2", lookFit.water ? LookGet("qwater", 1.0f) : 0.0f, m_terrain->AcRimHalf(), LookGet("fill", 1.0f), LookGet("snow", 1.0f));
+    // (the full game: under another planet's water or lava nothing takes the lake's tint and caustics)
+    m_device->SetLookParam("uni_LookEnv", m_water->GetLevel(), m_water->GetLevel() > 0.01f && lookFit.water ? 1.0f : 0.0f, m_lookHdr != 0 ? 16.0f : 1.0f, m_lookHdr == 1 ? 1.0f : 0.0f);
     {
         Math::Vector sun = Normalize(Math::Vector(1.0f, 2.0f, -1.0f));
         m_device->SetLookParam("uni_LookSun", sun.x, sun.y, sun.z, 0.0f);
@@ -3586,7 +3627,19 @@ void CEngine::Draw3DScene()
             // Autocolobot look 2: on the remodelled kit's palette texture (ackit.png, and its team-coloured copies)
             // the shader reads the material from its table (fs_normal.glsl LOOK_KIT): w = 1
             if (lookLevel > 1.5f)
-                m_device->SetLookParam("uni_Look", lookLevel, 2.0f, lookTime, p2.tex1Name.find("objects/ackit.png") != std::string::npos ? 1.0f : 0.0f);
+            {
+                // (the full game, 2026-12-22: w = 2 on what is no machine: people, the aliens, plants, wood. The
+                // guess from the texel read the astronaut's pale suit as bare metal, a mirror of the sky)
+                float w = 0.0f;
+                if (p2.tex1Name.find("objects/ackit.png") != std::string::npos) w = 1.0f;
+                else
+                {
+                    static const char* const ORGANIC[] = { "human", "face0", "kid", "mother", "ant.", "plant", "vegetal", "wood" };
+                    for (const char* o : ORGANIC)
+                        if (p2.tex1Name.find(o) != std::string::npos) { w = 2.0f; break; }
+                }
+                m_device->SetLookParam("uni_Look", lookLevel, 2.0f, lookTime, w);
+            }
 
             for (int l3 = 0; l3 < static_cast<int>( p2.next.size() ); l3++)
             {
@@ -3707,7 +3760,8 @@ void CEngine::Draw3DScene()
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_WATER);
     // Autocolobot look: the water surface is kind 3 (ripples, sky reflection, sun glints; z = the time they move on)
-    m_device->SetLookParam("uni_Look", lookLevel, 3.0f, lookTime, 0.0f);
+    // (the full game: another planet's water or lava is drawn as stock, kind 0)
+    m_device->SetLookParam("uni_Look", lookLevel, lookFit.water ? 3.0f : 0.0f, lookTime, 0.0f);
     m_water->DrawSurf(); // draws water surface
     m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
     CProfiler::StopPerformanceCounter(PCNT_RENDER_WATER);
@@ -4371,6 +4425,10 @@ void CEngine::UseMSAA(bool enable)
                 pp.shoulder = LookGet("shoulder", 0.8f);
                 pp.bloom = full ? LookGet("bloom", 0.55f) : 0.0f;
                 pp.bloomThreshold = LookGet("bloomthreshold", 0.74f);
+                // (the full game: a level's own sky is a picture drawn up to white. Above the look's threshold it
+                // bloomed: Crystalium's and Saari's pale skies went white. There only light above white blooms: on
+                // the HDR target fire, lamps and highlights)
+                if (!AcLookFit().sky && m_drawWorld) pp.bloomThreshold = std::max(pp.bloomThreshold, m_lookHdr != 0 ? 1.0f : 0.88f);
                 pp.fxaa = full && LookGet("fxaa", 1.0f) > 0.5f;
                 pp.contrast = LookGet("contrast", 0.28f);
                 pp.saturation = LookGet("saturation", 1.04f);
@@ -5053,6 +5111,53 @@ void CEngine::DrawShadowSpots()
     m_device->SetRenderState(RENDER_STATE_LIGHTING, true);
 }
 
+CEngine::AcFit CEngine::AcLookFit()
+{
+    AcFit f;
+    f.ground = m_terrain != nullptr && m_terrain->AcLookGround();
+    f.sky = f.ground && m_drawWorld;
+    f.water = f.ground && m_water != nullptr && !m_water->GetLava();
+    return f;
+}
+
+void CEngine::AcLookLevelColors(Color& zen, Color& hor)
+{
+    if (m_backgroundName.empty())
+    {
+        const bool cloud = m_cloud->GetLevel() != 0.0f && m_backgroundCloudUp != m_backgroundCloudDown;
+        zen = cloud ? m_backgroundCloudUp : m_backgroundColorUp;
+        hor = cloud ? m_backgroundCloudDown : m_backgroundColorDown;
+        return;
+    }
+    if (m_acSkyName != m_backgroundName)
+    {
+        // the background image's mean colour, upper and lower half (once per image)
+        m_acSkyName = m_backgroundName;
+        m_acSkyZen = m_acSkyHor = Color(0.0f, 0.0f, 0.0f, 0.0f);
+        CImage img;
+        if (img.Load(m_backgroundName))
+        {
+            const Math::IntPoint size = img.GetSize();
+            float z[3] = { 0.0f, 0.0f, 0.0f }, h[3] = { 0.0f, 0.0f, 0.0f };
+            const int N = 24;
+            for (int y = 0; y < N; y++)
+            {
+                for (int x = 0; x < N; x++)
+                {
+                    const Color c = img.GetPixel(Math::IntPoint((x * 2 + 1) * size.x / (N * 2), (y * 2 + 1) * size.y / (N * 2)));
+                    float* d = y < N / 2 ? z : h;
+                    d[0] += c.r; d[1] += c.g; d[2] += c.b;
+                }
+            }
+            const float k = 1.0f / (N * N / 2);
+            m_acSkyZen = Color(z[0] * k, z[1] * k, z[2] * k, 0.0f);
+            m_acSkyHor = Color(h[0] * k, h[1] * k, h[2] * k, 0.0f);
+        }
+    }
+    zen = m_acSkyZen;
+    hor = m_acSkyHor;
+}
+
 void CEngine::DrawBackground()
 {
     m_device->SetRenderMode(RENDER_MODE_INTERFACE);
@@ -5061,7 +5166,7 @@ void CEngine::DrawBackground()
     // (2026-12-21: look 1, and look 2 without post-processing, get its plain form: a gradient and a flat sea, so the
     // free camera can climb over the rim on every quality rung; before, the level's image and cloud layer were drawn
     // there, which from above are a disc of cloud in a void)
-    if (LookGet("look", 0.0f) > 0.5f && LookGet("sky", 1.0f) > 0.5f)
+    if (LookGet("look", 0.0f) > 0.5f && LookGet("sky", 1.0f) > 0.5f && AcLookFit().sky)
     {
         Math::Vector fwd = Normalize(m_lookatPt - m_eyePt);
         Math::Vector right = CrossProduct(Math::Vector(0.0f, 1.0f, 0.0f), fwd);

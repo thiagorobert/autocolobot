@@ -7290,6 +7290,13 @@ EMSCRIPTEN_KEEPALIVE void acweb_deepview(double metres)
     engine->SetDeepView(deep, 0);
     engine->SetFocus(engine->GetFocus());
 }
+// 1 while a level is on screen and playing (PHASE_SIMUL, not paused): the game page's automatic quality reads frame
+// times only then (the menus draw in no time; a level's load is one long frame).
+EMSCRIPTEN_KEEPALIVE int acweb_playing()
+{
+    CRobotMain* main = CRobotMain::GetInstancePointer();
+    return (main != nullptr && main->GetPhase() == PHASE_SIMUL) ? 1 : 0;
+}
 EMSCRIPTEN_KEEPALIVE double acweb_gametime()
 {
     return CRobotMain::GetInstancePointer() != nullptr ? CRobotMain::GetInstancePointer()->AcGameTime() : -1.0;

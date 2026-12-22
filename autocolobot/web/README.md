@@ -134,6 +134,21 @@ The page:
     shows "Loading level…" and returns true, and the engine loads the level 3 frames later
     (`CRobotMain::ChangePhase`), so the overlay is painted before the load blocks the page (~1 s for
     mission 1-1 on a desktop). A world on screen (a restart, the next mission) is paused meanwhile.
+- **The game's graphics (play mode, 2026-12-22):** the game page runs the duel page's renderer: `look=2`,
+  `post=2`, HDR, the quality ladder (it reads frame times only while a level is being played, not in the
+  menus or during a load, and skips a reading with a hitch in it) and the phone preset (start at rung 2,
+  1.0 MP). `?look=0&post=0` is the stock picture. No depth of field in the game. The ladder's settings
+  (anti-aliasing, shadows, particles' draw share) are set at the first level load and override a kept
+  `colobot.ini`; none changes the simulation.
+  - **Per-level fit** (`CEngine::AcLookFit`, knob `lk=fit:1` force / `fit:0` never): look 2's own ground,
+    sky and lake are made for the duel's tile set (`roca2`/`rocb2`). Only a level on those tiles gets them
+    (Terranova). Every other level keeps its own tiles, sky image, planets, clouds, fog colour and stock
+    water or lava, under look 2's lighting, with the sky, ground-bounce and shadow tints taken from the
+    level's sky and fog colours. Objects: `ackit` parts use the material table; people, ants, plants and
+    wood are matte; the rest gets a reduced metal guess.
+  - `?scene=missions102` (letters + 3 digits) starts that level at once, without the menus (the engine's
+    `--runscene`). `capture/gameshot.mjs` takes pictures of levels or the menu (`--scenes`, `--at`,
+    `--mobile WxH@DPR`, `--clicks x:y,...` as fractions of the canvas, `--query`).
 - **Fullscreen:** the button puts the stage (canvas + overlays) in fullscreen; an "Exit fullscreen"
   button sits in its corner (or Esc). The resize path does the rest.
   - **Keys (play mode):** in fullscreen the browser takes Esc to leave fullscreen, so the game's pause

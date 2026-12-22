@@ -103,6 +103,17 @@ uniform vec4 uni_LookQ4;    // z = the scorch mark as burnt ground (knob scorch)
 uniform sampler2D uni_LookMap;
 uniform vec4 uni_LookMapP;  // x = 1 / the map's side (0 = no map), y = its normals are used (knob nmap), z = its grass (knob grassmap)
 
+// The full game (2026-12-22): where look 2's own sky is not drawn (any level but the code battle's map; CEngine::
+// AcLookFit) the light's colours are the level's. x = 1: in use, y = how much haze the level's air has (0 = none: the
+// Moon), z = how much of a mirror a metal may be (little under a black sky)
+uniform vec4 uni_LookLvl;
+uniform vec4 uni_LookLvlZen;      // rgb = the level's sky overhead
+uniform vec4 uni_LookLvlHor;      // rgb = its horizon
+uniform vec4 uni_LookLvlFog;      // rgb = its fog colour
+uniform vec4 uni_LookTintSky;     // rgb = LOOK_SKY_TINT for this level (hue only; the stock brightness is kept)
+uniform vec4 uni_LookTintGnd;
+uniform vec4 uni_LookTintShadow;
+
 const vec3 LOOK_SUN_TINT = vec3(1.10, 1.00, 0.86);       // warm key light
 const vec3 LOOK_SKY_TINT = vec3(0.86, 0.98, 1.22);       // cool ambient from above
 const vec3 LOOK_GROUND_TINT = vec3(0.80, 0.74, 0.56);    // bounce from below
@@ -233,6 +244,11 @@ float TClump(vec2 p)
 vec3 LSky(vec3 d, float rough)
 {
     vec3 zen = vec3(0.30f, 0.44f, 0.80f), hor = vec3(0.80f, 0.82f, 0.90f), gnd = vec3(0.24f, 0.27f, 0.17f);
+    if (uni_LookLvl.x > 0.5f)
+    {
+        zen = uni_LookLvlZen.rgb; hor = uni_LookLvlHor.rgb;
+        gnd = uni_LookTintGnd.rgb * (0.10f + 0.22f * dot(hor, vec3(0.299f, 0.587f, 0.114f)));
+    }
     vec3 c = mix(hor, zen, pow(clamp(d.y, 0.0f, 1.0f), 0.55f));
     c = mix(c, gnd, smoothstep(0.0f, -(0.08f + 0.5f * rough), d.y));
     float s = max(dot(d, uni_LookSun.xyz), 0.0f);
@@ -592,7 +608,14 @@ void main()
             float sat = mx - mn;
             metal = (1.0f - smoothstep(0.08f, 0.28f, sat)) * smoothstep(0.30f, 0.60f, lum);
             rough = mix(mix(0.38f, 0.30f, metal), 0.85f, 1.0f - smoothstep(0.05f, 0.22f, lum));
-            if (uni_Look.w > 0.5f)
+            // (the full game) under a level's own sky: a stock texture's grey is painted, worn sheet, not a mirror
+            if (uni_LookLvl.x > 0.5f) { metal *= 0.32f * uni_LookLvl.z; rough = max(rough, 0.42f); }
+            if (uni_Look.w > 1.5f)
+            {
+                // what is no machine (people, aliens, plants, wood; CEngine::Draw3DScene sets w = 2): matte
+                metal = 0.0f; rough = 0.78f; coat = 0.03f;
+            }
+            else if (uni_Look.w > 0.5f)
             {
                 // ... or, on the kit's palette (CEngine::Draw3DScene sets w), read from the material table
                 ivec2 cell = ivec2(clamp(data.TexCoord0 * 8.0f, vec2(0.0f), vec2(7.5f)));
@@ -705,18 +728,20 @@ void main()
             // Hemisphere ambient (sky above, ground bounce below); a warm key light against cool shadows; the
             // scene's negative lights only darken part of the way (stock: slopes facing them went black).
             float up = normal.y * 0.5f + 0.5f;
-            vec3 hemi = mix(LOOK_GROUND_TINT, LOOK_SKY_TINT, up);
+            vec3 tSky = LOOK_SKY_TINT, tGnd = LOOK_GROUND_TINT, tShadow = LOOK_SHADOW_TINT;
+            if (uni_LookLvl.x > 0.5f) { tSky = uni_LookTintSky.rgb; tGnd = uni_LookTintGnd.rgb; tShadow = uni_LookTintShadow.rgb; }
+            vec3 hemi = mix(tGnd, tSky, up);
             vec3 amb = uni_AmbientColor.rgb * (ambient.rgb + uni_GlobalAmbient.rgb) * hemi;
             vec3 lit = max(diffuse.rgb + 0.45f * lookNeg, vec3(0.0f)) * LOOK_SUN_TINT;
             float sh = uni_ShadowTextureEnabled ? clamp((shadow - uni_ShadowColor) / max(1.0f - uni_ShadowColor, 0.001f), 0.0f, 1.0f) : 1.0f;
-            vec3 shade = mix(LOOK_SHADOW_TINT * uni_ShadowColor, vec3(1.0f), sh);
+            vec3 shade = mix(tShadow * uni_ShadowColor, vec3(1.0f), sh);
             vec3 sum = amb + uni_DiffuseColor.rgb * lit * shade;
             if (uni_Look.y > 1.5f)
             {
                 // objects: a tight highlight and a sky-coloured rim at grazing angles (painted metal)
                 float fres = pow(1.0f - max(dot(normal, viewDir), 0.0f), 3.0f);
                 sum += lookSpec * 0.55f * sh * LOOK_SUN_TINT;
-                sum += fres * (0.10f + 0.22f * up) * LOOK_SKY_TINT;
+                sum += fres * (0.10f + 0.22f * up) * tSky;
             }
             else if (uni_Look.y > 0.5f)
             {
@@ -760,7 +785,8 @@ void main()
                     float dd = nh * nh * (a2 - 1.0f) + 1.0f;
                     float ggx = a2 / (3.14159f * dd * dd) / (4.0f * lh * lh * (rough + 0.5f) + 0.001f);
                     // (a metal mirrors more than its painted swatch is bright: grey steel is not a dark mirror)
-                    vec3 f0 = mix(vec3(coat), uni_Look.w > 0.5f ? albedo * 0.60f + 0.34f : albedo, metal);
+                    bool kit = uni_Look.w > 0.5f && uni_Look.w < 1.5f;
+                    vec3 f0 = mix(vec3(coat), kit ? albedo * 0.60f + 0.34f : albedo, metal);
                     vec3 fr = f0 + (max(vec3(1.0f - rough), f0) - f0) * pow(1.0f - nv, 5.0f);
                     vec3 env = LSky(reflect(-viewDir, normal), rough);
                     vec3 fx = LEffectLights(data.WorldPos, normal);
@@ -768,7 +794,7 @@ void main()
                     c += f0 * min(ggx, 8.0f) * nl * sh * LOOK_SUN_TINT * 1.3f;
                     c += env * fr * ao * (0.55f + 0.45f * sh) * mix(0.55f, 1.0f, metal);
                     c += albedo * emis;
-                    if (uni_Look.w > 0.5f)
+                    if (kit)
                     {
                         // readability (2026-12-21): from 25 m out, a rim of light in the team's colour (the palette's
                         // first swatch, recoloured per team) so a small unit's outline stands off the grass
@@ -865,8 +891,9 @@ void main()
     }
 #endif
 #if LOOK_MAX >= 1
-    else if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 1.5f)
+    else if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 1.5f && uni_LookLvl.x < 0.5f)
     {
+        // (the full game: not on another planet's ground. It made Crystalium's blue ground green)
         // Autocolobot look, terrain: the stock grass is a neon green. Less saturation, a warmer hue, and broad
         // patches of lighter and darker ground (~100 m) so it doesn't read as one flat colour.
         float l = dot(color.rgb, vec3(0.299f, 0.587f, 0.114f));
@@ -901,6 +928,9 @@ void main()
         // Autocolobot look: aerial perspective. Distant ground, water and objects drift towards the horizon's
         // light, so the valley has depth (the stock fog only starts near the far plane).
         float haze = 1.0f - exp(-data.Distance * 0.00042f);
+        // (the full game: the level's own horizon, and none where its air has no fog colour)
+        if (uni_LookLvl.x > 0.5f) color.rgb = mix(color.rgb, uni_LookLvlFog.rgb, haze * 0.55f * uni_LookLvl.y);
+        else
         color.rgb = mix(color.rgb, vec3(0.78f, 0.80f, 0.90f), haze * 0.55f);
     }
 #endif
@@ -909,7 +939,7 @@ void main()
         float interpolate = (data.Distance - uni_FogRange.x) / (uni_FogRange.y - uni_FogRange.x);
 
         // Look 2: the far fog is the sky's horizon colour (fs_post_sky.glsl), so the land's end melts into it
-        vec4 fogColor = (uni_Look.x > 1.5f && uni_Look.y > 0.5f && uni_Look.y < 3.5f) ? vec4(0.78f, 0.80f, 0.90f, uni_FogColor.a) : uni_FogColor;
+        vec4 fogColor = (uni_Look.x > 1.5f && uni_Look.y > 0.5f && uni_Look.y < 3.5f && uni_LookLvl.x < 0.5f) ? vec4(0.78f, 0.80f, 0.90f, uni_FogColor.a) : uni_FogColor;
         color = mix(color, fogColor, clamp(interpolate, 0.0f, 1.0f));
     }
 

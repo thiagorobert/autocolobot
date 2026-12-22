@@ -10,8 +10,8 @@
 //   --at      seconds after the level has loaded at which a picture is taken (default 8)
 //   --mobile  a phone: viewport in CSS pixels at that devicePixelRatio, touch, a phone's user agent
 //   --keys    keys pressed (one per --at time, in order) after each picture: to walk through panels
+//   --clicks  clicks made after each picture, one per --at time: x:y in fractions of the canvas (0.5:0.33), "-" = none
 //   --eval    a script evaluated in the page after the level has loaded (async function body; `page` is not there)
-//   --stay    keep one page over all scenes (not used: every scene is a fresh page)
 // Out: <out>/<tag->scene-<at>.png, <out>/<tag->shots.json (acweb per scene: look, rung, size, fps reading, errors)
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -29,6 +29,7 @@ if (!args.site || !args.out || !args.playwright) { console.error('usage: gamesho
 const scenes = (args.scenes || 'menu').split(',');
 const ats = (args.at || '8').split(',').map(Number);
 const keys = args.keys ? args.keys.split(',') : [];
+const clicks = args.clicks ? args.clicks.split(',') : [];
 const [resW, resH] = (args.res || '1920x1080').split('x').map(Number);
 const mobile = args.mobile ? /^(\d+)x(\d+)@([\d.]+)$/.exec(args.mobile) : null;
 const tag = args.tag ? args.tag + '-' : '';
@@ -92,10 +93,16 @@ for (const scene of scenes) {
     for (let i = 0; i < ats.length; i++) {
       await sleep(Math.max(0, ats[i] * 1000 - (Date.now() - t0)));
       await page.screenshot({ path: path.join(out, tag + scene + '-' + ats[i] + '.png') });
-      if (keys[i]) await page.keyboard.press(keys[i]);
+      if (keys[i] && keys[i] !== '-') await page.keyboard.press(keys[i]);
+      if (clicks[i] && clicks[i] !== '-') {
+        const [fx, fy] = clicks[i].split(':').map(Number);
+        const box = await page.locator('#canvas').boundingBox();
+        if (mobile) await page.touchscreen.tap(box.x + fx * box.width, box.y + fy * box.height);
+        else await page.mouse.click(box.x + fx * box.width, box.y + fy * box.height);
+      }
     }
     results[scene] = await page.evaluate(`(function () { const a = window.acweb; return { state: a.state, look: a.look, post: a.post, rung: a.rung, preset: a.preset, size: a.size,
-      auto: a.auto, fps: a.fpsNow || null, autoQuality: a.autoQuality, stats: (document.getElementById('stats') || {}).textContent || '' }; })()`);
+      auto: a.auto, levelLoads: a.levelLoads, autoQuality: a.autoQuality, stats: (document.getElementById('stats') || {}).textContent || '' }; })()`);
   } catch (e) {
     failed++;
     results[scene] = { error: String(e).slice(0, 300) };
