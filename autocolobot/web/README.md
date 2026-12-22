@@ -179,7 +179,9 @@ The page:
     it, as much smaller). `?autocam=volcano` (engine `COLOBOT_AUTOCAM=volcano`) is the autocam with the
     arena's framing: where its look-at is on the cone the eye comes down to 10 degrees
     (`COLOBOT_AUTOCAM_SUMMIT_PITCH`), moves back by a third and looks above the fight, so the summit, the
-    plume and the horizon are in the frame; the default camera is unchanged.
+    plume and the horizon are in the frame. Since integration 9 (2026-12-22, the human's decision) it is the
+    battle page's default; `?autocam=1` gives the aerial camera of before (page only: the engine's own default
+    and the battle's trace are unchanged).
     The simulation step: its collision loop (`CPhysics::ObjectAdapt`) no longer asks `dynamic_cast` about
     every pair of objects nor builds a vector of crash spheres per pair; a battle step costs about half
     (headless battle with `COLOBOT_FIXED_FRAME=1/60`: 75 s to 38 s), the same game step for step.
@@ -266,7 +268,7 @@ The page:
   IPF scaling unless `?substeps=`/`?ipf=` ask), no variants.
 
 Page parameters (all optional; the full list is at the top of `index.html`):
-`variant=<name>`, `autocam=0|1`, `intro=<s>`, `substeps=auto|N`, `ipf=0|1`, `speed=<f>`,
+`variant=<name>`, `autocam=0|1|volcano` (battle default: `volcano`), `intro=<s>`, `substeps=auto|N`, `ipf=0|1`, `speed=<f>`,
 `quality=auto|low|high|phone`, `phone=0|1`, `rung=<n>`, `auto=0|1`, `stats=1`, `bench=1`, `res=WxH` (fixed
 resolution), `maxpx=<n>`, `shadows=0|1`, `shadowres=<n>`, `msaa=<n>`, `particles=<f>`, `scale=<f>` (render scale),
 `log=0|1`, `loglevel=...`.

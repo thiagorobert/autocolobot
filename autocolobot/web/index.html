@@ -10,11 +10,12 @@
   URL parameters (all optional):
     variant=<name>   battle variant (default: the pack's, v5-duo; the picker lists the others, whose files are
                      variants/<name>.<hash>.json, written over /save before start-up)
-    autocam=0|1      aerial follow camera (battle; default 1; engine env COLOBOT_AUTOCAM); duel: its camera director
+    autocam=0|1|volcano  aerial follow camera (battle; engine env COLOBOT_AUTOCAM); duel: its camera director
                      (COLOBOT_AUTOCAM=duel, level/duelcam.cpp), 0 = the referee script's camerafocus();
                      battle: autocam=duel tries the duel's director there (it stays on the queens at the vent: a try-out)
-                     battle: autocam=volcano = the autocam with the arena's framing (on the cone the eye comes down
-                     and back, so the summit, the plume and the horizon are in the frame; not the default)
+                     battle: autocam=volcano (the default since 2026-12-22) = the autocam with the arena's framing (on
+                     the cone the eye comes down and back, so the summit, the plume and the horizon are in the frame);
+                     autocam=1 = the aerial camera of before, without that framing
     look=0|1|2       the look (COLOBOT_LOOK): 0 = the stock shading, 1 = hemisphere ambient,
                      warm key light / cool shadows, highlights and rim light on the bots (duel, low preset), 2 = + procedural
                      terrain and shore, depth-coloured alpha water, physically based bots, its own sky, effect lights,
@@ -1220,7 +1221,8 @@
     },
     preRun: [function (m) {
       if (auto) {
-        m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : (duel || params.get('autocam') === 'duel' ? 'duel' : (!duel && params.get('autocam') === 'volcano' ? 'volcano' : '1'));
+        // The battle's camera: the arena's framing ("volcano") since integration 9 (the human, 2026-12-22); ?autocam=1 = the aerial camera of before.
+        m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : (duel || params.get('autocam') === 'duel' ? 'duel' : (params.get('autocam') === '1' ? '1' : 'volcano'));
         m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
       }
       // (the battle: only a seed the URL gives, ?seed=<n>: the same battle again; without it the engine draws one)
