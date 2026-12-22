@@ -186,5 +186,7 @@ and went stale). All find the game's controls by name:
 | `desk.mjs` | `playdrive.mjs --scene exercises101 --res 1280x720` | a desktop with mouse and keyboard: no touch layer; bot, new program, type, compile |
 | `mm.mjs` | `phoneplay.mjs` (a real phone), the page's start address | the menu walk from upright, with save and load |
 | `mx.mjs`, `mx3.mjs` | `phoneplay.mjs`, `?scene=exercises101` | the exercise from upright with the real keyboard; `mx3` adds the ladder's readings |
+| `mo.mjs` | `phoneplay.mjs`, the page's start address or `?scene=exercises101` | the short options on a real phone: the panel, a picture of the phone's screen, each setting changed, read back and put back as found; with a scene, the object's bar too. Asserted (`checks`) |
+| `ml.mjs` | `phoneplay.mjs`, `?scene=missions101#secs=150` | the ladder's memory on a real phone: a quiet level left alone, the rung, the bars and the steps every 5 s, the stored bars before and after |
 
 Their results are read, not asserted: each prints its readings as JSON (`result.json`); compare with an earlier run's.
