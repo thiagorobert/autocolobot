@@ -67,8 +67,12 @@
     phone=0|1        is this a phone or tablet (default: detected: the browser says "mobile", or a touch-only screen)
     touch=0|1        play: the game under a finger (default: on a phone). The phone's keyboard types into the game's
                      edit boxes, one finger turns the camera, two zoom, a drag scrolls a text, a long press selects;
-                     the page's bar becomes three buttons (pad, sound, menu). uiscale=<f>: the HUD's height (default:
-                     buttons ~40 CSS px, at most 1.8; 1 = stock). edfont=<n>: the editor's font (default 21 = ~14 CSS
+                     the page's bar becomes three buttons (pad, sound, menu); a finger resting on a button shows its
+                     tooltip and lifting it then is not a click. uiscale=<f>: the HUD's height (default: buttons ~40
+                     CSS px, at most 1.8; 1 = stock). uiw=<f>: the HUD's width (default: the same unit across as up,
+                     so slots are square and letters not stretched; 1 = the stock width). uimenu=<f>: menus and
+                     dialogs are drawn as large as the screen holds, at most f times (default 1.5; 1 = stock).
+                     uirow=<px>: the least height of a row in a menu's list (default 40; 0 = stock). edfont=<n>: the editor's font (default 21 = ~14 CSS
                      px). kbm=<px>: taken off the keyboard's reported top in fullscreen (default 24). kbh=<px>: pretend
                      a keyboard that high is open (tests on a desktop)
     rung=<n>         start on rung n of the ladder and stay there (0 = everything on); auto=0: stay on the start rung
@@ -212,9 +216,9 @@
   #tbar button { width: 40px; height: 34px; padding: 0; }
   #tbar button.off { opacity: 0.55; }
   /* over one of the game's windows (the program editor's own buttons are in that corner): the third button alone, top middle */
-  #tbar.covered { right: auto; left: 50%; transform: translateX(-50%); opacity: 0.6; }
+  #tbar.covered { right: auto; left: 72%; transform: translateX(-50%); opacity: 0.6; }
   #tbar.covered #tPad, #tbar.covered #tSnd { display: none; }
-  #tbar.covered ~ #tmenu { right: auto; left: 50%; transform: translateX(-50%); }
+  #tbar.covered ~ #tmenu { right: auto; left: 72%; transform: translateX(-50%); }
   #tmenu { position: absolute; right: 6px; top: 46px; z-index: 9; display: none; flex-direction: column; gap: 6px; padding: 8px;
            border-radius: 10px; background: #000c; min-width: 190px; }
   #tmenu.shown { display: flex; }
@@ -561,10 +565,17 @@
       const r = rect(), h = ready() && Module._acweb_caret(3) ? Module._acweb_caret(2) * r.height : 0;
       return h > 6 ? h : 15;
     };
+    // The engine shows a tooltip only while the page says so (acweb_setting "tiphold"): a finger does not hover.
+    function tip(on) { if (ready()) Module.ccall('acweb_setting', null, ['string', 'number'], ['tip', on]); T.tip = !!on; }
     function end(cancel) {
       if (!g) return;
       clearTimeout(g.timer);
-      if (g.mode === 'ui' || g.mode === 'select') mouse('mouseup', g.x, g.y, 0, 0);
+      const read = !!g.tip;      // the finger rested and read a tooltip: lifting it is not a click
+      if (read) {
+        tip(0);
+        if (g.mode === 'ui') { const r = rect(); mouse('mousemove', r.left - 40, r.top - 40, 0, 1); mouse('mouseup', r.left - 40, r.top - 40, 0, 0); }
+      }
+      else if (g.mode === 'ui' || g.mode === 'select') mouse('mouseup', g.x, g.y, 0, 0);
       else if (g.mode === 'cam') mouse('mouseup', g.x, g.y, 2, 0);
       else if (!cancel && (g.mode === 'world?' || g.mode === 'text?')) {      // a tap
         mouse('mousedown', g.x0, g.y0, 0, 1); mouse('mouseup', g.x0, g.y0, 0, 0);
@@ -591,6 +602,14 @@
       g = { id: t.identifier, kind: kind, x0: x, y0: y, x: x, y: y, acc: 0, timer: 0, mode: kind === 0 ? 'world?' : (kind === 1 || kind === 3) ? 'ui' : 'text?' };
       mouse('mousemove', x, y, 0, 0);
       if (g.mode === 'ui') { mouse('mousedown', x, y, 0, 1); if (kind === 3) kbdOpen(); else kbdReset(); }
+      if (kind <= 1) {      // a finger that rests on a button or on something in the world: its tooltip, for as long as it rests
+        const mine = g;
+        g.timer = setTimeout(function () {
+          if (g !== mine || (g.mode !== 'ui' && g.mode !== 'world?') || Math.hypot(g.x - g.x0, g.y - g.y0) > DRAG) return;
+          g.tip = true; tip(1);
+          if (navigator.vibrate) navigator.vibrate(10);
+        }, LONG);
+      }
       else if (g.mode === 'text?') {
         const mine = g;
         g.timer = setTimeout(function () { if (g === mine && g.mode === 'text?') { g.mode = T.mode = 'select'; mouse('mousedown', g.x0, g.y0, 0, 1); if (navigator.vibrate) navigator.vibrate(15); } }, LONG);
@@ -613,6 +632,7 @@
       if (!t) return;
       g.x = t.clientX; g.y = t.clientY;
       const far = Math.hypot(g.x - g.x0, g.y - g.y0) > DRAG;
+      if (far && g.tip) { g.tip = false; tip(0); }      // the finger went on: a drag after all
       if (g.mode === 'world?' && far) { g.mode = 'cam'; mouse('mousedown', g.x0, g.y0, 2, 2); }
       if (g.mode === 'text?' && far) { clearTimeout(g.timer); g.mode = 'scroll'; g.ys = g.y; }
       if (g.mode === 'ui' || g.mode === 'select') mouse('mousemove', g.x, g.y, 0, 1);
@@ -782,6 +802,7 @@
 
     // ---- 3. size
     const askedScale = num('uiscale', 0, 0, 2.5);
+    const askedW = num('uiw', 0, 0, 2.5), askedMenu = num('uimenu', 1.5, 1, 2.5), askedRow = num('uirow', 40, 0, 120);
     const turn = document.getElementById('turn');
     let upright = false;
     try { upright = sessionStorage.getItem('acweb.upright') === '1'; } catch (e) { /* no storage */ }
@@ -791,6 +812,17 @@
       const s = askedScale || (wide && r.height > 0 ? Math.min(1.8, Math.max(1, 40 / (33 / 480 * r.height))) : 1);
       const scale = Math.round(s * 20) / 20;
       if (ready() && scale !== T.uiscale) { Module.ccall('acweb_setting', null, ['string', 'number'], ['uiscale', scale]); T.uiscale = scale; }
+      // The same scale across as up: the layout's unit is as many CSS px wide as it is high, so a slot is square and a
+      // letter is not stretched (stock sideways a slot is 1.6 times as wide as high). Never wider than stock: the bar
+      // and the map must still fit side by side. ?uiw=<f> sets it (1 = the stock width).
+      const sx = Math.round((askedW || (wide && r.width > 0 ? Math.min(1, scale * (r.height / 480) / (r.width / 640)) : 1)) * 200) / 200;
+      // Menus and dialogs: drawn as large as the screen holds, at most ?uimenu=<f> times (default 1.5; 1 = stock);
+      // rows of their lists at least ?uirow=<px> high (default 40; 0 = stock).
+      const menu = wide ? askedMenu : 1, row = wide && r.height > 0 && askedRow > 0 ? Math.round(askedRow / r.height / Math.min(menu, 1.25) * 1000) / 1000 : 0;
+      if (ready()) {
+        const set = (k, v) => { if (T[k] !== v) { Module.ccall('acweb_setting', null, ['string', 'number'], [k, v]); T[k] = v; } };
+        set('uiscalex', sx); set('uimenu', menu); set('uirow', row); set('tiphold', 1);
+      }
       if (ready() && !T.cursorOff) {      // once: no mouse pointer; the program editor opens maximized, in a font a phone can show
         const set = (k, v) => Module.ccall('acweb_setting', null, ['string', 'number'], [k, v]);
         set('cursor', 0); set('editmax', 1);
@@ -1142,6 +1174,8 @@
   var Module = {
     // the engine: an edit box took (1) or lost (0) the focus (CApplication::SetTextInput); the touch layer listens
     acwebTextInput: function (on) { if (acweb.onTextInput) acweb.onTextInput(on); },
+    // the engine asks when it makes the main menu (CScreenMainMenu::AcTouchLayout): fingers get it in two columns
+    acwebTouchLayout: touchUi && !(params.get('uimenu') === '1'),
     canvas: canvas,
     // The engine's command line (CApplication::ParseArguments). /data is the preloaded pack
     // (colobot-data.js); /save starts empty and is writable (in memory).

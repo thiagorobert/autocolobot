@@ -115,6 +115,7 @@
 #include "ui/controls/edit.h"
 #include "ui/controls/group.h"
 #include "ui/controls/interface.h"
+#include "ui/controls/list.h"
 #include "ui/controls/label.h"
 #include "ui/controls/map.h"
 #include "ui/controls/shortcut.h"
@@ -2487,7 +2488,8 @@ void CRobotMain::HiliteFrame(float rTime)
 
     ClearTooltip();
 
-    if (m_tooltipTime >= 0.2f && !m_tooltipName.empty())
+    // Autocolobot (a finger): with m_acTipHold only while the page says so. Original: the first two tests only.
+    if (m_tooltipTime >= 0.2f && !m_tooltipName.empty() && (!m_acTipHold || m_acTip))
     {
         CreateTooltip(m_tooltipPos, m_tooltipName);
     }
@@ -2499,6 +2501,13 @@ void CRobotMain::CreateTooltip(Math::Point pos, const std::string& text)
     Math::Point corner;
     corner.x = pos.x+0.022f;
     corner.y = pos.y-0.052f;
+    if (m_acTipHold)   // Autocolobot (a finger): above the finger, which would hide it. Original: the two lines above only.
+    {
+        corner.x = pos.x-0.03f;
+        corner.y = pos.y+0.14f;
+        if (corner.y > 0.93f) corner.y = pos.y-0.20f;
+        if (corner.x < 0.02f) corner.x = 0.02f;
+    }
 
     Math::Point start, end;
 
@@ -2539,6 +2548,17 @@ void CRobotMain::CreateTooltip(Math::Point pos, const std::string& text)
 
         pos.y -= m_engine->GetText()->GetHeight(Gfx::FONT_COMMON, Gfx::FONT_SIZE_SMALL) / 2.0f;
         pw->CreateLabel(pos, dim, -1, EVENT_LABEL2, text);
+    }
+}
+
+//! Autocolobot (a finger): the page shows (a finger rests) or takes back (it lifted) the tooltip under the pointer
+void CRobotMain::AcTip(bool show)
+{
+    m_acTip = show;
+    if (!show)
+    {
+        ClearTooltip();
+        m_tooltipName.clear();
     }
 }
 
@@ -7281,6 +7301,18 @@ EMSCRIPTEN_KEEPALIVE void acweb_setting(const char* name, double value)
     // The game on a phone (interface only): "uiscale" the HUD's scale (Ui::CInterface::AcSetScale, 1 = the original),
     // "cursor" 0 = the engine's mouse pointer is not drawn.
     else if (n == "uiscale" && CRobotMain::IsCreated()) CRobotMain::GetInstancePointer()->GetInterface()->AcSetScale(static_cast<float>(value));
+    // "uiscalex" the HUD's scale across (uiscale is its scale up; each part holds on to its edge of the screen),
+    // "uitext" the HUD's letters (0 = worked out), "uimenu" how much larger a menu's screen or a dialog may be drawn
+    // (as far as the screen holds it), "uirow" the least height of a row in a menu's list, in parts of the layout's
+    // height (Ui::CInterface, interface.h; Ui::CList, list.h). All interface only.
+    else if (n == "uiscalex" && CRobotMain::IsCreated()) CRobotMain::GetInstancePointer()->GetInterface()->AcSetScaleX(static_cast<float>(value));
+    else if (n == "uitext" && CRobotMain::IsCreated()) CRobotMain::GetInstancePointer()->GetInterface()->AcSetHudText(static_cast<float>(value));
+    else if (n == "uimenu" && CRobotMain::IsCreated()) CRobotMain::GetInstancePointer()->GetInterface()->AcSetMenu(static_cast<float>(value));
+    else if (n == "uirow") Ui::g_acListRowMin = static_cast<float>(value < 0.0 ? 0.0 : (value > 0.3 ? 0.3 : value));
+    // Tooltips under a finger (no hover): "tiphold" 1 = a tooltip shows only while "tip" is 1 (the page sets it while
+    // a finger rests on something, and takes it back when the finger lifts), above the finger instead of below.
+    else if (n == "tiphold" && CRobotMain::IsCreated()) CRobotMain::GetInstancePointer()->m_acTipHold = (value != 0.0);
+    else if (n == "tip" && CRobotMain::IsCreated()) CRobotMain::GetInstancePointer()->AcTip(value != 0.0);
     else if (n == "cursor") engine->m_acNoCursor = (value == 0.0);
     // The program editor: "editfont" its font size (the editor's own slider goes from 9 to 24, the default is 19),
     // "editmax" 1 = it opens maximized (its own button). Both are the player's settings. The editor's font is a fixed
@@ -7300,6 +7332,31 @@ EMSCRIPTEN_KEEPALIVE void acweb_setting(const char* name, double value)
 // What a finger at (x, y) would touch, x and y in fractions of the canvas from its top left corner: 0 the world, 1 a
 // button or a window, 2 a text or list that scrolls, 3 an editable line, 4 an editable text (Ui::CControl::AcKindAt).
 // Read only: the page's touch code asks before it decides what a finger's move means.
+// Where a point of a top-level control's layout is drawn: `window` 0..9 (EVENT_WINDOW0..9: 0 the object's bar, 1 the
+// map, 2 the messages, 5 a menu's screen, 9 a dialog), -1 the shortcuts at the top left; x, y in the layout's 640x480
+// units from its bottom left corner. Returns the canvas fraction from the left (what = 0) or from the top (1).
+// Read only: the page puts its own controls beside the HUD with it, and the tests find the buttons.
+EMSCRIPTEN_KEEPALIVE double acweb_ui_place(int window, double x, double y, int what)
+{
+    Math::Point p(static_cast<float>(x / 640.0), static_cast<float>(y / 480.0));
+    if (CRobotMain::IsCreated())
+    {
+        static const EventType ids[10] = { EVENT_WINDOW0, EVENT_WINDOW1, EVENT_WINDOW2, EVENT_WINDOW3, EVENT_WINDOW4,
+                                           EVENT_WINDOW5, EVENT_WINDOW6, EVENT_WINDOW7, EVENT_WINDOW8, EVENT_WINDOW9 };
+        Ui::CInterface* ui = CRobotMain::GetInstancePointer()->GetInterface();
+        if (ui != nullptr) p = ui->AcPlace((window >= 0 && window < 10) ? ids[window] : EVENT_OBJECT_SHORTCUT, p);
+    }
+    return what == 0 ? p.x : 1.0 - p.y;
+}
+// What is on the screen (Ui::CInterface::AcDump): one line per visible control. Read only.
+EMSCRIPTEN_KEEPALIVE const char* acweb_ui_dump()
+{
+    static std::string out;
+    out.clear();
+    if (CRobotMain::IsCreated() && CRobotMain::GetInstancePointer()->GetInterface() != nullptr)
+        CRobotMain::GetInstancePointer()->GetInterface()->AcDump(out);
+    return out.c_str();
+}
 EMSCRIPTEN_KEEPALIVE int acweb_ui_at(double x, double y)
 {
     if (!CRobotMain::IsCreated()) return 0;

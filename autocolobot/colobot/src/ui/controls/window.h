@@ -115,6 +115,7 @@ public:
 
     void        Draw() override;
     int         AcKindAt(Math::Point pos) override;   // Autocolobot (control.h)
+    void        AcDump(std::string &out, const float* v) override;
 
     void        SetFocus(CControl* focusControl) override;
 

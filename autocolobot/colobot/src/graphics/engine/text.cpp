@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <SDL.h>
+#include <cmath>
 #include <SDL_ttf.h>
 
 
@@ -279,6 +280,7 @@ void CText::DrawText(const std::string &text, std::vector<FontMetaChar>::iterato
                      float size, Math::Point pos, float width, TextAlign align,
                      int eol, Color color)
 {
+    const Math::Point acAnchor = pos;   // Autocolobot (AcTextView): the point the alignment holds on to
     float sw = 0.0f;
 
     if (align == TEXT_ALIGN_CENTER)
@@ -296,6 +298,7 @@ void CText::DrawText(const std::string &text, std::vector<FontMetaChar>::iterato
 
     Math::IntPoint intPos = m_engine->InterfaceToWindowCoords(pos);
     int intWidth = width * m_engine->GetWindowSize().x;
+    AcTextView(acAnchor, intPos, intWidth, FONT_COMMON, size);   // Autocolobot: a text of a placed control. Original: no such call.
     DrawString(text, format, end, size, intPos, intWidth, eol, color);
 }
 
@@ -303,6 +306,7 @@ void CText::DrawText(const std::string &text, FontType font,
                      float size, Math::Point pos, float width, TextAlign align,
                      int eol, Color color)
 {
+    const Math::Point acAnchor = pos;   // Autocolobot (AcTextView): the point the alignment holds on to
     float sw = 0.0f;
 
     if (align == TEXT_ALIGN_CENTER)
@@ -320,7 +324,28 @@ void CText::DrawText(const std::string &text, FontType font,
 
     Math::IntPoint intPos = m_engine->InterfaceToWindowCoords(pos);
     int intWidth = width * m_engine->GetWindowSize().x;
+    AcTextView(acAnchor, intPos, intWidth, font, size);   // Autocolobot: a text of a placed control. Original: no such call.
     DrawString(text, font, size, intPos, intWidth, eol, color);
+}
+
+// Autocolobot (phones): a text drawn while a control is placed elsewhere than its layout says (CEngine::AcInterfaceView).
+// The text keeps the point its alignment holds on to (left end, middle or right end; the middle of the line's
+// height), and is drawn in a font the view's text scale larger: sharp letters, never stretched. Where it is cut for
+// width, the cut follows. anchor: that point as the caller gave it; intPos, intWidth, size: in, the layout's; out, drawn.
+void CText::AcTextView(Math::Point anchor, Math::IntPoint &intPos, int &intWidth, FontType font, float &size)
+{
+    float v[5];
+    if (!m_engine->AcViewOn(v)) return;
+    const Math::IntPoint win = m_engine->GetWindowSize();
+    const Math::IntPoint a = m_engine->InterfaceToWindowCoords(anchor);
+    const float ay = static_cast<float>(intPos.y) - GetHeightInt(font, size) * 0.5f;   // the middle of the line, pixels from the top
+    const float tx = v[0] * a.x + v[2] * win.x;
+    const float ty = v[1] * ay + win.y * (1.0f - v[1] - v[3]);
+    const float drawn = size * v[4];
+    intPos.x = static_cast<int>(std::floor(tx + v[4] * (intPos.x - a.x) + 0.5f));
+    intPos.y = static_cast<int>(std::floor(ty + GetHeightInt(font, drawn) * 0.5f + 0.5f));
+    intWidth = static_cast<int>(intWidth * v[0]);
+    size = drawn;
 }
 
 void CText::SizeText(const std::string &text, std::vector<FontMetaChar>::iterator format,

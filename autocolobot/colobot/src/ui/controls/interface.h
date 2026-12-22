@@ -92,21 +92,33 @@ public:
 
     void        SetFocus(CControl* focusControl);
 
-    // Autocolobot (phones): the HUD's scale. The engine lays its interface out in a fixed 4:3 space stretched over
-    // the window: on a phone held sideways a button is wide enough and half as high as a finger. With a scale s > 1
-    // the in-game HUD (the object's bar, the map, the shortcuts and messages) is drawn s times higher, the bottom
-    // parts growing from the bottom edge and the top parts from the top edge; mouse positions are taken back the
-    // same way. Windows (menus, dialogs, the program editor, the SatCom) are not touched. 1 = the original.
+    // Autocolobot (phones): where the top-level controls are drawn. The engine lays its interface out in a fixed 4:3
+    // space stretched over the window: on a phone held sideways a button is wide enough and half as high as a finger.
+    //  - The in-game HUD (the object's bar, the map, the shortcuts, the messages) is scaled by AcSetScaleX across and
+    //    AcSetScale up, each part holding on to its own edge or corner of the screen (the bar bottom left, the map
+    //    bottom right, the shortcuts and messages the top).
+    //  - A menu's screen and a dialog (EVENT_WINDOW5, EVENT_WINDOW9) are drawn as large as the screen holds, at most
+    //    AcSetMenu times, the same across and up.
+    // Texts are never stretched: they keep their place and their letters grow the same in both directions (for the
+    // HUD by AcSetHudText; 0 = worked out from the two scales). Mouse positions are taken back the same way. The
+    // program editor and the SatCom fill the screen and are not touched. All 1 = the original.
     void        AcSetScale(float scale);
     float       AcGetScale();
-    //! A mouse position as the top-level control `id` lays itself out (the inverse of the HUD's scale)
+    void        AcSetScaleX(float scale);
+    void        AcSetHudText(float scale);
+    void        AcSetMenu(float scale);
+    //! A mouse position as the top-level control `id` lays itself out (the inverse of its placement)
     Math::Point AcUnwarp(EventType id, Math::Point pos);
+    //! Where a point of the top-level control `id`'s layout is drawn
+    Math::Point AcPlace(EventType id, Math::Point pos);
+    //! What is on the screen (interface.cpp)
+    void        AcDump(std::string &out);
     //! What a finger at pos would touch (CControl::AcKindAt), 0 = the world
     int         AcKindAt(Math::Point pos);
 
 protected:
-    bool        AcWarp(CControl* control, float &a, float &b);
-    float       m_acScale = 1.0f;
+    bool        AcView(CControl* control, float* v);
+    float       m_acScale = 1.0f, m_acScaleX = 1.0f, m_acHudText = 0.0f, m_acMenu = 1.0f;
 
     int GetNextFreeControl();
 

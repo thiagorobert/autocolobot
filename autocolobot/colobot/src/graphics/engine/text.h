@@ -330,6 +330,8 @@ protected:
     void        DrawString(const std::string &text, std::vector<FontMetaChar>::iterator format,
                            std::vector<FontMetaChar>::iterator end,
                            float size, Math::IntPoint pos, int width, int eol, Color color);
+    // Autocolobot: a text of a placed control (text.cpp)
+    void        AcTextView(Math::Point anchor, Math::IntPoint &intPos, int &intWidth, FontType font, float &size);
     void        DrawString(const std::string &text, FontType font,
                            float size, Math::IntPoint pos, int width, int eol, Color color);
     void        DrawHighlight(FontMetaChar hl, Math::IntPoint pos, Math::IntPoint size);

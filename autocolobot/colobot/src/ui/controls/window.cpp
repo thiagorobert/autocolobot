@@ -216,6 +216,7 @@ CList* CWindow::CreateList(Math::Point pos, Math::Point dim, int icon, EventType
 
     auto list = MakeUnique<CList>();
     list->Create(pos, dim, icon, eventMsg, expand);
+    list->m_acMenu = (m_eventType == EVENT_WINDOW5 || m_eventType == EVENT_WINDOW9);   // Autocolobot (list.h)
     auto* listPtr = list.get();
     m_controls.push_back(std::move(list));
     return listPtr;
@@ -296,6 +297,14 @@ CControl* CWindow::SearchControl(EventType eventMsg)
 
 
 // Makes the tooltip binds to the window.
+
+void CWindow::AcDump(std::string &out, const float* v)
+{
+    if ((m_state & STATE_VISIBLE) == 0) return;
+    CControl::AcDump(out, v);
+    for (auto& control : m_controls)
+        if (control != nullptr) control->AcDump(out, v);
+}
 
 int CWindow::AcKindAt(Math::Point pos)
 {

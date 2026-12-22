@@ -527,6 +527,11 @@ protected:
     void        HiliteFrame(float rTime);
     void        CreateTooltip(Math::Point pos, const std::string& text);
     void        ClearTooltip();
+public:
+    // Autocolobot (web, a finger): tooltips shown only while a finger rests (robotmain.cpp, acweb_setting "tiphold", "tip")
+    void        AcTip(bool show);
+    bool        m_acTipHold = false, m_acTip = false;
+protected:
     CObject*    DetectObject(Math::Point pos);
     void        ChangeCamera();
     void        AbortMovie();
