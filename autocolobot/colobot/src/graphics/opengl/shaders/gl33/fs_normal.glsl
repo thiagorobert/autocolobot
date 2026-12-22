@@ -93,6 +93,8 @@ uniform vec4 uni_Look;
 uniform vec4 uni_LookQ;
 uniform vec4 uni_LookQ2;    // x = water (qwater: 1 = look 2's, 0 = as look 1), y = half the map's side (the rim; 0 = off), z = fill light in the shade, w = snow laid per pixel (knob snow)
 
+uniform vec4 uni_LookQ3;    // x = the bump's height in parts (knob bumpw; see LBump3), y = the rock's edge on slopes drawn sharp (knob rockedge), z = the near grass's finest layers fade by pixel size (knob grassfade)
+
 const vec3 LOOK_SUN_TINT = vec3(1.10, 1.00, 0.86);       // warm key light
 const vec3 LOOK_SKY_TINT = vec3(0.86, 0.98, 1.22);       // cool ambient from above
 const vec3 LOOK_GROUND_TINT = vec3(0.80, 0.74, 0.56);    // bounce from below
@@ -267,6 +269,21 @@ vec3 LBump(vec3 P, vec3 N, float h, float strength)
     return normalize(abs(det) * N - strength * grad);
 }
 
+// The same with the height in three parts, two of them weighted (2026-12-21): h = a + w.x * b + w.y * c, where the
+// weights come from the ground's tile (how much of it is grass). Along a tile's edge the pixels a derivative is
+// taken with lie over the next tile and read its texel (another cell of the sheet), so the weight stepped there
+// and the bump saw a cliff: dark dashes along the tiles' edges on grass, at sizes without MSAA. The weights are
+// kept out of the derivative.
+vec3 LBump3(vec3 P, vec3 N, vec3 h, vec2 w, float strength)
+{
+    vec3 dpdx = dFdx(P), dpdy = dFdy(P);
+    vec3 r1 = cross(dpdy, N), r2 = cross(N, dpdx);
+    float det = dot(dpdx, r1);
+    vec3 hx = dFdx(h), hy = dFdy(h);
+    vec3 grad = sign(det) * ((hx.x + w.x * hx.y + w.y * hx.z) * r1 + (hy.x + w.x * hy.y + w.y * hy.z) * r2);
+    return normalize(abs(det) * N - strength * grad);
+}
+
 // Under the water line: the colour sinks into the water's own with depth; light ripples on the shallow bottom.
 vec3 LUnderwater(vec3 c, vec3 P, float t, float k)
 {
@@ -313,8 +330,19 @@ void main()
             // noise from a texture ("all"): a texture read inside a condition cannot tell its mip level along the
             // condition's border, and on a Mali-G610 the reads saved gained nothing measurable)
             bool all = uni_LookQ.x > 1.5f;
+            // (2026-12-21, knob grassfade) the finest layers are finer than a pixel from a few metres out at a phone's
+            // size: when the camera moved, the near grass crawled. They fade out by the pixel's size on the ground
+            // (world units, the mean of its two axes): keepF for the 0.27-unit grain, keepB for the blades
+            float keepF = 1.0f, keepB = 1.0f;
+            if (uni_LookQ3.z > 0.5f)
+            {
+                vec2 px = vec2(length(dFdx(P.xz)), length(dFdy(P.xz)));
+                float fp = sqrt(px.x * px.y);
+                keepF = 1.0f - smoothstep(0.10f, 0.30f, fp);
+                keepB = 1.0f - smoothstep(0.035f, 0.10f, fp);
+            }
             float fine = 0.5f;
-            if (all || near > 0.0f) fine = mix(0.5f, TNoise(P.xz * 0.9f) * 0.6f + TNoise(P.xz * 3.7f) * 0.4f, near);
+            if (all || near > 0.0f) fine = mix(0.5f, TNoise(P.xz * 0.9f) * 0.6f + mix(0.5f, TNoise(P.xz * 3.7f), keepF) * 0.4f, near);
             float slope = 1.0f - normal.y;
             // Far ground (knob edges): where two grounds meet, the stock tile's border is one motif of teeth and
             // drips repeated along every ridge. From a distance the tile is blurred inside its cell of the 4 x 4
@@ -354,12 +382,19 @@ void main()
                 vec2 q = P.xz + (clump - 0.5f) * 3.0f;
                 blade = TNoise(vec2(q.x * 0.8f + q.y * 0.6f, q.y * 0.8f - q.x * 0.6f) * vec2(14.0f, 3.5f)) * 0.55f
                       + TNoise(vec2(q.x * 0.6f - q.y * 0.8f, q.y * 0.6f + q.x * 0.8f) * vec2(4.0f, 17.0f)) * 0.45f;
+                blade = mix(0.5f, blade, keepB);
                 float tuft = smoothstep(0.35f, 0.75f, TNoise(P.xz * 2.1f));
                 g *= 1.0f + close * ((blade - 0.5f) * 0.55f + (tuft - 0.5f) * 0.22f);
                 g = mix(g, g * vec3(1.18f, 1.10f, 0.62f), close * smoothstep(0.62f, 0.85f, blade) * 0.5f);
             }
             // rock where the ground is steep: strata along the height, cracks from the noise
             float rockK = smoothstep(0.30f, 0.44f, slope + (clump - 0.5f) * 0.18f);
+            // (a mid-size noise for the edges of the rock and of the snow)
+            float fray = 0.0f;
+            if (all || mid > 0.0f) fray = (TNoise(P.xz * 0.21f + vec2(P.y * 0.1f, 0.0f)) - 0.5f) * mid;
+            // (2026-12-21, knob rockedge) the slope changes slowly up a mountain's foot, so the rock came in over
+            // a wide band: a grey haze over the grass below every steep face. The same line, drawn sharp and ragged
+            if (uni_LookQ3.y > 0.5f) rockK = smoothstep(0.40f, 0.60f, rockK + ((macro - 0.5f) * 1.6f + fray * 1.6f + (fine - 0.5f) * 0.7f) * rockK * (1.0f - rockK));
             bool rocky = all || rockK > 0.0f || grassK < 0.9995f;
             float strata = 0.5f;
             if (rocky) strata = TFbm(vec2(dot(P.xz, vec2(0.6f, 0.8f)) * 0.012f, P.y * 0.05f) + clump * 0.6f);
@@ -387,8 +422,7 @@ void main()
                 drift = TFbm2(vec2(P.x * 0.011f + P.y * 0.02f, P.z * 0.052f));
                 float hs = P.y + (macro - 0.5f) * 70.0f + (clump - 0.5f) * 26.0f;
                 float cov = smoothstep(138.0f, 186.0f, hs) * (1.0f - smoothstep(0.20f, 0.44f, slope + (clump - 0.5f) * 0.14f + (macro - 0.5f) * 0.10f));
-                float snowP = 0.0f, fray = 0.0f;
-                if (all || (cov > 0.0f && cov < 1.0f)) fray = (TNoise(P.xz * 0.21f + vec2(P.y * 0.1f, 0.0f)) - 0.5f) * mid;
+                float snowP = 0.0f;
                 if (cov > 0.0f) snowP = smoothstep(0.43f, 0.57f, cov + ((drift - 0.5f) * 2.4f + fray * 1.3f + (fine - 0.5f) * 0.7f) * cov * (1.0f - cov));
                 // (rock under what the tile drew as snow; one white where the snow is laid)
                 albedo = mix(mix(albedo, min(albedo, vec3(0.42f, 0.40f, 0.38f)), snowK), vec3(0.91f, 0.93f, 0.95f), snowP);
@@ -427,8 +461,10 @@ void main()
             vec3 snow = albedo * vec3(0.95f, 0.98f, 1.03f) * (0.93f + 0.10f * drift);
             vec3 other = mix(mix(stock * (0.90f + 0.20f * fine), stone, 0.72f), snow, snowK);
             albedo = mix(other, g, grassK);
-            float h = clump * 2.4f * mid + fine * 0.30f * near + blade * 0.22f * close * grassK + (clump * 2.0f + crack * 0.45f) * mid * max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK);
-            if (uni_LookQ2.w > 0.5f) h += drift * 3.0f * snowK * mid;      // (the wind's ridges in the snow)
+            // (the bump's height: h = hp.x + hw.x * hp.y + hw.y * hp.z, see LBump3)
+            vec3 hp = vec3(clump * 2.4f * mid + fine * 0.30f * near, (clump * 2.0f + crack * 0.45f) * mid, blade * 0.22f * close);
+            vec2 hw = vec2(max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK), grassK);
+            if (uni_LookQ2.w > 0.5f) hp.x += drift * 3.0f * snowK * mid;      // (the wind's ridges in the snow)
             // the shore: sand above and below the water line, wet near it, foam on it
             if (uni_LookEnv.y > 0.5f)
             {
@@ -440,7 +476,7 @@ void main()
                 albedo *= mix(0.62f, 1.0f, smoothstep(0.0f, 1.6f, e2));
                 float wave = 0.25f * sin(lookT * 1.1f + clump * 40.0f);
                 foam = smoothstep(0.55f, 0.0f, abs(e2 - 0.10f - wave)) * smoothstep(0.25f, 0.6f, TNoise(P.xz * 0.8f + vec2(lookT * 0.2f, 0.0f)) * 0.6f + clump * 0.5f);
-                h *= 1.0f - 0.7f * sandK;
+                hp *= 1.0f - 0.7f * sandK;
             }
             // scorch marks: burnt ground with a ragged edge where a unit blew up
             for (int i = 0; i < 4; i++)
@@ -454,9 +490,13 @@ void main()
                 float rays = TNoise(vec2(atan(d.z, d.x) * 5.0f, float(i) * 7.3f)) * smoothstep(0.2f, 0.7f, rr);
                 float k = str * (1.0f - smoothstep(0.30f, 1.0f, rr + (fine - 0.5f) * 0.35f + (clump - 0.5f) * 0.45f - rays * 0.38f + 0.12f));
                 albedo = mix(albedo, vec3(0.040f, 0.036f, 0.033f) * (0.7f + 0.6f * fine), k * 0.90f);
-                h *= 1.0f - 0.6f * k;
+                hp *= 1.0f - 0.6f * k;
             }
-            if (uni_LookQ.y > 0.5f) normal = LBump(P, normal, h, 0.55f);
+            if (uni_LookQ.y > 0.5f)
+            {
+                if (uni_LookQ3.x > 0.5f) normal = LBump3(P, normal, hp, hw, 0.55f);
+                else normal = LBump(P, normal, hp.x + hw.x * hp.y + hw.y * hp.z, 0.55f);
+            }
         }
         else
         {

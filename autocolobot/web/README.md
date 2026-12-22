@@ -360,6 +360,15 @@ with `?variant=` (only their `data.sav` differs).
     scales, thinning into rock on steep faces, its edge frayed along the level's wind. The tile no longer decides
     the shape (what it drew as snow outside the laid snow is drawn as rock). No extra texture read on the phone
     rungs' path beyond one of the noise texture; the game's ground hardness is untouched (drawing only).
+    Three repairs of look 2's ground (look 4, 2026-12-21; each with a knob, 0 = as before). `bumpw`: dark dashes
+    along the tiles' edges on grass at sizes without MSAA. The bump mapping's height had a part weighted by how
+    much of the tile is grass; along a tile's edge the pixels a derivative is taken with lie over the next tile
+    and read its texel, so the weight stepped and the bump saw a cliff. The weights are now kept out of the
+    derivative (`LBump3`). `rockedge`: the rock that comes in with the slope did so over a wide band (the slope
+    changes slowly up a mountain's foot): a grey haze over the grass below every steep face, which had been taken
+    for the shadow map's edge. The same line is now drawn sharp and ragged by noise. `grassfade`: the finest grass
+    layers fade out by the pixel's size on the ground, so they do not crawl when the camera moves (mostly a gain
+    where the noise is computed, `qterrain:1`; read from the texture it was already filtered by its mip levels).
     Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
     unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
     fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze
