@@ -96,6 +96,11 @@ Since 12-22 (round 4, new team programs) seed 1001 is another game: the first sh
 die at 98.1, and Blue wins by KO at 519.71-519.77 game-s (referee `t=514.7`). Run it with
 `--start 92 --fight 95.6 --slow 0.08 --expect-winner 1 --expect-seconds 519.74` (`--slow`: the game's speed during the
 checks, default 0.25; slower so that the followed unit lives through them).
+Since 12-22 (round 5, Hawk opens with a flyer and Blitz answers with one) seed 1001 is another game again: the two
+flyers meet at ~122 game-s and both fall by 128, the ground units meet at 218-222, and Blue wins by KO at 254.4 game-s
+(referee `t=249.3`). Run it with `--start 118 --fight 122 --slow 0.08 --expect-winner 1 --expect-seconds 254.4
+--state-at 200` (the flyers' duel), or `--start 215 --fight 219.5` without `--state-at` (the ground fight: the game
+ends 35 s later, so the play-to-the-end part starts after any useful `--state-at`).
 `--no-reload` skips the reload; `--query stay=0` checks the old quit at the result. `--state-at T` writes every object's position and
 shield at game time T to `state.json`; the `--plain` run (no camera, no input) must give the same file (`cmp`).
 Out: numbered PNGs (before/after views), `camtest.json` (each check with its numbers), `console.log`; exit 1 if a
