@@ -160,11 +160,19 @@ public:
     {
         assert(m_prev == nullptr);
 
-        if (m_next != nullptr)
+        // Autocolobot (2026-12-22): free the rest of the list in a loop. Stock deleted m_next from here, i.e. two
+        // nested calls per element: a program's token list (one element per token) of ~1,200 lines overflowed the
+        // JavaScript stack in the WASM build ("Maximum call stack size exceeded" while the level loads).
+        CBotDoublyLinkedList<T>* n = m_next;
+        m_next = nullptr;
+        while (n != nullptr)
         {
-            m_next->m_prev = nullptr;
-            delete m_next;
-            m_next = nullptr;
+            CBotDoublyLinkedList<T>* nn = n->m_next;
+            n->m_next = nullptr;
+            n->m_prev = nullptr;
+            if (nn != nullptr) nn->m_prev = nullptr;
+            delete n;
+            n = nn;
         }
     }
 

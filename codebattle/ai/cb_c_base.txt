@@ -538,7 +538,7 @@ int object::thGetTitanium(point home)
   conv = thMine(Converter);
   if (conv == null) return 0;
   point cp = conv.position;
-  goto(cp);
+  drGoto(cp);
   drop();
   move(-2.5);
   object t = null;
@@ -560,10 +560,10 @@ int object::thTake(object o)
   if (o == null) return 0;
   int cat = o.category;
   point p = o.position;
-  if (goto(p) != 0)
+  if (drGoto(p) != 0)
   {
     move(-2);
-    if (goto(p) != 0) return 0;
+    if (drGoto(p) != 0) return 0;
   }
   grab();
   if (load == null) return 0;
@@ -579,7 +579,7 @@ int object::thGetCell(point home)
   object st = thMine(PowerStation);
   if (thCarrying(PowerCell) and st != null)
   {
-    goto(st.position);                           // a station also charges the cell in the claw
+    drGoto(st.position);                           // a station also charges the cell in the claw
     float tq = abstime() + 15;
     while (abstime() < tq)
     {
@@ -604,7 +604,7 @@ int object::thGetCell(point home)
       if (thGetTitanium(home) == 0) return 0;
       plant = thMine(PowerPlant);
       if (plant == null) return 0;
-      goto(plant.position);
+      drGoto(plant.position);
       drop();
       move(-2.5);
     }
@@ -620,7 +620,7 @@ int object::thGetCell(point home)
   }
   plant = thMine(PowerPlant);
   if (plant == null) return 0;
-  goto(plant.position);
+  drGoto(plant.position);
   grab();
   if (thCarrying(PowerCell)) return 1;
   return 0;
@@ -648,7 +648,7 @@ int object::thBuild(int cat, point slot, point home)
     if (k == 3) s.y = slot.y + 7;
     point p = flatspace(s, 6, 0, 10, 5);
     if (k == 3) p = flatspace(s, 5, 0, 18, 4);     // last try: smaller footprint, wider search
-    if (goto(p) != 0) goto(p);
+    if (drGoto(p) != 0) drGoto(p);
     if (drop() != 0) continue;
     move(-1);
     int err = build(cat);
@@ -679,7 +679,7 @@ void object::thCharge(float lim)
   if (st == null) return;
   float e0 = energyCell.energyLevel;
   float t0 = abstime();
-  goto(st.position);
+  drGoto(st.position);
   float tq = abstime() + 25;
   while (abstime() < tq)
   {
@@ -703,7 +703,7 @@ void object::thResearch(int what, point home, float bx, float by)
   if (thGetCell(home) == 0) return;
   rc = thMine(ResearchCenter);
   if (rc == null) return;
-  goto(rc.position);
+  drGoto(rc.position);
   if (rc.energyCell != null)
   {
     // swap the centre's used cell for ours (stock trick: park ours on the back)
@@ -756,7 +756,7 @@ int object::thServeCell(point fp, point home)
   object fac = thMine(BotFactory);
   if (fac == null) return 0;
   if (fac.busy()) return 0;
-  int eg = goto(fac.position);
+  int eg = drGoto(fac.position);
   // 12-09: the unit may have been destroyed during the drive (it then burns, invisible to radar): keep the
   // cell for the next unit instead of dropping it into the burning bot, which takes it down with it
   if (thWaiting(fp) == null) { message("CBC team=" + team + " unit gone, cell kept"); move(-6); return 0; }
@@ -786,7 +786,7 @@ int object::thProduce(int cat, point home, int[] fo)
     if (thGetTitanium(home) == 0) return 0;
     fac = thMine(BotFactory);
     if (fac == null) return 0;
-    int eg = goto(fac.position);
+    int eg = drGoto(fac.position);
     int ed = drop();
     thDeliver("ti", eg, ed, fac);
     move(-6);

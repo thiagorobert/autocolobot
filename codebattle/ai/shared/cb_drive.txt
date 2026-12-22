@@ -1,0 +1,370 @@
+
+// ---------------------------------------------------------------- shared: the builder's own driving (12-22, round 4)
+// ai/shared/cb_drive.txt - appended to the base programs by tools/install_cb.sh.
+// Why: the engine's goto() plans a path of straight legs. Before each trip the bot stands while the path is
+// searched and turns on the spot (1-2 s), at the end it stops again, turns on the spot to face the target (2 s)
+// and pushes forward into it; and its path cuts our BotFactory's corner on the way back from the PowerPlant
+// (2-6 hits each time). Measured on the quick start (tools/pauses.py): of 280 game-s a builder stood ~50 s in
+// goto alone. drGoto(p) is a drop-in for goto(p): it steers while it rolls (motor()), goes round every building,
+// loose item and bot of the base as a circle, comes in on the target building's own axis, and stops at the
+// distance the engine's goto would (its "hot points", object/task/taskgoto.cpp GetHotPoint; metres = engine
+// units / 4). If it gets stuck or runs out of time it hands over to goto(p), so the old behaviour is the fallback.
+// DRIVE=0 at install (DrOn() 0) = goto() everywhere, as before.
+int DrOn() { return 1; }
+float DrBot() { return 1.5; }       // m: our own radius (1.1) + the margin kept from everything
+float DrLook() { return 2.2; }      // m: how far ahead on the building's axis the docking aims
+int DrLog() { return 0; }           // 1 = one "CBDR" line per drive (log only)
+
+bool drIsBot(int c)
+{
+  if (c == WheeledGrabber or c == TrackedGrabber or c == WingedGrabber or c == LeggedGrabber) return true;
+  if (c == WheeledShooter or c == TrackedShooter or c == WingedShooter or c == LeggedShooter) return true;
+  if (c == WheeledSniffer or c == TrackedSniffer or c == WingedSniffer or c == LeggedSniffer) return true;
+  return false;
+}
+
+bool drIsCargo(int c)
+{
+  return c == Titanium or c == TitaniumOre or c == PowerCell or c == NuclearCell or c == UraniumOre;
+}
+
+// where a bot stands in front of a building to use it: metres from its centre along its axis (0 = not a building
+// we dock at). The engine's values: Converter 6, BotFactory 4+6, PowerPlant 6+7.5, ResearchCenter 10+7.5,
+// PowerStation / RepairCenter 4 (on the pad), Derrick 8+6 (its ore lies at 8), all in engine units.
+float drDockDist(int c)
+{
+  if (c == Converter) return 1.5;
+  if (c == BotFactory) return 2.5;
+  if (c == PowerPlant) return 3.375;
+  if (c == ResearchCenter) return 4.375;
+  if (c == PowerStation) return 1.0;
+  if (c == RepairCenter) return 1.0;
+  if (c == Derrick) return 3.5;
+  return 0;
+}
+
+// the circles to keep out of: every building (its body; the open front is left free), loose item and other bot
+// within 80 m. Returns their number; the arrays must come allocated (element 0 set).
+int object::drScan(float[] ox, float[] oy, float[] orr, int[] oid)
+{
+  object[] l = radarall(Any, 0, 360, 0, 80);
+  int n = 0;
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    int c = o.category;
+    float r = 0;
+    float off = 0;
+    if (c == BotFactory) r = 5.2;                              // walls to 3.5 m along, 3.75 m across
+    else if (c == Converter) { r = 2.3; off = -2.3; }
+    else if (c == PowerPlant) { r = 1.9; off = -1.2; }
+    else if (c == PowerStation) { r = 1.4; off = -3.75; }
+    else if (c == RepairCenter) { r = 1.8; off = -2.75; }
+    else if (c == ResearchCenter) r = 2.4;
+    else if (c == Derrick) r = 1.6;
+    else if (c == DefenseTower) r = 1.6;
+    else if (drIsCargo(c)) r = 0.4;
+    else if (drIsBot(c)) r = 1.3;
+    else if (c == Wreck) r = 1.8;
+    else continue;
+    point p = o.position;
+    float a = o.orientation;
+    ox[n] = p.x + off * cos(a);
+    oy[n] = p.y + off * sin(a);
+    orr[n] = r + DrBot();
+    oid[n] = o.id;
+    n = n + 1;
+  }
+  return n;
+}
+
+// the first circle the straight way from a to b runs through (index, -1 = the way is free). Circles the goal lies
+// in are left out (we are going to that building), and those whose id is in ign[0..ni-1] (the ones we stood in when
+// the drive began: we have just used that building); skip = one more id to leave out.
+int drBlock(point a, point b, float[] ox, float[] oy, float[] orr, int[] oid, int n, int skip, int[] ign, int ni)
+{
+  float dx = b.x - a.x;
+  float dy = b.y - a.y;
+  float len = sqrt(dx * dx + dy * dy);
+  if (len < 0.5) return -1;
+  dx = dx / len;
+  dy = dy / len;
+  int best = -1;
+  float bt = 100000;
+  for (int i = 0; i < n; i = i + 1)
+  {
+    if (oid[i] == skip) continue;
+    bool ig = false;
+    for (int k = 0; k < ni; k = k + 1) { if (ign[k] == oid[i]) ig = true; }
+    if (ig) continue;
+    float gx = ox[i] - b.x;
+    float gy = oy[i] - b.y;
+    if (gx * gx + gy * gy < orr[i] * orr[i]) continue;
+    float cx = ox[i] - a.x;
+    float cy = oy[i] - a.y;
+    float t = cx * dx + cy * dy;
+    if (cx * cx + cy * cy < orr[i] * orr[i])
+    {
+      if (t <= 0) continue;                                    // inside it, heading out
+      if (t < bt) { bt = t; best = i; }
+      continue;
+    }
+    if (t < 0 or t > len) continue;
+    float pd = abs(cx * dy - cy * dx);
+    if (pd >= orr[i]) continue;
+    if (t < bt) { bt = t; best = i; }
+  }
+  return best;
+}
+
+// one steering step toward p: turn while rolling (no stop to turn); speed = the share of full speed wanted
+void object::drSteer(point p, float speed)
+{
+  float e = direction(p);
+  float tr = e / 35;
+  if (tr > 1) tr = 1;
+  if (tr < -1) tr = -1;
+  float fwd = 1 - abs(e) / 110;
+  if (fwd < 0.12) fwd = 0.12;
+  fwd = fwd * speed;
+  float l = fwd - tr * 0.85;
+  float r = fwd + tr * 0.85;
+  if (l > 1) l = 1;
+  if (l < -1) l = -1;
+  if (r > 1) r = 1;
+  if (r < -1) r = -1;
+  motor(l, r);
+}
+
+// Back out of the circle we stand in when what we want lies behind us (we have just used that building and
+// face it): straight back until we are out of it. Returns after at most 3 s.
+void object::drLeave(point p, float[] ox, float[] oy, float[] orr, int n)
+{
+  if (abs(direction(p)) < 75) return;
+  int ins = -1;
+  for (int i = 0; i < n; i = i + 1)
+  {
+    float cx = ox[i] - position.x;
+    float cy = oy[i] - position.y;
+    if (cx * cx + cy * cy < orr[i] * orr[i])
+    {
+      point c;
+      c.x = ox[i]; c.y = oy[i]; c.z = position.z;
+      if (abs(direction(c)) < 70) { ins = i; break; }           // and it is in front of us
+    }
+  }
+  if (ins < 0) return;
+  float tq = abstime() + 3;
+  while (abstime() < tq)
+  {
+    float cx = ox[ins] - position.x;
+    float cy = oy[ins] - position.y;
+    if (cx * cx + cy * cy >= orr[ins] * orr[ins]) break;
+    motor(-1, -1);
+    wait(0.04);
+  }
+}
+
+// Drive to p round the base's obstacles. stop = slow down and stop there (false = pass through at speed, for a
+// point on the way); tol = how near counts as there; skip = an object id that is no obstacle (the thing we go to).
+// Returns 0 = there, 1 = stuck or out of time (the motors are stopped).
+int object::drDrive(point p, float tol, bool stop, int skip)
+{
+  float ox[]; float oy[]; float orr[]; int oid[];
+  ox[0] = 0; oy[0] = 0; orr[0] = 0; oid[0] = 0;
+  int n = drScan(ox, oy, orr, oid);
+  drLeave(p, ox, oy, orr, n);
+  int ign[];
+  ign[0] = -1;
+  int ni = 0;
+  for (int i = 0; i < n; i = i + 1)
+  {
+    float cx = ox[i] - position.x;
+    float cy = oy[i] - position.y;
+    if (cx * cx + cy * cy < orr[i] * orr[i]) { ign[ni] = oid[i]; ni = ni + 1; }
+  }
+  float tscan = abstime() + 1.0;
+  float tq = abstime() + 12 + distance2d(position, p) / 2.5;
+  point mark = position;
+  float tmark = abstime() + 1.5;
+  int side = 0;
+  int sid = -1;
+  while (true)
+  {
+    float d = distance2d(position, p);
+    if (d < tol) break;
+    float now = abstime();
+    if (now > tq) { motor(0, 0); return 1; }
+    if (now > tmark)
+    {
+      if (distance2d(position, mark) < 0.4) { motor(0, 0); return 1; }
+      mark = position;
+      tmark = now + 1.5;
+    }
+    if (now > tscan) { n = drScan(ox, oy, orr, oid); tscan = now + 1.0; }
+    point w = p;
+    int b = drBlock(position, p, ox, oy, orr, oid, n, skip, ign, ni);
+    if (b >= 0)
+    {
+      float dx = (p.x - position.x) / d;
+      float dy = (p.y - position.y) / d;
+      float cx = ox[b] - position.x;
+      float cy = oy[b] - position.y;
+      if (oid[b] != sid)
+      {
+        sid = oid[b];                                          // keep the side chosen for this obstacle
+        side = 1;                                              // 1 = pass with it on our left
+        if (cx * dy - cy * dx > 0) side = -1;
+      }
+      // along the tangent to the circle (0.7 m wider), not at a point beside it: from near, a line to such a
+      // point cuts through the circle
+      float rr = orr[b] + 0.7;
+      float dc = sqrt(cx * cx + cy * cy);
+      float ac = atan2(cy, cx);
+      float h = ac - side * 100;                               // inside the wider circle: turn out of it
+      float reach = 3;
+      if (dc > rr)
+      {
+        h = ac - side * asin(rr / dc);
+        reach = sqrt(dc * dc - rr * rr);
+        if (reach < 3) reach = 3;
+      }
+      w.x = position.x + reach * cos(h);
+      w.y = position.y + reach * sin(h);
+    }
+    float sp = 1;
+    if (stop and b < 0)
+    {
+      sp = (d - tol) / 2.2 + 0.18;
+      if (sp > 1) sp = 1;
+    }
+    drSteer(w, sp);
+    wait(0.04);
+  }
+  if (stop) motor(0, 0);
+  return 0;
+}
+
+// Come to the building o from its front, on its axis, and stop dd metres from its centre, facing it.
+// Returns 0 = docked, 1 = failed (motors stopped).
+int object::drDock(object o, float dd)
+{
+  if (o == null) return 1;
+  point c = o.position;
+  int oidn = o.id;
+  float a = o.orientation;
+  float ax = cos(a);
+  float ay = sin(a);
+  float pre = dd + 4.0;
+  if (o.category == BotFactory) pre = 7.6;                     // outside its walls' circle
+  float along = (position.x - c.x) * ax + (position.y - c.y) * ay;
+  float cross = abs((position.x - c.x) * ay - (position.y - c.y) * ax);
+  if (along < dd + 1.5 or cross > 1.2 + 0.35 * (along - dd))
+  {
+    point pp = c;                                              // not in the funnel in front of it: to the axis first
+    pp.x = c.x + ax * pre;
+    pp.y = c.y + ay * pre;
+    if (drDrive(pp, 1.3, false, -1) != 0) return 1;
+  }
+  float tq = abstime() + 10;
+  point mark = position;
+  float tmark = abstime() + 1.5;
+  while (true)
+  {
+    along = (position.x - c.x) * ax + (position.y - c.y) * ay;
+    if (along <= dd + 0.3) break;
+    float now = abstime();
+    if (now > tq) { motor(0, 0); return 1; }
+    if (now > tmark)
+    {
+      if (distance2d(position, mark) < 0.3) break;             // held up (the unit in the factory): finish from here
+      mark = position;
+      tmark = now + 1.5;
+    }
+    float la = along - DrLook();                               // aim at a point further in on the axis
+    if (la < 0) la = 0;
+    point t = c;
+    t.x = c.x + ax * la;
+    t.y = c.y + ay * la;
+    float sp = (along - dd) / 2.4 + 0.16;
+    if (sp > 1) sp = 1;
+    drSteer(t, sp);
+    wait(0.04);
+  }
+  motor(0, 0);
+  float e = direction(c);
+  if (abs(e) > 1.5) turn(e);
+  float m = distance2d(position, c) - dd;
+  if (abs(m) > 0.08 and abs(m) < 3) move(m);
+  if (DrLog() == 1) message("CBDR team=" + team + " dock cat=" + o.category + " d=" + round(distance2d(position, c) * 100) / 100
+                             + " e=" + round(direction(c) * 10) / 10);
+  return 0;
+}
+
+// goto(p) with our own driving. p is, as the bases use it: a building's position (dock at it), an item's position
+// (stop in front of it, within grab()'s reach; an item on a building's spot - the Derrick's ore, the Converter's
+// Titanium - is taken from that building's front), or a plain point. Returns goto()'s code (0 = there).
+int object::drGoto(point p)
+{
+  if (DrOn() == 0) return goto(p);
+  object[] l = radarall(Any, 0, 360, 0, 200);
+  object tg = null;
+  float bd = 1.1;
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    if (l[i] == null) continue;
+    float d = distance2d(l[i].position, p);
+    if (d < bd) { bd = d; tg = l[i]; }
+  }
+  int r = 1;
+  if (tg == null) r = drDrive(p, 0.35, true, -1);
+  else if (drIsCargo(tg.category))
+  {
+    object host = null;                                        // the building whose spot the item lies on
+    for (int i = 0; i < sizeof(l); i = i + 1)
+    {
+      object o = l[i];
+      if (o == null) continue;
+      point hp = o.position;
+      if (o.category == Derrick) { hp.x = hp.x + 2 * cos(o.orientation); hp.y = hp.y + 2 * sin(o.orientation); }
+      else if (o.category != Converter) continue;
+      if (distance2d(hp, p) < 0.8) { host = o; break; }
+    }
+    if (host != null) r = drDock(host, drDockDist(host.category));
+    else
+    {
+      r = drDrive(p, 1.75, true, tg.id);
+      if (r == 0)
+      {
+        float e = direction(p);
+        if (abs(e) > 8) turn(e);
+      }
+    }
+  }
+  else
+  {
+    float dd = drDockDist(tg.category);
+    if (dd > 0)
+    {
+      if (tg.category == BotFactory)
+      {
+        // a unit stands in the factory (we bring its cell): stop short of it, drop() does the rest
+        object[] bl = radarall(Any, 0, 360, 0, 200, 1, FilterFriendly);
+        for (int i = 0; i < sizeof(bl); i = i + 1)
+        {
+          if (bl[i] == null) continue;
+          if (bl[i].id == id) continue;
+          if (!drIsBot(bl[i].category)) continue;
+          if (distance2d(bl[i].position, tg.position) < 3.5) { dd = 3.8; break; }
+        }
+      }
+      r = drDock(tg, dd);
+    }
+    else r = drDrive(p, 0.35, true, tg.id);
+  }
+  if (r == 0) return 0;
+  motor(0, 0);
+  if (DrLog() == 1) message("CBDR team=" + team + " fallback goto at=" + round(position.x) + "," + round(position.y));
+  return goto(p);
+}

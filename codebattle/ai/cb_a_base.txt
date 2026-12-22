@@ -182,7 +182,7 @@ int object::bzGetTitanium(point home)
   conv = bzMine(Converter);
   if (conv == null) return 0;
   point cp = conv.position;
-  goto(cp);
+  drGoto(cp);
   drop();
   move(-2.5);
   object t = null;
@@ -204,10 +204,10 @@ int object::bzTake(object o)
   if (o == null) return 0;
   int cat = o.category;
   point p = o.position;
-  if (goto(p) != 0)
+  if (drGoto(p) != 0)
   {
     move(-2);
-    if (goto(p) != 0) return 0;
+    if (drGoto(p) != 0) return 0;
   }
   grab();
   if (load == null) return 0;
@@ -223,7 +223,7 @@ int object::bzGetCell(point home)
   object st = bzMine(PowerStation);
   if (bzCarrying(PowerCell) and st != null)
   {
-    goto(st.position);                           // a station also charges the cell in the claw
+    drGoto(st.position);                           // a station also charges the cell in the claw
     float tq = abstime() + 15;
     while (abstime() < tq)
     {
@@ -248,7 +248,7 @@ int object::bzGetCell(point home)
       if (bzGetTitanium(home) == 0) return 0;
       plant = bzMine(PowerPlant);
       if (plant == null) return 0;
-      goto(plant.position);
+      drGoto(plant.position);
       drop();
       move(-2.5);
     }
@@ -264,7 +264,7 @@ int object::bzGetCell(point home)
   }
   plant = bzMine(PowerPlant);
   if (plant == null) return 0;
-  goto(plant.position);
+  drGoto(plant.position);
   grab();
   if (bzCarrying(PowerCell)) return 1;
   return 0;
@@ -292,7 +292,7 @@ int object::bzBuild(int cat, point slot, point home)
     if (k == 3) s.y = slot.y + 7;
     point p = flatspace(s, 6, 0, 10, 5);
     if (k == 3) p = flatspace(s, 5, 0, 18, 4);     // last try: smaller footprint, wider search
-    if (goto(p) != 0) goto(p);
+    if (drGoto(p) != 0) drGoto(p);
     if (drop() != 0) continue;
     move(-1);
     int err = build(cat);
@@ -323,7 +323,7 @@ void object::bzCharge(float lim)
   if (st == null) return;
   float e0 = energyCell.energyLevel;
   float t0 = abstime();
-  goto(st.position);
+  drGoto(st.position);
   float tq = abstime() + 25;
   while (abstime() < tq)
   {
@@ -347,7 +347,7 @@ void object::bzResearch(int what, point home, float bx, float by)
   if (bzGetCell(home) == 0) return;
   rc = bzMine(ResearchCenter);
   if (rc == null) return;
-  goto(rc.position);
+  drGoto(rc.position);
   if (rc.energyCell != null)
   {
     // swap the centre's used cell for ours (stock trick: park ours on the back)
@@ -400,7 +400,7 @@ int object::bzServeCell(point fp, point home)
   object fac = bzMine(BotFactory);
   if (fac == null) return 0;
   if (fac.busy()) return 0;
-  int eg = goto(fac.position);
+  int eg = drGoto(fac.position);
   // 12-09: the unit may have been destroyed during the drive (it then burns, invisible to radar): keep the
   // cell for the next unit instead of dropping it into the burning bot, which takes it down with it
   if (bzWaiting(fp) == null) { message("CBA team=" + team + " unit gone, cell kept"); move(-6); return 0; }
@@ -430,7 +430,7 @@ int object::bzProduce(int cat, point home, int[] fo)
     if (bzGetTitanium(home) == 0) return 0;
     fac = bzMine(BotFactory);
     if (fac == null) return 0;
-    int eg = goto(fac.position);
+    int eg = drGoto(fac.position);
     int ed = drop();
     bzDeliver("ti", eg, ed, fac);
     move(-6);

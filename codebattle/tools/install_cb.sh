@@ -6,13 +6,14 @@
 #                                                              + ai/shared/cb_lof.txt + cb_range.txt + cb_aim.txt + cb_btime.txt
 #                                                                appended to the ground shooters
 #                                                              + ai/shared/cb_flee.txt appended to the bases
+#                                                              + (12-22) ai/shared/cb_drive.txt appended to the bases
 #                                                              + ai/shared/cb_fodelay.txt appended to the bases and the referee
 #                                                              + ai/shared/cb_ipf.txt appended to every program
 #                                                              + (12-12) cb_c_shooter.txt = the installed cb_a_shooter.txt
 #                                                                with the Thieves' log tag (CBC) and entry CB_C_Shooter
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
-#   [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [HEIST=0|1] [THTARGET=1|2]
+#   [DRIVE=0|1] [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [HEIST=0|1] [THTARGET=1|2]
 #   install_cb.sh <stock|quick>-<A1|B1|CA|AC|CB|BC>
 #   (A1/B1 = Blitz vs Hawk with Blitz / Hawk as team 1; 12-12: XY = team 1 strategy X vs team 2 strategy Y, C = Thieves)
 #   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's;
@@ -71,6 +72,16 @@ done
 # shared grabber flee rule (12-10, brief-06): appended to the base programs (each has its own on/off switch; 12-12 + Thieves)
 for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
   cat "$HERE/ai/shared/cb_flee.txt" >> "$SAVEDIR/ai/$f"
+done
+# shared builder driving (12-22, round 4): drGoto() in the bases and the flee block; DRIVE=0 = the engine's goto() as before
+DRIVE=${DRIVE:-}
+case "$DRIVE" in ''|0|1) ;; *) echo "DRIVE must be 0 or 1" >&2; exit 1;; esac
+for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+  if [ -n "$DRIVE" ]; then
+    sed "s/^int DrOn() { return [01]; }/int DrOn() { return $DRIVE; }/" "$HERE/ai/shared/cb_drive.txt" >> "$SAVEDIR/ai/$f"
+  else
+    cat "$HERE/ai/shared/cb_drive.txt" >> "$SAVEDIR/ai/$f"
+  fi
 done
 # shared first-order delay (12-11, brief-09 §4): both bases (the rule) and the referee (CBSTART fodelay=); FODELAY=0 = off
 FODELAY=${FODELAY:-}

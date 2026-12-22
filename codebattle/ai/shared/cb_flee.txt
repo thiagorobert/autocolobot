@@ -43,7 +43,7 @@ void object::flFlee(point home, string who)
   safe.y = home.y + FleeLat() * ly + FleeBack() * by;
   float t0 = abstime();
   float tq = t0 + FleeMax();
-  goto(safe);
+  drGoto(safe);
   string why = "time";
   while (abstime() < tq)
   {

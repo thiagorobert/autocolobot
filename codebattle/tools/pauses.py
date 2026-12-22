@@ -5,6 +5,7 @@
 
 The engine's ACTR lines (level/robotmain.cpp AcUnitTrace; one per bot every ~0.1 game-s) give the position, the real
 speed and the task in the foreground. This groups each grabber's samples into runs of one activity and sums them:
+  steer       the program's own driving (motor() between short waits: ai/shared/cb_drive.txt)
   drive       goto, advancing
   turn        goto, turning on the spot (before leaving, or at the end)
   bump        goto after a collision (the engine's 1-s wait, then a turn and a short advance to one side: phases 5-10)
@@ -31,7 +32,7 @@ def parse(path, until=None):
             t = float(m.group(1))
             if until is not None and t > until: continue
             tr[int(m.group(2))].append(dict(t=t, type=int(m.group(3)), team=int(m.group(4)), x=float(m.group(5)),
-                y=float(m.group(6)), a=int(m.group(8)), v=float(m.group(11)), task=m.group(12), ph=int(m.group(13)),
+                y=float(m.group(6)), a=int(m.group(8)), mot=abs(float(m.group(9))) + abs(float(m.group(10))), v=float(m.group(11)), task=m.group(12), ph=int(m.group(13)),
                 tr=int(m.group(14)), coll=int(m.group(17)), load=int(m.group(18))))
             continue
         m = rm.search(line)
@@ -46,6 +47,7 @@ def activity(s):
         if p == 3: return 'turn'
         if 5 <= p <= 10: return 'bump'
         return 'path'
+    if k == 'wait' and s['mot'] > 0.01: return 'steer'
     return {'-': 'idle', 'turn': 'turnT'}.get(k, k)
 
 GRABBERS = (110, 111, 112, 113)   # OBJECT_MOBILEfa/ta/wa/ia
