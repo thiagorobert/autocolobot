@@ -106,6 +106,7 @@ def tables(out, verbose=True):
     byv = collections.defaultdict(list)
     for g in games: byv[g['variant']].append(g)
     pair = collections.defaultdict(lambda: collections.Counter())
+    pfk = collections.defaultdict(list)
     for v, gs in byv.items():
         s1 = STRAT.get(gs[0]['side'].get(1), '?'); s2 = STRAT.get(gs[0]['side'].get(2), '?')
         w1 = sum(g['winner'] == 1 for g in gs); w2 = sum(g['winner'] == 2 for g in gs)
@@ -115,11 +116,14 @@ def tables(out, verbose=True):
         key = tuple(sorted((s1, s2)))
         pair[key][s1] += w1; pair[key][s2] += w2; pair[key]['N'] += len(gs)
         pair[key]['south'] += w1; pair[key]['north'] += w2
-    print("\nper pairing (both sides): N | wins | by side")
+        pfk[key] += [g['firstkill'] for g in gs]
+        pair[key]['nokill'] += sum(g['firstkill'] is None and g['winner'] != 0 for g in gs)
+    # (round 8) "no kill": games that ended with a winner although nothing was destroyed (a builder's cell ran flat)
+    print("\nper pairing (both sides): N | wins | by side | median first kill | ended without a kill")
     for key, c in pair.items():
         a, b = key
         print(f"{a} vs {b}: N={c['N']} | {a} {c[a]} / {b} {c[b]}" + ("" if a != b else " (mirror)")
-              + f" | south {c['south']} / north {c['north']}")
+              + f" | south {c['south']} / north {c['north']} | {f1(med(pfk[key]))} s | {c['nokill']}")
     return games
 
 def main():

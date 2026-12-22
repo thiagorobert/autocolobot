@@ -48,6 +48,9 @@ HEIST=${HEIST:-}; THTARGET=${THTARGET:-}
 case "$HEIST" in ''|0|1) ;; *) echo "HEIST must be 0 or 1" >&2; exit 1;; esac
 case "$THTARGET" in ''|1|2) ;; *) echo "THTARGET must be 1 or 2" >&2; exit 1;; esac
 [ -n "$HEIST" ] && sed -i "s/^int ThHeist() { return [01]; }/int ThHeist() { return $HEIST; }/" "$SAVEDIR/ai/cb_c_base.txt"
+# (12-22, round 8) HEISTSTOCK=0|1: the heist on the stock start too (ThHeistStock(); unset = the file's, 0)
+case "${HEISTSTOCK:-}" in ''|0|1) ;; *) echo "HEISTSTOCK must be 0 or 1" >&2; exit 1;; esac
+[ -n "${HEISTSTOCK:-}" ] && sed -i "s/^int ThHeistStock() { return [01]; }/int ThHeistStock() { return $HEISTSTOCK; }/" "$SAVEDIR/ai/cb_c_base.txt"
 [ -n "$THTARGET" ] && sed -i "s/^int ThTarget() { return [12]; }/int ThTarget() { return $THTARGET; }/" "$SAVEDIR/ai/cb_c_base.txt"
 # shared line-of-fire block (12-09): appended to the ground shooters' programs; LOF=0 = log only ("before")
 LOF=${LOF:-1}
@@ -101,6 +104,10 @@ case "$GUARD" in ''|0|1) ;; *) echo "GUARD must be 0 or 1" >&2; exit 1;; esac
 case "$THTAIL" in ''|0|1) ;; *) echo "THTAIL must be 0 or 1" >&2; exit 1;; esac
 if [ -n "$GUARD" ]; then for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
   sed -i "s/^int EcoGuard() { return [01]; }/int EcoGuard() { return $GUARD; }/" "$SAVEDIR/ai/$f"; done; fi
+# (12-22, round 8) PREP=0: the bases' old chains as before round 8 (EcoPrep(): no ecTiPrep(), no "cell in the claw first")
+case "${PREP:-}" in ''|0|1) ;; *) echo "PREP must be 0 or 1" >&2; exit 1;; esac
+if [ -n "${PREP:-}" ]; then for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+  sed -i "s/^int EcoPrep() { return [01]; }/int EcoPrep() { return $PREP; }/" "$SAVEDIR/ai/$f"; done; fi
 [ -n "${HAWKFIRST:-}" ] && sed -i "s/^int HkGuardFirst() { return [0-3]; }/int HkGuardFirst() { return $HAWKFIRST; }/" "$SAVEDIR/ai/cb_b_base.txt"
 # PADGUARD=0: a flyer lands to recharge even with an enemy gun at the pad, as before round 5 (HkPadGuard())
 [ -n "${PADGUARD:-}" ] && sed -i "s/^int HkPadGuard() { return [01]; }/int HkPadGuard() { return $PADGUARD; }/" "$SAVEDIR/ai/cb_b_flyer.txt"

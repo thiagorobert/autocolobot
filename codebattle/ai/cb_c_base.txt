@@ -34,6 +34,10 @@ bool ThFlee() { return true; }                     // after the heist the grabbe
 
 // ---------------------------------------------------------------- the heist's knobs
 int ThHeist() { return 1; }          // 1 = the opening heist; 0 = none (Blitz's economy from the start: a control)
+int ThHeistStock() { return 0; }     // (12-22, round 8) 0 = no heist on the stock start (no BotFactory of ours at the
+                                     // start): there is no loose cell there, the enemy's builder backs against its
+                                     // Converter (cb_eco.txt, round 5) and the trip cost 29 s and a quarter of our one
+                                     // cell for nothing (0 thefts in 60 games); 1 = the heist on both starts, as before
 int ThTarget() { return 1; }         // 1 = the enemy grabber's own cell first, loose cells / plant cell if it can't be
                                      // reached; 2 = loose cells and the plant cell only (never a unit's own cell)
 float ThHeistMax() { return 150; }   // game-s from the heist start: give up after this long
@@ -88,7 +92,11 @@ extern void object::CB_C_Base()
   // stock opening: the Titanium in front of the grabber becomes the Converter (needed for the KO rule after 60 s)
   if (thMine(Converter) == null and radar(Titanium, 0, 60, 0, 6) != null) thBuildHere(Converter);
 
-  if (ThHeist() == 1) thHeist(home);
+  if (ThHeist() == 1)
+  {
+    if (ThHeistStock() == 1 or thMine(BotFactory) != null) thHeist(home);
+    else message("CBC team=" + team + " no heist: stock start");
+  }
 
   int made = 0;
   int fo[];                                      // shared cb_fodelay.txt: 1 once our first factory order was delayed
@@ -126,7 +134,8 @@ extern void object::CB_C_Base()
     // (12-22) with cb_eco.txt the builder drives more and reaches 0.45 before its first unit has its cell (stock
     // start: the PowerStation then came first and the unit waited 60 s): a unit in or at the factory is served
     // first while the cell holds 0.28 (a station costs ~55 s; 0.28 lasts ~70 s of driving)
-    if (lowE and EcoOn() == 1) { if (energyCell.energyLevel > 0.28 and ecUnitPending()) lowE = false; }
+    // (12-22, round 8) ... or while the unit's charged cell is in our claw (ecServeFirst)
+    if (lowE and EcoOn() == 1) { if (ecServeFirst()) lowE = false; }
     if ((made >= 1 or lowE) and thMine(PowerStation) == null)
     {
       thBuild(PowerStation, thSlot(home, bx, by, 17, 12), home);
@@ -727,6 +736,7 @@ object object::thFreeItem(int cat, point home)
     if (distance2d(p, home) > ThZoneR()) continue;
     if (thNearMine(BotFactory, p, 6)) continue;
     if (thNearMine(PowerPlant, p, 5)) continue;
+    if (EcoOn() == 1) { if (ecInRuin(p)) continue; }   // (12-22, round 8) in our shot factory's ruin: out of reach
     if (cat == TitaniumOre and thNearMine(Converter, p, 5)) continue;
     if (cat == PowerCell) { if (o.energyLevel < 0.9) continue; }
     float d = distance2d(position, p);
@@ -764,12 +774,17 @@ int object::thGetTitanium(point home)
   // (12-22, round 7) ore in the claw (a drop at the Converter that failed, or cb_eco's pass was carrying it): it
   // goes on to the Converter below. It was put down "here", which in front of the Converter is where the next
   // grab() finds it again instead of the Titanium.
+  // (12-22, round 8) cb_eco.txt's ecTiPrep() does that for every team now, and keeps the chain from fetching ore
+  // while the Converter works (pre = 2: only wait for its Titanium). The lines below are what is left for PREP=0.
+  int pre = 0;
+  if (EcoOn() == 1 and EcoPrep() == 1) pre = ecTiPrep(home, "CBC");
+  if (pre == 1) return 1;
   bool haveOre = thCarrying(TitaniumOre);
   if (load != null and !haveOre) drop();         // holding something else: put it down here
 
   object conv = thMine(Converter);
   float tq = 0;
-  if (!haveOre)
+  if (!haveOre and pre != 2)
   {
     if (conv != null)
     {
@@ -795,28 +810,31 @@ int object::thGetTitanium(point home)
   conv = thMine(Converter);
   if (conv == null) { if (load != null) drop(); return 0; }
   point cp = conv.position;
-  drGoto(cp);
-  // (12-22, round 7) the Converter takes no ore while it works or while its Titanium still lies in it (drop() =
-  // 106). That happens when cb_eco's pass loaded it just before this chain ran (the stock start: Converter loaded
-  // at 187 s, the PowerStation's Titanium wanted at 199 s). The ore stayed in the claw, grab() could not take the
-  // Titanium, and the builder went to and fro with it until its cell was flat (60 of 60 stock games lost).
-  // Now the ore goes down beside the Converter's front (cb_eco's staging place) and the Titanium is taken.
-  if (drop() != 0 and load != null)
+  if (pre != 2)
   {
-    move(-2.5);
-    point sp = ecFront(conv, 1.5);
-    float sx = -sin(conv.orientation);
-    float sy = cos(conv.orientation);
-    float side = 7;
-    if ((home.x - sp.x) * sx + (home.y - sp.y) * sy < 0) side = -7;
-    sp.x = sp.x + side * sx;
-    sp.y = sp.y + side * sy;
-    drGoto(sp);
-    drop();
-    move(-2);
-    message("CBC team=" + team + " converter full: ore put aside t=" + round(abstime() * 10) / 10);
+    drGoto(cp);
+    // (12-22, round 7) the Converter takes no ore while it works or while its Titanium still lies in it (drop() =
+    // 106). That happens when cb_eco's pass loaded it just before this chain ran (the stock start: Converter loaded
+    // at 187 s, the PowerStation's Titanium wanted at 199 s). The ore stayed in the claw, grab() could not take the
+    // Titanium, and the builder went to and fro with it until its cell was flat (60 of 60 stock games lost).
+    // Now the ore goes down beside the Converter's front (cb_eco's staging place) and the Titanium is taken.
+    if (drop() != 0 and load != null)
+    {
+      move(-2.5);
+      point sp = ecFront(conv, 1.5);
+      float sx = -sin(conv.orientation);
+      float sy = cos(conv.orientation);
+      float side = 7;
+      if ((home.x - sp.x) * sx + (home.y - sp.y) * sy < 0) side = -7;
+      sp.x = sp.x + side * sx;
+      sp.y = sp.y + side * sy;
+      drGoto(sp);
+      drop();
+      move(-2);
+      message("CBC team=" + team + " converter full: ore put aside t=" + round(abstime() * 10) / 10);
+    }
+    else move(-2.5);
   }
-  else move(-2.5);
   object t = null;
   tq = abstime() + 35;
   while (t == null and abstime() < tq)
@@ -924,6 +942,8 @@ int object::thBuild(int cat, point slot, point home)
     if (k == 3) s.y = slot.y + 7;
     point p = flatspace(s, 6, 0, 10, 5);
     if (k == 3) p = flatspace(s, 5, 0, 18, 4);     // last try: smaller footprint, wider search
+    // (12-22, round 8) not on our shot factory's ruin (cb_eco.txt): the next spot
+    if (EcoOn() == 1 and k < 3) { if (ecNearRuin(p, 8)) continue; }
     if (drGoto(p) != 0) drGoto(p);
     if (drop() != 0) continue;
     move(-1);

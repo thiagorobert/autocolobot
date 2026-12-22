@@ -284,9 +284,17 @@ int object::ecGuard(int cat, string prog, string fprog, point home, int[] fo, fl
       if (bl < 1) { bx = 0; by = -1; bl = 1; }
       bx = bx / bl;
       by = by / bl;
+      // (12-22, round 8) the two points were laid out by turning the "back" vector, which is a rotation, not the
+      // mirror the two bases are: the south builder ran toward its own factory (x = -14), the north one away from it
+      // (x = +14), and with the same delays Skyrush beat Blitz only as north. Now as the bases' slots are laid out:
+      // lateral = the same world axis for both teams (x on this map). EcoPrep() 0 = as before.
+      float lx = 1;
+      float ly = 0;
+      if (abs(bx) > abs(by)) { lx = 0; ly = 1; }
+      if (EcoPrep() == 0) { lx = by; ly = -bx; }
       point w = home;
-      if (st[4] == 0) { w.x = home.x + 14 * by + 6 * bx; w.y = home.y - 14 * bx + 6 * by; }
-      else            { w.x = home.x - 2 * by + 16 * bx; w.y = home.y + 2 * bx + 16 * by; }
+      if (st[4] == 0) { w.x = home.x + 14 * lx + 6 * bx; w.y = home.y + 14 * ly + 6 * by; }
+      else            { w.x = home.x - 2 * lx + 16 * bx; w.y = home.y - 2 * ly + 16 * by; }
       if (distance2d(position, w) < 3.5) st[4] = 1 - st[4];
       else drDrive(w, 3, false, -1);
       return 1;
@@ -294,6 +302,110 @@ int object::ecGuard(int cat, string prog, string fprog, point home, int[] fo, fl
   }
   ecHide(fac);
   return 1;
+}
+
+// (12-22, round 8) The bases' old chains (xxGetTitanium, still what xxBuild uses for a PowerStation or a building
+// lost in the fight) knew nothing of what a pass leaves behind. On the stock start the builder's cell reaches the
+// PowerStation's limit at about the time its first unit's cell is ready; the chain then (1) put the unit's charged
+// cell down, (2) fetched ore although the Converter was at work, found the finished Titanium in it at arrival
+// (drop() = 106), kept the ore in the claw, could not take the Titanium, put the ore down in front of the Converter
+// and took it again at the next grab(), until its own cell was flat (r7: the Thieves; here Blitz, Hawk, Rush, on
+// whichever side came out 1 % lower at the check). Two rules, EcoPrep() 0 = both off (PREP=0 at install):
+// ecServeFirst(): with the unit's charged cell in the claw the unit is served first, whatever our own cell holds
+// (the delivery takes under 10 s); ecTiPrep(): the claw and the Converter are sorted out before the chain runs.
+int EcoPrep() { return 1; }
+
+bool object::ecServeFirst()
+{
+  if (!ecUnitPending()) return false;
+  if (energyCell == null) return false;
+  if (energyCell.energyLevel > 0.28) return true;
+  if (EcoPrep() == 1 and ecHoldsCell()) return true;
+  return false;
+}
+
+// where ore (or anything else) waits beside the Converter: 7 m to the side of its front, first on home's side.
+// (12-22, round 8) On the stock start home lies ON the Converter's axis (the builder built it right in front of
+// itself), so "home's side" was the sign of a rounding error: the south team staged its ore on the BotFactory's
+// side, the north team on the far side, and the north builder was 2.5 s later at every unit (with the same programs
+// on both sides south won 14 of 20). With home within 1 m of the axis the side is now the BotFactory's, and with no
+// factory the same world side for both teams (-x).
+point object::ecStagePt(object conv, point home, bool other)
+{
+  point sp = ecFront(conv, 1.5);
+  float sx = -sin(conv.orientation);
+  float sy = cos(conv.orientation);
+  float dot = (home.x - sp.x) * sx + (home.y - sp.y) * sy;
+  if (abs(dot) < 1 and EcoPrep() == 1)
+  {
+    object fac = ecMine(BotFactory);
+    dot = -sx;
+    if (fac != null)
+    {
+      point fp = fac.position;
+      float df = (fp.x - sp.x) * sx + (fp.y - sp.y) * sy;
+      if (abs(df) >= 1) dot = df;
+    }
+  }
+  float side = 7;
+  if (dot < 0) side = -7;
+  if (other) side = -side;
+  sp.x = sp.x + side * sx;
+  sp.y = sp.y + side * sy;
+  return sp;
+}
+
+// Before a base's chain fetches a Titanium. 1 = Titanium is in the claw; 2 = the Converter works or holds ore: no
+// more ore, wait for its Titanium; 0 = the claw is empty, go on (Converter's Titanium, loose Titanium, ore).
+int object::ecTiPrep(point home, string tag)
+{
+  object conv = ecMine(Converter);
+  bool busy = false;
+  bool out = false;
+  bool oreIn = false;
+  int nStaged = 0;
+  if (conv != null)
+  {
+    busy = conv.busy();
+    object t = search(Titanium, conv.position);
+    if (t != null) { if (distance2d(t.position, conv.position) <= 3) out = true; }
+    object[] ol = radarall(TitaniumOre, 0, 360, 0, 1000);
+    for (int i = 0; i < sizeof(ol); i = i + 1)
+    {
+      if (ol[i] == null) continue;
+      if (load != null) { if (ol[i].id == load.id) continue; }
+      float d = distance2d(ol[i].position, conv.position);
+      if (d < 2.5) oreIn = true;
+      else if (d < 10) nStaged = nStaged + 1;
+    }
+  }
+  if (load != null)
+  {
+    int lc = load.category;
+    if (lc == Titanium) return 1;
+    if (lc == TitaniumOre and conv != null)
+    {
+      if (!busy and !out and !oreIn)
+      {
+        drGoto(conv.position);
+        int e = drop();
+        move(-2.5);
+        if (e == 0 and load == null) return 2;
+      }
+      if (load != null)                          // the Converter does not take it now: beside its front
+      {
+        drGoto(ecStagePt(conv, home, nStaged > 0));
+        drop();
+        move(-2);
+        message(tag + " team=" + team + " converter full: ore put aside t=" + round(abstime() * 10) / 10);
+      }
+    }
+    else drop();                                 // a cell, or ore without a Converter: put it down here
+  }
+  if (conv == null) return 0;
+  if (out) return 0;
+  if (busy or oreIn) return 2;
+  return 0;
 }
 
 object object::ecMine(int cat)
@@ -304,6 +416,28 @@ object object::ecMine(int cat)
 bool object::ecNearMine(int cat, point p, float r)
 {
   object[] l = radarall(cat, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    if (l[i] == null) continue;
+    if (distance2d(l[i].position, p) < r) return true;
+  }
+  return false;
+}
+
+// (12-22, round 8) the item lies in what is left of a shot BotFactory (its input Titanium, the cell of the unit that
+// stood in it): no claw reaches it, and a builder sent for it drove into the ruin for ~10 s at each try
+bool object::ecInRuin(point p)
+{
+  return ecNearRuin(p, 4.5);
+}
+
+// ... and a building spot within r metres of the ruin: the bases' xxBuild() then takes its next spot (the first one
+// is the old factory's own, under the ruin: the builder pushed into it with the Titanium, 7 s at each try)
+bool object::ecNearRuin(point p, float r)
+{
+  // 606 = RuinBotFactory (no name in CBOT). It appears ~15 s after the factory is shot: while the factory burns the
+  // radar sees neither, and a builder sent to rebuild on the old spot still pushes into it (open, README 4r)
+  object[] l = radarall(606, 0, 360, 0, 1000);
   for (int i = 0; i < sizeof(l); i = i + 1)
   {
     if (l[i] == null) continue;
@@ -328,6 +462,7 @@ object object::ecFree(int cat, point home)
     if (ecNearMine(BotFactory, p, 6)) continue;
     if (ecNearMine(PowerPlant, p, 5)) continue;
     if (cat == TitaniumOre and ecNearMine(Converter, p, 2.5)) continue;   // the ore in the Converter
+    if (ecInRuin(p)) continue;
     if (cat == PowerCell) { if (o.energyLevel < 0.9) continue; }
     float d = distance2d(position, p);
     if (d < bd) { bd = d; best = o; }
@@ -515,7 +650,7 @@ int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, st
         int ed = drop();
         message(tag + " team=" + team + " deliver ti goto=" + eg + " drop=" + ed
                 + " d=" + round(distance2d(position, fp) * 10) / 10);
-        move(-6);
+        ecBack(6);
         return ecOrder(cat, prog, fo, st, tag);
       }
       if (pst == 0 and wantCell)
@@ -545,15 +680,7 @@ int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, st
       if (conv == null) { drop(); return 0; }
       // the Converter is at work: put the ore down beside its front, the next pass that finds it free loads it
       // (beside it, not in front: on the quick start the Converter's front is 6 m from the plateau's edge)
-      point sp = ecFront(conv, 1.5);
-      float sx = -sin(conv.orientation);
-      float sy = cos(conv.orientation);
-      float side = 7;
-      if ((home.x - sp.x) * sx + (home.y - sp.y) * sy < 0) side = -7;   // first on the side home lies on
-      if (nStaged > 0) side = -side;
-      sp.x = sp.x + side * sx;
-      sp.y = sp.y + side * sy;
-      drGoto(sp);
+      drGoto(ecStagePt(conv, home, nStaged > 0));   // first on the side home lies on (round 8: see ecStagePt)
       drop();
       move(-2);
       ecSay(tag, "ore staged");
@@ -643,6 +770,24 @@ int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, st
   if (go) { if (distance2d(position, w) > 2.5) drGoto(w); }
   wait(0.3);
   return 0;
+}
+
+// (12-22, round 8) back off m metres, or as far as there is room: with a unit of ours standing behind us (it waits
+// in front of the factory) move(-6) pushed against it until the engine gave up, 8 s later
+void object::ecBack(float m)
+{
+  object[] l = radarall(Any, 0, 360, 0, m + 4);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (o.id == id) continue;
+    if (!drIsBot(o.category)) continue;
+    if (abs(direction(o.position)) < 140) continue;
+    float room = distance2d(position, o.position) - 3.2;
+    if (room < m) m = room;
+  }
+  if (m > 0.4) move(-m);
 }
 
 // order the unit (the Titanium lies in the factory); always returns 0 (no unit is powered by an order)
