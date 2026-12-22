@@ -27,6 +27,9 @@ string HkGuardProg() { return "ai/cb_b_guard.txt"; }
 string HkFlyerProg() { return "ai/cb_b_flyer.txt"; }
 bool HkFlee() { return true; }                     // the grabber flees from armed enemies (shared cb_flee.txt)
 
+int HkGuardFirst() { return 1; }     // 1 = with a loose charged cell at home the first guard is ordered before the
+                                     // PowerPlant is built (HAWKFIRST=0 at install = after it, as before round 5)
+
 extern void object::CB_B_Base()
 {
   errmode(0);
@@ -79,7 +82,15 @@ extern void object::CB_B_Base()
     }
     if (hkMine(Converter) == null)    { hkBuild(Converter,    hkSlot(home, bx, by,   0,  2), home); continue; }
     if (hkMine(BotFactory) == null)   { hkBuild(BotFactory,   hkSlot(home, bx, by, -17, 12), home); continue; }
-    if (hkMine(PowerPlant) == null)   { hkBuild(PowerPlant,   hkSlot(home, bx, by,  17, 35), home); continue; }
+    // (12-22, round 5) quick start: the guard is ordered first and the PowerPlant is built while the factory works
+    // (the guard then gets the loose cell at ~45 s and stands at its post when Blitz's first unit comes at ~100 s;
+    // ordered after the PowerPlant it was powered at 85 s and was shot on its way to the post: Hawk 2 of 20)
+    bool gfirst = false;
+    if (HkGuardFirst() == 1 and made == 0 and EcoOn() == 1 and hkMine(PowerPlant) == null)
+    {
+      if (!ecUnitPending() and (ecFree(PowerCell, home) != null or ecHoldsCell())) gfirst = true;
+    }
+    if (!gfirst and hkMine(PowerPlant) == null)   { hkBuild(PowerPlant,   hkSlot(home, bx, by,  17, 35), home); continue; }
     if (!researched(ResearchShooter)) { hkResearch(ResearchShooter, home, bx, by); continue; }
     if (!researched(ResearchWinged))  { hkResearch(ResearchWinged, home, bx, by); continue; }
     // the PowerStation after the first unit (or earlier if the grabber runs low), as Blitz does

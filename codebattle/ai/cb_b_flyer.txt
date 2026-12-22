@@ -19,6 +19,8 @@
 float HkGunH() { return 1.6; }
 float HkBullet() { return 50.0; }
 float HkAlt() { return 14; }
+int HkPadGuard() { return 1; }     // 1 = do not land for energy or repair with an enemy gun near the pad
+float HkPadR() { return 48; }
 float HkFireE() { return 0.10; }   // cell needed before a 0.4-s burst (engine minimum 0.09, + margin)
 
 // (12-22, round 5) 1 = a rush flyer (tools/install_cb.sh writes it as cb_r_flyer.txt / cb_w_flyer.txt): it does not rally and goes for the enemy's builder
@@ -231,10 +233,26 @@ int object::hkNoEnergy(point p)
 }
 
 // fly to our building of category cat, land on it, wait for energy (what=1) or shield (what=2)
+bool object::hkGunNear(point p, float rad)
+{
+  int cats[];
+  cats[0] = WheeledShooter; cats[1] = TrackedShooter; cats[2] = LeggedShooter; cats[3] = PhazerShooter;
+  object[] l = radarall(cats, 0, 360, 0, 1000, 1, FilterEnemy);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    if (l[i] == null) continue;
+    if (distance2d(l[i].position, p) < rad) return true;
+  }
+  return false;
+}
+
 int object::hkLandAt(int cat, int what)
 {
   object b = radar(cat, 0, 360, 0, 1000, 1, FilterFriendly);
   if (b == null) return 0;
+  // (12-22) never land under a gun: a flyer on the pad is the one thing a ground gun can hit. With an armed
+  // enemy near the pad it fights on while it still has a burst left, and lifts off again if one arrives.
+  if (HkPadGuard() == 1 and hkGunNear(b.position, HkPadR()) and energyCell.energyLevel >= HkFireE()) return 0;
   goto(b.position);
   float tl = abstime() + 4;
   while (position.z - topo(position) > 1 and abstime() < tl) { jet(-1); wait(0.2); }
@@ -246,6 +264,7 @@ int object::hkLandAt(int cat, int what)
     if (what == 1 and energyCell.energyLevel > 0.9) break;
     if (what == 2 and shieldLevel > 0.9) break;
     if (radar(cat, 0, 360, 0, 1000, 1, FilterFriendly) == null) break;
+    if (HkPadGuard() == 1 and energyCell.energyLevel > 0.3 and hkGunNear(position, HkPadR())) break;
     wait(0.5);
   }
   jet(1);
