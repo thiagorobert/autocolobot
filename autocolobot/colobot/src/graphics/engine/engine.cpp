@@ -3466,7 +3466,7 @@ void CEngine::Draw3DScene()
         m_device->SetLookParam("uni_LookArena", arena ? 1.0f : 0.0f, LookGet("lava", 1.0f), 3600.0f, std::fmod(lookTime * 0.11f, 1.0f));
         // (round 6: the lava channels' reach, the cone's shading, the crater's; knobs flows, cone, crater)
         m_device->SetLookParam("uni_LookArena2", std::min(std::max(LookGet("flows", 1.0f), 0.0f), 1.5f), std::min(std::max(LookGet("cone", 1.0f), 0.0f), 2.0f),
-                               std::min(std::max(LookGet("crater", 1.0f), 0.0f), 2.0f), 0.0f);
+                               std::min(std::max(LookGet("crater", 1.0f), 0.0f), 2.0f), std::min(std::max(LookGet("meander", 1.0f), 0.0f), 2.0f));
         const float v = arena ? std::min(std::max(LookGet("volsky", 0.7f), 0.0f), 1.0f) : 0.0f;
         m_device->SetLookParam("uni_LookArenaHor", 0.78f + (0.86f - 0.78f) * v, 0.80f + (0.77f - 0.80f) * v, 0.90f + (0.64f - 0.90f) * v, 0.0f);
     }

@@ -122,7 +122,8 @@ uniform vec4 uni_LookTintShadow;
 uniform vec4 uni_LookArena;
 // (round 6) x = the lava channels' reach (knob flows: 1 = as designed, 0 = none, only the cracks), y = the cone's
 // shading (knob cone: darker and greyer towards the summit, gullies down the fall line, the flat top lit as a dome;
-// 0 = none), z = the crater (knob crater: the ground round the vent lit as a bowl; 0 = none)
+// 0 = none), z = the crater (knob crater: the ground round the vent lit as a bowl; 0 = none), w = (round 7) how much
+// the channels wind and change width near the vent (knob meander: 0 = round 6's straight spokes)
 uniform vec4 uni_LookArena2;
 uniform vec4 uni_LookArenaHor;    // rgb = the horizon's haze over the volcano (the sky pass has the same)
 
@@ -588,9 +589,18 @@ void main()
                                 float a = fk * 1.047f + 0.55f * sin(fk * 2.4f + 0.7f) + 0.16f * sin(aR * 0.0046f + fk * 2.1f) + 0.07f * sin(aR * 0.013f + fk * 4.0f)
                                         + (n1 - 0.5f) * 0.22f * smoothstep(100.0f, 500.0f, aR);
                                 float da = ang - a;
-                                float d = abs(da - 6.2832f * floor(da / 6.2832f + 0.5f)) * rr;
+                                // (round 7, knob meander) Close to the vent the channels were straight spokes of an even
+                                // width: a bend given as an angle moves a channel sideways by angle x radius, which is
+                                // nothing there. Now each one is also moved sideways by a length (two waves along the
+                                // radius, its own phase), from 6 m out, less past 125 m; and its width swells and
+                                // pinches along the first 200 m.
+                                float mnd = uni_LookArena2.w;
+                                float side = (26.0f * sin(aR * 0.0110f + fk * 1.7f) + 13.0f * sin(aR * 0.0270f + fk * 3.1f))
+                                           * smoothstep(25.0f, 160.0f, aR) * (1.0f - 0.6f * smoothstep(500.0f, 1100.0f, aR)) * mnd;
+                                float d = abs((da - 6.2832f * floor(da / 6.2832f + 0.5f)) * rr - side);
                                 float along = aR / len;
                                 float w = (19.0f + 18.0f * fract(fk * 0.37f + 0.3f)) * mix(1.0f, 0.30f, along) * (0.70f + 0.60f * n2) * (0.35f + 0.65f * smoothstep(0.0f, 240.0f, aR));
+                                w *= mix(1.0f, 0.62f + 0.38f * (1.0f + sin(aR * 0.0190f + fk * 5.3f + 2.0f * sin(aR * 0.0070f + fk))), min(mnd, 1.0f) * (1.0f - smoothstep(300.0f, 900.0f, aR)));
                                 float end = 1.0f - smoothstep(0.80f, 1.0f, along + (n2 - 0.5f) * 0.14f);
                                 float t = (1.0f - smoothstep(w * 0.25f, w, d)) * end * mix(1.0f, 0.34f, along);
                                 T = max(T, t);
