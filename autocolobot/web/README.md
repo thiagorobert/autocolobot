@@ -253,9 +253,22 @@ The page:
   - Tools: `capture/playdrive.mjs` (a scenario of taps, drags, pinches and typing in headless Chrome as a phone),
     `capture/phoneplay.mjs` (the same on a real Android phone), `capture/playui.mjs` (finds the game's buttons by
     name for both, from `acweb_ui_dump`: every visible control with the rectangle it is drawn in; `capture/README.md`).
-  - Not there: iOS is untried; the phone's clipboard; the options' checkboxes and sliders (17-19 CSS px high: their
-    screens are drawn 1.25 times larger and no more fits), the HUD's half-high buttons (program list, SatCom / help:
-    20 CSS px; the page's menu has the SatCom); a layout for upright.
+  - *The short options* (round 10). Under a finger the game's Options button (main menu, pause menu) opens a panel
+    of the page instead of the stock options screens (five tabs; the Game tab alone has 15 checks, two sliders and
+    a list, 21 CSS px apart): sound on / off (the page's switch, `localStorage` `acweb.sound`, as the bar's button),
+    the sound effects' and the music's volume, tooltips, language, "All options" (the stock screens) and Done;
+    every control 44 CSS px high. The engine asks the page where the button is handled (`Module.acwebOptions`,
+    `CScreenSetup::AcPageOptions`); the menu stays under the panel. The values are read and set through
+    `acweb_option(name, value, set)`: the stock setters, then `CSettings::SaveSettings`, so `colobot.ini` has them
+    under the stock keys (`Setup` `AudioVolume`, `MusicVolume`, `Tooltips`; `Language` `Lang`) and a desktop finds
+    what a phone chose. A page panel rather than an engine screen: HTML controls are finger-size whatever the
+    window's shape (upright too), the engine's layout is 640 x 480 stretched, and the sound's switch is the page's
+    already. The language list offers the languages whose texts are in the data pack (`/data/help/<letter>`), and
+    the one in force: **the web pack has English only** (no `po/`, one help tree), so the list is shown with
+    "English" alone and a line saying so; `?optlang=all` lists the stock eight (the tests). `?uiopts=0`: the stock
+    screens. A desktop is not asked (`acweb.openOptions` exists only in the touch layer).
+  - Not there: iOS is untried; the phone's clipboard; the stock options' checkboxes and sliders (17-19 CSS px high,
+    behind "All options"); a layout for upright.
 - **Fullscreen:** the button puts the stage (canvas + overlays) in fullscreen; an "Exit fullscreen"
   button sits in its corner (or Esc). The resize path does the rest.
   - **Keys (play mode):** in fullscreen the browser takes Esc to leave fullscreen, so the game's pause

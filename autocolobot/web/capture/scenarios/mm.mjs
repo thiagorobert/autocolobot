@@ -13,6 +13,7 @@ export default async function (h) {
   await step('01-first', 1000, true);
   if (await u.find(/^Appearance/, /Button/)) { await u.tap(/^OK$/); await step('02-main', 2500, true); } else out['02-main'] = out['01-first'];
   await u.tap(/^Options/); await step('03-options', 2500, true);
+  if (await u.stockOptions()) await step('03a-options-stock', 2500, true);
   if (await u.tap(/^Game$/)) await step('03b-options-game', 1500);
   await u.tap(/Back/); await step('04-main', 2500);
   await u.tap(/^Missions/); await step('05-missions', 2500, true);

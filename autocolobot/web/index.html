@@ -79,7 +79,10 @@
                      so slots are square and letters not stretched; 1 = the stock width). uimenu=<f>: menus and
                      dialogs are drawn as large as the screen holds, at most f times (default 1.5; 1 = stock).
                      uirow=<px>: the least height of a row in a menu's list (default 40; 0 = stock). uihud=0: the
-                     object's bar as stock (default sideways: its half-high buttons a whole slot high). edkeys=<f>: the
+                     object's bar as stock (default sideways: its half-high buttons a whole slot high). uiopts=0: the
+                     game's Options button opens the stock options screens (default under a finger: the page's
+                     short options: sound, tooltips, language). optlang=all: its language list offers every
+                     language the stock screen lists (default: those whose texts are in the data pack). edkeys=<f>: the
                      program editor's two rows of keys, times the stock height (default: ~36 CSS px). edfont=<n>: the editor's font (default 21 = ~14 CSS
                      px). kbm=<px>: taken off the keyboard's reported top in fullscreen (default 24). kbh=<px>: pretend
                      a keyboard that high is open (tests on a desktop)
@@ -248,6 +251,30 @@
   #turn .ico { font-size: 54px; line-height: 1; transform: rotate(90deg); }
   #turn button { padding: 12px 18px; font-size: 17px; background: #2a5c; }
   #turn button.minor { background: none; border: 0; color: #9ab; font-size: 14px; text-decoration: underline; }
+  /* The short options under a finger, in place of the game's options screens (the Options button of the main menu
+     and of the pause menu). Every control is 44 px high. */
+  #opts { position: absolute; inset: 0; z-index: 14; display: none; align-items: center; justify-content: center; background: #000a;
+          color: #eee; font: 16px/1.2 sans-serif; -webkit-user-select: none; user-select: none; }
+  #opts.shown { display: flex; }
+  #optsBox { box-sizing: border-box; width: min(540px, 96%); max-height: 98%; overflow-y: auto; padding: 8px 14px 10px; border-radius: 12px;
+             background: #1b2530f5; border: 1px solid #fff4; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; }
+  #optsBox h2 { grid-column: 1 / 3; margin: 0; font-size: 17px; font-weight: 600; text-align: center; }
+  #optsBox .wide { grid-column: 1 / 3; }
+  #optsBox small { grid-column: 1 / 3; color: #9ab; font-size: 12px; margin-top: -4px; }
+  #optsBox button, #optsBox select { box-sizing: border-box; height: 44px; min-width: 96px; padding: 0 14px; font: 16px/1 sans-serif; color: #fff;
+             background: #3a4654; border: 1px solid #fff5; border-radius: 8px; touch-action: manipulation; }
+  #optsBox button.on { background: #2a6c3c; }
+  #optsBox select { width: 100%; }
+  #optsBox select:disabled { opacity: 0.6; }
+  #optsBox .val { display: flex; align-items: center; gap: 10px; }
+  #optsBox .val output { min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
+  #optsBox input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 44px; margin: 0; background: transparent; touch-action: pan-y; }
+  #optsBox input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: #6b7785; }
+  #optsBox input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: #6b7785; }
+  #optsBox input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -11px; border-radius: 50%; background: #e8eef4; border: 0; }
+  #optsBox input[type=range]::-moz-range-thumb { width: 30px; height: 30px; border-radius: 50%; background: #e8eef4; border: 0; }
+  #optsFoot { grid-column: 1 / 3; display: flex; justify-content: space-between; gap: 10px; margin-top: 2px; }
+  #optsFoot #optDone { background: #2a5c8c; min-width: 130px; }
   #log { flex: none; height: 18vh; overflow: auto; white-space: pre-wrap; padding: 4px 8px; border-top: 1px solid #333;
          font: 12px/1.35 monospace; }
   #log.hidden { display: none; }
@@ -324,6 +351,18 @@
     <div>Colobot is laid out for a wide screen.<br>Turn your phone sideways.</div>
     <button id="turnFs">Play sideways, fullscreen</button>
     <button id="turnSkip" class="minor">Stay upright</button>
+  </div>
+  <div id="opts">
+    <div id="optsBox" role="dialog" aria-label="Options">
+      <h2>Options</h2>
+      <label id="optSndL" for="optSnd">Sound</label><div id="optSndV"><button id="optSnd">Off</button></div>
+      <label for="optVol">Sound effects</label><div class="val"><input id="optVol" type="range" min="0" max="100" step="5"><output id="optVolO"></output></div>
+      <label for="optMus">Music</label><div class="val"><input id="optMus" type="range" min="0" max="100" step="5"><output id="optMusO"></output></div>
+      <label for="optTip">Tooltips</label><div><button id="optTip">On</button></div>
+      <label for="optLang">Language</label><div><select id="optLang"></select></div>
+      <small id="optLangNote"></small>
+      <div id="optsFoot"><button id="optAll">All options&hellip;</button><button id="optDone">Done</button></div>
+    </div>
   </div>
   <div id="kbdBar"></div>
 </div>
@@ -521,7 +560,7 @@
   })();
 
   // The game under a finger (play mode on a phone; ?touch=1 / ?touch=0 force it). Nothing here runs for a mouse and
-  // a keyboard. Four parts, all on the page's side of the engine's ordinary mouse, wheel, key and text events:
+  // a keyboard. Five parts (the fifth: the short options, at the end), all on the page's side of the engine's ordinary mouse, wheel, key and text events:
   //  1. Fingers. The page takes the canvas's touch events (SDL would turn the first finger into a left mouse button
   //     and nothing else) and asks the engine what lies under the finger (acweb_ui_at):
   //       a button, a window             -> a tap is a click; a drag is the left button held; resting shows the tooltip
@@ -905,6 +944,66 @@
       document.getElementById('tSnd').textContent = on ? '\ud83d\udd0a' : '\ud83d\udd07';
       document.getElementById('tSnd').classList.toggle('off', !on);
     }).observe(document.getElementById('snd'), { childList: true, characterData: true, subtree: true });
+
+    // ---- 5. the short options. The game's options screens are five tabs of small checks, sliders and lists (the
+    // Game tab alone: 15 checks, two sliders and a list, 21 CSS px apart sideways): not for a finger. Under a finger
+    // the game's Options button (main menu, pause menu) asks the page instead (Module.acwebOptions, CScreenSetup::
+    // AcPageOptions) and this panel opens over the menu, which stays: sound, tooltips, language, and "All options"
+    // for the stock screens. The page's own controls rather than the engine's: they are finger-size whatever the
+    // window's shape (upright too), and the sound's switch is the page's anyway (a browser starts sound on a tap).
+    // The values are the engine's own (acweb_option: the stock setters, and colobot.ini saved as the stock screens
+    // save it), the sound's switch the page's (localStorage acweb.sound, as the bar's button): a desktop finds
+    // what a phone chose. ?uiopts=0: the stock screens.
+    const opts = document.getElementById('opts'), optEl = (id) => document.getElementById(id);
+    const option = (name, value) => Module.ccall('acweb_option', 'number', ['string', 'number', 'number'], [name, value === undefined ? 0 : value, value === undefined ? 0 : 1]);
+    // enum Language (common/language.h), the names of the stock list, and the letter of each one's texts (help/<letter>)
+    const LANGS = [[-1, 'System default', 'E'], [0, 'English', 'E'], [1, 'French', 'F'], [2, 'German', 'D'], [3, 'Polish', 'P'],
+                   [4, 'Russian', 'R'], [5, 'Czech', 'C'], [6, 'Brazilian Portuguese', 'B']];
+    const O = acweb.options = { open: false, opened: 0 };
+    function showOpts() {
+      const sndOn = /on$/.test(optEl('snd').textContent), noSound = !acweb.sound || acweb.sound.state === 'none';
+      optEl('optSnd').textContent = sndOn ? 'On' : 'Off';
+      optEl('optSnd').classList.toggle('on', sndOn);
+      optEl('optSndL').style.display = optEl('optSndV').style.display = noSound ? 'none' : '';
+      O.volume = option('volume'); O.music = option('music'); O.tooltips = option('tooltips'); O.language = option('language'); O.sound = sndOn;
+      optEl('optVol').value = O.volume; optEl('optVolO').textContent = O.volume ? O.volume + ' %' : 'off';
+      optEl('optMus').value = O.music; optEl('optMusO').textContent = O.music ? O.music + ' %' : 'off';
+      optEl('optTip').textContent = O.tooltips ? 'On' : 'Off';
+      optEl('optTip').classList.toggle('on', !!O.tooltips);
+      // The languages: those whose texts the data pack holds (the web pack: English alone, no translations), and
+      // the one in force whatever it is (a kept colobot.ini), so it can be seen and left.
+      const all = params.get('optlang') === 'all';
+      const have = LANGS.filter((l) => l[0] >= 0 && (all || l[0] === 0 || Module.FS.analyzePath('/data/help/' + l[2]).exists));
+      const list = have.length > 1 || all ? [LANGS[0]].concat(have) : have.slice();
+      if (!list.some((l) => l[0] === O.language) && O.language >= 0) list.push(LANGS[O.language + 1]);
+      const sel = optEl('optLang'), only = list.length === 1;
+      sel.textContent = '';
+      for (const l of list) { const o = document.createElement('option'); o.value = l[0]; o.textContent = l[1]; sel.appendChild(o); }
+      sel.value = only ? list[0][0] : O.language;
+      sel.disabled = only;
+      O.languages = list.map((l) => l[0]);
+      optEl('optLangNote').textContent = have.length > 1 ? '' : 'This web version has the English texts only.';
+      optEl('optLangNote').style.display = have.length > 1 ? 'none' : '';
+    }
+    function openOpts() {
+      if (O.open || !ready() || !Module._acweb_option) return O.open;
+      O.open = true; O.opened++;
+      closeMenu(); showOpts();
+      opts.classList.add('shown');
+      return true;
+    }
+    function closeOpts() { O.open = false; opts.classList.remove('shown'); }
+    // asked by the engine inside its frame: true = the page shows its options, and the stock screens stay shut
+    acweb.openOptions = function () { return params.get('uiopts') !== '0' && openOpts(); };
+    optEl('optSnd').addEventListener('click', function () { optEl('snd').click(); setTimeout(showOpts, 300); });
+    for (const [id, name] of [['optVol', 'volume'], ['optMus', 'music']]) {
+      optEl(id).addEventListener('input', function () { option(name, Number(optEl(id).value)); showOpts(); });
+    }
+    optEl('optTip').addEventListener('click', function () { option('tooltips', O.tooltips ? 0 : 1); showOpts(); });
+    optEl('optLang').addEventListener('change', function () { option('language', Number(optEl('optLang').value)); showOpts(); });
+    optEl('optAll').addEventListener('click', function () { closeOpts(); option('stock', 1); });
+    optEl('optDone').addEventListener('click', closeOpts);
+    opts.addEventListener('click', function (e) { if (e.target === opts) closeOpts(); });
   })();
 
   // The quality ladder, best first. A rung is a full set of settings: scale (render scale per axis), msaa (samples),
@@ -1197,6 +1296,9 @@
     acwebTextInput: function (on) { if (acweb.onTextInput) acweb.onTextInput(on); },
     // the engine asks when it makes the main menu (CScreenMainMenu::AcTouchLayout): fingers get it in two columns
     acwebTouchLayout: touchUi && !(params.get('uimenu') === '1'),
+    // the engine asks when the game's Options button is pressed (CScreenSetup::AcPageOptions): true = the page shows
+    // its short options (the touch layer; a desktop has no acweb.openOptions and gets the stock screens)
+    acwebOptions: function () { return !!(acweb.openOptions && acweb.openOptions()); },
     canvas: canvas,
     // The engine's command line (CApplication::ParseArguments). /data is the preloaded pack
     // (colobot-data.js); /save starts empty and is writable (in memory).

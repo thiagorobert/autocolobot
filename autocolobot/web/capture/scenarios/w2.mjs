@@ -6,6 +6,7 @@ export default async function (h) {
   await h.sleep(4000); await step('01-name', 1000);
   await u.tap(/^OK$/); await step('02-main');
   await u.tap(/^Options/); await step('03-options');
+  if (await u.stockOptions()) await step('03a-options-stock');
   for (const [i, t] of [/^Graphics/, /^Game/, /^Controls/, /^Sound/].entries()) { if (await u.tap(t)) await step('03' + 'bcde'[i] + '-options', 1200); }
   await u.tap(/Back|^OK$|Done/); await step('04-main-again');
   await u.tap(/^Missions/); await step('05-missions');

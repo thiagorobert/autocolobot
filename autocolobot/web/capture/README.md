@@ -178,7 +178,8 @@ and went stale). All find the game's controls by name:
 
 | scenario | runs with | what it does |
 |---|---|---|
-| `w2.mjs` | `playdrive.mjs --mobile 915x412@2.625` | the menu walk: name, main menu, options' tabs, missions, a level, pause, save, load; sizes at every screen |
+| `w2.mjs` | `playdrive.mjs --mobile 915x412@2.625` | the menu walk: name, main menu, the short options and through "All options" the stock tabs, missions, a level, pause, save, load; sizes at every screen |
+| `op.mjs` | the same, `--query "optlang=all&sound=1"`; also `--res 1280x720` (a mouse) | the short options under a finger: the Options button opens the page's panel; each setting is changed, the page loaded again, the settings read back (the engine's getters, `colobot.ini`); "All options"; the same from the pause menu. With a mouse: the stock screens, no panel. **Asserted**: `result.ok`, `checks` |
 | `e1.mjs` | the same, `--query "scene=exercises101&kbh=200"` | an exercise: HUD sizes, a tooltip while a finger rests, the SatCom, the editor, compile, run |
 | `t6.mjs` | the same | the editor: 30 lines typed, the picture pans, a drag scrolls, a long press selects, compile, OK |
 | `cov.mjs` | the same | `e1` with what the ladder sees at each screen (`acweb.uiCovers`, the rung, its log) |

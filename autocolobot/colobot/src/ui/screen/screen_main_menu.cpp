@@ -327,6 +327,7 @@ bool CScreenMainMenu::EventProcess(const Event &event)
             break;
 
         case EVENT_INTERFACE_SETUP:
+            if (CScreenSetup::AcPageOptions()) break;   // Autocolobot (web, a finger): the page's short options
             m_main->ChangePhase(CScreenSetup::GetTab());
             break;
 

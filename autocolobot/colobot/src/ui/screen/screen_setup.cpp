@@ -33,6 +33,10 @@
 #include "ui/controls/interface.h"
 #include "ui/controls/window.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 namespace Ui
 {
 
@@ -53,6 +57,27 @@ void CScreenSetup::SetInSimulation(bool simulationSetup)
 Phase CScreenSetup::GetTab()
 {
     return m_tab;
+}
+
+static bool g_acStockOnce = false;
+
+void CScreenSetup::AcStockOnce()
+{
+    g_acStockOnce = true;
+}
+
+bool CScreenSetup::AcPageOptions()
+{
+    if (g_acStockOnce)
+    {
+        g_acStockOnce = false;
+        return false;
+    }
+#ifdef __EMSCRIPTEN__
+    return EM_ASM_INT({ return (typeof Module !== 'undefined' && Module.acwebOptions && Module.acwebOptions()) ? 1 : 0; }) != 0;
+#else
+    return false;
+#endif
 }
 
 void CScreenSetup::CreateInterface()

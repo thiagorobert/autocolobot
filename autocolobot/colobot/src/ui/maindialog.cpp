@@ -98,7 +98,8 @@ bool CMainDialog::EventProcess(const Event &event)
                 StopDialog();
             }
 
-            if ( pressedButton == EVENT_INTERFACE_SETUP )
+            // Autocolobot (web, a finger): the page's short options, over the pause menu, which stays
+            if ( pressedButton == EVENT_INTERFACE_SETUP && !CScreenSetup::AcPageOptions() )
             {
                 StopDialog();
                 m_main->StartSuspend();

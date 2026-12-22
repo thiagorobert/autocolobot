@@ -42,6 +42,12 @@ public:
     virtual void SetActive() = 0;
     static Phase GetTab();
 
+    // Autocolobot (web, a finger): the page shows its own short options (index.html: Module.acwebOptions) and the
+    // stock screens stay shut. Asked where the Options button is handled (main menu, pause menu); false on a
+    // desktop and in the native game. AcStockOnce: the next asking answers false (the page's "All options").
+    static bool AcPageOptions();
+    static void AcStockOnce();
+
     void CreateInterface() override;
     bool EventProcess(const Event &event) override;
 

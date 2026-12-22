@@ -130,6 +130,7 @@
 #include "ui/controls/window.h"
 
 #include "ui/screen/screen_loading.h"
+#include "ui/screen/screen_setup.h"
 
 #include <algorithm>
 #include <iomanip>
@@ -7389,6 +7390,51 @@ EMSCRIPTEN_KEEPALIVE void acweb_setting(const char* name, double value)
     // "edkeys": the editor's two rows of keys are that many times as high (Ui::CStudio::AdjustEditScript; 1 = the original)
     else if (n == "uihud") Ui::g_acHudFinger = (value != 0.0);
     else if (n == "edkeys") Ui::g_acStudioKeys = static_cast<float>(value < 1.0 ? 1.0 : (value > 3.0 ? 3.0 : value));
+}
+// The player's settings the page's short options screen shows under a finger (index.html, "opts"): "volume" and
+// "music" (0..100), "tooltips" (0/1), "language" (-1 = the system's, 0.. = enum Language). set = 0 reads; set = 1
+// sets it the way the stock options screens do (the same setters) and saves colobot.ini as they do when they are
+// left (CSettings::SaveSettings: the same keys), so a desktop finds what a phone chose and the other way round.
+// "stock" with set = 1: the stock options screens open, as if their button were pressed (main menu or pause menu).
+// Returns the value in force afterwards.
+EMSCRIPTEN_KEEPALIVE double acweb_option(const char* name, double value, int set)
+{
+    CSettings* settings = CSettings::GetInstancePointer();
+    CApplication* app = CApplication::GetInstancePointer();
+    if (name == nullptr || settings == nullptr || app == nullptr) return 0.0;
+    CSoundInterface* sound = app->GetSound();
+    const std::string n = name;
+    if (n == "stock")
+    {
+        if (set == 0) return 0.0;
+        Ui::CScreenSetup::AcStockOnce();
+        app->GetEventQueue()->AddEvent(Event(EVENT_INTERFACE_SETUP));
+        return 1.0;
+    }
+    if (set != 0)
+    {
+        const int vol = static_cast<int>(value < 0.0 ? 0.0 : (value > MAXVOLUME ? MAXVOLUME : value));
+        if (n == "volume" && sound != nullptr) sound->SetAudioVolume(vol);
+        else if (n == "music" && sound != nullptr) sound->SetMusicVolume(vol);
+        else if (n == "tooltips") settings->SetTooltips(value != 0.0);
+        else if (n == "language")
+        {
+            const int lang = static_cast<int>(value);
+            if (lang < LANGUAGE_ENV || lang > LANGUAGE_PORTUGUESE_BRAZILIAN) return static_cast<double>(settings->GetLanguage());
+            settings->SetLanguage(static_cast<Language>(lang));
+            // as the stock screen does: the screen is made again in the new language (the main menu only: in a level
+            // the pause menu is open under the page's options, and the stock screen leaves the level's texts too)
+            if (CRobotMain::IsCreated() && CRobotMain::GetInstancePointer()->GetPhase() == PHASE_MAIN_MENU)
+                CRobotMain::GetInstancePointer()->ChangePhase(PHASE_MAIN_MENU);
+        }
+        else return 0.0;
+        settings->SaveSettings();
+    }
+    if (n == "volume") return sound != nullptr ? sound->GetAudioVolume() : 0.0;
+    if (n == "music") return sound != nullptr ? sound->GetMusicVolume() : 0.0;
+    if (n == "tooltips") return settings->GetTooltips() ? 1.0 : 0.0;
+    if (n == "language") return static_cast<double>(settings->GetLanguage());
+    return 0.0;
 }
 // What a finger at (x, y) would touch, x and y in fractions of the canvas from its top left corner: 0 the world, 1 a
 // button or a window, 2 a text or list that scrolls, 3 an editable line, 4 an editable text, 5 a control that is
