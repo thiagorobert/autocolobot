@@ -2506,13 +2506,19 @@ void CPhysics::FloorAngle(const Math::Vector &pos, Math::Vector &angle)
 
 int CPhysics::ObjectAdapt(const Math::Vector &pos, const Math::Vector &angle)
 {
+    const int       AC_SPHERES = 16;
     Math::Matrix    matRotate;
     Math::Vector    iPos, oAngle, oSpeed;
     float           distance, force, volume;
     int             colType;
     ObjectType      iType, oType;
 
-    if ( m_object->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(m_object)->IsDying() )  return 0;  // is burning or exploding?
+    if ( m_object->Implements(ObjectInterfaceType::Destroyable) )
+    {
+        CDestroyableObject* d = m_object->AcDestroyable();
+        if ( d == nullptr )  d = dynamic_cast<CDestroyableObject*>(m_object);
+        if ( d->IsDying() )  return 0;  // is burning or exploding?
+    }
     if ( !m_object->GetCollisions() )  return 0;
 
     // iiPos = sphere center is the old position.
@@ -2527,11 +2533,21 @@ int CPhysics::ObjectAdapt(const Math::Vector &pos, const Math::Vector &angle)
     iPos = iiPos + (pos - m_object->GetPosition());
     iType = m_object->GetType();
 
+    CrashSphere acSpheres[AC_SPHERES];
+    std::vector<CrashSphere> acMore;
     for (CObject* pObj : CObjectManager::GetInstancePointer()->GetAllObjects())
     {
         if ( pObj == m_object )  continue;  // yourself?
         if (IsObjectBeingTransported(pObj))  continue;
-        if ( pObj->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(pObj)->IsDying() )  continue;  // is burning or exploding?
+        // (Autocolobot speed, round 6: the object's own pointers to its interfaces in place of dynamic_cast, and
+        // its spheres into a buffer on the stack in place of a new vector: this loop runs for every pair of
+        // objects at every step. The same objects, spheres and order as before.)
+        if ( pObj->Implements(ObjectInterfaceType::Destroyable) )
+        {
+            CDestroyableObject* d = pObj->AcDestroyable();
+            if ( d == nullptr )  d = dynamic_cast<CDestroyableObject*>(pObj);
+            if ( d->IsDying() )  continue;  // is burning or exploding?
+        }
 
         oType = pObj->GetType();
         if ( oType == OBJECT_TOTO            )  continue;
@@ -2539,7 +2555,9 @@ int CPhysics::ObjectAdapt(const Math::Vector &pos, const Math::Vector &angle)
 
         if (pObj->Implements(ObjectInterfaceType::Jostleable))
         {
-            JostleObject(dynamic_cast<CJostleableObject*>(pObj), iPos, iRad);
+            CJostleableObject* j = pObj->AcJostleable();
+            if ( j == nullptr )  j = dynamic_cast<CJostleableObject*>(pObj);
+            JostleObject(j, iPos, iRad);
         }
 
         if ( oType == OBJECT_WAYPOINT &&
@@ -2566,8 +2584,17 @@ int CPhysics::ObjectAdapt(const Math::Vector &pos, const Math::Vector &angle)
             }
         }
 
-        for (const auto& crashSphere : pObj->GetAllCrashSpheres())
+        const CrashSphere* acList = acSpheres;
+        int acCount = pObj->AcGetAllCrashSpheres(acSpheres, AC_SPHERES);
+        if ( acCount < 0 )
         {
+            acMore = pObj->GetAllCrashSpheres();
+            acList = acMore.data();
+            acCount = static_cast<int>(acMore.size());
+        }
+        for (int acI = 0; acI < acCount; acI++)
+        {
+            const CrashSphere& crashSphere = acList[acI];
             Math::Vector oPos = crashSphere.sphere.pos;
             float oRad = crashSphere.sphere.radius;
 

@@ -91,6 +91,11 @@ COldObject::COldObject(int id)
       CShieldedAutoRegenObject(m_implementedInterfaces),
       m_partiSel()
 {
+    // Autocolobot speed (round 6): CObject::AcDestroyable() and the like (the casts the compiler knows, kept for later)
+    m_acDestroyable = this;
+    m_acTransportable = this;
+    m_acJostleable = this;
+    m_acMovable = this;
     // A bit of a hack since we don't have subclasses yet, set externally in SetProgrammable()
     m_implementedInterfaces[static_cast<int>(ObjectInterfaceType::ProgramStorage)] = false;
     m_implementedInterfaces[static_cast<int>(ObjectInterfaceType::Programmable)] = false;

@@ -53,6 +53,9 @@ public:
 
 inline bool IsObjectBeingTransported(CObject* obj)
 {
-    return obj->Implements(ObjectInterfaceType::Transportable) &&
-           dynamic_cast<CTransportableObject*>(obj)->IsBeingTransported();
+    if (!obj->Implements(ObjectInterfaceType::Transportable)) return false;
+    // (Autocolobot speed, round 6: no dynamic_cast where the object has the pointer; see CObject::AcDestroyable)
+    CTransportableObject* t = obj->AcTransportable();
+    if (t == nullptr) t = dynamic_cast<CTransportableObject*>(obj);
+    return t->IsBeingTransported();
 }

@@ -37,6 +37,10 @@ struct ModelCrashSphere;
 } // namespace Gfx
 
 class CLevelParserLine;
+class CDestroyableObject;
+class CTransportableObject;
+class CJostleableObject;
+class CMovableObject;
 
 namespace CBot
 {
@@ -151,6 +155,18 @@ public:
     //! Returns all crash spheres
     /** Crash sphere position is returned in world coordinates */
     std::vector<CrashSphere> GetAllCrashSpheres();
+    //! Autocolobot speed (round 6): the same spheres in the same order, written to out (room for max; the count is
+    //! returned, or -1 with nothing written when there are more: use GetAllCrashSpheres then). No heap allocation:
+    //! CPhysics::ObjectAdapt asks for every other object's spheres at every step of every moving object.
+    int AcGetAllCrashSpheres(CrashSphere* out, int max);
+    //! Autocolobot speed (round 6): this object as one of its interfaces, without dynamic_cast (which walked the
+    //! class tree: 45 % of a battle's simulation time went there, from the collision loop). Set by the class that
+    //! has the interface (COldObject); nullptr = not known here, ask dynamic_cast. Having the pointer does not say
+    //! the object implements the interface: Implements() does, as before.
+    CDestroyableObject* AcDestroyable() const { return m_acDestroyable; }
+    CTransportableObject* AcTransportable() const { return m_acTransportable; }
+    CJostleableObject* AcJostleable() const { return m_acJostleable; }
+    CMovableObject* AcMovable() const { return m_acMovable; }
     //! Removes all crash spheres
     void DeleteAllCrashSpheres();
     //! Returns true if this object can collide with the other one
@@ -225,6 +241,10 @@ protected:
     Math::Vector m_rotation;
     Math::Vector m_scale;
     std::vector<CrashSphere> m_crashSpheres; //!< crash spheres
+    CDestroyableObject* m_acDestroyable = nullptr;      //!< see AcDestroyable()
+    CTransportableObject* m_acTransportable = nullptr;
+    CJostleableObject* m_acJostleable = nullptr;
+    CMovableObject* m_acMovable = nullptr;
     Math::Sphere m_cameraCollisionSphere;
     bool m_animateOnReset;
     bool m_collisions;

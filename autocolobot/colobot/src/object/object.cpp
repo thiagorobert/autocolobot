@@ -111,6 +111,18 @@ std::vector<CrashSphere> CObject::GetAllCrashSpheres()
     return allCrashSpheres;
 }
 
+int CObject::AcGetAllCrashSpheres(CrashSphere* out, int max)
+{
+    const int n = static_cast<int>(m_crashSpheres.size());
+    if (n > max) return -1;
+    for (int i = 0; i < n; i++)
+    {
+        out[i] = m_crashSpheres[i];
+        TransformCrashSphere(out[i].sphere);
+    }
+    return n;
+}
+
 bool CObject::CanCollideWith(CObject* other)
 {
     ObjectType otherType = other->GetType();
