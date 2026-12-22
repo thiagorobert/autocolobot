@@ -12,21 +12,26 @@
                      variants/<name>.<hash>.json, written over /save before start-up)
     autocam=0|1      aerial follow camera (battle; default 1; engine env COLOBOT_AUTOCAM); duel: its camera director
                      (COLOBOT_AUTOCAM=duel, level/duelcam.cpp), 0 = the referee script's camerafocus()
-    look=0|1|2       the look (COLOBOT_LOOK): 0 = the stock shading (battle default), 1 = hemisphere ambient,
+    look=0|1|2       the look (COLOBOT_LOOK): 0 = the stock shading, 1 = hemisphere ambient,
                      warm key light / cool shadows, highlights and rim light on the bots (duel, low preset), 2 = + procedural
                      terrain and shore, depth-coloured alpha water, physically based bots, its own sky, effect lights,
-                     tracers, ambient occlusion, soft particles, depth of field (duel and play default; the last three need post >= 1;
+                     tracers, ambient occlusion, soft particles, depth of field (the default on all three pages; the last three need post >= 1;
                      play: the engine fits it to the level, see lk=fit; no depth of field)
-    post=0|1|2       post-processing: 0 off (battle and the low preset), 1 grade + vignette, 2 + FXAA and bloom (duel, play)
+    post=0|1|2       post-processing: 0 off (the low preset), 1 grade + vignette, 2 + FXAA and bloom (the default)
     lk=name:value,.. look knobs (graphics/engine/look.h): bloom, bloomthreshold, fxaa, contrast, saturation, vignette, splittone;
                      look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke, fxdebris, fill, snow, bumpw, rockedge, grassfade, snowform, nmap, grassmap, groundmap, horizon, waterz, shore, contact, scorch (0 = off);
                      fit (which levels get look 2's own ground, sky and lake: default by the level's ground, i.e. the code
                      battle's planet; 1 = every level, 0 = none: the level's own tiles, sky, fog and water under look 2's light);
+                     arena (the battle's Volcano Arena drawn as a volcano, by rules from where a point lies: default by the
+                     map's relief image; 0 = never, r4's fit instead; 1 = on any map), lava (the fissures' glow, 0 = none),
+                     vent (the plume, embers and light at the vent, 0 = none), volsky (the warm haze, 0 = the duel's sky, default 0.7);
                      marks (team rings under units and team-coloured shot streaks: 0 = off, 0.5 = fainter rings);
                      edges (far ground: the borders between snow, rock and grass redrawn without the tile's teeth; 0 = off);
                      hdr (0 = RGBA8 scene, 1 = R11F_G11F_B10F, 2 = RGBA16F), exposure, shoulder (the tone curve)
     seed=<n>         duel: the game's random seed, 1..2147483647 (COLOBOT_SEED; default: a new one each visit, shown
-                     in the status line and the result; the same seed replays the same duel on any machine)
+                     in the status line and the result; the same seed replays the same duel on any machine);
+                     battle: the same battle again (default: the engine draws one)
+    dettrace=1       one ACDET line per simulation step in the console (COLOBOT_DETTRACE: the determinism check)
     view=<m>         duel: how far the free / follow camera sees, metres (default 1300: the whole map from a corner;
                      600 on quality rungs 3-7 and without a GPU; the director's shots see 600)
     freecam=0        duel: no free / follow camera (web/accam.js; default: Tab, click a unit, gamepad, touch)
@@ -62,7 +67,7 @@
     rung=<n>         start on rung n of the ladder and stay there (0 = everything on); auto=0: stay on the start rung
     stats=1          frame rate, frame time, rung, render size and renderer over the picture
     bench=1          measure every rung and every costly setting on this machine: plays seed 1001 to benchat=<game-s>
-                     (default 100.5, the first firefight), freezes it, times each for 2.5 s and shows the table
+                     (default 100.5, the first firefight; battle: 214, the fight at the vent, with rows for the arena's parts), freezes it, times each for 2.5 s and shows the table
                      (acweb.bench) on one fixed view of the fight; a display's refresh rate caps fps, the draw column
                      (page + GPU ms per frame) is not capped. benchonly=<regexp>: only the matching rows; benchms=<ms>
                      per row; benchcam=0: the director's view

@@ -146,6 +146,20 @@ The page:
     water or lava, under look 2's lighting, with the sky, ground-bounce and shadow tints taken from the
     level's sky and fog colours. Objects: `ackit` parts use the material table; people, ants, plants and
     wood are matte; the rest gets a reduced metal guess.
+  - **The Volcano Arena (the battle page, 2026-12-22; `CTerrain::AcArena`, knob `lk=arena:0` never / `arena:1`
+    on any map).** The battle's map (relief `relief_volcano_big.png`: a cone in a lagoon inside a ring of
+    mountains, the queens on the cone's flat top) is on the green Tropica tiles with a flat green water sheet.
+    Look 2 draws it by rules of its own, from where a point lies (distance from the middle, height, slope), not
+    from the tiles: basalt, ash, scoria and old flows on the cone; fissures that glow, close on its top and
+    thinning out down the flank (HDR, they bloom; knob `lava`, 0 = none); black sand round the lagoon; moss low on
+    the cone; grass from the ring's crest outwards; the duel's lake and shore, clearer (the tanks cross on the
+    bed); a warm haze in the sky (knob `volsky`, default 0.7, 0 = the duel's sky). At the vent a standing plume
+    of ash, embers and an orange light (knob `vent`, 0 = none): their places come from the game time alone,
+    nothing is simulated and no random stream is read, so the battle is the same step for step
+    (`COLOBOT_DETTRACE`) with and without them. The battle page has the duel's renderer, ladder, phone preset and
+    frame pacing; `?seed=<n>` plays the same battle again, `?dettrace=1` prints the trace, `?bench=1` freezes the
+    fight at the vent (game-s 214) and has rows for the arena's parts. The page's 15 s intro flight is about 60
+    game-s at speed 4: `?intro=0` gives the game times of a headless run.
   - `?scene=missions102` (letters + 3 digits) starts that level at once, without the menus (the engine's
     `--runscene`). `capture/gameshot.mjs` takes pictures of levels or the menu (`--scenes`, `--at`,
     `--mobile WxH@DPR`, `--clicks x:y,...` as fractions of the canvas, `--query`).
