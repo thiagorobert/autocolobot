@@ -94,6 +94,11 @@
 #include "object/task/task.h"
 #include "object/task/taskbuild.h"
 #include "object/task/taskmanip.h"
+#include "object/task/taskgoto.h"
+#include "object/task/taskadvance.h"
+#include "object/task/taskturn.h"
+#include "object/task/taskwait.h"
+#include "object/interface/carrier_object.h"
 
 #include "physics/physics.h"
 
@@ -2759,10 +2764,59 @@ static void AcDetTrace(CObjectManager* objMan, Gfx::CParticle* particle, float g
                       Math::AcRandCalls(), objects, h, particles, ph, Math::AcVisualRandCalls());
 }
 
+// Autocolobot (2026-12-22): COLOBOT_UNITTRACE=1 (log only; what every bot is doing, to find where a builder stands
+// still and why): every 20 simulation steps (~0.1 game-s on the fixed step) one "ACTR" line per bot with its
+// position (metres, as CBOT's), heading, the motor's wish (lin, turn), the real speed (m/s), the foreground task's
+// class (- = none: the program is between two instructions that take time), and for goto its phase
+// (TaskGotoPhase: 1 advance, 3 turn, 5-10 the waits/turns/advances after a collision, 11-16 the path search),
+// try count and path point; coll = the physics' collision flag; load = the type carried (0 = none).
+static void AcUnitTrace(CObjectManager* objMan, float gameTime)
+{
+    static const bool on = getenv("COLOBOT_UNITTRACE") != nullptr && std::string(getenv("COLOBOT_UNITTRACE")) == "1";
+    if (!on) return;
+    static long long step = 0;
+    if (step++ % 20 != 0) return;
+    for (CObject* obj : objMan->GetAllObjects())
+    {
+        if (!obj->Implements(ObjectInterfaceType::TaskExecutor) || !obj->Implements(ObjectInterfaceType::Movable)) continue;
+        CPhysics* physics = dynamic_cast<CMovableObject*>(obj)->GetPhysics();
+        if (physics == nullptr) continue;
+        Math::Vector pos = obj->GetPosition();
+        Math::Vector mot = physics->GetMotorSpeed();
+        Math::Vector lin = physics->GetLinMotion(MO_REASPEED);
+        CTaskExecutorObject* te = dynamic_cast<CTaskExecutorObject*>(obj);
+        CForegroundTask* fg = te->GetForegroundTask();
+        const char* name = "-";
+        int ph = 0, tr = 0, pi = 0, pt = 0;
+        if (fg != nullptr)
+        {
+            if (CTaskGoto* g = dynamic_cast<CTaskGoto*>(fg)) { name = "goto"; ph = g->AcPhase(); tr = g->AcTry(); pi = g->AcPathIndex(); pt = g->AcPathTotal(); }
+            else if (dynamic_cast<CTaskManip*>(fg) != nullptr) name = "manip";
+            else if (dynamic_cast<CTaskAdvance*>(fg) != nullptr) name = "move";
+            else if (dynamic_cast<CTaskTurn*>(fg) != nullptr) name = "turn";
+            else if (dynamic_cast<CTaskWait*>(fg) != nullptr) name = "wait";
+            else if (dynamic_cast<CTaskBuild*>(fg) != nullptr) name = "build";
+            else if (dynamic_cast<CTaskFire*>(fg) != nullptr) name = "fire";
+            else name = "other";
+        }
+        int load = 0;
+        if (obj->Implements(ObjectInterfaceType::Carrier))
+        {
+            CObject* cargo = dynamic_cast<CCarrierObject*>(obj)->GetCargo();
+            if (cargo != nullptr) load = static_cast<int>(cargo->GetType());
+        }
+        GetLogger()->Info("ACTR t=%.2f id=%d type=%d team=%d x=%.2f y=%.2f h=%.2f a=%.0f mot=%.2f,%.2f v=%.2f task=%s ph=%d try=%d pp=%d/%d coll=%d load=%d\n",
+                          gameTime, obj->GetID(), static_cast<int>(obj->GetType()), obj->GetTeam(), pos.x / 4.0f, pos.z / 4.0f,
+                          pos.y / 4.0f, obj->GetRotationY() * 180.0f / Math::PI, mot.x, mot.z, lin.x / 4.0f, name, ph, tr, pi, pt,
+                          physics->GetCollision() ? 1 : 0, load);
+    }
+}
+
 bool CRobotMain::EventFrame(const Event &event)
 {
     m_time += event.rTime;
     AcDetTrace(m_objMan.get(), m_particle, m_gameTime, m_engine, event);   // Autocolobot (log only; off unless COLOBOT_DETTRACE=1)
+    AcUnitTrace(m_objMan.get(), m_gameTime);   // Autocolobot (log only; off unless COLOBOT_UNITTRACE=1)   // Autocolobot (log only; off unless COLOBOT_DETTRACE=1)
 
     m_water->EventProcess(event);
     m_cloud->EventProcess(event);

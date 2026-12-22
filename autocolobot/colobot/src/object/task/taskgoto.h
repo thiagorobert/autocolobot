@@ -88,6 +88,12 @@ public:
     Error       Start(Math::Vector goal, float altitude, TaskGotoGoal goalMode, TaskGotoCrash crashMode);
     Error       IsEnded() override;
 
+    //! Autocolobot (log only, COLOBOT_UNITTRACE): the phase (TaskGotoPhase), the try count, the path's point index / total
+    int         AcPhase() const { return static_cast<int>(m_phase); }
+    int         AcTry() const { return m_try; }
+    int         AcPathIndex() const { return m_bmIndex; }
+    int         AcPathTotal() const { return m_bmTotal; }
+
 protected:
     CObject*    WormSearch(Math::Vector &impact);
     void        WormFrame(float rTime);

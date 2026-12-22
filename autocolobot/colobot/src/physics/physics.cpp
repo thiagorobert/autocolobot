@@ -2588,6 +2588,19 @@ int CPhysics::ObjectAdapt(const Math::Vector &pos, const Math::Vector &angle)
                     m_bCollision = true;
                     m_bObstacle = true;
 
+                    // Autocolobot (log only, COLOBOT_UNITTRACE=1): who ran into what, where and how fast
+                    {
+                        static const bool trace = getenv("COLOBOT_UNITTRACE") != nullptr && std::string(getenv("COLOBOT_UNITTRACE")) == "1";
+                        if (trace)
+                        {
+                            Math::Vector mp = m_object->GetPosition();
+                            GetLogger()->Info("ACHIT t=%.2f id=%d type=%d team=%d x=%.2f y=%.2f v=%.2f other=%d otype=%d oteam=%d\n",
+                                              CRobotMain::GetInstancePointer()->GetGameTime(), m_object->GetID(), static_cast<int>(iType), m_object->GetTeam(),
+                                              mp.x / 4.0f, mp.z / 4.0f, m_linMotion.realSpeed.x / 4.0f, pObj->GetID(),
+                                              static_cast<int>(oType), pObj->GetTeam());
+                        }
+                    }
+
                     if (crashSphere.sound != SOUND_NONE)
                     {
                         force = fabs(m_linMotion.realSpeed.x);
