@@ -13,6 +13,8 @@
     autocam=0|1      aerial follow camera (battle; default 1; engine env COLOBOT_AUTOCAM); duel: its camera director
                      (COLOBOT_AUTOCAM=duel, level/duelcam.cpp), 0 = the referee script's camerafocus();
                      battle: autocam=duel tries the duel's director there (it stays on the queens at the vent: a try-out)
+                     battle: autocam=volcano = the autocam with the arena's framing (on the cone the eye comes down
+                     and back, so the summit, the plume and the horizon are in the frame; not the default)
     look=0|1|2       the look (COLOBOT_LOOK): 0 = the stock shading, 1 = hemisphere ambient,
                      warm key light / cool shadows, highlights and rim light on the bots (duel, low preset), 2 = + procedural
                      terrain and shore, depth-coloured alpha water, physically based bots, its own sky, effect lights,
@@ -26,6 +28,8 @@
                      arena (the battle's Volcano Arena drawn as a volcano, by rules from where a point lies: default by the
                      map's relief image; 0 = never, r4's fit instead; 1 = on any map), lava (the fissures' glow, 0 = none),
                      vent (the plume, embers and light at the vent, 0 = none), volsky (the warm haze, 0 = the duel's sky, default 0.7);
+                     flows (the lava channels' reach from the vent, 0 = none, only cracks), cone (the cone's shading: darker
+                     upwards, gullies, the flat top lit as a dome; 0 = none), crater (the ground at the vent lit as a bowl; 0 = none);
                      marks (team rings under units and team-coloured shot streaks: 0 = off, 0.5 = fainter rings);
                      edges (far ground: the borders between snow, rock and grass redrawn without the tile's teeth; 0 = off);
                      hdr (0 = RGBA8 scene, 1 = R11F_G11F_B10F, 2 = RGBA16F), exposure, shoulder (the tone curve)

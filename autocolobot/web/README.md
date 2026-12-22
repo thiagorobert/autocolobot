@@ -164,6 +164,19 @@ The page:
     a slow reading of which over 70 % was spent inside the page: at speed 4 the game itself takes ~38 ms a
     frame on a Moto edge 2022 with the stock look too, and fewer pixels gain nothing there (it had gone down to
     30 % resolution at the same 25 fps; now it stops at rung 4, 50 %, where the picture stops being the limit).
+    Round 6 (2026-12-22): the glow is no longer all over the cone's top. Six lava channels leave the vent and
+    run down the fall line, hot at the top, crusting over and going dark on the way, with thin dim cracks
+    between them (knob `flows`: their reach, 1 = as designed, 0 = cracks only; `lava` still scales all glow).
+    The cone is darker towards the summit with gullies down the fall line, and its flat top is lit as if it
+    rose to the vent (knob `cone`, 0 = none), the ground next to the vent as a bowl (knob `crater`): the
+    normal is leaned, light only. The plume shows from any distance (a puff past the far plane is drawn at
+    it, as much smaller). `?autocam=volcano` (engine `COLOBOT_AUTOCAM=volcano`) is the autocam with the
+    arena's framing: where its look-at is on the cone the eye comes down to 10 degrees
+    (`COLOBOT_AUTOCAM_SUMMIT_PITCH`), moves back by a third and looks above the fight, so the summit, the
+    plume and the horizon are in the frame; the default camera is unchanged.
+    The simulation step: its collision loop (`CPhysics::ObjectAdapt`) no longer asks `dynamic_cast` about
+    every pair of objects nor builds a vector of crash spheres per pair; a battle step costs about half
+    (headless battle with `COLOBOT_FIXED_FRAME=1/60`: 75 s to 38 s), the same game step for step.
   - `?scene=missions102` (letters + 3 digits) starts that level at once, without the menus (the engine's
     `--runscene`). `capture/gameshot.mjs` takes pictures of levels or the menu (`--scenes`, `--at`,
     `--mobile WxH@DPR`, `--clicks x:y,...` as fractions of the canvas, `--query`).
