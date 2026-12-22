@@ -154,8 +154,8 @@ Crystalium 4-1, 4-3 has no black squares and is not blown out (no pixel at 255 i
 ## Playing the game page with fingers (`playdrive.mjs`, `phoneplay.mjs`)
 
 ```bash
-$NODE autocolobot/web/capture/playdrive.mjs --site $BUILD_DIR/play --out <dir> --script scenario.mjs --mobile 915x412@2.625 --query "scene=exercises101&kbh=200"
-$NODE autocolobot/web/capture/phoneplay.mjs --serial <adb serial> --url http://<lan host>:<port>/<build>/?scene=exercises101 --out <dir> --script scenario.mjs
+$NODE autocolobot/web/capture/playdrive.mjs --site $BUILD_DIR/play --out <dir> --script autocolobot/web/capture/scenarios/e1.mjs --mobile 915x412@2.625 --query "scene=exercises101&kbh=200"
+$NODE autocolobot/web/capture/phoneplay.mjs --serial <adb serial> --url http://<lan host>:<port>/<build>/?scene=exercises101 --out <dir> --script autocolobot/web/capture/scenarios/mx.mjs
 ```
 
 A scenario is a module whose default export gets a helper: `tap(x, y)` / `drag` / `pinch` (fractions of the canvas, real
@@ -172,3 +172,18 @@ by its name or tooltip), `u.find(re, /List/)`, `u.tapC(control, fx, fy)`, `u.dum
 number, class, the rectangle it is drawn in as fractions of the canvas, enabled, name; the engine's `acweb_ui_dump`)
 and `u.sizes()` (buttons, checks, lists and edits with their size in CSS px: what a finger gets). Positions follow
 the interface's scales, so one scenario runs on any window.
+
+The scenarios the gates run are in `capture/scenarios/` (round 9; before, they lived in each round's build directory
+and went stale). All find the game's controls by name:
+
+| scenario | runs with | what it does |
+|---|---|---|
+| `w2.mjs` | `playdrive.mjs --mobile 915x412@2.625` | the menu walk: name, main menu, options' tabs, missions, a level, pause, save, load; sizes at every screen |
+| `e1.mjs` | the same, `--query "scene=exercises101&kbh=200"` | an exercise: HUD sizes, a tooltip while a finger rests, the SatCom, the editor, compile, run |
+| `t6.mjs` | the same | the editor: 30 lines typed, the picture pans, a drag scrolls, a long press selects, compile, OK |
+| `cov.mjs` | the same | `e1` with what the ladder sees at each screen (`acweb.uiCovers`, the rung, its log) |
+| `desk.mjs` | `playdrive.mjs --scene exercises101 --res 1280x720` | a desktop with mouse and keyboard: no touch layer; bot, new program, type, compile |
+| `mm.mjs` | `phoneplay.mjs` (a real phone), the page's start address | the menu walk from upright, with save and load |
+| `mx.mjs`, `mx3.mjs` | `phoneplay.mjs`, `?scene=exercises101` | the exercise from upright with the real keyboard; `mx3` adds the ladder's readings |
+
+Their results are read, not asserted: each prints its readings as JSON (`result.json`); compare with an earlier run's.
