@@ -95,13 +95,13 @@ for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
 done
 # (12-22, round 5) GUARD=0: the builders have no answer to a thief (EcoGuard()); THTAIL=0: the thief of round 3;
 # AIR=0: nor to a flyer rush (EcoAir()); THLURK=<m>: the thief's shortest waiting distance (ThLurkD());
-# HAWKFIRST=0: Hawk builds its PowerPlant before its first guard, as before round 5 (HkGuardFirst())
+# HAWKFIRST=0..3: Hawk's first unit on the quick start (HkGuardFirst(): 0 after the PowerPlant, as before round 5; 3 a flyer at once)
 GUARD=${GUARD:-}; THTAIL=${THTAIL:-}
 case "$GUARD" in ''|0|1) ;; *) echo "GUARD must be 0 or 1" >&2; exit 1;; esac
 case "$THTAIL" in ''|0|1) ;; *) echo "THTAIL must be 0 or 1" >&2; exit 1;; esac
 if [ -n "$GUARD" ]; then for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
   sed -i "s/^int EcoGuard() { return [01]; }/int EcoGuard() { return $GUARD; }/" "$SAVEDIR/ai/$f"; done; fi
-[ -n "${HAWKFIRST:-}" ] && sed -i "s/^int HkGuardFirst() { return [01]; }/int HkGuardFirst() { return $HAWKFIRST; }/" "$SAVEDIR/ai/cb_b_base.txt"
+[ -n "${HAWKFIRST:-}" ] && sed -i "s/^int HkGuardFirst() { return [0-3]; }/int HkGuardFirst() { return $HAWKFIRST; }/" "$SAVEDIR/ai/cb_b_base.txt"
 # PADGUARD=0: a flyer lands to recharge even with an enemy gun at the pad, as before round 5 (HkPadGuard())
 [ -n "${PADGUARD:-}" ] && sed -i "s/^int HkPadGuard() { return [01]; }/int HkPadGuard() { return $PADGUARD; }/" "$SAVEDIR/ai/cb_b_flyer.txt"
 AIR=${AIR:-}

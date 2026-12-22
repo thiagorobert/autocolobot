@@ -27,8 +27,9 @@ string HkGuardProg() { return "ai/cb_b_guard.txt"; }
 string HkFlyerProg() { return "ai/cb_b_flyer.txt"; }
 bool HkFlee() { return true; }                     // the grabber flees from armed enemies (shared cb_flee.txt)
 
-int HkGuardFirst() { return 1; }     // 1 = with a loose charged cell at home the first guard is ordered before the
-                                     // PowerPlant is built (HAWKFIRST=0 at install = after it, as before round 5)
+int HkGuardFirst() { return 3; }     // the first unit when a charged cell lies at home (quick start), HAWKFIRST at install:
+                                     // 0 = after the PowerPlant, as before round 5; 1 = its Titanium goes in first, the
+                                     // order waits for the PowerPlant; 2 = a guard ordered at once; 3 = a flyer ordered at once
 
 extern void object::CB_B_Base()
 {
@@ -56,6 +57,7 @@ extern void object::CB_B_Base()
   est[2] = EcoCellLead();
   est[3] = 0;                                    // (12-22, round 5) cb_eco.txt: when we first saw a thief
   est[4] = 0;                                    // ... and which of its two points the builder runs to under a flyer
+  est[5] = 0;                                    // 1 = cb_eco.txt puts the Titanium in but does not order yet
   float tlog = abstime() + 30;
   while (true)
   {
@@ -82,14 +84,18 @@ extern void object::CB_B_Base()
     }
     if (hkMine(Converter) == null)    { hkBuild(Converter,    hkSlot(home, bx, by,   0,  2), home); continue; }
     if (hkMine(BotFactory) == null)   { hkBuild(BotFactory,   hkSlot(home, bx, by, -17, 12), home); continue; }
-    // (12-22, round 5) quick start: the guard is ordered first and the PowerPlant is built while the factory works
-    // (the guard then gets the loose cell at ~45 s and stands at its post when Blitz's first unit comes at ~100 s;
-    // ordered after the PowerPlant it was powered at 85 s and was shot on its way to the post: Hawk 2 of 20)
+    // (12-22, round 5) quick start: the first unit is ordered before the PowerPlant is built and gets the loose
+    // cell at ~63 s instead of 85 s. Hawk's wins of 20 against Blitz / Thieves / Rush / Skyrush, seeds 1001-1010:
+    //   0 (after the PowerPlant) 2 / 5 / 6 / 17    1 (Titanium in, order held) 2 / 6 / 1 / 8
+    //   2 (a guard at once)      6 / 6 / 6 / 0     3 (a flyer at once)         4 / 20 / 11 / 9
+    // A guard ordered at 12 s is the wrong unit against a flyer rush, which cannot be seen before 33 s.
     bool gfirst = false;
-    if (HkGuardFirst() == 1 and made == 0 and EcoOn() == 1 and hkMine(PowerPlant) == null)
+    if (HkGuardFirst() >= 1 and made == 0 and EcoOn() == 1 and hkMine(PowerPlant) == null)
     {
-      if (!ecUnitPending() and (ecFree(PowerCell, home) != null or ecHoldsCell())) gfirst = true;
+      if (!ecUnitPending() and !ecTiIn() and (ecFree(PowerCell, home) != null or ecHoldsCell())) gfirst = true;
     }
+    est[5] = 0;
+    if (gfirst and HkGuardFirst() == 1) est[5] = 1;
     if (!gfirst and hkMine(PowerPlant) == null)   { hkBuild(PowerPlant,   hkSlot(home, bx, by,  17, 35), home); continue; }
     if (!researched(ResearchShooter)) { hkResearch(ResearchShooter, home, bx, by); continue; }
     if (!researched(ResearchWinged))  { hkResearch(ResearchWinged, home, bx, by); continue; }
@@ -118,6 +124,7 @@ extern void object::CB_B_Base()
     if (EcoOn() == 1)                            // (12-22) shared cb_eco.txt: one job per pass, no waiting at a machine
     {
       if (ecAirAlarm()) { cat = WingedShooter; prog = HkFlyerProg(); }   // (12-22, round 5) the enemy flies: a flyer first
+      if (gfirst and HkGuardFirst() == 3) { cat = WingedShooter; prog = HkFlyerProg(); }
       if (ecProduce(cat, prog, home, fo, est, "CBB") == 1) made = made + 1;
       continue;
     }

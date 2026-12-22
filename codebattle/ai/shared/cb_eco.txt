@@ -16,6 +16,17 @@ float EcoCellLead() { return 11; }  // game-s after an order: from then on the u
 int EcoLog() { return 0; }
 
 // a unit of ours is in the factory or waits at it for its cell (the bases: power it before the PowerStation is built)
+// Titanium lies in our factory and nothing is ordered yet
+bool object::ecTiIn()
+{
+  object fac = ecMine(BotFactory);
+  if (fac == null) return false;
+  if (fac.busy()) return false;
+  object t = search(Titanium, fac.position);
+  if (t == null) return false;
+  return distance2d(t.position, fac.position) <= 5;
+}
+
 bool object::ecUnitPending()
 {
   object fac = ecMine(BotFactory);
@@ -637,6 +648,7 @@ int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, st
 // order the unit (the Titanium lies in the factory); always returns 0 (no unit is powered by an order)
 int object::ecOrder(int cat, string prog, int[] fo, float[] st, string tag)
 {
+  if (sizeof(st) > 5) { if (st[5] == 1) return 0; }   // (12-22, round 5) the caller holds the order: Titanium in, no order yet
   foFirstOrder(tag, fo);                         // shared cb_fodelay.txt: seeded random delay before our FIRST order
   int err = 1;
   for (int k = 0; k < 6 and err != 0; k = k + 1)
