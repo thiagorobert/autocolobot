@@ -626,11 +626,14 @@
   }
   for (const type of ['visibilitychange', 'freeze', 'resume']) document.addEventListener(type, lifecycle);
 
+  // play: ?scene=<level> starts that level at once, without the menus (the engine's --runscene: missions101,
+  // freemissions301, exercises201, challenges101, battles101, ...)
+  const playScene = mode === 'play' && /^[a-z]+\d{3}$/.test(params.get('scene') || '') ? params.get('scene') : null;
   var Module = {
     canvas: canvas,
     // The engine's command line (CApplication::ParseArguments). /data is the preloaded pack
     // (colobot-data.js); /save starts empty and is writable (in memory).
-    arguments: (auto ? ['--runscene', 'missions303', '--autocolobot'] : []).concat(
+    arguments: (auto ? ['--runscene', 'missions303', '--autocolobot'] : playScene ? ['--runscene', playScene] : []).concat(
                ['--datadir', '/data', '--savedir', '/save', '--windowed', '--resolution', startSize.join('x'),
                 '-graphics', 'gl33', '--loglevel', params.get('loglevel') || 'info']),
     // Hashed file names (build.sh): the engine asks for colobot.wasm, the pack loader for colobot.data.
