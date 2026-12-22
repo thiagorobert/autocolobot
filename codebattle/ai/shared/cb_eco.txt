@@ -50,6 +50,182 @@ bool object::ecAlarm()
   return false;
 }
 
+// (12-22, round 5) the answer to a thief. The Thieves' grabber takes the cell out of our builder's back during any
+// stop (the arm needs 1.1 s, the theft 0.67 s), and a builder without a cell cannot move: the game was over at 42 s.
+// What the engine gives a builder: (1) no claw reaches its back while it stands backed into its own BotFactory's
+// door; (2) the arm works without energy, so a robbed builder that holds a cell puts it into its own back
+// (drop(EnergyCell)). So, when an enemy grabber with an empty claw comes over to our side and we have no armed unit:
+// the Titanium goes into the factory and a unit is ordered, the builder takes the loose cell (the quick start's),
+// backs into the door and waits; when the unit is out it turns round and gives it the cell: the one moment its
+// back is open. The armed unit then deals with the thief. Without a cell to give (the stock start) it only hides
+// in the door, if it has a factory. EcoGuard() 0 = off (GUARD=0 at install).
+int EcoGuard() { return 1; }
+float EcoGuardR() { return 25; }    // m: an enemy grabber this much nearer to our home than its own home is, is a thief
+float EcoHideD() { return 4.2; }    // m from the factory's centre where the builder stands, its back to the factory
+
+object object::ecThief(point home)
+{
+  if (EcoGuard() == 0) return null;
+  int cats[];
+  cats[0] = WheeledGrabber; cats[1] = TrackedGrabber; cats[2] = LeggedGrabber; cats[3] = WingedGrabber;
+  object[] l = radarall(cats, 0, 360, 0, 1000, 1, FilterEnemy);
+  point eh = home;                               // the enemy's home: ours mirrored across the river
+  eh.y = -home.y;
+  float lim = distance2d(home, eh) - EcoGuardR();
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (o.energyCell == null) continue;
+    if (o.load != null) continue;                // its claw is full: it cannot take anything
+    if (distance2d(o.position, home) < lim) return o;
+  }
+  return null;
+}
+
+bool object::ecHoldsCell()
+{
+  if (load == null) return false;
+  if (load.category != PowerCell) return false;
+  return load.energyLevel > 0.5;
+}
+
+bool object::ecArmedOurs()
+{
+  object[] l = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    if (l[i] == null) continue;
+    if (ecArmedCat(l[i].category) and l[i].energyCell != null) return true;
+  }
+  return false;
+}
+
+// stand with our back to a building of ours: backed into the BotFactory's door, or (no factory yet) against the
+// Converter's front
+void object::ecHide(object bld)
+{
+  point fp = bld.position;
+  float hd = EcoHideD();
+  float pre = 7.6;
+  if (bld.category == Converter) { hd = 1.6; pre = 5.5; }
+  float d = distance2d(position, fp);
+  if (d < hd + 0.5 and abs(direction(fp)) > 150) { motor(0, 0); wait(0.1); return; }
+  point door = ecFront(bld, pre);
+  if (distance2d(position, door) > 1.5) drDrive(door, 0.6, true, -1);
+  float a = direction(fp);
+  if (a > 0) a = a - 180; else a = a + 180;
+  turn(a);
+  float m = distance2d(position, fp) - hd;
+  if (m > 0.2) move(-m);
+}
+
+// No factory yet (the stock start): stand with our back to the Converter while the thief is on our side. The
+// flee rule calls it too, so it also runs inside the bases' long waits (for ore, for the Converter). true = it hid.
+bool object::ecGuardNoFac(point home, string tag)
+{
+  if (EcoGuard() == 0) return false;
+  if (energyCell == null) return false;
+  if (ecThief(home) == null) return false;
+  if (ecMine(BotFactory) != null) return false;
+  if (ecArmedOurs()) return false;
+  object cv = ecMine(Converter);
+  if (cv == null) return false;
+  float t0 = abstime();
+  message(tag + " team=" + team + " thief about, no factory: back to the Converter t=" + round(t0 * 10) / 10);
+  if (load != null) drop();
+  while (abstime() < t0 + 200)
+  {
+    if (energyCell == null) return true;
+    if (ecThief(home) == null) break;
+    cv = ecMine(Converter);
+    if (cv == null) return true;
+    ecHide(cv);
+  }
+  message(tag + " team=" + team + " thief gone t=" + round(abstime() * 10) / 10);
+  return true;
+}
+
+// One pass of the answer. 0 = not used (no thief, or nothing to do about it), 1 = the pass is used, 2 = used and a
+// unit got its cell. cat / prog / fo / st: as ecProduce().
+int object::ecGuard(int cat, string prog, point home, int[] fo, float[] st, string tag)
+{
+  if (EcoGuard() == 0) return 0;
+  if (energyCell == null)
+  {
+    if (!ecHoldsCell()) return 0;
+    int e = drop(EnergyCell);                    // robbed with a cell in the claw: into our own back
+    message(tag + " team=" + team + " robbed: the cell in the claw into our own back err=" + e + " t=" + round(abstime() * 10) / 10);
+    return 1;
+  }
+  object th = ecThief(home);
+  if (th == null) return 0;
+  if (ecArmedOurs()) return 0;
+  object fac = ecMine(BotFactory);
+  if (sizeof(st) > 3) { if (st[3] == 0) { st[3] = abstime(); message(tag + " team=" + team + " thief seen id=" + th.id + " d=" + round(distance2d(position, th.position)) + " t=" + round(abstime() * 10) / 10); } }
+  if (fac == null)
+  {
+    if (ecGuardNoFac(home, tag)) return 1;       // no factory yet (the stock start): hide at the Converter
+    return 0;
+  }
+  point fp = fac.position;
+  bool busy = fac.busy();
+  object waiting = null;
+  if (!busy) waiting = ecWaiting(fp);
+  bool hold = ecHoldsCell();
+  object spare = ecFree(PowerCell, home);
+  // 1. a hull on order, if there is a cell to give it
+  if (!busy and waiting == null and (hold or spare != null))
+  {
+    object tiIn = search(Titanium, fp);
+    if (tiIn != null) { if (distance2d(tiIn.position, fp) > 5) tiIn = null; }
+    if (tiIn != null) { ecOrder(cat, prog, fo, st, tag); return 1; }
+    if (load != null)
+    {
+      if (load.category == Titanium)
+      {
+        int eg = drGoto(fp);
+        int ed = drop();
+        message(tag + " team=" + team + " deliver ti goto=" + eg + " drop=" + ed + " d=" + round(distance2d(position, fp) * 10) / 10);
+        move(-6);
+        ecOrder(cat, prog, fo, st, tag);
+        return 1;
+      }
+    }
+    if (!hold)
+    {
+      object ti = ecFree(Titanium, home);
+      if (ti != null)
+      {
+        if (load != null) drop();
+        ecTake(ti);
+        return 1;
+      }
+    }
+  }
+  // 2. its cell
+  if ((busy or waiting != null) and !hold and spare != null)
+  {
+    if (load != null) drop();
+    ecTake(spare);
+    return 1;
+  }
+  // 3. the unit is out: turn round and give it the cell
+  if (waiting != null and hold)
+  {
+    int eg = 0;
+    if (distance2d(position, fp) > EcoHideD() + 0.6) eg = drGoto(fp); else turn(direction(fp));
+    if (ecWaiting(fp) == null) return 1;
+    int ed = drop();
+    message(tag + " team=" + team + " deliver cell goto=" + eg + " drop=" + ed + " d=" + round(distance2d(position, fp) * 10) / 10);
+    if (ecWaiting(fp) == null) { message(tag + " team=" + team + " unit powered"); move(-5); return 2; }
+    return 1;
+  }
+  // 4. wait with our back in the door
+  ecHide(fac);
+  return 1;
+}
+
 object object::ecMine(int cat)
 {
   return radar(cat, 0, 360, 0, 1000, 1, FilterFriendly);

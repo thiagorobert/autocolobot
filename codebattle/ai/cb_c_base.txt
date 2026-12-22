@@ -51,6 +51,23 @@ float ThMinENoSt() { return 0.6; }   // ... or below this while we have no Power
                                      // dead at home at t = 271 in the first stock smokes)
 float ThTryMax() { return 12; }      // snatch attempts on the victim before we settle for loose cells
 float ThGoR() { return 30; }         // m: we go in when the victim has stood still and the spot behind it is this close
+// (12-22, round 5) the tailgate: since round 4 a builder stops for ~1.1 s at a time (its arm), never for 2.5 s. The
+// engine takes the cell 0.67 s after our arm starts (two arm steps of 1/3 s; object/task/taskmanip.cpp), if we then
+// stand within 45 deg of the victim's rear axis, 0.5-2.5 m from its slot, facing it. So the thief follows right
+// behind the builder and calls grab() the moment it slows down; a miss costs ~1 s and it follows on.
+int ThLootFirst() { return 1; }      // 1 = a charged cell at home and no unit yet: the unit before the PowerPlant
+int ThTail() { return 1; }           // 1 = tailgate (below); 0 = shadow at ThShadow() and wait for ThStillT() (round 3)
+float ThTailD() { return 2.7; }      // m from the victim's slot that we hold behind it (centres 3.5 m apart)
+float ThTrigV() { return 1.0; }      // m/s: the victim is this slow: grab
+float ThTrigD() { return 4.2; }      // m: ... and its slot is this near (the task's own advance does the rest)
+float ThTrigA() { return 40; }       // deg: ... and we are this near its rear axis
+// m in front of a victim that hides its back: where we wait for the handover. The distance decides the race (seeds
+// 1001-1005, 30 quick games against Blitz, Hawk and Rush: from 8.5 m the thief won 29, from 9.2 m 23, from 10 m 8,
+// from 13 m 8), so each game draws its own between ThLurkD() and ThLurkD() + ThLurkVar() (rand(): the game's seed).
+// THLURK=<m> at install sets ThLurkD() (with ThLurkVar() as it is).
+float ThLurkD() { return 8.6; }
+float ThLurkVar() { return 2.0; }
+float ThLurkMax() { return 12; }     // game-s we wait there when no unit of its is on the way
 
 extern void object::CB_C_Base()
 {
@@ -94,7 +111,15 @@ extern void object::CB_C_Base()
     thFleeHome(home);
     if (thMine(Converter) == null)  { thBuild(Converter,  thSlot(home, bx, by,   0,  2), home); continue; }
     if (thMine(BotFactory) == null) { thBuild(BotFactory, thSlot(home, bx, by, -17, 12), home); continue; }
-    if (thMine(PowerPlant) == null) { thBuild(PowerPlant, thSlot(home, bx, by,  17, 35), home); continue; }
+    // (12-22, round 5) with a charged cell at home (the loot, the quick start's own) the first unit comes before the
+    // PowerPlant, as Rush's: Titanium into the factory, the cell waits at the door
+    bool rush = false;
+    if (ThLootFirst() == 1 and made == 0 and EcoOn() == 1)
+    {
+      if (ecFree(PowerCell, home) != null or ecUnitPending()) rush = true;
+      if (load != null) { if (load.category == PowerCell) rush = true; }
+    }
+    if (!rush and thMine(PowerPlant) == null) { thBuild(PowerPlant, thSlot(home, bx, by,  17, 35), home); continue; }
     if (!researched(ResearchShooter)) { thResearch(ResearchShooter, home, bx, by); continue; }
     bool lowE = false;
     if (energyCell != null) { if (energyCell.energyLevel < 0.45) lowE = true; }
@@ -109,6 +134,8 @@ extern void object::CB_C_Base()
     }
     if (EcoOn() == 1)                            // (12-22) shared cb_eco.txt: one job per pass, no waiting at a machine
     {
+      est[2] = EcoCellLead();
+      if (rush) est[2] = 0;
       if (ecProduce(WheeledShooter, ThUnitProg(), home, fo, est, "CBC") == 1) made = made + 1;
       continue;
     }
@@ -327,6 +354,165 @@ int object::thTakeLoot(object o)
   return 0;
 }
 
+// (12-22, round 5) one control step of the tailgate on the victim v. Returns 0 = driving, 1 = we hold its cell,
+// 2 = the claw took something else (put down again), 3 = a grab that took nothing.
+// st[0] = time of the next obstacle scan, st[1] = the circles' number, st[2] = no grab before this time,
+// st[3] = the victim's last heading, st[4] = the time of it, st[5] = the obstacle we are going round, st[6] = its side,
+// st[7..9] = the time and place of the last progress mark, st[10] = the forced way round the victim until st[11],
+// st[12] = game-s the victim has been out of reach (hidden), st[13] = the last time it was, st[14] = this game's
+// waiting distance in front of a hidden victim
+int object::thTail(object v, float[] ox, float[] oy, float[] orr, int[] oid, float[] st, string[] info)
+{
+  float now = abstime();
+  float vo = v.orientation;
+  point vv = v.velocity;
+  float sp = sqrt(vv.x * vv.x + vv.y * vv.y);
+  float vf = vv.x * cos(vo) + vv.y * sin(vo);    // along its heading (negative: it reverses)
+  float rate = 0;                                // deg/s: how fast it turns
+  if (now > st[4] + 0.001) rate = abs(thAngD(vo, st[3])) / (now - st[4]);
+  if (now > st[4] + 0.15) { st[3] = vo; st[4] = now; }
+  point slot = thBehindOf(v, 0.8);
+  float g[];
+  g[0] = 0; g[1] = 0;
+  thGeom(v, g);
+  float face = direction(slot);
+  if (now > st[0]) { st[1] = drScan(ox, oy, orr, oid); st[0] = now + 0.3; }
+  // its back is against a building (backed into its factory's door, cb_eco.txt's guard): no claw reaches the cell.
+  // Wait in front of it: when it turns round to give its unit the cell, that is where its back will be. With no
+  // unit of its on the way there is nothing to wait for: st[12] counts the time, the caller gives up.
+  if (sp < 0.3)
+  {
+    point rp = thBehindOf(v, 2.8);
+    bool hid = false;
+    int nn = st[1];
+    for (int i = 0; i < nn; i = i + 1)
+    {
+      if (oid[i] == v.id or oid[i] == id) continue;
+      if (orr[i] < 3.2) continue;                // a building's circle (cb_drive.txt: its body + 1.5 m)
+      float hx = ox[i] - rp.x;
+      float hy = oy[i] - rp.y;
+      if (hx * hx + hy * hy < (orr[i] - 1.2) * (orr[i] - 1.2)) hid = true;
+    }
+    if (hid)
+    {
+      if (st[13] > 0) st[12] = st[12] + (now - st[13]);
+      st[13] = now;
+      point lp = v.position;
+      lp.x = lp.x + st[14] * cos(vo);
+      lp.y = lp.y + st[14] * sin(vo);
+      if (distance2d(position, lp) > 1.2) drSteer(lp, 0.8);
+      else
+      {
+        float fv = direction(v.position);
+        if (abs(fv) > 8) { motor(0, 0); turn(fv); } else motor(0, 0);
+      }
+      wait(0.04);
+      return 0;
+    }
+  }
+  st[13] = 0;
+  if (abs(g[0]) < ThTrigA() and g[1] < ThTrigD() and abs(face) < 50 and sp < ThTrigV() and rate < 40 and now > st[2])
+  {
+    motor(0, 0);
+    string geo = "off=" + round(g[0]) + " ds=" + thR1(g[1]) + " face=" + round(face) + " sp=" + thR1(sp);
+    int eg = grab();
+    st[2] = abstime() + 0.5;
+    if (load == null) { info[0] = "nograb err=" + eg + " " + geo; return 3; }
+    if (load.category == PowerCell) { info[0] = "err=" + eg + " " + geo; return 1; }
+    info[0] = "took cat=" + load.category + " " + geo;
+    drop();
+    return 2;
+  }
+  if (abs(g[0]) < 55 and g[1] < 9)
+  {
+    // behind it: hold ThTailD() m from its slot, facing the slot, at its speed (back off when it reverses)
+    float want = (g[1] - ThTailD()) * 0.9 + vf / 5.0;
+    if (want > 1) want = 1;
+    if (want < -1) want = -1;
+    float tr = face / 30;
+    if (tr > 1) tr = 1;
+    if (tr < -1) tr = -1;
+    float l = want - tr * 0.8;
+    float r = want + tr * 0.8;
+    if (l > 1) l = 1;
+    if (l < -1) l = -1;
+    if (r > 1) r = 1;
+    if (r < -1) r = -1;
+    motor(l, r);
+    wait(0.04);
+    return 0;
+  }
+  point vp = v.position;
+  if (distance2d(position, vp) < 7)
+  {
+    // beside it or in front of it: round it on a circle of 3.9 m, the shorter way, to its rear. Held up for 2 s
+    // (a building, an item): the other way round for 5 s
+    float am = atan2(position.y - vp.y, position.x - vp.x);
+    float dd = thAngD(vo + 180, am);
+    if (now > st[7] + 2)
+    {
+      if (st[7] > 0 and now < st[7] + 3 and (position.x - st[8]) * (position.x - st[8]) + (position.y - st[9]) * (position.y - st[9]) < 0.36)
+      {
+        st[10] = 1;
+        if (dd > 0) st[10] = -1;
+        st[11] = now + 5;
+      }
+      st[7] = now; st[8] = position.x; st[9] = position.y;
+    }
+    float stp = 40;
+    if (now < st[11]) stp = 40 * st[10];
+    else
+    {
+      if (abs(dd) < stp) stp = abs(dd);
+      if (dd < 0) stp = -stp;
+    }
+    point c = vp;
+    c.x = vp.x + 3.9 * cos(am + stp);
+    c.y = vp.y + 3.9 * sin(am + stp);
+    drSteer(c, 1);
+    wait(0.04);
+    return 0;
+  }
+  // elsewhere: to the point behind it, round the buildings, the items and the victim itself (cb_drive.txt's circles)
+  int n = st[1];
+  point tp = thBehindOf(v, 0.8 + ThTailD() + 0.8);
+  int ign[];
+  ign[0] = -1;
+  int b = drBlock(position, tp, ox, oy, orr, oid, n, -1, ign, 0);
+  point w = tp;
+  if (b >= 0)
+  {
+    float d = distance2d(position, tp);
+    float dx = (tp.x - position.x) / d;
+    float dy = (tp.y - position.y) / d;
+    float cx = ox[b] - position.x;
+    float cy = oy[b] - position.y;
+    if (oid[b] != st[5])
+    {
+      st[5] = oid[b];
+      st[6] = 1;
+      if (cx * dy - cy * dx > 0) st[6] = -1;
+    }
+    float rr = orr[b] + 0.7;
+    float dc = sqrt(cx * cx + cy * cy);
+    float ac = atan2(cy, cx);
+    float h = ac - st[6] * 125;
+    float reach = 3;
+    if (dc > rr)
+    {
+      h = ac - st[6] * asin(rr / dc);
+      reach = sqrt(dc * dc - rr * rr);
+      if (reach < 3) reach = 3;
+    }
+    w.x = position.x + reach * cos(h);
+    w.y = position.y + reach * sin(h);
+  }
+  else st[5] = -1;
+  drSteer(w, 1);
+  wait(0.04);
+  return 0;
+}
+
 void object::thHeist(point home)
 {
   point eh = home;                               // the enemy's home: ours mirrored across the river (y)
@@ -338,7 +524,13 @@ void object::thHeist(point home)
   point gate = home;
   gate.x = home.x + 9;
   gate.y = home.y * 0.72;
-  goto(gate);
+  if (ThTail() == 1) drDrive(gate, 3, false, -1); else goto(gate);
+  float tox[]; float toy[]; float tor[]; int toid[]; float tst[];
+  tox[0] = 0; toy[0] = 0; tor[0] = 0; toid[0] = 0;
+  for (int i = 0; i < 15; i = i + 1) tst[i] = 0;
+  tst[5] = -1;
+  tst[14] = ThLurkD() + ThLurkVar() * rand();
+  message("CBC team=" + team + " heist lurk=" + thR1(tst[14]));
   string why = "time";
   int ntry = 0;
   int nloot = 0;
@@ -365,7 +557,7 @@ void object::thHeist(point home)
     object a = thArmed(ThAbortR());
     if (a != null) { why = "armed cat=" + a.category + " d=" + round(distance2d(position, a.position)); break; }
     object v = null;
-    if (ThTarget() == 1 and ntry < ThTryMax()) v = thVictim();
+    if (ThTarget() == 1 and (ntry < ThTryMax() or ThTail() == 1)) v = thVictim();
     if (v == null)
     {
       // no grabber to rob: a loose cell in the enemy base, else the cell in its PowerPlant
@@ -396,6 +588,49 @@ void object::thHeist(point home)
     lo = vo;
     point bp = thBehindOf(v, ThBehind());
     point sh = thBehindOf(v, ThShadow());
+    if (ThTail() == 1)
+    {
+      if (abstime() > tlog)
+      {
+        message("CBC team=" + team + " heist t=" + thR1(abstime()) + " at=" + thXY(position) + " victim=" + v.id
+                + " vat=" + thXY(vp) + " d=" + thR1(distance2d(position, vp)) + " sp=" + thR1(sp) + " tries=" + ntry
+                + " e=" + round(energyCell.energyLevel * 100));
+        tlog = abstime() + 10;
+      }
+      int vid = v.id;
+      int r = thTail(v, tox, toy, tor, toid, tst, info);
+      if (r == 0)
+      {
+        if (tst[12] > ThLurkMax())
+        {
+          // hidden for this long: stay only while a unit of its is being built or waits for its cell (the handover)
+          object ef = radar(BotFactory, 0, 360, 0, 1000, 1, FilterEnemy);
+          bool coming = false;
+          if (ef != null)
+          {
+            if (ef.busy()) coming = true;
+            int sc[];
+            sc[0] = WheeledShooter; sc[1] = TrackedShooter; sc[2] = WingedShooter; sc[3] = LeggedShooter;
+            object hu = radar(sc, 0, 360, 0, 1000, 1, FilterEnemy);
+            if (hu != null) { if (hu.energyCell == null and distance2d(hu.position, ef.position) < 8) coming = true; }
+          }
+          if (!coming) { why = "hidden"; break; }
+        }
+        continue;
+      }
+      ntry = ntry + 1;
+      if (r == 1)
+      {
+        nloot = nloot + 1;
+        message("CBC team=" + team + " heist snatch n=" + ntry + " victim=" + vid + " r=1 " + info[0] + " t=" + thR1(abstime()));
+        message("CBC team=" + team + " stole cell from=" + vid + " e=" + round(load.energyLevel * 100) + " t="
+                + thR1(abstime()) + " at=" + thXY(position));
+        why = "stole";
+        break;
+      }
+      if (ntry <= 40) message("CBC team=" + team + " heist snatch n=" + ntry + " victim=" + vid + " r=" + r + " " + info[0] + " t=" + thR1(abstime()));
+      continue;
+    }
     if (abstime() > tlog)
     {
       message("CBC team=" + team + " heist t=" + thR1(abstime()) + " at=" + thXY(position) + " victim=" + v.id
@@ -440,7 +675,9 @@ void object::thHeist(point home)
   point back = home;
   back.x = home.x + 9;
   back.y = home.y * 0.72;
-  thDriveTo(back, 6, 60);
+  // (12-22, round 5) round the enemy's buildings and ours (cb_drive.txt); it stood wedged at the enemy's factory and was shot
+  if (ThTail() == 1) { if (drDrive(back, 6, false, -1) != 0) thDriveTo(back, 6, 60); }
+  else thDriveTo(back, 6, 60);
   if (load != null) { if (load.category == PowerCell) message("CBC team=" + team + " loot home e=" + round(load.energyLevel * 100) + " t=" + thR1(abstime())); }
 }
 

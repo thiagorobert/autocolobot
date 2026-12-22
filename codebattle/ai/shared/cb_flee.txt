@@ -20,6 +20,7 @@ float FleeBack() { return 48; }    // ... and metres back from home, away from t
 
 void object::flFlee(point home, string who)
 {
+  if (EcoOn() == 1) { if (ecGuardNoFac(home, who)) return; }   // (12-22, round 5) a thief about and no factory: cb_eco.txt
   int cats[];
   cats[0] = WheeledShooter; cats[1] = TrackedShooter; cats[2] = WingedShooter; cats[3] = LeggedShooter;
   cats[4] = PhazerShooter; cats[5] = WheeledOrgaShooter; cats[6] = TrackedOrgaShooter;

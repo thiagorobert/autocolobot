@@ -265,7 +265,9 @@ int object::drDock(object o, float dd)
   if (o.category == BotFactory) pre = 7.6;                     // outside its walls' circle
   float along = (position.x - c.x) * ax + (position.y - c.y) * ay;
   float cross = abs((position.x - c.x) * ay - (position.y - c.y) * ax);
-  if (along < dd + 1.5 or cross > 1.2 + 0.35 * (along - dd))
+  // (12-22, round 5) "or along > pre + 3": from far away the straight run down the axis has no eyes (a builder 24 m
+  // up its Derrick's axis drove into its own Converter, which stands on that axis, and "docked" there for good)
+  if (along < dd + 1.5 or cross > 1.2 + 0.35 * (along - dd) or along > pre + 3)
   {
     point pp = c;                                              // not in the funnel in front of it: to the axis first
     pp.x = c.x + ax * pre;
@@ -283,7 +285,11 @@ int object::drDock(object o, float dd)
     if (now > tq) { motor(0, 0); return 1; }
     if (now > tmark)
     {
-      if (distance2d(position, mark) < 0.3) break;             // held up (the unit in the factory): finish from here
+      if (distance2d(position, mark) < 0.3)
+      {
+        if (along > dd + 3) { motor(0, 0); return 1; }         // held up far out: not docked (goto() takes over)
+        break;                                                 // held up (the unit in the factory): finish from here
+      }
       mark = position;
       tmark = now + 1.5;
     }

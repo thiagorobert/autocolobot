@@ -93,6 +93,14 @@ for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
     cat "$HERE/ai/shared/cb_eco.txt" >> "$SAVEDIR/ai/$f"
   fi
 done
+# (12-22, round 5) GUARD=0: the builders have no answer to a thief (EcoGuard()); THTAIL=0: the thief of round 3
+GUARD=${GUARD:-}; THTAIL=${THTAIL:-}
+case "$GUARD" in ''|0|1) ;; *) echo "GUARD must be 0 or 1" >&2; exit 1;; esac
+case "$THTAIL" in ''|0|1) ;; *) echo "THTAIL must be 0 or 1" >&2; exit 1;; esac
+if [ -n "$GUARD" ]; then for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+  sed -i "s/^int EcoGuard() { return [01]; }/int EcoGuard() { return $GUARD; }/" "$SAVEDIR/ai/$f"; done; fi
+[ -n "${THLURK:-}" ] && sed -i "s/^float ThLurkD() { return [0-9.]*; }/float ThLurkD() { return $THLURK; }/" "$SAVEDIR/ai/cb_c_base.txt"
+[ -n "$THTAIL" ] && sed -i "s/^int ThTail() { return [01]; }/int ThTail() { return $THTAIL; }/" "$SAVEDIR/ai/cb_c_base.txt"
 # shared first-order delay (12-11, brief-09 §4): both bases (the rule) and the referee (CBSTART fodelay=); FODELAY=0 = off
 FODELAY=${FODELAY:-}
 case "$FODELAY" in ''|0|1) ;; *) echo "FODELAY must be 0 or 1" >&2; exit 1;; esac

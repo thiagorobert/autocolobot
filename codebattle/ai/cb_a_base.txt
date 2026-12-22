@@ -64,6 +64,8 @@ extern void object::CB_A_Base()
   float est[];                                   // (12-22) cb_eco.txt: the time of our last factory order
   est[0] = -1000;
   est[1] = -1000;
+  est[2] = EcoCellLead();
+  est[3] = 0;                                    // (12-22, round 5) cb_eco.txt: when we first saw a thief
   float tlog = abstime() + 30;
   while (true)
   {
@@ -77,6 +79,14 @@ extern void object::CB_A_Base()
     }
     bzSelfCare(home);
     bzFleeHome(home);
+    if (EcoOn() == 1)                            // (12-22, round 5) a thief about: cb_eco.txt's answer
+    {
+      int gcat = WheeledShooter;
+      if (BzRush() == 1 and made == 0) gcat = BzRushCat();
+      int g = ecGuard(gcat, BzUnitProg(), home, fo, est, "CBA");
+      if (g == 2) made = made + 1;
+      if (g != 0) continue;
+    }
     if (bzMine(Converter) == null)  { bzBuild(Converter,  bzSlot(home, bx, by,   0,  2), home); continue; }
     if (bzMine(BotFactory) == null) { bzBuild(BotFactory, bzSlot(home, bx, by, -17, 12), home); continue; }
     bool rush = false;                           // (12-22) Rush: the first unit before the PowerPlant
@@ -350,6 +360,8 @@ int object::bzBuild(int cat, point slot, point home)
     if (drGoto(p) != 0) drGoto(p);
     if (drop() != 0) continue;
     move(-1);
+    // (12-22, round 5) build() stands for 13 s: not with a thief on its way (cb_eco.txt's guard uses the Titanium)
+    if (EcoOn() == 1) { if (ecThief(home) != null and !ecArmedOurs() and bzMine(BotFactory) != null) { grab(); return 0; } }
     int err = build(cat);
     if (err == 0)
     {
