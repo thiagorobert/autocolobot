@@ -89,7 +89,7 @@ const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, tou
 const h = {
   page, cdp, sleep, box, touch,
   log: (...a) => console.log('playdrive:', ...a),
-  shot: (name) => process.env.NOSHOT && !name.startsWith('13') ? null : page.screenshot({ path: path.join(out, name + '.png') }),
+  shot: (name) => page.screenshot({ path: path.join(out, name + '.png') }),
   ev: (js) => page.evaluate(js),
   key: (name) => page.keyboard.press(name),
   type: (text) => page.keyboard.type(text, { delay: 30 }),
