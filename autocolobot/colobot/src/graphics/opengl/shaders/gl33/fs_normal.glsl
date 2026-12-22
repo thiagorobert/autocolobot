@@ -98,6 +98,8 @@ uniform vec4 uni_LookQ3;    // x = the bump's height in parts (knob bumpw; see L
 // The ground's map (2026-12-21; CTerrain::AcCreateGroundMap, one texture over the whole terrain, made at load):
 // rg = the x and z of the relief's normal, laid smooth (a cubic through the grid's heights), b = how much of the
 // tile there is grass (blurred), a = the smooth height
+// (look 6, 2026-12-21) x = the water's own depth per pixel (knob waterz), y = the shore's foam as a line (knob shore)
+uniform vec4 uni_LookQ4;
 uniform sampler2D uni_LookMap;
 uniform vec4 uni_LookMapP;  // x = 1 / the map's side (0 = no map), y = its normals are used (knob nmap), z = its grass (knob grassmap)
 
@@ -522,6 +524,25 @@ void main()
                 float e2 = P.y - uni_LookEnv.x;
                 albedo *= mix(0.62f, 1.0f, smoothstep(0.0f, 1.6f, e2));
                 float wave = 0.25f * sin(lookT * 1.1f + clump * 40.0f);
+                if (uni_LookQ4.y > 0.5f)
+                {
+                    // (knob shore, look 6: the foam was a band half a metre of height wide, so on a flat beach
+                    // metres of white blobs next to the camera. Now by the distance along the ground from the
+                    // wave's edge: a bright line where the wave ends, lace thinning out behind it in the water,
+                    // a little left on the wet sand above it. Only near the water line: no noise read elsewhere)
+                    float fz = e2 - 0.10f - wave;
+                    if (abs(fz) < 1.2f)
+                    {
+                        float run = fz / clamp(sqrt(max(1.0f - normal.y * normal.y, 0.0f)) / max(normal.y, 0.2f), 0.10f, 1.0f);
+                        float n1 = TNoise(P.xz * 0.8f + vec2(lookT * 0.2f, 0.0f)), n2 = TNoise(P.xz * 2.9f - vec2(0.0f, lookT * 0.13f));
+                        run += (n1 - 0.5f) * 0.9f;
+                        float line = smoothstep(0.42f, 0.10f, abs(run)) * smoothstep(0.15f, 0.45f, n2 + 0.25f * n1);
+                        float lace = smoothstep(-3.2f, -0.2f, run) * step(run, 0.0f) * smoothstep(0.50f, 0.66f, n2 * 0.65f + n1 * 0.35f) * 0.75f;
+                        float left = smoothstep(1.6f, 0.2f, run) * step(0.0f, run) * smoothstep(0.60f, 0.74f, n2 * 0.7f + n1 * 0.3f) * 0.45f;
+                        foam = max(line, max(lace, left)) * smoothstep(1.2f, 0.9f, abs(fz));
+                    }
+                }
+                else
                 foam = smoothstep(0.55f, 0.0f, abs(e2 - 0.10f - wave)) * smoothstep(0.25f, 0.6f, TNoise(P.xz * 0.8f + vec2(lookT * 0.2f, 0.0f)) * 0.6f + clump * 0.5f);
                 hp *= 1.0f - 0.7f * sandK;
             }
@@ -809,7 +830,11 @@ void main()
         if (uni_LookDepthP.x > 0.0f)
         {
             // the water's thickness along the view ray: clear and soft-edged in the shallows, foam where it ends
-            float thick = max(LSceneZ() - data.Distance, 0.0f);
+            // (knob waterz, look 6: the surface's own depth from the pixel, not from the vertices: a triangle with a
+            // corner behind the camera carries a wrong distance, and the water next to the camera got a hole with
+            // straight edges and a rim of foam)
+            float wz = uni_LookQ4.x > 0.5f ? 1.0f / mix(uni_LookDepthP.x, uni_LookDepthP.y, gl_FragCoord.z) : data.Distance;
+            float thick = max(LSceneZ() - wz, 0.0f);
             float body2 = 1.0f - exp(-thick * 0.035f);
             color.a = clamp(fres + (1.0f - fres) * (0.10f + 0.62f * body2) + dot(fx, vec3(0.2f)), 0.0f, 1.0f);
             float lace = LNoise(data.WorldPos.xz * 0.9f + vec2(t * 0.25f, -t * 0.15f));

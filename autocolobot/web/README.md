@@ -386,6 +386,13 @@ with `?variant=` (only their `data.sav` differs).
     the water (all of it from 180 m) the sea drifts to a hazy blue with distance instead, never all the way, and
     ends in a line under the sky's pale foot (`fs_post_sky.glsl`, both the full and the plain sky; nothing changes
     for the land or below 60 m).
+    The shore (look 6, 2026-12-21; each with a knob, 0 = as before). `waterz`: the water compared the scene's depth
+    with a distance carried by its vertices; a water triangle with a corner behind the camera carries a wrong one,
+    so the water next to the camera got a hole with straight edges and a rim of foam. The surface's depth now
+    comes from the pixel. `shore`: the foam on the sand was a band half a metre of height wide, so on a flat beach
+    metres of white blobs next to the director's camera. Now by the distance along the ground from the wave's
+    edge: a bright line where the wave ends, lace thinning out behind it, a little left on the wet sand; its noise
+    is read only near the water line (two reads there, none elsewhere; one everywhere before).
     Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
     unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
     fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze
