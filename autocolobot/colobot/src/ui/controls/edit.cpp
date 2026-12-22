@@ -44,6 +44,20 @@
 
 #include <cstring>
 
+// Autocolobot (web): where the focused edit box's caret was last drawn, for the page (a phone's keyboard must not
+// cover the line being typed): x, y (the caret's bottom), the line's height, in interface coordinates; when (ms);
+// 1 for a text of several lines.
+static double g_acCaret[5] = { 0.0, 0.0, 0.0, -1.0e9, 0.0 };
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+extern "C" EMSCRIPTEN_KEEPALIVE double acweb_caret(int what);
+extern "C" EMSCRIPTEN_KEEPALIVE double acweb_caret(int what)
+{
+    if (what == 3) return (emscripten_get_now() - g_acCaret[3] < 300.0) ? 1.0 : 0.0;   // 1 = an edit box has the focus and is drawn
+    return (what >= 0 && what < 5) ? g_acCaret[what] : 0.0;
+}
+#endif
+
 namespace Ui
 {
 namespace
@@ -1110,7 +1124,9 @@ void CEdit::Draw()
     }
 
     // Shows the cursor.
-    if ( (m_bEdit && m_bFocus && m_bHilite && Math::Mod(m_timeBlink, 1.0f) <= 0.5f) )  // it blinks
+    // Autocolobot: the caret's place is worked out in every frame (and kept for the page: acweb_caret); it is drawn
+    // while it blinks on, as before. Original: if ( (m_bEdit && m_bFocus && m_bHilite && Math::Mod(m_timeBlink, 1.0f) <= 0.5f) )
+    if ( m_bEdit && m_bFocus && m_bHilite )
     {
         pos.y = m_pos.y+m_dim.y-m_lineHeight-(m_bMulti?MARGY:MARGY1*2.0f);
         for ( i=m_lineFirst ; i<m_lineTotal ; i++ )
@@ -1148,6 +1164,11 @@ void CEdit::Draw()
         pos.x -= 1.0f / 640.0f;
         dim.x = 2.0f / 640.0f;
         dim.y = m_lineHeight;
+        g_acCaret[0] = pos.x; g_acCaret[1] = pos.y; g_acCaret[2] = m_lineHeight; g_acCaret[4] = m_bMulti ? 1.0 : 0.0;
+#ifdef __EMSCRIPTEN__
+        g_acCaret[3] = emscripten_get_now();
+#endif
+        if ( Math::Mod(m_timeBlink, 1.0f) <= 0.5f )  // it blinks
         DrawColor(pos, dim, Gfx::Color(1.0f, 0.0f, 0.0f, 1.0f));  // red
     }
 
@@ -3309,6 +3330,15 @@ void CEdit::SetFocus(CControl* control)
     {
         UpdateFocus();
     }
+}
+
+// Autocolobot (web, touch): see control.h. The scroll bar of a text counts as a control (it is dragged).
+int CEdit::AcKindAt(Math::Point pos)
+{
+    if ((m_state & STATE_VISIBLE) == 0 || !Detect(pos)) return 0;
+    if (m_bMulti && pos.x >= m_pos.x+m_dim.x-(MARGX+SCROLL_WIDTH)) return 1;
+    if (m_bEdit && (m_state & STATE_ENABLE) != 0) return m_bMulti ? 4 : 3;
+    return m_bMulti ? 2 : 1;
 }
 
 void CEdit::UpdateFocus()

@@ -295,6 +295,58 @@ CControl* CInterface::SearchControl(EventType eventMsg)
     return nullptr;
 }
 
+// Autocolobot: the HUD's scale (interface.h). y' = a*y + b for this top-level control; false = not warped.
+bool CInterface::AcWarp(CControl* control, float &a, float &b)
+{
+    a = 1.0f; b = 0.0f;
+    if (m_acScale == 1.0f || control == nullptr) return false;
+    EventType id = control->GetEventType();
+    bool top;
+    if (id == EVENT_WINDOW0 || id == EVENT_WINDOW1) top = false;        // the object's bar, the map
+    else if (id == EVENT_WINDOW2) top = true;                           // the messages
+    else if ((id >= EVENT_WINDOW3 && id <= EVENT_WINDOW9) || id == EVENT_TOOLTIP) return false;
+    else
+    {
+        Math::Point pos = control->GetPos(), dim = control->GetDim();
+        if (dim.y > 0.5f) return false;
+        top = pos.y + dim.y * 0.5f >= 0.5f;
+    }
+    a = m_acScale;
+    b = top ? 1.0f - m_acScale : 0.0f;
+    return true;
+}
+
+void CInterface::AcSetScale(float scale)
+{
+    m_acScale = scale < 1.0f ? 1.0f : (scale > 2.5f ? 2.5f : scale);
+}
+
+float CInterface::AcGetScale()
+{
+    return m_acScale;
+}
+
+Math::Point CInterface::AcUnwarp(EventType id, Math::Point pos)
+{
+    float a, b;
+    if (AcWarp(SearchControl(id), a, b)) pos.y = (pos.y - b) / a;
+    return pos;
+}
+
+int CInterface::AcKindAt(Math::Point pos)
+{
+    for (auto& control : boost::adaptors::reverse(m_controls))
+    {
+        if (control == nullptr) continue;
+        float a, b;
+        Math::Point p = pos;
+        if (AcWarp(control.get(), a, b)) p.y = (p.y - b) / a;
+        int kind = control->AcKindAt(p);
+        if (kind != 0) return kind;
+    }
+    return 0;
+}
+
 // Management of an event.
 
 bool CInterface::EventProcess(const Event &event)
@@ -304,11 +356,19 @@ bool CInterface::EventProcess(const Event &event)
         m_engine->SetMouseType(Gfx::ENG_MOUSE_NORM);
     }
 
+    // Autocolobot: with the HUD's scale on, a warped control gets the mouse position taken back to its own layout
+    // (and the event gets its own back after). Original: the loop's body is the two lines calling EventProcess.
+    const Math::Point mousePos = event.mousePos;
     for (auto& control : boost::adaptors::reverse(m_controls))
     {
         if (control != nullptr && control->TestState(STATE_ENABLE))
         {
-            if (! control->EventProcess(event))
+            float a, b;
+            bool warp = AcWarp(control.get(), a, b);
+            if (warp) const_cast<Event&>(event).mousePos.y = (mousePos.y - b) / a;
+            bool go = control->EventProcess(event);
+            if (warp) const_cast<Event&>(event).mousePos = mousePos;
+            if (! go)
                 return false;
         }
     }
@@ -325,7 +385,10 @@ bool CInterface::GetTooltip(Math::Point pos, std::string &name)
     {
         if (control != nullptr)
         {
-            if (control->GetTooltip(pos, name))
+            float a, b;
+            Math::Point p = pos;
+            if (AcWarp(control.get(), a, b)) p.y = (p.y - b) / a;   // Autocolobot: the HUD's scale. Original: pos.
+            if (control->GetTooltip(p, name))
                 return true;
         }
     }
@@ -340,7 +403,13 @@ void CInterface::Draw()
     for (auto& control : m_controls)
     {
         if (control != nullptr)
+        {
+            float a, b;
+            bool warp = AcWarp(control.get(), a, b);   // Autocolobot: the HUD's scale. Original: control->Draw() only.
+            if (warp) m_engine->AcInterfaceWarp(a, b);
             control->Draw();
+            if (warp) m_engine->AcInterfaceWarp(1.0f, 0.0f);
+        }
     }
 }
 

@@ -348,6 +348,11 @@ bool CList::EventProcess(const Event &event)
 
 // Draws the list.
 
+int CList::AcKindAt(Math::Point pos)
+{
+    return ((m_state & STATE_VISIBLE) != 0 && Detect(pos)) ? 2 : 0;
+}
+
 void CList::Draw()
 {
     Math::Point uv1, uv2, corner, pos, dim, ppos, ddim;

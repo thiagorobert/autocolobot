@@ -371,7 +371,7 @@ void CMainShort::SelectNextShooter()
 
 // The object detected by the mouse hovers over.
 
-CObject* CMainShort::DetectShort(Math::Point pos)
+CObject* CMainShort::DetectShort(Math::Point screenPos)
 {
     for (unsigned int i = 0; i < m_shortcuts.size(); i++)
     {
@@ -380,6 +380,7 @@ CObject* CMainShort::DetectShort(Math::Point pos)
         {
             Math::Point cpos = pc->GetPos();
             Math::Point cdim = pc->GetDim();
+            Math::Point pos = m_interface->AcUnwarp(pc->GetEventType(), screenPos);   // Autocolobot: the HUD's scale. Original: the parameter itself.
 
             if ( pos.x >= cpos.x        &&
                  pos.x <= cpos.x+cdim.x &&

@@ -2447,7 +2447,8 @@ bool CApplication::GetSceneTestMode()
 void CApplication::SetTextInput(bool textInputEnabled, int id)
 {
     m_textInputEnabled[id] = textInputEnabled;
-    if (std::any_of(m_textInputEnabled.begin(), m_textInputEnabled.end(), [](std::pair<int, bool> v) { return v.second; }))
+    bool any = std::any_of(m_textInputEnabled.begin(), m_textInputEnabled.end(), [](std::pair<int, bool> v) { return v.second; });
+    if (any)
     {
         SDL_StartTextInput();
     }
@@ -2455,7 +2456,34 @@ void CApplication::SetTextInput(bool textInputEnabled, int id)
     {
         SDL_StopTextInput();
     }
+#ifdef __EMSCRIPTEN__
+    // Autocolobot web: the page hears when an edit box takes or loses the focus (a phone shows or hides its keyboard).
+    static int last = -1;
+    if (last != (any ? 1 : 0))
+    {
+        last = any ? 1 : 0;
+        EM_ASM({ if (Module.acwebTextInput) Module.acwebTextInput($0); }, last);
+    }
+#endif
 }
+
+#ifdef __EMSCRIPTEN__
+// Autocolobot web: text typed on the page's side (a phone's keyboard, web/index.html) reaches the focused edit box as
+// SDL's own text events do. The edit boxes take one byte per event (CEdit::EventProcess), so: one event per ASCII character.
+extern "C" EMSCRIPTEN_KEEPALIVE void acweb_text(const char* text);
+extern "C" EMSCRIPTEN_KEEPALIVE void acweb_text(const char* text)
+{
+    for (; text != nullptr && *text != 0; text++)
+    {
+        if (static_cast<unsigned char>(*text) < 32 || static_cast<unsigned char>(*text) > 126) continue;
+        SDL_Event e;
+        SDL_zero(e);
+        e.type = SDL_TEXTINPUT;
+        e.text.text[0] = *text;
+        SDL_PushEvent(&e);
+    }
+}
+#endif
 
 void CApplication::PlayForceFeedbackEffect(float strength, int length)
 {

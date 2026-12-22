@@ -5554,6 +5554,8 @@ void CEngine::DrawMouse()
     MouseMode mode = m_app->GetMouseMode();
     if (mode != MOUSE_ENGINE && mode != MOUSE_BOTH)
         return;
+    if (m_acNoCursor)   // Autocolobot (touch): a finger has no pointer to draw. Original: no such test.
+        return;
 
     SetWindowCoordinates();
 
@@ -6009,7 +6011,23 @@ void CEngine::SetInterfaceCoordinates()
 {
     m_device->SetTransform(TRANSFORM_VIEW,       m_matViewInterface);
     m_device->SetTransform(TRANSFORM_PROJECTION, m_matProjInterface);
+    if (m_acWarpA != 1.0f || m_acWarpB != 0.0f)   // Autocolobot: the HUD's scale (AcInterfaceWarp). Original: the line below only.
+    {
+        Math::Matrix world;
+        world.LoadIdentity();
+        world.Set(2, 2, m_acWarpA);
+        world.Set(2, 4, m_acWarpB);
+        m_device->SetTransform(TRANSFORM_WORLD, world);
+        return;
+    }
     m_device->SetTransform(TRANSFORM_WORLD,      m_matWorldInterface);
+}
+
+void CEngine::AcInterfaceWarp(float a, float b)
+{
+    m_acWarpA = a;
+    m_acWarpB = b;
+    SetInterfaceCoordinates();
 }
 
 void CEngine::EnablePauseBlur()
@@ -6037,6 +6055,11 @@ void CEngine::SetWindowCoordinates()
     Math::Matrix matProjWindow;
     Math::LoadOrthoProjectionMatrix(matProjWindow, 0.0f, m_size.x, m_size.y, 0.0f, -1.0f, 1.0f);
 
+    if (m_acWarpA != 1.0f || m_acWarpB != 0.0f)   // Autocolobot: the same warp in window pixels (y down): text is drawn here
+    {
+        matWorldWindow.Set(2, 2, m_acWarpA);
+        matWorldWindow.Set(2, 4, m_size.y * (1.0f - m_acWarpA - m_acWarpB));
+    }
     m_device->SetTransform(TRANSFORM_VIEW,       matViewWindow);
     m_device->SetTransform(TRANSFORM_PROJECTION, matProjWindow);
     m_device->SetTransform(TRANSFORM_WORLD,      matWorldWindow);

@@ -7278,6 +7278,24 @@ EMSCRIPTEN_KEEPALIVE void acweb_setting(const char* name, double value)
     else if (n == "shadowres") engine->SetShadowMappingOffscreenResolution(static_cast<int>(value));
     else if (n == "msaa") engine->SetMultiSample(static_cast<int>(value) < 1 ? 1 : static_cast<int>(value));
     else if (n == "particles") engine->SetParticleDraw(static_cast<float>(value));
+    // The game on a phone (interface only): "uiscale" the HUD's scale (Ui::CInterface::AcSetScale, 1 = the original),
+    // "cursor" 0 = the engine's mouse pointer is not drawn.
+    else if (n == "uiscale" && CRobotMain::IsCreated()) CRobotMain::GetInstancePointer()->GetInterface()->AcSetScale(static_cast<float>(value));
+    else if (n == "cursor") engine->m_acNoCursor = (value == 0.0);
+    // The program editor as it next opens: "editfont" its font size (the editor's own slider goes from 9 to 24, the
+    // default is 19; a phone's dense screen wants more), "editmax" 1 = maximized (its own button). Both are the
+    // player's settings; the page sets them once on a phone.
+    else if (n == "editfont") CSettings::GetInstancePointer()->SetFontSize(static_cast<float>(value < 9.0 ? 9.0 : (value > 36.0 ? 36.0 : value)));
+    else if (n == "editmax") CSettings::GetInstancePointer()->SetWindowMax(value != 0.0);
+}
+// What a finger at (x, y) would touch, x and y in fractions of the canvas from its top left corner: 0 the world, 1 a
+// button or a window, 2 a text or list that scrolls, 3 an editable line, 4 an editable text (Ui::CControl::AcKindAt).
+// Read only: the page's touch code asks before it decides what a finger's move means.
+EMSCRIPTEN_KEEPALIVE int acweb_ui_at(double x, double y)
+{
+    if (!CRobotMain::IsCreated()) return 0;
+    Ui::CInterface* ui = CRobotMain::GetInstancePointer()->GetInterface();
+    return ui == nullptr ? 0 : ui->AcKindAt(Math::Point(static_cast<float>(x), 1.0f - static_cast<float>(y)));
 }
 // How far the view reaches, metres (render only; the director's shots use 600: duelcam.cpp). The free camera sees the
 // whole map from high up with more (web/accam.js). The fog range follows it.

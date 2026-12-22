@@ -118,6 +118,7 @@ public:
 
     bool        EventProcess(const Event &event) override;
     void        Draw() override;
+    int         AcKindAt(Math::Point pos) override;   // Autocolobot (control.h)
 
     void               SetText(const std::string& text, bool bNew=true);
     std::string        GetText(int max);

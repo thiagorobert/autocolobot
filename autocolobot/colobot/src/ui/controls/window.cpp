@@ -297,6 +297,17 @@ CControl* CWindow::SearchControl(EventType eventMsg)
 
 // Makes the tooltip binds to the window.
 
+int CWindow::AcKindAt(Math::Point pos)
+{
+    if ((m_state & STATE_VISIBLE) == 0) return 0;
+    for (auto it = m_controls.rbegin(); it != m_controls.rend(); ++it)
+    {
+        int kind = (*it)->AcKindAt(pos);
+        if (kind != 0) return kind;
+    }
+    return Detect(pos) ? 1 : 0;
+}
+
 bool CWindow::GetTooltip(Math::Point pos, std::string &name)
 {
     for (auto& control : m_controls)

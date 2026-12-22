@@ -827,6 +827,11 @@ bool CControl::Detect(Math::Point pos)
               pos.y <= m_pos.y + m_dim.y );
 }
 
+int CControl::AcKindAt(Math::Point pos)
+{
+    return ((m_state & STATE_VISIBLE) != 0 && Detect(pos)) ? 1 : 0;
+}
+
 std::string CControl::GetResourceName(EventType eventType)
 {
     std::string name;

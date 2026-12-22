@@ -1222,6 +1222,9 @@ public:
 
     void            SetWindowCoordinates();
     void            SetInterfaceCoordinates();
+    //! Autocolobot (phones): what is drawn in interface coordinates from here on is drawn at y' = a*y + b (render only;
+    //! CInterface::Draw sets it round the HUD's controls and puts back 1, 0). Original: no such thing.
+    void            AcInterfaceWarp(float a, float b);
 
     void            EnablePauseBlur();
     void            DisablePauseBlur();
@@ -1536,6 +1539,10 @@ protected:
 
     //! True when drawing 2D UI
     bool            m_interfaceMode;
+    float           m_acWarpA = 1.0f, m_acWarpB = 0.0f;   // Autocolobot: AcInterfaceWarp
+public:
+    bool            m_acNoCursor = false;                 // Autocolobot (touch): the engine's mouse pointer is not drawn
+protected:
 
     bool            m_debugLights;
     bool            m_debugDumpLights;

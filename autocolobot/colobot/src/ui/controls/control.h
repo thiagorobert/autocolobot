@@ -113,6 +113,11 @@ protected:
             void    DrawWarning(Math::Point pos, Math::Point dim);
             void    DrawShadow(Math::Point pos, Math::Point dim, float deep=1.0f);
     virtual bool    Detect(Math::Point pos);
+public:
+    //! Autocolobot (web, touch): what a finger at pos would touch here. 0 nothing, 1 a control, 2 a text or list that
+    //! scrolls, 3 an editable line, 4 an editable text of several lines. Read only; the page's touch code asks.
+    virtual int     AcKindAt(Math::Point pos);
+protected:
 
     std::string     GetResourceName(EventType eventType);
 
