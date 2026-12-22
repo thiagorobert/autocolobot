@@ -1007,7 +1007,7 @@ void main()
                 float rr = length(d) / radius;
                 float a = (1.0f - smoothstep(0.40f, 1.0f, rr)) * (1.0f - smoothstep(0.30f, 0.75f, abs(dot(d, normal)))) * k;
                 if (uni_LookDepthP.x <= 0.0f) a = 0.0f;
-                color = vec4(0.0f, 0.0f, 0.0f, 1.0f - sqrt(1.0f - a));
+                color = vec4(0.0f, 0.0f, 0.0f, a);
             }
             else
             {
@@ -1015,11 +1015,10 @@ void main()
             float ring = smoothstep(0.66f, 0.80f, r) * (1.0f - smoothstep(0.86f, 1.0f, r));
             float disc = (1.0f - smoothstep(0.2f, 0.80f, r)) * 0.10f;
             float level = 1.0f - smoothstep(0.35f, 0.85f, abs(P.y - data.TexCoord1.x) / radius);
-            // blended by alpha (added to grass, red light reads orange). The box's near and far faces both draw:
-            // each gets the alpha that makes the wanted one when applied twice.
+            // blended by alpha (added to grass, red light reads orange). Only the box's far faces are drawn.
             float a = clamp((ring * 0.68f + disc) * level * k * uni_Look.w, 0.0f, 1.0f);
             if (uni_LookDepthP.x <= 0.0f) a = 0.0f;
-            color = vec4(team * 1.1f, 1.0f - sqrt(1.0f - a));
+            color = vec4(team * 1.1f, a);
             }
         }
         else

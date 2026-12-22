@@ -4066,7 +4066,9 @@ void CParticle::AcDrawMarks()
     const float contact = LookGet("contact", 1.0f);
     static VertexTex2 vertex[MAXMARK * 36];
     // a box as 12 triangles (corner bits: 1 = +x, 2 = +y, 4 = +z)
-    static const unsigned char BOX[36] = { 0,1,3, 0,3,2,  4,6,7, 4,7,5,  0,4,5, 0,5,1,  2,3,7, 2,7,6,  0,2,6, 0,6,4,  1,5,7, 1,7,3 };
+    // (look 6: wound to face inwards, so with the usual culling only the far faces are drawn: one shading per pixel
+    // instead of two, and the same from inside the box. On the Moto the contact boxes drawn twice cost 4 fps of 43)
+    static const unsigned char BOX[36] = { 0,3,1, 0,2,3,  4,7,6, 4,5,7,  0,5,4, 0,1,5,  2,7,3, 2,6,7,  0,6,2, 0,4,6,  1,7,5, 1,3,7 };
     Math::Vector eye = m_engine->GetEyePt();
     int count = 0;
     for (CObject* obj : CObjectManager::GetInstancePointer()->GetAllObjects())
@@ -4105,13 +4107,15 @@ void CParticle::AcDrawMarks()
         for (const EngineShadow& spot : m_engine->AcShadowSpots())
         {
             if (count >= MAXMARK) break;
-            if (!spot.used || spot.hide || spot.radius < 0.5f) continue;
+            // (a spot wider than 16 m is a large building's: its box would fill a phone's screen, to darken ground
+            // that is mostly under the building. On the Moto such boxes cost 4 fps of 43)
+            if (!spot.used || spot.hide || spot.radius < 0.5f || spot.radius > 16.0f) continue;
             if (spot.pos.y < waterLevel - 0.3f) continue;
             float dist = Math::Distance(eye, spot.pos);
             float k = contact * 0.62f * Math::Min(1.0f, Math::Max(0.0f, (260.0f - dist) / 80.0f)) * Math::Max(0.0f, 1.0f - spot.height / 10.0f);
             if (k < 0.02f) continue;
-            float radius = Math::Min(spot.radius * 2.0f, 60.0f);
-            float r = radius * 1.05f, h = radius * 0.5f;
+            float radius = Math::Min(spot.radius * 2.0f, 14.0f);
+            float r = radius * 1.05f, h = radius * 0.3f + 0.8f;
             Math::Vector n = spot.normal;
             if (n.y < 0.3f) n = Math::Vector(0.0f, 1.0f, 0.0f);
             Math::Point t1(spot.pos.x, spot.pos.z), t2(spot.pos.y, 32768.0f + radius + 64.0f * floorf(Math::Min(k, 1.0f) * 255.0f));
@@ -4126,10 +4130,10 @@ void CParticle::AcDrawMarks()
     }
     if (count == 0) return;
 
-    m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK | ENG_RSTATE_2FACE, Color(1.0f, 1.0f, 1.0f, 1.0f));
+    m_engine->SetState(ENG_RSTATE_TTEXTURE_BLACK, Color(1.0f, 1.0f, 1.0f, 1.0f));
     AcAddBlend();
     m_device->SetBlendFunc(BLEND_SRC_ALPHA, BLEND_INV_SRC_ALPHA);
-    m_device->SetRenderState(RENDER_STATE_DEPTH_TEST, false);     // the box's far faces too: the shader places the ring
+    m_device->SetRenderState(RENDER_STATE_DEPTH_TEST, false);     // the box's far faces: the shader places the ring
     Math::Matrix identity;
     identity.LoadIdentity();
     m_device->SetTransform(TRANSFORM_WORLD, identity);

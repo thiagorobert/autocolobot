@@ -400,6 +400,10 @@ with `?variant=` (only their `data.sav` differs).
     seemed to float. In the team rings' draw call (`CParticle::AcDrawMarks`): a box round each of the engine's
     shadow spots (the stock blob shadows' places and sizes), placed through the depth texture; only what lies in
     the ground's plane darkens, not the unit's own body. Fades out from 180 to 260 m and with a flyer's height.
+    The boxes (the rings' too) are wound to face inwards and drawn with the usual culling: only their far faces,
+    so one shading per pixel, and the same from inside a box. A spot wider than 16 m (a large building's) gets no
+    box and none is wider than 14 m: on the Moto edge (Mali-G610) the first form, boxes of up to 48 m drawn on
+    both faces, cost 4 fps of 43 at rung 2 (`moto/600-parts`).
     Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
     unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
     fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze
