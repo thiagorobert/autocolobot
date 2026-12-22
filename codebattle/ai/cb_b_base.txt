@@ -105,7 +105,8 @@ extern void object::CB_B_Base()
     // (12-22) with cb_eco.txt the builder drives more and reaches 0.45 before its first unit has its cell (stock
     // start: the PowerStation then came first and the unit waited 60 s): a unit in or at the factory is served
     // first while the cell holds 0.28 (a station costs ~55 s; 0.28 lasts ~70 s of driving)
-    if (lowE and EcoOn() == 1) { if (energyCell.energyLevel > 0.28 and ecUnitPending()) lowE = false; }
+    // (12-22, round 8) ... or while the unit's charged cell is in our claw (ecServeFirst)
+    if (lowE and EcoOn() == 1) { if (ecServeFirst()) lowE = false; }
     if ((made >= 1 or lowE) and hkMine(PowerStation) == null)
     {
       hkBuild(PowerStation, hkSlot(home, bx, by, 17, 12), home);
@@ -192,6 +193,7 @@ object object::hkFreeItem(int cat, point home)
     if (distance2d(p, home) > HkZoneR()) continue;
     if (hkNearMine(BotFactory, p, 6)) continue;
     if (hkNearMine(PowerPlant, p, 5)) continue;
+    if (EcoOn() == 1) { if (ecInRuin(p)) continue; }   // (12-22, round 8) in our shot factory's ruin: out of reach
     if (cat == TitaniumOre and hkNearMine(Converter, p, 5)) continue;
     if (cat == PowerCell) { if (o.energyLevel < 0.9) continue; }
     float d = distance2d(position, p);
@@ -226,35 +228,46 @@ int object::hkGetTitanium(point home)
 {
   hkCharge(0.25);
   if (hkCarrying(Titanium)) return 1;
-  if (load != null) drop();                      // holding something else: put it down here
+  // (12-22, round 8) cb_eco.txt's ecTiPrep(): what a pass left in the claw or in the Converter is dealt with first
+  // (ore in the claw goes into the Converter or beside it; no more ore is fetched while the Converter works)
+  int pre = 0;
+  if (EcoOn() == 1 and EcoPrep() == 1) pre = ecTiPrep(home, "CBB");
+  else if (load != null) drop();                 // holding something else: put it down here
+  if (pre == 1) return 1;
 
   object conv = hkMine(Converter);
-  if (conv != null)
+  float tq = 0;
+  if (pre != 2)
   {
-    object out = hkTiAt(conv.position, 3);
-    if (out != null) { if (hkTake(out) == 1) return 1; }
-  }
-  object ti = hkFreeItem(Titanium, home);
-  if (ti != null) { if (hkTake(ti) == 1) return 1; }
-  if (conv == null) return 0;                    // no Converter: only loose Titanium counts
+    if (conv != null)
+    {
+      object out = hkTiAt(conv.position, 3);
+      if (out != null) { if (hkTake(out) == 1) return 1; }
+    }
+    object ti = hkFreeItem(Titanium, home);
+    if (ti != null) { if (hkTake(ti) == 1) return 1; }
+    if (conv == null) return 0;                  // no Converter: only loose Titanium counts
 
-  // ore from our Derrick (one every ~20 s)
-  object ore = null;
-  float tq = abstime() + 40;
-  while (ore == null and abstime() < tq)
-  {
-    ore = hkFreeItem(TitaniumOre, home);
-    if (ore == null) { hkFleeHome(home); wait(1); }
-  }
-  if (ore == null) return 0;
-  if (hkTake(ore) == 0) return 0;
+    // ore from our Derrick (one every ~20 s)
+    object ore = null;
+    tq = abstime() + 40;
+    while (ore == null and abstime() < tq)
+    {
+      ore = hkFreeItem(TitaniumOre, home);
+      if (ore == null) { hkFleeHome(home); wait(1); }
+    }
+    if (ore == null) return 0;
+    if (hkTake(ore) == 0) return 0;
 
+    conv = hkMine(Converter);
+    if (conv == null) return 0;
+    drGoto(conv.position);
+    drop();
+    move(-2.5);
+  }
   conv = hkMine(Converter);
   if (conv == null) return 0;
   point cp = conv.position;
-  drGoto(cp);
-  drop();
-  move(-2.5);
   object t = null;
   tq = abstime() + 35;
   while (t == null and abstime() < tq)
