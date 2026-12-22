@@ -847,6 +847,60 @@ thing that cannot move). Seed 1001 quick-A1 is now Blue (Blitz) by KO, referee `
 `DRIVE=0 ECO=0` at install does not bring the old game back since Duel 504 (the units' `lofAround()` and the alarm
 rule have no switch at install; `LofAvoid()` and `EcoAlarm()` in the blocks).
 
+### 4p. Round 5 (12-22): the thief tailgates, the builders answer; a winged rush, Skyrush; Hawk opens with a flyer
+
+- **The thief** (`cb_c_base.txt`, `thTail()`, `THTAIL=0|1`): it no longer needs a builder that stands still for 2.5 s.
+  It holds 2.7 m behind the victim's cell slot and takes the cell during any stop (the arm needs 0.67 s; the engine
+  wants the thief within 45 deg of the victim's rear axis, 0.5-2.5 m away). Beside or in front of the victim it circles
+  to the rear; with the victim's rear against a building it waits `ThLurkD()` + a seeded 0-2 m in front of it and
+  gives up after `ThLurkMax()` s out of sight. With a charged cell at home the first unit comes before the PowerPlant.
+  Tailgating alone: Thieves 16 of 16 against Blitz and Hawk, the theft at 42 s.
+- **The builders' answer** (`shared/cb_eco.txt` `ecGuard()`, `EcoGuard()`, `GUARD=0|1`): with an enemy grabber within
+  25 m of home the Titanium goes into the factory and a unit is ordered at once, the loose cell is taken into the claw,
+  and the builder backs into its factory's door (4.2 m: nothing fits behind it) until the hull is out, then hands the
+  cell over. Robbed with a cell in the claw it puts that into its own slot (`drop(EnergyCell)`; the arm works without
+  energy). Stock start, no factory yet: it backs against its Converter. The thief's waiting distance decides the
+  pairing (30 quick games each, Thieves' wins): 7.5 m 30, 8.5 m 29, 9.2 m 23, 10 m 8; the default is 8.6-10.6 m, seeded.
+- **`drDock()`** (`shared/cb_drive.txt`): a builder that arrived beyond its dock on the building's axis drove into
+  the building for ever (stock games without a winner). It now goes round.
+- **Skyrush** (side letter W, tag `CBW`, saves `*-WA, AW, WB, BW, WC, CW, RW, WR`): Rush with a WingedShooter
+  (`BzRushCat()`), programs written by `install_cb.sh` (`cb_w_base.txt`, `cb_w_shooter.txt`, `cb_w_flyer.txt` = Hawk's
+  flyer with `HkFlRush() 1`: no rally, the enemy's builder first). Over the enemy's base at ~63 s, the builder dead at
+  64-68 s (the tracked Rush: 87-90 s). A ground gun cannot aim above +10 deg: with no answer Skyrush won 80 of 80.
+- **The answer to a flyer** (`ecAirAlarm()`, `EcoAir()`, `AIR=0|1`): an enemy WingedShooter seen (its hull shows
+  ~21 s after its order): the next unit is a WingedShooter with Hawk's flyer program, no first-order delay, and with
+  a powered enemy flyer within 70 m the builder keeps moving between two points behind home (a flyer leads a moving
+  target badly). Thieves and Rush have the alarm too but lose to Skyrush every time: their one cell is spent.
+- **Own battery on the stock start** (`RUSHOWN=1`, off): not possible in this engine. The arm puts a cell into another
+  bot's back only from within 45 deg of its rear axis and 2.5 m; there the builder stands in the factory's only exit
+  (door 3.5 m wide between walls), and a bot without a cell cannot move or be pushed. From beside the door the reach is
+  2.8-2.9 m. A WingedShooter cannot lift off inside either (roof). The cell does arrive (unit powered at 156 s).
+- **Hawk on the quick start**: its first unit is ordered before its PowerPlant (`HkGuardFirst()`, `HAWKFIRST=0..3`)
+  and is a flyer; a flyer with a burst left does not land to recharge with an enemy ground gun within 48 m of the pad
+  (`HkPadGuard()`, `PADGUARD=0|1`; it was shot on the pad). Hawk's wins of 20 against Blitz / Thieves / Rush / Skyrush:
+  after the PowerPlant 2 / 5 / 6 / 17, a guard at once 6 / 6 / 6 / 0, a flyer at once 4 / 20 / 11 / 9.
+
+| quick start, seeds 1001-1010, both sides (N=20) | before (5d7cfb2) | after | south / north | median first kill |
+|---|---|---|---|---|
+| Blitz vs Hawk | 18 / 2 | 16 / 4 | 8 / 12 | 122 s |
+| Blitz vs Thieves | 20 / 0 | 9 / 11 | 11 / 9 | 130-161 s |
+| Hawk vs Thieves | 20 / 0 | 20 / 0 | 10 / 10 | 110-118 s |
+| Blitz vs Rush | 14 / 6 | 17 / 3 | 11 / 9 | 87 s |
+| Hawk vs Rush | 10 / 10 | 11 / 9 | 11 / 9 | 78-81 s |
+| Rush vs Thieves | 7 / 13 | 11 / 9 | 11 / 9 | 88-147 s |
+| Skyrush vs Blitz | — | 3 / 17 | 7 / 13 | 112 s |
+| Skyrush vs Hawk | — | 11 / 9 | 7 / 13 | 67 s |
+| Skyrush vs Thieves | — | 20 / 0 | 10 / 10 | 84-92 s |
+| Skyrush vs Rush | — | 20 / 0 | 10 / 10 | 64 s |
+
+Stock start (N=20 for the first three, N=10 for the rest): Blitz 3 / Hawk 17; Thieves 0 of 60 against Blitz, Hawk
+and Rush, every game a KO at 303 s without a shot: the heist finds the builder at its Converter, and at home the
+Thieves' own builder then carries one ore between its staging point and its Converter from 197 s until its cell is
+flat (open). Rush and Skyrush have no loose cell there and play Blitz's opening: Blitz 5 / Rush 5, Hawk 8 / Rush 2.
+
+**Replays.** 80 quick games (Hawk's four pairings) played 5 at a time and again 8 at a time: the same referee line in
+all 80. Seed 1001 quick-A1 is now Blue (Blitz) by KO, referee `t=249.3` (was 514.7).
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`
