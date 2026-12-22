@@ -805,6 +805,48 @@ nothing within 45 m (x >= +30, `cb11/tools/sight.py`), to stop the north-post tr
   below the guard at the bank edge (the +10° gun limit and the bank cutting its line, §4j/§4k).
 - So the 40-game probe was not run (4/4 smokes lost, two clear mechanisms). Options left for A1 are in the run report.
 
+### 4o. Round 4 (12-22): the builders drive themselves and stop waiting; a fourth team, Rush
+
+The human, 12-21: "explore more battle modes ... a Rush team", "the builders have weird pauses", "they bump into
+buildings". Tools first: `COLOBOT_UNITTRACE=1` (engine, log only: one `ACTR` line per bot per 0.1 game-s, one `ACHIT`
+per collision), `tools/pauses.py <log>` (a builder's time by activity, every standstill), `tools/duel_batch.py`
+(seeded batches on the page's WASM engine under Node, ~7 s a game; `--score <dir>` re-reads a batch).
+
+- **Where a builder's time went** (seed 1001 quick-A1, Blitz, 280 s): standing 54 %. `wait` for a machine 57 s,
+  `goto()` searching its path 30 s, `goto()` turning on the spot at its target 25 s, the arm 18 s, `build()` 13 s.
+- **`ai/shared/cb_drive.txt`** (`DRIVE=0|1` at install): `drGoto(p)` replaces `goto(p)` in the three bases. It steers
+  while it rolls, rounds every building, item and bot as a circle along the tangent, docks on the building's own axis
+  and stops where `goto()` would; stuck or out of time it hands over to `goto(p)`.
+- **`ai/shared/cb_eco.txt`** (`ECO=0|1`): `ecProduce()` does one job per pass instead of a fixed list with a wait at
+  each machine: ore into a free Converter or staged beside it, the next ore / Titanium / cell fetched while a machine
+  works, the unit's cell brought ~11 s after the order. With an enemy armed unit about and none of ours with a cell,
+  the cell waits at the door, and the builder does not flee while a unit is in or at the factory (`EcoAlarm()`).
+- **Units**: `cb_lof.txt` `lofAround()` rounds a building in the way (they steered straight at their point).
+- **Rush** (side letter R, tag `CBR`, saves `*-RA, AR, RB, BR, RC, CR`): Blitz's base with `BzRush() 1` and Blitz's
+  shooter with the enemy's builder as first target, both written by `install_cb.sh` (`cb_r_base.txt`,
+  `cb_r_shooter.txt`). Quick start: no PowerPlant first; Titanium into the factory, a TrackedShooter, the loose cell,
+  powered at 45 s (Blitz 85 s). Stock start: no loose cell, it opens as Blitz. `RUSHOWN=1`: the builder gives its own
+  cell (works, powered at 158 s against 250 s, but the builder then cannot move and blocks the unit's way out: off).
+
+| seeds 1001-1010, both sides | before (b643f00) | after |
+|---|---|---|
+| builder standing, quick / stock game | 54-56 % / 63-68 % | 22-27 % / 37-46 % |
+| builder collisions per quick game | ~26 | 0-5 (loose ore or Titanium touched) |
+| first shooter powered, quick / stock | 92 s / 255 s | 85-88 s / 251 s |
+| Blitz vs Hawk (N=40) | 8 / 32 | 24 / 16 (quick alone 18 / 2) |
+| Thieves vs Blitz and Hawk (N=40) | 20 / 20 (12-12) | 0 / 40: the thief needs a builder that stands still |
+| Rush vs Blitz, Hawk, Thieves, quick (N=20 each) | — | 6 / 14, 10 / 10, 7 / 13 |
+| Rush vs Blitz, Hawk, stock (N=20 each) | — | 10 / 10, 6 / 14 |
+
+Before the defence rule Rush won all 40 quick games against Blitz and Hawk (the builder dead at 75-90 s).
+
+**Replays.** The shooters lead their target by `t.velocity`, also when it is a building; the engine flagged a building's
+velocity "not a number" and left the stored value as it was, so the aim depended on the memory's history and the same
+seed gave different games when several ran at once. Fixed in the engine (`script/scriptfunc.cpp`: velocity 0 for a
+thing that cannot move). Seed 1001 quick-A1 is now Blue (Blitz) by KO, referee `t=514.7` (was 275.4);
+`DRIVE=0 ECO=0` at install does not bring the old game back since Duel 504 (the units' `lofAround()` and the alarm
+rule have no switch at install; `LofAvoid()` and `EcoAlarm()` in the blocks).
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`

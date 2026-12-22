@@ -5,7 +5,7 @@
 //
 //   node camtest.mjs --site <built duel dir> --out <dir> [--browser chrome|firefox] [--playwright <dir with
 //        node_modules/playwright-core>] [--browsers <PLAYWRIGHT_BROWSERS_PATH>] [--seed 1001] [--res 1280x720]
-//        [--expect-winner 1] [--expect-seconds 280.4] [--no-end] [--chrome <binary>] [--angle gl-egl]
+//        [--start 94] [--fight 98.5] [--slow 0.25] [--expect-winner 1] [--expect-seconds 280.4] [--no-end] [--chrome <binary>] [--angle gl-egl]
 //        [--state-at 250] [--plain] [--no-storage] [--no-reload]
 //
 // --state-at T: freeze at game time T (in the play-to-the-end part) and write every object's position and shield to
@@ -238,7 +238,7 @@ await seekTo(Number(args.start || 94));
 if (!plain) {
 // The camera flies in real time whatever the game's speed: run the game slowly during the checks, so that the
 // first firefight is still on for F and the duel doesn't end under them.
-await ev('Module._acweb_speed(0.25), 1');
+await ev('Module._acweb_speed(' + Number(args.slow || 0.25) + '), 1');
 
 // 1. automatic: movement keys do nothing, the director keeps the camera
 await shot('director');
@@ -371,14 +371,14 @@ await shot('focus-fight');
         let moved = 0, uA = null, uB = null;
         for (let tries = 0; tries < 6 && moved < 2; tries++) {            // until it has driven 2 m (it may be loading ore)
           uA = await unitNow(g[0]);
-          await ev('Module._acweb_speed(2), 1'); await sleep(1500); await ev('Module._acweb_speed(0.25), 1'); await sleep(500);
+          await ev('Module._acweb_speed(2), 1'); await sleep(1500); await ev('Module._acweb_speed(' + Number(args.slow || 0.25) + '), 1'); await sleep(500);
           uB = await unitNow(g[0]);
           moved = uA && uB ? Math.hypot(uB[0] - uA[0], uB[2] - uA[2]) : 0;
         }
         const t7 = await track2(g[0]);
         check('the camera stays on a unit that moves', moved >= 2 && t7.off < 1.0 && t7.dist < 1.3 * t7.orbit.dist, { unitMoved: moved, off: t7.off, dist: t7.dist });
         await tap('KeyC');
-        await ev('Module._acweb_speed(2), 1'); await sleep(1500); await ev('Module._acweb_speed(0.25), 1'); await sleep(900);
+        await ev('Module._acweb_speed(2), 1'); await sleep(1500); await ev('Module._acweb_speed(' + Number(args.slow || 0.25) + '), 1'); await sleep(900);
         const un = await unitNow(g[0]), o = await orbit();
         const mv = [uB[0] - uA[0], uB[2] - uA[2]];
         check('C rides behind the unit: the view turns to its heading', !!un && o.ride && Math.abs(wrap(o.yaw - un[4])) < 0.25 && /Riding behind/.test(await chipText()),
@@ -390,7 +390,7 @@ await shot('focus-fight');
             const p = await unitNow(g[0]); await sleep(250); const q = await unitNow(g[0]);
             if (p && q && Math.hypot(q[0] - p[0], q[2] - p[2]) > 0.7 && Math.abs(wrap(q[4] - p[4])) < 0.08) straight = { movement: Math.atan2(q[0] - p[0], q[2] - p[2]), heading: q[4], moved: Math.hypot(q[0] - p[0], q[2] - p[2]) };
         }
-        await ev('Module._acweb_speed(0.25), 1');
+        await ev('Module._acweb_speed(' + Number(args.slow || 0.25) + '), 1');
         // (a grabber also reverses: the heading is then opposite to the movement)
         const offH = straight ? Math.abs(wrap(straight.movement - straight.heading)) : null;
         check('the heading the engine reports is the line the unit drives along', straight && (offH < 0.2 || offH > Math.PI - 0.2), Object.assign({ offRad: offH, chordOverTheTurn: Math.atan2(mv[0], mv[1]) }, straight || {}));
@@ -515,7 +515,7 @@ check('? shows the controls, ? again hides them', shown && !(await ev('document.
   const s4 = await ev('acweb.speedNow');
   check('- and + change the game speed (2 -> 1 -> 0.25 at the least -> 4 at the most -> 2), the clock follows', s1 === 1 && s2 === 0.25 && s3 === 4 && s4 === 2 && Math.abs(r1 - 1) < 0.25 && Math.abs(r2 - 0.25) < 0.08,
         { speeds: [s1, s2, s3, s4], gameSecondsPerSecond: [r1, r2] });
-  await ev('acweb.speedNow = null, Module._acweb_speed(0.25), 1');
+  await ev('acweb.speedNow = null, Module._acweb_speed(' + Number(args.slow || 0.25) + '), 1');
 }
 
 // 8. gamepad (standard mapping): sticks, triggers, dead zone, A = toggle, Y = fight, bumpers = speed
@@ -573,7 +573,7 @@ check('left stick down zooms out', (await orbit()).dist > 1.3 * o3.dist, { to: (
 await shot('follow-pad');
 await pad([0, 0, 0, 0], btn(13)); await sleep(150); await pad([0, 0, 0, 0]); await sleep(150);
 check('d-pad down = the duel slower', await ev('acweb.speedNow') === 1, { speedNow: await ev('acweb.speedNow') });
-await ev('acweb.speedNow = null, Module._acweb_speed(0.25), 1');
+await ev('acweb.speedNow = null, Module._acweb_speed(' + Number(args.slow || 0.25) + '), 1');
 [a, b] = await padHold([0, 0, 0, 0], btn(1), 150);
 check('B lets go (free camera)', b.mode === 'free' && !b.follow, { mode: b.mode });
 await ev('acweb.camApi.setSpeed(22, true), 1');

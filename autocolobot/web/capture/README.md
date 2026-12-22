@@ -92,6 +92,10 @@ at speed 8 with keys, mouse and pad still going (free and follow camera) and che
 at ~280.4 game-s) and the result overlay; then that the battlefield stays (the engine runs, the objects stand still,
 the camera flies and follows, one result only) and that "Replay this one" reloads the same seed with the camera's
 settings remembered. `--no-storage`: localStorage throws; the same checks, and after the reload the defaults.
+Since 12-22 (round 4, new team programs) seed 1001 is another game: the first shooters meet at 95-98 game-s and both
+die at 98.1, and Blue wins by KO at 519.71-519.77 game-s (referee `t=514.7`). Run it with
+`--start 92 --fight 95.6 --slow 0.08 --expect-winner 1 --expect-seconds 519.74` (`--slow`: the game's speed during the
+checks, default 0.25; slower so that the followed unit lives through them).
 `--no-reload` skips the reload; `--query stay=0` checks the old quit at the result. `--state-at T` writes every object's position and
 shield at game time T to `state.json`; the `--plain` run (no camera, no input) must give the same file (`cmp`).
 Out: numbered PNGs (before/after views), `camtest.json` (each check with its numbers), `console.log`; exit 1 if a
