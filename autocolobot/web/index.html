@@ -751,7 +751,7 @@
     },
     preRun: [function (m) {
       if (auto) {
-        m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : (duel || params.get('autocam') === 'duel' ? 'duel' : '1');
+        m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : (duel || params.get('autocam') === 'duel' ? 'duel' : (!duel && params.get('autocam') === 'volcano' ? 'volcano' : '1'));
         m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
       }
       // (the battle: only a seed the URL gives, ?seed=<n>: the same battle again; without it the engine draws one)

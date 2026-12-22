@@ -6951,7 +6951,9 @@ void CRobotMain::ToggleAutocolobot()
           const char* autocam = getenv("COLOBOT_AUTOCAM");
           if (autocam != nullptr && std::string(autocam) == "duel")
               m_duelcam->SetEnabled(true);         // the duel's director (level/duelcam.cpp)
-          if (autocam != nullptr && std::string(autocam) == "1")
+          // ("volcano", round 6: the same camera with the Volcano Arena's framing on the cone, CAutoCam::SetSummit)
+          if (autocam != nullptr) m_autocam->SetSummit(std::string(autocam) == "volcano");
+          if (autocam != nullptr && (std::string(autocam) == "1" || std::string(autocam) == "volcano"))
               m_autocam->SetEnabled(true, true);   // at level start: intro flyover (COLOBOT_AUTOCAM_INTRO), then the flyer phase (COLOBOT_AUTOCAM_FLYER*)
      } else {
           GetLogger()->Info("Autocolobot disabled!\n");

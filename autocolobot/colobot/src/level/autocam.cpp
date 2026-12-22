@@ -154,6 +154,8 @@ const float PITCH_UP_TAU = 0.35f, PITCH_DOWN_TAU = 2.0f;
 const float PITCH_DEFAULT_DEG = 28.0f;
 const float PITCH_MAX = 80.0f * Math::PI / 180.0f;
 const float ARC_LIFT = 2.0f * M;      // arc look-at height above the terrain (v5)
+// The Volcano Arena's framing (round 6): the cone's flank ends in the lagoon 425 m from the vent
+const float SUMMIT_R_IN = 300.0f * M, SUMMIT_R_OUT = 540.0f * M;
 
 // Flyer first (2026-12-08), see 5c above.
 const float FLY_CONTACT_R = 60.0f * M;   // air_support.txt engages at radar 45 and gives up beyond 60
@@ -272,6 +274,7 @@ CAutoCam::CAutoCam()
     m_trigTime = std::max(0.0f, EnvFloat("COLOBOT_AUTOCAM_FLYER_TIME", 240.0f));
     m_btLen = std::max(0.5f, EnvFloat("COLOBOT_AUTOCAM_BACKTRACK", 6.0f));
     m_basePitch = Math::Clamp(EnvFloat("COLOBOT_AUTOCAM_PITCH", PITCH_DEFAULT_DEG), 10.0f, 80.0f) * Math::PI / 180.0f;
+    m_summitPitch = Math::Clamp(EnvFloat("COLOBOT_AUTOCAM_SUMMIT_PITCH", 10.0f), 4.0f, 45.0f) * Math::PI / 180.0f;
     Reset();
 }
 
@@ -736,7 +739,7 @@ void CAutoCam::UpdateCamera(float dt, float gameTime)
         }
         GetLogger()->Info("ACCAM t=%.1f look=%.0f,%.0f,%.0f eye=%.0f,%.0f,%.0f dist=%.0f r=%.0f "
                           "raw=%.0f,%.0f rawr=%.0f pitch=%.0f az=%.0f base=%.0f combat_in=%d/%d bots_in=%d/%d cut=%d cuts=%d fps=%.0f step=%.3f"
-                          " phase=%s jump=%.1f vmax=%.0f%s%s\n",
+                          " phase=%s jump=%.1f vmax=%.0f summit=%.2f%s%s\n",
                           gameTime, m_lookApplied.x / M, m_lookApplied.z / M, m_lookApplied.y / M,
                           m_eye.x / M, m_eye.z / M, m_eye.y / M,
                           m_distApplied / M, m_radiusShown / M, m_rawTarget.x / M, m_rawTarget.z / M, m_rawRadius / M,
@@ -744,7 +747,7 @@ void CAutoCam::UpdateCamera(float dt, float gameTime)
                           cut ? 1 : 0, m_cuts,
                           m_framesReal > 0.0f ? m_frames / m_framesReal : 0.0f,
                           m_frames > 0 ? (gameTime - m_framesT0) / m_frames : 0.0f,
-                          PhaseName(m_phase), m_jumpMax / M, m_eyeVMax / M, fly, m_manual ? " manual=1" : "");
+                          PhaseName(m_phase), m_jumpMax / M, m_eyeVMax / M, m_summitK, fly, m_manual ? " manual=1" : "");
         m_frames = 0;
         m_framesReal = 0.0f;
         m_framesT0 = gameTime;
@@ -765,6 +768,23 @@ void CAutoCam::PlaceCamera(Math::Vector look, float dist, float minPitch, float 
     Gfx::CTerrain* terrain = Gfx::CEngine::GetInstancePointer()->GetTerrain();
     Gfx::CCamera* camera = CRobotMain::GetInstancePointer()->GetCamera();
     look.y = terrain->GetFloorLevel(look, true) + lift;
+
+    // The Volcano Arena's framing (round 6, SetSummit). The follow camera looks 28 deg down: ground fills the frame,
+    // and on the cone neither its summit, the plume over the vent nor the sky is ever seen. Where the look-at is on
+    // the cone (all of it within SUMMIT_R_IN of the vent, none past SUMMIT_R_OUT, in the lagoon), the eye comes down
+    // to m_summitPitch (10 deg; the terrain check below still raises it), moves back by a third and looks above
+    // the fight by a tenth of its distance: the fight in the lower half, the cone rising to the plume behind it, the
+    // ring and the sky on top. Not during the intro, which has its own path.
+    m_summitK = 0.0f;
+    if (m_summit && m_introState == 0)
+    {
+        const float r = Math::DistanceProjected(look, terrain->AcArenaVent());
+        const float t = Math::Clamp((SUMMIT_R_OUT - r) / (SUMMIT_R_OUT - SUMMIT_R_IN), 0.0f, 1.0f);
+        m_summitK = t * t * (3.0f - 2.0f * t);
+        minPitch += (std::min(minPitch, m_summitPitch) - minPitch) * m_summitK;
+        dist *= 1.0f + 0.35f * m_summitK;
+        look.y += 0.10f * dist * m_summitK;
+    }
 
     // Lowest pitch (>= minPitch, 5 deg steps) at which terrain does not block the line of sight.
     auto needPitch = [&](float a) {
