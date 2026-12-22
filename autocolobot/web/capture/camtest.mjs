@@ -458,7 +458,14 @@ b = await cam();
 check('wheel up = faster', Math.abs(b.speed / a.speed - 1.728) < 0.02, { from: a.speed, to: b.speed });
 for (let i = 0; i < 3; i++) { await drv.wheel(cx, cy, 100); await sleep(60); }
 check('wheel down = slower', Math.abs((await cam()).speed - a.speed) < 0.01, { speed: (await cam()).speed });
-await drv.mouse('move', cx, cy); await drv.mouse('down', cx, cy); await sleep(40); await drv.mouse('up', cx, cy);
+{ // a click on empty ground or sky (on a unit it would follow the unit, and the limits below need the free camera)
+  let px = cx, py = cy;
+  for (const [fx, fy] of [[0.5, 0.5], [0.5, 0.2], [0.3, 0.2], [0.7, 0.2], [0.5, 0.8], [0.2, 0.5], [0.8, 0.5]]) {
+    px = rect.x + fx * rect.width; py = rect.y + fy * rect.height;
+    if (!JSON.parse(await ev('JSON.stringify(acweb.camApi.pickAt(' + px + ',' + py + ') || null)'))) break;
+  }
+  await drv.mouse('move', px, py); await drv.mouse('down', px, py); await sleep(40); await drv.mouse('up', px, py);
+}
 await sleep(400);
 const locked = (await cam()).locked;
 checks.push({ name: 'click captures the pointer (info: headless browsers may refuse)', ok: true, data: { locked } });

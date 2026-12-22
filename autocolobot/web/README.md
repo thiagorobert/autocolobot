@@ -342,6 +342,13 @@ with `?variant=` (only their `data.sav` differs).
     inside its cell of the 4 x 4 sheet (6 more fetches) and draws the border again where that slope crosses a
     noise laid on the world: snow lies in drifts, grass ends in an irregular line.
     Knobs (`?lk=name:0`): `sky`, `depth`, `ao`, `aoradius`, `dof`, `dofradius`, `fxlights`, `fxsmoke`, `marks`, `edges`.
+    The rim (look 3, 2026-12-21; web build, drawing only: the relief the game uses is untouched; `lk=rim:0` = as
+    before, read at load): the engine raises the map's border to 300 + a random 0..20 units per vertex, which drew as
+    a comb of teeth against the sky and, from above, a thin wall standing in the sea. The mesh's crest is drawn
+    smoothed along the edge (`CTerrain::AcRenderVector`), a flank of rock is added outside the map from the crest
+    down to the sea (`AcCreateSkirt`: four objects, ~13,000 triangles, drawn only while the eye is above 57 m, so the
+    director's views do not pay for it), and look 2's ground shader lays the crest's snow by height, slope and noise
+    where the tiles' snow ended in one motif of teeth.
     Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
     unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
     fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze

@@ -304,6 +304,20 @@ protected:
     AcBlockSink* m_acSink = nullptr;
     void        AcCreateBlock(int bx, int by);
     void        AcCreateBlocks();
+    //! Autocolobot look 3 (web, drawing only; the relief the game uses is untouched): the rim. LoadRelief raises
+    //! the map's border to 300 + a random 0..20 units per vertex: a comb of teeth against the sky, and from above
+    //! a thin wall standing in the sea. The mesh's crest is drawn smoothed along the edge (AcRenderVector), and a
+    //! flank of rock is added outside the map, from the crest down to the sea (AcCreateSkirt: four objects, drawn
+    //! only while the eye is high enough to see over the rim, AcSkirtShow). Look knob "rim" (0 = off, read at load).
+    Math::Vector AcRenderVector(int x, int y);
+    void        AcCreateSkirt();
+    std::vector<int> m_acSkirtRanks;
+    bool        m_acSkirtShown = false;
+public:
+    void        AcSkirtShow(bool show);
+    //! Half the map's side (units) where the rim is treated (the ground shader lays the crest's snow), else 0
+    float       AcRimHalf();
+protected:
 
     //! Number of mosaics (along one dimension)
     int             m_mosaicCount;

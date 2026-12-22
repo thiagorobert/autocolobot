@@ -376,6 +376,23 @@ void main()
                 lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
                 snowK = mix(snowK, snowFar, farE);
             }
+            if (uni_LookQ2.y > 0.0f)
+            {
+                // The rim (2026-12-21; y = half the map's side): along the crest the tiles' snow ends in one motif
+                // of teeth, cell after cell, and the flank outside the map (CTerrain::AcCreateSkirt) has one rock
+                // tile. There the snow is laid by height, slope and noise instead: a capped ridge all round.
+                float edge = max(abs(P.x), abs(P.z)) - uni_LookQ2.y;
+                float band = smoothstep(-150.0f, -60.0f, edge) * smoothstep(200.0f, 245.0f, P.y + step(0.0f, edge) * 300.0f);
+                if (band > 0.0f)
+                {
+                    float snowRim = smoothstep(250.0f, 284.0f, P.y + (macro - 0.5f) * 80.0f + (clump - 0.5f) * 22.0f) * (1.0f - smoothstep(0.30f, 0.46f, slope + (clump - 0.5f) * 0.10f));
+                    // (one white for the snow: the tiles' own snow and the rock under the laid snow differ, and the teeth showed through)
+                    albedo = mix(albedo, mix(min(albedo, vec3(0.42f, 0.40f, 0.38f)), vec3(0.91f, 0.93f, 0.95f), snowRim), band);
+                    lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
+                    snowK = mix(snowK, snowRim, band);
+                    grassK *= 1.0f - band;
+                }
+            }
             float crack = 0.0f;
             if (rocky) crack = smoothstep(0.36f, 0.52f, TFbm2(vec2(dot(P.xz, vec2(0.8f, -0.6f)) * 0.035f, P.y * 0.22f) + clump * 0.8f));
             // (one 128-pixel stock tile covers a whole terrain square: its highlights and creases would show as
@@ -411,6 +428,7 @@ void main()
                 // (w = the mark's radius, whole units, + its strength; rays of soot thrown outwards past the burnt disc)
                 float rad = floor(uni_LookScorch[i].w), str = fract(uni_LookScorch[i].w) / 0.98f;
                 float rr = length(d.xz) / rad + abs(d.y) / 20.0f;
+                if (rr > 1.45f) continue;      // (only near the mark: the rays cost an atan and a noise per mark)
                 float rays = TNoise(vec2(atan(d.z, d.x) * 5.0f, float(i) * 7.3f)) * smoothstep(0.2f, 0.7f, rr);
                 float k = str * (1.0f - smoothstep(0.30f, 1.0f, rr + (fine - 0.5f) * 0.35f + (clump - 0.5f) * 0.45f - rays * 0.38f + 0.12f));
                 albedo = mix(albedo, vec3(0.040f, 0.036f, 0.033f) * (0.7f + 0.6f * fine), k * 0.90f);

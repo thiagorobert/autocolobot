@@ -3420,7 +3420,7 @@ void CEngine::Draw3DScene()
     float qterrain = LookGet("qterrain", 1.0f);
     if (qterrain > 1.5f && !(lookLevel > 1.5f && m_device->LookNoise())) qterrain = 1.0f;
     m_device->SetLookParam("uni_LookQ", qterrain, LookGet("qbump", 1.0f), LookGet("qshadow", 1.0f), LookGet("qobj", 1.0f));
-    m_device->SetLookParam("uni_LookQ2", LookGet("qwater", 1.0f), 0.0f, 0.0f, 0.0f);
+    m_device->SetLookParam("uni_LookQ2", LookGet("qwater", 1.0f), m_terrain->AcRimHalf(), 0.0f, 0.0f);
     m_device->SetLookParam("uni_LookEnv", m_water->GetLevel(), m_water->GetLevel() > 0.01f ? 1.0f : 0.0f, m_lookHdr != 0 ? 16.0f : 1.0f, m_lookHdr == 1 ? 1.0f : 0.0f);
     {
         Math::Vector sun = Normalize(Math::Vector(1.0f, 2.0f, -1.0f));
@@ -3462,6 +3462,8 @@ void CEngine::Draw3DScene()
             b.isFar = farBlock > 0.0f && Math::Distance(m_eyePt, b.center) - b.radius > farBlock;
     }
     const int acBlocks = static_cast<int>(m_acBlocks.size());
+    // Autocolobot look 3: the rim's outer flank is drawn only from where it can be seen (the rim stands 300 units high)
+    m_terrain->AcSkirtShow(m_eyePt.y > 230.0f);
 
     for (int objRank = 0; objRank < static_cast<int>(m_objects.size()); objRank++)
     {

@@ -26,10 +26,12 @@
 #include "common/logger.h"
 
 #include "graphics/engine/engine.h"
+#include "graphics/engine/look.h"
 #include "graphics/engine/water.h"
 
 #include "math/geometry.h"
 
+#include <algorithm>
 #include <sstream>
 
 #include <SDL.h>
@@ -305,6 +307,15 @@ void CTerrain::FlushRelief()
     }
     m_acBlockRanks.clear();
     m_engine->AcTerrainBlocksClear();
+
+    for (int objRank : m_acSkirtRanks)      // Autocolobot: the rim's outer flank
+    {
+        int baseObjRank = m_engine->GetObjectBaseRank(objRank);
+        if (baseObjRank != -1)
+            m_engine->DeleteBaseObject(baseObjRank);
+        m_engine->DeleteObject(objRank);
+    }
+    m_acSkirtRanks.clear();
 }
 
 /**
@@ -532,15 +543,15 @@ VertexTex2 CTerrain::GetVertex(int x, int y, int step)
 {
     VertexTex2 v;
 
-    Math::Vector o = GetVector(x, y);
+    Math::Vector o = AcRenderVector(x, y);
     v.coord = o;
 
-    Math::Vector a = GetVector(x-step, y     );
-    Math::Vector b = GetVector(x-step, y+step);
-    Math::Vector c = GetVector(x,      y+step);
-    Math::Vector d = GetVector(x+step, y     );
-    Math::Vector e = GetVector(x+step, y-step);
-    Math::Vector f = GetVector(x,      y-step);
+    Math::Vector a = AcRenderVector(x-step, y     );
+    Math::Vector b = AcRenderVector(x-step, y+step);
+    Math::Vector c = AcRenderVector(x,      y+step);
+    Math::Vector d = AcRenderVector(x+step, y     );
+    Math::Vector e = AcRenderVector(x+step, y-step);
+    Math::Vector f = AcRenderVector(x,      y-step);
 
     Math::Vector s(0.0f, 0.0f, 0.0f);
 
@@ -1374,6 +1385,7 @@ bool CTerrain::CreateObjects()
     }
 
     AcCreateBlocks();
+    AcCreateSkirt();
 
     return true;
 }
@@ -1397,6 +1409,169 @@ void CTerrain::AcCreateBlocks()
         for (int bx = 0; bx < count; bx++)
             AcCreateBlock(bx, by);
     }
+#endif
+}
+
+Math::Vector CTerrain::AcRenderVector(int x, int y)
+{
+    Math::Vector p = GetVector(x, y);
+#ifdef __EMSCRIPTEN__
+    const int n = m_mosaicCount * m_brickCount;
+    const int k = std::min(std::min(x, y), std::min(n - x, n - y));
+    if (k < 0 || k > 2 || m_relief.empty() || n < 40 || LookGet("rim", 1.0f) < 0.5f) return p;
+    // the crest: the mean of five heights along the edge (at a corner, along both), fully on the outermost row,
+    // less on the two behind it
+    float sum = 0.0f;
+    int count = 0;
+    const bool alongX = (k == y || k == n - y), alongY = (k == x || k == n - x);
+    for (int d = -2; d <= 2; d++)
+    {
+        if (alongX) { sum += GetVector(std::min(std::max(x + d, 0), n), y).y; count++; }
+        if (alongY) { sum += GetVector(x, std::min(std::max(y + d, 0), n)).y; count++; }
+    }
+    const float w = (3.0f - k) / 3.0f;
+    p.y += (sum / count - p.y) * w;
+#endif
+    return p;
+}
+
+float CTerrain::AcRimHalf()
+{
+    return m_acSkirtRanks.empty() ? 0.0f : m_mosaicCount * m_brickCount * m_brickSize / 2.0f;
+}
+
+void CTerrain::AcSkirtShow(bool show)
+{
+    if (show == m_acSkirtShown) return;
+    m_acSkirtShown = show;
+    for (int objRank : m_acSkirtRanks) m_engine->SetObjectDrawWorld(objRank, show);
+}
+
+void CTerrain::AcCreateSkirt()
+{
+#ifdef __EMSCRIPTEN__
+    const int n = m_mosaicCount * m_brickCount;
+    if (!m_acSkirtRanks.empty() || !m_useMaterials || m_relief.empty() || n < 40 || LookGet("rim", 1.0f) < 0.5f) return;
+    if (m_water == nullptr || m_water->GetLevel() < 0.01f) return;
+    // only where the map has the raised border (LoadRelief's adjustBorder): its corners stand high
+    if (GetVector(0, 0).y < 200.0f || GetVector(n, n).y < 200.0f) return;
+    const float sea = m_water->GetLevel() - 0.5f;
+
+    // bare rock: the material whose four corners are the terrain's first (the "init") material
+    const TerrainMaterial* rock = nullptr;
+    for (const TerrainMaterial& tm : m_materials)
+    {
+        if (tm.mat[0] == tm.mat[1] && tm.mat[1] == tm.mat[2] && tm.mat[2] == tm.mat[3] && tm.id == m_materialPoints[0].id) rock = &tm;
+    }
+    if (rock == nullptr) rock = FindMaterial(m_materialPoints[0].id);
+    if (rock == nullptr) return;
+
+    // rings going outwards: distance from the map's edge, share of the crest's height above the sea, roughness
+    static const int RINGS = 7;
+    static const float DIST[RINGS]  = { 0.0f, 26.0f, 70.0f, 140.0f, 230.0f, 330.0f, 430.0f };
+    static const float SHARE[RINGS] = { 1.0f, 1.015f, 0.92f, 0.70f, 0.42f, 0.17f, 0.0f };
+    static const float ROUGH[RINGS] = { 0.0f, 6.0f, 22.0f, 34.0f, 30.0f, 16.0f, 0.0f };
+    const int CORNER = 5;     // columns fanned round each corner
+    auto noise = [](float x, float z)
+    {
+        // smooth, the same for the same place (the sides meet at the corners)
+        auto hash = [](float a, float b) { float v = sinf(a * 127.1f + b * 311.7f) * 43758.5453f; return v - floorf(v); };
+        float fx = floorf(x), fz = floorf(z), ux = x - fx, uz = z - fz;
+        ux = ux * ux * (3.0f - 2.0f * ux); uz = uz * uz * (3.0f - 2.0f * uz);
+        return (hash(fx, fz) * (1.0f - ux) + hash(fx + 1.0f, fz) * ux) * (1.0f - uz)
+             + (hash(fx, fz + 1.0f) * (1.0f - ux) + hash(fx + 1.0f, fz + 1.0f) * ux) * uz;
+    };
+
+    const float dp = 1.0f / 512.0f, tile = 1.0f / m_textureSubdivCount;
+    Material mat;
+    mat.diffuse = Color(1.0f, 1.0f, 1.0f);
+    mat.ambient = Color(0.0f, 0.0f, 0.0f);
+
+    for (int side = 0; side < 4; side++)
+    {
+        // this side's outward direction and the one before it (the corner fans from that to this)
+        static const float OUT[4][2] = { { 0.0f, -1.0f }, { 1.0f, 0.0f }, { 0.0f, 1.0f }, { -1.0f, 0.0f } };
+        const float* out = OUT[side];
+        const float* prev = OUT[(side + 3) % 4];
+        const int cols = CORNER + n + 1;
+        std::vector<Math::Vector> pos(cols * RINGS);
+        for (int c = 0; c < cols; c++)
+        {
+            int i = std::max(0, c - CORNER);
+            int gx = side == 0 ? i : side == 1 ? n : side == 2 ? n - i : 0;
+            int gy = side == 0 ? 0 : side == 1 ? i : side == 2 ? n : n - i;
+            float dx = out[0], dz = out[1];
+            if (c < CORNER)
+            {
+                float a = (Math::PI / 2.0f) * c / CORNER;
+                dx = prev[0] * cosf(a) + out[0] * sinf(a);
+                dz = prev[1] * cosf(a) + out[1] * sinf(a);
+            }
+            Math::Vector base = AcRenderVector(gx, gy);
+            for (int r = 0; r < RINGS; r++)
+            {
+                Math::Vector p(base.x + dx * DIST[r], 0.0f, base.z + dz * DIST[r]);
+                float nz = noise(p.x * 0.021f, p.z * 0.021f) - 0.5f, nz2 = noise(p.x * 0.006f + 31.0f, p.z * 0.006f - 17.0f) - 0.5f;
+                p.y = sea + (base.y - sea) * SHARE[r] + ROUGH[r] * (nz * 1.4f + nz2 * 1.8f);
+                if (r > 0 && r < RINGS - 1)
+                {
+                    // spurs and gullies: the rings wander in and out
+                    float push = DIST[r] * 0.16f * (nz2 * 2.0f);
+                    p.x += dx * push; p.z += dz * push;
+                }
+                if (r == RINGS - 1) p.y = sea;
+                pos[c * RINGS + r] = p;
+            }
+        }
+        EngineBaseObjDataTier buffer;
+        buffer.type = ENG_TRIANGLE_TYPE_SURFACE;
+        buffer.material = mat;
+        buffer.state = ENG_RSTATE_WRAP | ENG_RSTATE_SECOND | ENG_RSTATE_DUAL_BLACK;
+        buffer.vertices.reserve((cols - 1) * (RINGS * 2 + 2));
+        auto vertexAt = [&](int c, int r)
+        {
+            const Math::Vector& p = pos[c * RINGS + r];
+            const Math::Vector& a = pos[std::max(c - 1, 0) * RINGS + r];
+            const Math::Vector& b = pos[std::min(c + 1, cols - 1) * RINGS + r];
+            const Math::Vector& d = pos[c * RINGS + std::max(r - 1, 0)];
+            const Math::Vector& e = pos[c * RINGS + std::min(r + 1, RINGS - 1)];
+            Math::Vector nrm = CrossProduct(b - a, e - d);
+            if (nrm.Length() < 0.0001f) nrm = Math::Vector(0.0f, 1.0f, 0.0f);
+            nrm = Normalize(nrm);
+            if (nrm.y < 0.0f) nrm = nrm * -1.0f;
+            VertexTex2 v;
+            v.coord = p;
+            v.normal = nrm;
+            v.texCoord = Math::Point(rock->uv.x + ((c & 1) ? tile - dp : dp), rock->uv.y + ((r & 1) ? tile - dp : dp));
+            v.texCoord2 = Math::Point(0.5f, 0.5f);
+            return v;
+        };
+        for (int c = 0; c + 1 < cols; c++)
+        {
+            // one strip per column pair, joined by two repeated vertices (as the patches' rows are)
+            if (!buffer.vertices.empty())
+            {
+                buffer.vertices.push_back(buffer.vertices.back());
+                buffer.vertices.push_back(vertexAt(c, 0));
+            }
+            for (int r = 0; r < RINGS; r++)
+            {
+                buffer.vertices.push_back(vertexAt(c, r));
+                buffer.vertices.push_back(vertexAt(c + 1, r));
+            }
+        }
+        int objRank = m_engine->CreateObject();
+        m_engine->SetObjectType(objRank, ENG_OBJTYPE_TERRAIN);
+        int baseObjRank = m_engine->CreateBaseObject();
+        m_engine->SetObjectBaseRank(objRank, baseObjRank);
+        m_engine->AddBaseObjQuick(baseObjRank, buffer, rock->texName, "shadow00.png", true);
+        Math::Matrix transform;
+        transform.LoadIdentity();
+        m_engine->SetObjectTransform(objRank, transform);
+        m_engine->SetObjectDrawWorld(objRank, false);
+        m_acSkirtRanks.push_back(objRank);
+    }
+    m_acSkirtShown = false;
 #endif
 }
 
