@@ -353,6 +353,13 @@ with `?variant=` (only their `data.sav` differs).
     reach had only the sky's light from above, one flat grey with its strata and bumps gone (it read as a smear of
     fog over the mountain). It now gets a weak, neutral fill from opposite the sun (the lit ground across the
     valley), only where the sun does not reach and not on snow. A few operations per ground pixel, no texture read.
+    Snow from the air (look 4, 2026-12-21; look 2's ground, `lk=snow:0` = the tiles' snow as before): the stock
+    tiles draw the mountains' snow as flat sheets cut with round holes and one motif of teeth. The map lays snow by
+    a rule (`TerrainLevel`: above 37.5 m where the ground is not steep, one point in five left out at random: the
+    holes); the ground shader now draws that rule per pixel: by height and slope, the line moved by noise at three
+    scales, thinning into rock on steep faces, its edge frayed along the level's wind. The tile no longer decides
+    the shape (what it drew as snow outside the laid snow is drawn as rock). No extra texture read on the phone
+    rungs' path beyond one of the noise texture; the game's ground hardness is untouched (drawing only).
     Deaths (look 3, 2026-12-21; all render-only, `CParticle::AcNoteBlast` and what draws from it): in the duel every
     unit and building dies by fire (43 seeds played: no explosion-type death), so a death has two beats: it catches
     fire (a fireball brighter than white, sparks, a few pieces thrown, a column of smoke that leans with the breeze

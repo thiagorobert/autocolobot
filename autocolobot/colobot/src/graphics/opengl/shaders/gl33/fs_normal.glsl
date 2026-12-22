@@ -91,7 +91,7 @@ uniform vec4 uni_Look;
 // y = bump mapping of the ground (qbump), z = soft shadows (qshadow: 1 = 9 taps, 0 = 1), w = objects (qobj: 1 = look
 // 2's materials and sky reflections, 0 = as look 1)
 uniform vec4 uni_LookQ;
-uniform vec4 uni_LookQ2;    // x = water (qwater: 1 = look 2's, 0 = as look 1)
+uniform vec4 uni_LookQ2;    // x = water (qwater: 1 = look 2's, 0 = as look 1), y = half the map's side (the rim; 0 = off), z = fill light in the shade, w = snow laid per pixel (knob snow)
 
 const vec3 LOOK_SUN_TINT = vec3(1.10, 1.00, 0.86);       // warm key light
 const vec3 LOOK_SKY_TINT = vec3(0.86, 0.98, 1.22);       // cool ambient from above
@@ -376,6 +376,26 @@ void main()
                 lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
                 snowK = mix(snowK, snowFar, farE);
             }
+            float drift = 0.5f;
+            if (uni_LookQ2.w > 0.5f)
+            {
+                // Snow from the air (2026-12-21, knob snow): the tiles' snow is a flat sheet cut with round holes
+                // and one motif of teeth, cell after cell. The map lays it by a rule (above 37.5 m where the ground
+                // is not steep, one point in five left out at random: the holes); here the same rule is drawn per
+                // pixel instead: by height and slope, the line moved by noise at three scales, thinning into the
+                // rock on steep faces, its edge frayed along the wind (the level's blows along x).
+                drift = TFbm2(vec2(P.x * 0.011f + P.y * 0.02f, P.z * 0.052f));
+                float hs = P.y + (macro - 0.5f) * 70.0f + (clump - 0.5f) * 26.0f;
+                float cov = smoothstep(138.0f, 186.0f, hs) * (1.0f - smoothstep(0.20f, 0.44f, slope + (clump - 0.5f) * 0.14f + (macro - 0.5f) * 0.10f));
+                float snowP = 0.0f, fray = 0.0f;
+                if (all || (cov > 0.0f && cov < 1.0f)) fray = (TNoise(P.xz * 0.21f + vec2(P.y * 0.1f, 0.0f)) - 0.5f) * mid;
+                if (cov > 0.0f) snowP = smoothstep(0.43f, 0.57f, cov + ((drift - 0.5f) * 2.4f + fray * 1.3f + (fine - 0.5f) * 0.7f) * cov * (1.0f - cov));
+                // (rock under what the tile drew as snow; one white where the snow is laid)
+                albedo = mix(mix(albedo, min(albedo, vec3(0.42f, 0.40f, 0.38f)), snowK), vec3(0.91f, 0.93f, 0.95f), snowP);
+                lum = dot(albedo, vec3(0.299f, 0.587f, 0.114f));
+                snowK = snowP;
+                grassK *= 1.0f - snowP;
+            }
             if (uni_LookQ2.y > 0.0f)
             {
                 // The rim (2026-12-21; y = half the map's side): along the crest the tiles' snow ends in one motif
@@ -383,6 +403,8 @@ void main()
                 // tile. There the snow is laid by height, slope and noise instead: a capped ridge all round.
                 float edge = max(abs(P.x), abs(P.z)) - uni_LookQ2.y;
                 float band = smoothstep(-150.0f, -60.0f, edge) * smoothstep(200.0f, 245.0f, P.y + step(0.0f, edge) * 300.0f);
+                // (with the snow laid over the whole map this rule is only the crest's and the outer flank's)
+                if (uni_LookQ2.w > 0.5f) band *= smoothstep(-34.0f, -6.0f, edge);
                 if (band > 0.0f)
                 {
                     float snowRim = smoothstep(250.0f, 284.0f, P.y + (macro - 0.5f) * 80.0f + (clump - 0.5f) * 22.0f) * (1.0f - smoothstep(0.30f, 0.46f, slope + (clump - 0.5f) * 0.10f));
@@ -401,12 +423,12 @@ void main()
             vec3 stock = mix(vec3(lumS) * vec3(1.06f, 1.0f, 0.92f), albedo * (lumS / max(lum, 0.05f)), 0.30f);
             vec3 stone = rock * (0.85f + 1.0f * lumS) * mix(0.72f, 1.0f, crack);
             stone = mix(stone, stone * vec3(0.62f, 0.78f, 0.45f), smoothstep(0.55f, 0.75f, macro) * (1.0f - smoothstep(0.15f, 0.40f, slope)) * 0.6f);
-            float drift = 0.5f;
-            if (all || (snowK > 0.0f && grassK < 0.9995f)) drift = TFbm2(P.xz * 0.02f + vec2(P.y * 0.03f, 0.0f));
+            if (uni_LookQ2.w < 0.5f && (all || (snowK > 0.0f && grassK < 0.9995f))) drift = TFbm2(P.xz * 0.02f + vec2(P.y * 0.03f, 0.0f));
             vec3 snow = albedo * vec3(0.95f, 0.98f, 1.03f) * (0.93f + 0.10f * drift);
             vec3 other = mix(mix(stock * (0.90f + 0.20f * fine), stone, 0.72f), snow, snowK);
             albedo = mix(other, g, grassK);
             float h = clump * 2.4f * mid + fine * 0.30f * near + blade * 0.22f * close * grassK + (clump * 2.0f + crack * 0.45f) * mid * max(rockK, 1.0f - grassK) * (1.0f - 0.85f * snowK);
+            if (uni_LookQ2.w > 0.5f) h += drift * 3.0f * snowK * mid;      // (the wind's ridges in the snow)
             // the shore: sand above and below the water line, wet near it, foam on it
             if (uni_LookEnv.y > 0.5f)
             {
