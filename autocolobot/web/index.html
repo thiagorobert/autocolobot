@@ -65,7 +65,8 @@
                      of rungs (RUNGS below: resolution, anti-aliasing, shadows, ambient occlusion, depth of field,
                      post-processing, the look, effect lights, particles): down while it stays under 40 fps (at once
                      and further when far under), up again after 5 s at 54 fps or more; a rung that proved too heavy
-                     is retried only after 20 s, then 60 s, 3 min. acweb.autoQuality lists the steps, acweb.rung is
+                     is retried only after 20 s, then 60 s, 3 min; one that fell far short (under 20 fps) right after
+                     the step up is not retried at all (a phone remembers it for a week). acweb.autoQuality lists the steps, acweb.rung is
                      the rung in use. quality=high or low never steps; quality=phone = the phone preset on any machine.
                      The phone preset: at most 1.0 megapixel (a phone's screen has 2.5), start on rung 2 (75 %
                      resolution = 0.56 megapixel, no ambient occlusion / depth of field, FXAA only, shadow map 1024).
@@ -1525,6 +1526,7 @@
   // and the step is taken back at once, and not tried again for ten minutes; later, three readings in a row under
   // it. A rung at or below the start rung keeps the 40 fps rule (a slow machine is not chased down the ladder).
   // A rung the machine had to leave is tried again only after 20 s, then 60 s, then 3 min: no see-sawing.
+  // A rung climbed to and left during its trial with a reading far too slow is not tried again (barred, below).
   // A step down that only lowered the resolution and gained under 5 %: pixels are not what is slow (a slow CPU, or
   // a software renderer bound by the scene's geometry): the resolution goes back and stays, the other rungs still apply.
   // A slow reading with over 70 % of it spent inside the page (the game's own work, not the picture's pixels):
@@ -1554,6 +1556,49 @@
     let settle = (!duel && mode !== 'play') ? 6 : 1, slow = 0, fast = 0, check = null, trial = 0, sag = 0, sags = [];
     let cpuHeld = false;
     const climbed = RUNGS.map(function () { return false; });
+    // A rung the page climbed to and had to leave during its trial with a reading far too slow (over twice the frame
+    // budget, right after five readings in a row at 54 fps a rung lower) is too heavy for this machine: it is not tried again in this page load. (A Moto
+    // edge 2022 in a quiet level of the game: up to rung 0, 2 s at under 20 fps, down two rungs, again after 20 s,
+    // 60 s, 3 min..., a hitch each time.) Under the phone preset (a phone's screen and its 1.0 megapixel cap do not
+    // change; a desktop's window does) it is also kept for the next visits, per page, for a week: localStorage
+    // 'acweb.ladder' = { v, sig, bars: { rung: when } }; another ladder (sig) or version drops it. acweb.ladderBarred
+    // lists the rungs; tests put their own store in acweb.ladderStore and read it again with acweb.ladderRecall().
+    const barred = RUNGS.map(function () { return false; });
+    acweb.ladderBarred = barred;
+    const BAR_KEY = 'acweb.ladder', BAR_V = 1, BAR_DAYS = 7;
+    const barSig = mode + '|' + acweb.preset + '|' + RUNGS.map(function (r) { return r.name; }).join(';');
+    const realStore = { get: function () { try { return localStorage.getItem(BAR_KEY); } catch (e) { return null; } },
+                        set: function (v) { try { localStorage.setItem(BAR_KEY, v); } catch (e) { /* no storage */ } } };
+    acweb.ladderStore = realStore;
+    const storedBars = function (at) {
+      let j = null;
+      try { j = JSON.parse(acweb.ladderStore.get() || 'null'); } catch (e) { j = null; }
+      const out = {};
+      if (!j || j.v !== BAR_V || j.sig !== barSig || !j.bars || typeof j.bars !== 'object') return out;
+      for (let k = 0; k < RUNGS.length - 1; k++) {
+        const t = j.bars[k];
+        if (typeof t === 'number' && t <= at && at - t < BAR_DAYS * 86400000) out[k] = t;
+      }
+      return out;
+    };
+    acweb.ladderRecall = function (at) {
+      for (let k = 0; k < barred.length; k++) barred[k] = false;
+      if (acweb.preset !== 'phone') return barred;
+      const bars = storedBars(at === undefined ? Date.now() : at);
+      for (const k in bars) barred[k] = true;
+      const n = Object.keys(bars);
+      if (n.length) addLog('auto quality: rung ' + n.join(', ') + ' proved too heavy for this device on an earlier visit: not tried');
+      return barred;
+    };
+    acweb.ladderRecall();
+    function bar(k, test) {
+      barred[k] = true;
+      addLog('auto quality: rung ' + k + ' is too heavy here: not tried again');
+      if (acweb.preset !== 'phone' || (test && acweb.ladderStore === realStore)) return;   // (made-up readings never reach the real store)
+      const bars = storedBars(Date.now());
+      bars[k] = Date.now();
+      acweb.ladderStore.set(JSON.stringify({ v: BAR_V, sig: barSig, bars: bars }));
+    }
     const others = function (r) { return JSON.stringify(Object.assign({}, r, { name: 0, scale: 0 })); };
     // acweb.ladderFeed(ms, now[, cpu]): a made-up reading, for tests; the real ones are ignored from then on
     // (cpu = the ms of it inside the page; left out, the reading is taken as the picture's)
@@ -1573,6 +1618,7 @@
     };
     let covered = false;
     function reading(r, test) {
+      test = !!test;
       if (!test && mode === 'play') {
         if (!Module._acweb_playing || !Module._acweb_playing()) { slow = 0; fast = 0; settle = Math.max(settle, 1); return; }
         if (r.worst > 250 && r.worst > 0.4 * r.ms * r.frames) return;
@@ -1627,7 +1673,7 @@
       sags.push(climbed[i] && ms >= upMs ? 1 : 0);
       if (sags.length > 10) sags.shift();
       const often = sags.reduce(function (a, b) { return a + b; }, 0) >= 3;
-      const failed = trial > 0 && sag > 0;
+      const inTrial = trial > 0, failed = inTrial && sag > 0;
       if (trial > 0) trial--;
       if (climbed[i] && (failed || sag >= 3 || often) && !far && slow < 2 && i < RUNGS.length - 1) {
         retryAt[i] = r.now + (failed ? 600000 : 60000 * Math.pow(3, Math.min(left[i], 3)));
@@ -1654,12 +1700,13 @@
           }
         }
         for (let k = i; k < to; k++) { retryAt[k] = r.now + 20000 * Math.pow(3, Math.min(left[k], 4)); left[k]++; }
+        if (climbed[i] && inTrial && far) bar(i, test);
         const scaleOnly = to === i + 1 && others(RUNGS[i]) === others(RUNGS[to]) && RUNGS[to].scale < acweb.scale;
         const before = { ms: ms, scale: acweb.scale };
         goToRung(to, cpuBound ? 'slow inside the page: resolution kept' : far ? 'far too slow' : 'slow', ms, cpuBound);
         check = scaleOnly && acweb.scale < before.scale ? before : null;
         settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0;
-      } else if (fast >= 5 && i > 0 && r.now >= retryAt[i - 1]) {
+      } else if (fast >= 5 && i > 0 && r.now >= retryAt[i - 1] && !barred[i - 1]) {
         goToRung(i - 1, 'headroom', ms);
         climbed[i - 1] = true;
         settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 3;

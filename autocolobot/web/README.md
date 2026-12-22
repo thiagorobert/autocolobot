@@ -172,6 +172,14 @@ The page:
     page time), and the resolution stays as it is; where the rungs below only lower the resolution (the low
     preset) nothing moves. A step up never lowers the resolution. Test with made-up readings:
     `capture.mjs --no-shots --query auto=1 --eval capture/ladder-rule.js` (`acweb.ladderFeed(ms, now, cpu)`).
+    Round 9 (2026-12-22), all three pages: a rung the page climbed to and had to leave during its trial (the first
+    three readings) with a reading far too slow (over twice the frame budget) is **barred**: not tried again in
+    this page load (`acweb.ladderBarred`). Before, it was tried again after 20 s, 60 s, 3 min...: a Moto edge 2022
+    in a quiet level went up to rung 0 and fell back two rungs 2 s later each time. Under the phone preset the bar
+    is also kept for later visits, per page, for a week (`localStorage` `acweb.ladder` = `{ v, sig, bars }`; `sig`
+    is the page, the preset and the rungs' names, so another ladder drops it; delete the key to forget). A desktop
+    stores nothing (its window changes size). The same test covers it; run it once more with
+    `--query "auto=1&quality=phone"` for the stored part (the test uses its own store, never the real one).
     Round 6 (2026-12-22): the glow is no longer all over the cone's top. Six lava channels leave the vent and
     run down the fall line, hot at the top, crusting over and going dark on the way, with thin dim cracks
     between them (knob `flows`: their reach, 1 = as designed, 0 = cracks only; `lava` still scales all glow).

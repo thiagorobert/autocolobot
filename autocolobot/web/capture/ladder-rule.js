@@ -5,6 +5,8 @@
 //   battle: nothing moves. duel, game: down to the next rung that changes more than the resolution, resolution kept.
 // A slow reading spent outside the page (the GPU) goes down the rungs as before, resolution and all.
 // The game: while an interface window lies over the level (acweb.uiCovers) the rung is held, up and down.
+// A rung climbed to and left in its trial by a far too slow reading is barred for the page load; a phone stores it
+// for a week (run it once more with --query quality=phone for those checks).
 (async function () {
   // (the ladder starts a moment after the level is shown: up to 10 s for it)
   for (let k = 0; k < 100 && !acweb.ladderFeed; k++) await new Promise(function (r) { setTimeout(r, 100); });
@@ -72,6 +74,57 @@
     const g0 = feed(40, 12, 3), g1 = feed(4, 60);
     ck(mode + ': no interface windows here, the rule is the game\'s alone', g1.rung > g0.rung && realCover() === false, { from: g0, to: g1 });
     acweb.uiCovers = realCover;
+  }
+  // 6. a rung climbed to and left during its trial by a reading far too slow is not tried again in this page load;
+  //    under the phone preset it is kept in the store for a week (acweb.ladderStore: a made-up store here; made-up
+  //    readings never reach the real one)
+  {
+    const HOUR = 3600e3, phone = acweb.preset === 'phone', realStore = acweb.ladderStore;
+    const fake = { v: null, get: function () { return this.v; }, set: function (v) { this.v = v; } };
+    acweb.ladderStore = fake;
+    acweb.ladderRecall();                            // (a new page load with nothing stored: no rung barred)
+    const climbOne = function () {                   // fast readings until the page climbs one rung; the rung, or -1
+      now += 2 * HOUR;                               // (past every retry time)
+      const r0 = acweb.rung;
+      for (let k = 0; k < 40 && acweb.rung === r0; k++) feed(1, 12, 3);
+      return acweb.rung === r0 - 1 ? acweb.rung : -1;
+    };
+    // after its trial (three readings), a far too slow reading takes the rung away but does not bar it
+    const m = climbOne();
+    feed(4, 12, 3); feed(1, 150, 5);
+    ck(mode + ', far too slow after the trial: down, the rung is not barred', m >= 0 && acweb.rung > m && acweb.ladderBarred[m] === false, { rung: m, now: acweb.rung, barred: acweb.ladderBarred.slice() });
+    // in its trial: barred
+    const k = climbOne();
+    feed(1, 12, 3); const h0 = feed(1, 150, 5);
+    ck(mode + ', far too slow in the trial: down, and the rung is barred', k >= 0 && h0.rung > k && acweb.ladderBarred[k] === true, { rung: k, to: h0, barred: acweb.ladderBarred.slice() });
+    now += 2 * HOUR;
+    const h1 = feed(80, 12, 3);
+    ck(mode + ': a barred rung is not tried again, the one under it is', h1.rung === k + 1, { barred: k, to: h1 });
+    let rec = null;
+    try { rec = JSON.parse(fake.v); } catch (e) { rec = null; }
+    if (!phone) ck(mode + ', not a phone: nothing is stored', fake.v === null, { stored: fake.v });
+    else {
+      ck(mode + ', phone: the barred rung is stored', !!rec && rec.v === 1 && typeof rec.bars[k] === 'number' && Object.keys(rec.bars).length === 1, { stored: fake.v });
+      const recall = function (change) { const j = JSON.parse(JSON.stringify(rec)); change(j); fake.v = typeof j.raw === 'string' ? j.raw : JSON.stringify(j); return acweb.ladderRecall().slice(); };
+      const day = 86400e3;
+      const r1 = recall(function () {});
+      ck('phone, the next visit: the stored rung is barred from the start', r1[k] === true && r1.filter(Boolean).length === 1, { barred: r1 });
+      now += 2 * HOUR;
+      const h2 = feed(40, 12, 3);
+      ck('phone, the next visit: and not tried', h2.rung === k + 1, { to: h2 });
+      const r2 = recall(function (j) { j.bars[k] -= 8 * day; });
+      ck('phone: a stored rung older than a week is forgotten', r2.every(function (x) { return !x; }), { barred: r2 });
+      const r3 = recall(function (j) { j.bars[k] -= 6 * day; });
+      ck('phone: six days old, still barred', r3[k] === true, { barred: r3 });
+      const r4 = recall(function (j) { j.v = 2; }), r5 = recall(function (j) { j.sig += 'x'; }), r6 = recall(function (j) { j.raw = '{not json'; }),
+            r7 = recall(function (j) { j.bars[k] += 2 * day; }), r8 = recall(function (j) { j.bars = { 99: Date.now(), x: 1 }; });
+      ck('phone: another version, another ladder, a broken or impossible record bar nothing', [r4, r5, r6, r7, r8].every(function (r) { return r.every(function (x) { return !x; }); }), { v: r4, sig: r5, broken: r6, future: r7, rungs: r8 });
+    }
+    acweb.ladderStore = realStore;
+    let real = 'no storage';
+    try { real = localStorage.getItem('acweb.ladder'); } catch (e) { /* no storage */ }
+    ck(mode + ': made-up readings left the real store alone', real === null || real === 'no storage', { real: real });
+    acweb.ladderRecall();
   }
   return JSON.stringify({ mode: mode, ok: checks.every(function (x) { return x[1]; }), checks: checks,
                           steps: acweb.autoQuality.map(function (q) { return q.step.slice(0, 40) + ' [' + (q.why || '') + '] ' + Math.round(q.scale * 100) + '%'; }) });

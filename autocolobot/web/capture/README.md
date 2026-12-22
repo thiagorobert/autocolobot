@@ -66,7 +66,7 @@ the touch camera (double-tap, one finger, two fingers dragged, pinch, a tap on a
 the page's thread is slowed 20x (DevTools), with the resolution kept, and back up after; the duel to its result with
 the camera in use. 27 checks; exit 1 if one fails. The ladder's rule for a slow page with made-up readings, on any of
 the three pages: `capture.mjs --site <site> --out <dir> --no-shots --query auto=1 --eval capture/ladder-rule.js` (prints `ok` and
-the checks). `--no-ladder`, `--no-end` skip those parts.
+the checks). With `--query "auto=1&quality=phone"` it also checks what a phone stores about a rung that proved too heavy. `--no-ladder`, `--no-end` skip those parts.
 `--sweep poses.json` instead flies the free (or follow) camera through a list of poses with the game frozen at each
 pose's time and saves one picture per pose (to look for holes, seams and pops where the director never goes);
 the pose goes through `accam.js`, so the camera's limits apply. `sweep.json` has where the camera really was and a
