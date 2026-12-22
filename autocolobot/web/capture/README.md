@@ -103,6 +103,11 @@ flyers meet at ~122 game-s and both fall by 128, the ground units meet at 218-22
 (referee `t=249.3`). Run it with `--start 118 --fight 122 --slow 0.08 --expect-winner 1 --expect-seconds 254.4
 --state-at 200` (the flyers' duel), or `--start 215 --fight 219.5` without `--state-at` (the ground fight: the game
 ends 35 s later, so the play-to-the-end part starts after any useful `--state-at`).
+Since round 7 add `--expect-referee 249.3`: the end check then asks for the referee's own time exactly (the same in
+every run of a game) and for the page's clock within 0.5 s of `--expect-seconds` (it is read at the frame that shows
+the result: 254.43 and 254.463 seen; without `--expect-referee` the old window of 0.06 s applies). Also since round 7
+the view is waited for to stand still before the take-over is compared, and the game is frozen for the two clicks
+on a unit, which must be one the page's picker gives for its place: 109 checks in Chrome, 103 in Firefox.
 `--no-reload` skips the reload; `--query stay=0` checks the old quit at the result. `--state-at T` writes every object's position and
 shield at game time T to `state.json`; the `--plain` run (no camera, no input) must give the same file (`cmp`).
 Out: numbered PNGs (before/after views), `camtest.json` (each check with its numbers), `console.log`; exit 1 if a

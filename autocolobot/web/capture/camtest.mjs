@@ -5,7 +5,7 @@
 //
 //   node camtest.mjs --site <built duel dir> --out <dir> [--browser chrome|firefox] [--playwright <dir with
 //        node_modules/playwright-core>] [--browsers <PLAYWRIGHT_BROWSERS_PATH>] [--seed 1001] [--res 1280x720]
-//        [--start 94] [--fight 98.5] [--slow 0.25] [--expect-winner 1] [--expect-seconds 280.4] [--no-end] [--chrome <binary>] [--angle gl-egl]
+//        [--start 94] [--fight 98.5] [--slow 0.25] [--expect-winner 1] [--expect-seconds 280.4] [--expect-referee 249.3] [--no-end] [--chrome <binary>] [--angle gl-egl]
 //        [--state-at 250] [--plain] [--no-storage] [--no-reload]
 //
 // --state-at T: freeze at game time T (in the play-to-the-end part) and write every object's position and shield to
@@ -247,8 +247,24 @@ await drv.key('down', 'KeyW'); await sleep(300); await drv.key('up', 'KeyW');
 check('auto: W does not take the camera', (await cam()).mode === 'auto' && (await cam()).frames === 0, { mode: c.mode });
 
 // 2. Tab: the free camera starts exactly on the director's view. Frozen for the comparison (the director's view moves).
-await ev('Module._acweb_freeze(1), 1'); await frames(3);
-const before = await engineCam();
+// (round 7) The director's view can still be moving for a few frames after the freeze (seen in Firefox: the first
+// two readings differed). Read 3 frames after it, "before" was at times 2-3 cm and 0.1 degrees from where the camera
+// stood when Tab came, and this check failed in some runs on the ground fight (one run in three on int6). So: wait
+// until the view stands still (two readings 3 frames apart within 1 mm), then compare with the tolerances as before.
+const stillView = async () => {
+  await ev('Module._acweb_freeze(1), 1'); await frames(3);
+  let v = await engineCam(), n = 0;
+  for (; n < 60; n++) {
+    await frames(3);
+    const again = await engineCam();
+    const moved = len(sub(again.slice(0, 3), v.slice(0, 3))) + len(sub(again.slice(3), v.slice(3)));
+    v = again;
+    if (moved < 0.001) break;
+  }
+  return [v, n];
+};
+const [before, stillAfter] = await stillView();
+check('the director\'s view stands still once frozen (before the take-over)', stillAfter < 60, { readings: stillAfter + 1 });
 const fileBefore = await shot('takeover-before');
 await tap('Tab');
 await frames(3);
@@ -260,7 +276,7 @@ check('Tab takes the camera', c.mode === 'free', { mode: c.mode, chip: await ev(
 const dirB = unit(sub(before.slice(3), before.slice(0, 3))), dirA = unit(sub(after.slice(3), after.slice(0, 3)));
 const turned = Math.acos(Math.min(1, dot(dirA, dirB))) * 180 / Math.PI;
 check('no jump at the take-over (engine view before vs after: eye in metres, direction in degrees)', len(sub(before.slice(0, 3), after.slice(0, 3))) < 0.01 && turned < 0.05,
-      { eyeMoved: len(sub(before.slice(0, 3), after.slice(0, 3))), turnedDeg: turned, startView: c.start, before, after, files: [fileBefore, fileAfter] });
+      { eyeMoved: len(sub(before.slice(0, 3), after.slice(0, 3))), turnedDeg: turned, stillAfterReadings: stillAfter + 1, startView: c.start, before, after, files: [fileBefore, fileAfter] });
 check('the controls show at the take-over', await ev('document.getElementById("camHelp").classList.contains("shown")'), { text: (await ev('document.getElementById("camHelp").textContent')).slice(0, 80) });
 await ev('Module._acweb_freeze(0), 1');
 
@@ -294,12 +310,22 @@ await shot('focus-fight');
 
 // 3c. follow a unit: a click on it, the orbit, the zoom, N / B, Esc (the camera is on the fight: units in view)
 {
+  // (round 7) The game is frozen for the click: a flyer crosses the screen between the reading of its place and the
+  // click (three round trips to the browser; Firefox's take longer), and the click then met the builder behind it
+  // (Firefox with the flyer duel's arguments failed here on every run). And the unit is one whose place the
+  // page's own picker gives to it and to no other (pickAt: a click near two units goes to the nearer by its own
+  // measure, not by pixels).
+  await ev('Module._acweb_freeze(1), 1'); await frames(3);
   const list = JSON.parse(await ev('JSON.stringify(acweb.camApi.units())'));
-  const onScreen = list.filter((u) => u[11] && u[8] > 0 && u[6] > 0.08 && u[6] < 0.92 && u[7] > 0.12 && u[7] < 0.88);
+  let onScreen = list.filter((u) => u[11] && u[8] > 0 && u[6] > 0.08 && u[6] < 0.92 && u[7] > 0.12 && u[7] < 0.88);
   const px = (u) => [rect.x + u[6] * rect.width, rect.y + u[7] * rect.height];
   // the most isolated one on the screen, so the click can only mean it
   const alone = (u) => Math.min(...list.filter((o) => o !== u && o[8] > 0).map((o) => len(sub(px(o), px(u)))), 1e9);
   onScreen.sort((x, y) => alone(y) - alone(x));
+  const picks = JSON.parse(await ev('JSON.stringify(' + JSON.stringify(onScreen.map(px)) + '.map(function (p) { var u = acweb.camApi.pickAt(p[0], p[1]); return u ? u[0] : null; }))'));
+  const own = onScreen.filter((u, i) => picks[i] === u[0]);
+  check('a bot on the screen is the one the picker gives for its place', own.length > 0, { onScreen: onScreen.map((u, i) => [u[0], u[10], picks[i]]) });
+  if (own.length) onScreen = own;
   const u0 = onScreen[0];
   check('units are listed with their place on the screen', list.length >= 4 && !!u0 && list.every((u) => typeof u[10] === 'string' && (u[2] === 1 || u[2] === 2)),
         { units: list.length, bots: list.filter((u) => u[11]).length, onScreen: onScreen.length, names: [...new Set(list.map((u) => u[10]))] });
@@ -312,6 +338,7 @@ await shot('focus-fight');
     c = await cam();
     check('a click on a unit follows it', c.mode === 'follow' && c.follow && c.follow.id === u0[0], { clicked: u0.slice(0, 3).concat([u0[10]]), at: [ux, uy], follow: c.follow, chip: await chipText(), button: await ev('document.getElementById("cam").textContent') });
     check('the follow camera starts from the view it had (no cut)', len(sub(first.slice(0, 3), beforeF.slice(0, 3))) < 0.6, { eyeMovedIn2Frames: len(sub(first.slice(0, 3), beforeF.slice(0, 3))) });
+    await ev('Module._acweb_freeze(0), 1');
     await sleep(1300);
     const track = async () => { const e = await engineCam(), un = await unitNow(c.follow.id), o = await orbit(); const t = [un[0], un[1] + 0.6, un[2]];
       return { off: len(sub(e.slice(3), t)), dist: len(sub(e.slice(0, 3), t)), eye: e.slice(0, 3), unit: un.slice(0, 3), orbit: o }; };
@@ -422,6 +449,9 @@ await shot('focus-fight');
     check('a followed unit that is gone: back to the free camera', c.mode === 'free' && !c.follow, { mode: c.mode });
     // from the automatic camera: a click on a unit takes the camera and follows
     await tap('Tab'); await sleep(1500);
+    // (round 7) frozen and still for this click too: the director's view moves on between the picker's answer and
+    // the click (Firefox: the click followed the other team's grabber)
+    await stillView();
     const vis = (u) => u[8] > 0 && u[6] > 0.08 && u[6] < 0.92 && u[7] > 0.12 && u[7] < 0.88;
     let l2 = JSON.parse(await ev('JSON.stringify(acweb.camApi.units())')).filter(vis);
     if (l2.some((u) => u[11])) l2 = l2.filter((u) => u[11]);            // a bot if the director shows one, else a building
@@ -432,11 +462,12 @@ await shot('focus-fight');
       await sleep(300);
       c = await cam();
       check('automatic camera: a click on a unit follows it', c.mode === 'follow' && c.follow && want && c.follow.id === want[0], { follow: c.follow, picked: want && want.slice(0, 3) });
+      await ev('Module._acweb_freeze(0), 1');
       await drv.mouse('move', rect.x + 30, rect.y + rect.height - 30); await drv.mouse('down', rect.x + 30, rect.y + rect.height - 30); await sleep(40); await drv.mouse('up', rect.x + 30, rect.y + rect.height - 30);
       await sleep(900);
       await tap('Tab'); await sleep(300);
       check('Tab from following gives the camera back', (await cam()).mode === 'auto' && !(await cam()).follow, { button: await ev('document.getElementById("cam").textContent') });
-    } else check('automatic camera: a click on a unit follows it', false, { reason: 'no unit in the director\'s view' });
+    } else { await ev('Module._acweb_freeze(0), 1'); check('automatic camera: a click on a unit follows it', false, { reason: 'no unit in the director\'s view' }); }
     if ((await cam()).mode !== 'auto') await tap('Tab');
     await tap('Tab'); await sleep(300);                                   // free again for what follows
     if (await ev('document.pointerLockElement != null')) { await ev('document.exitPointerLock(), 1'); await sleep(200); }
@@ -718,9 +749,16 @@ if (!args['no-end']) {
   await sleep(800);
   end = JSON.parse(await ev('JSON.stringify({ result: acweb.result, gameSeconds: acweb.gameSeconds, duel: acweb.duel, state: acweb.state, stayed: !!acweb.stayed, mode: (acweb.cam || {}).mode, frames: (acweb.cam || {}).frames, follows: (acweb.cam || {}).follows })'));
   end.referee = (/CBRESULT.*/.exec(fs.readFileSync(path.join(out, 'console.log'), 'utf8')) || [''])[0];
+  // (round 7) The page's clock at the result is read at the frame that shows it, so it differs by a frame's steps
+  // from run to run (254.43 and 254.463 seen for one game; the old window of 0.06 s round 254.4 failed at times).
+  // The referee's own time is the same in every run of a game: --expect-referee <t> asks for exactly that line
+  // (t=<t> in CBRESULT), and the page's clock then only has to be within 0.5 s.
   const wantW = Number(args['expect-winner'] || 1), wantT = Number(args['expect-seconds'] || 280.4);
-  check('the duel ends as without the camera (seed ' + seed + ': team ' + wantW + ' by KO at ~' + wantT + ' game-s)',
-        end.duel && end.duel.winner === wantW && Math.abs(end.gameSeconds - wantT) < 0.06 && (plain || (end.frames > 500 && end.follows > 5)), end);
+  const wantRef = args['expect-referee'], refT = (/CBRESULT .*? t=([\d.]+)/.exec(end.referee) || [])[1];
+  end.refereeT = refT;
+  check('the duel ends as without the camera (seed ' + seed + ': team ' + wantW + ' by KO at ~' + wantT + ' game-s' + (wantRef ? ', referee t=' + wantRef : '') + ')',
+        end.duel && end.duel.winner === wantW && (wantRef ? refT === String(wantRef) && Math.abs(end.gameSeconds - wantT) < 0.5 : Math.abs(end.gameSeconds - wantT) < 0.06)
+        && (plain || (end.frames > 500 && end.follows > 5)), end);
   const over = JSON.parse(await ev('(function () { var r = document.getElementById("result"), b = document.getElementById("replay"); var q = b && b.getBoundingClientRect();' +
     'return JSON.stringify({ shown: r.classList.contains("shown"), text: r.textContent.slice(0, 60), replayOnTop: !!b && document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2) === b }); })()'));
   check('the result overlay shows and its buttons are clickable', over.shown && over.replayOnTop, over);
