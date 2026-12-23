@@ -735,10 +735,10 @@ viewer is the page's own files, once.
   Today: 1,320 games played (44 games × 12 seeds, then 36 more seeds of the 22 that had gone both ways:
   about 2 h at 3 jobs on a busy host), 1,303 with a usable result (9 draws, 8 over 540 game-s), 848 different ones. The
   table is 564 matches of 457 different games over 18 games (11 pairings of teams and map), 25.1 h; Blue wins 282, Red
-  282; 282 on each map, 51 with an evolved team; no game's weaker side under 40 % (Blitz as Blue against Hawk on the
-  long map, and Skyrush as Blue against Hawk there: 40 %), the others 48 to 54 %; the same two teams never twice in a
-  row, the same map never; one team in two matches running 86 times of 564 (77 of them Blitz, which is in 4 of the 6
-  long-map games either side can win); 107 games are shown twice, never less than 7.4 h apart; at most three wins of
+  282; 282 on each map, 51 with an evolved team; no game's weaker side under 40 % (four games are at 40 : 60, all on the
+  long map: Blitz against Hawk and Hawk against Skyrush, each both ways round; the other 14 are 48 to 54 %); the same
+  two teams never twice in a row, the same map never; one team in two matches running 86 times of 564 (77 of them
+  Blitz, which is in 5 of the 7 long-map games either side can win); 107 games are shown twice, never less than 7.4 h apart; at most three wins of
   one colour in a row. A match lasts 38 to 270 s (mean 110), a slot 160 s.
   `schedule.json` (version 2) is `games` (each once: variant, seed, both teams' names and one line on how they play,
   `end`, the winner, the referee's whole `CBRESULT` line), `order` (the cycle: indices into `games`) and `stats` (what
