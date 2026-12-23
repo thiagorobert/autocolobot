@@ -256,6 +256,26 @@
   #opts { position: absolute; inset: 0; z-index: 14; display: none; align-items: center; justify-content: center; background: #000a;
           color: #eee; font: 16px/1.2 sans-serif; -webkit-user-select: none; user-select: none; }
   #opts.shown { display: flex; }
+  /* play: the community levels (the game's "Custom levels" button; see "lv" in the script) */
+  #lv { position: absolute; inset: 0; z-index: 14; display: none; align-items: center; justify-content: center; background: #000a;
+        color: #eee; font: 16px/1.25 sans-serif; -webkit-user-select: none; user-select: none; }
+  #lv.shown { display: flex; }
+  #lvBox { box-sizing: border-box; width: min(640px, 96%); max-height: 98%; display: flex; flex-direction: column; gap: 8px; padding: 8px 14px 10px;
+           border-radius: 12px; background: #1b2530f5; border: 1px solid #fff4; }
+  #lvBox h2 { margin: 0; font-size: 17px; font-weight: 600; text-align: center; }
+  #lvBox small { color: #9ab; font-size: 12px; }
+  #lvList { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
+  #lvList .row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid #fff2; }
+  #lvList .row > div { flex: 1; min-width: 0; }
+  #lvList .row b { font-weight: 600; }
+  #lvList .row a { color: #9cf; }
+  #lvBox button { box-sizing: border-box; height: 44px; min-width: 96px; padding: 0 14px; font: 16px/1 sans-serif; color: #fff;
+           background: #3a4654; border: 1px solid #fff5; border-radius: 8px; touch-action: manipulation; }
+  #lvBox button.go { background: #2a6c3c; }
+  #lvBox button.rm { min-width: 44px; padding: 0 10px; }
+  #lvBox button:disabled { opacity: 0.6; }
+  #lvFoot { display: flex; justify-content: space-between; gap: 10px; }
+  #lvFoot #lvDone { background: #2a5c8c; min-width: 130px; }
   #optsBox { box-sizing: border-box; width: min(540px, 96%); max-height: 98%; overflow-y: auto; padding: 8px 14px 10px; border-radius: 12px;
              background: #1b2530f5; border: 1px solid #fff4; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; }
   #optsBox h2 { grid-column: 1 / 3; margin: 0; font-size: 17px; font-weight: 600; text-align: center; }
@@ -362,6 +382,15 @@
       <label for="optLang">Language</label><div><select id="optLang"></select></div>
       <small id="optLangNote"></small>
       <div id="optsFoot"><button id="optAll">All options&hellip;</button><button id="optDone">Done</button></div>
+    </div>
+  </div>
+  <div id="lv">
+    <div id="lvBox" role="dialog" aria-label="Community levels">
+      <h2>Community levels</h2>
+      <small>Levels made by Colobot players. Each is downloaded when you ask for it and kept in this browser.</small>
+      <div id="lvList"></div>
+      <small id="lvNote"></small>
+      <div id="lvFoot"><button id="lvStock">Downloaded levels&hellip;</button><button id="lvDone">Close</button></div>
     </div>
   </div>
   <div id="kbdBar"></div>
@@ -1006,6 +1035,143 @@
     opts.addEventListener('click', function (e) { if (e.target === opts) closeOpts(); });
   })();
 
+  // ---- play: the community levels ("lv"). Levels and mods made by players (mods/catalog.md: the ones whose licence
+  // allows it) are not in the game's pack: the build makes one small pack of each (make_levels.py, BUILD.levels)
+  // and the page fetches one when the player asks for it. The game's "Custom levels" button asks the page first
+  // (Module.acwebLevels; CScreenMainMenu, EVENT_INTERFACE_USER) and this panel opens over the main menu: Get
+  // (the pack is fetched, with its progress, and its files written under /save/mods/<id>/: IndexedDB, as the saves,
+  // so the next visit has it, mounted by the engine at start-up as any mod directory), Play (acweb_levels: the
+  // engine mounts the directory if new and opens its stock list of custom levels on that chapter), and a small
+  // "x" that removes a downloaded pack. A desktop and a phone get the same panel. ?uilevels=0: the stock list alone.
+  (function () {
+    const packs = (mode === 'play' && BUILD.levels) || [];
+    if (!packs.length || params.get('uilevels') === '0') return;
+    const lv = document.getElementById('lv'), list = document.getElementById('lvList'), note = document.getElementById('lvNote');
+    const L = acweb.levels = { open: false, opened: 0, packs: packs, state: {}, mounted: null };   // mounted: set when first asked
+    const dirOf = (e) => '/save/mods/' + e.id, markOf = (e) => dirOf(e) + '/acweb-pack.json';
+    const engine = (path, md, open) => Module.ccall('acweb_levels', 'number', ['string', 'number', 'string'], [path, md, open]);
+    const mb = (n) => n < 1e5 ? Math.max(1, Math.round(n / 1e3)) + ' kB' : (n / 1e6).toFixed(1) + ' MB';
+    // 'have' = this build's pack is in /save/mods (its mark names the pack's file), 'old' = another build's, 'none'
+    function stateOf(e) {
+      if (L.state[e.id] === 'busy') return 'busy';
+      try { return JSON.parse(Module.FS.readFile(markOf(e), { encoding: 'utf8' })).file === e.file ? 'have' : 'old'; } catch (x) { return 'none'; }
+    }
+    // the packs the engine has mounted: those found at start-up (prepareSave), then the ones fetched since
+    const mounted = () => L.mounted || (L.mounted = Object.assign({}, acweb.levelsAtStart || {}));
+    function rmTree(path) {
+      const FS = Module.FS;
+      if (!FS.analyzePath(path).exists) return;
+      for (const n of FS.readdir(path)) {
+        if (n === '.' || n === '..') continue;
+        const p = path + '/' + n;
+        if (FS.isDir(FS.stat(p).mode)) rmTree(p); else FS.unlink(p);
+      }
+      FS.rmdir(path);
+    }
+    function render() {
+      list.textContent = '';
+      for (const e of packs) {
+        const st = stateOf(e), row = document.createElement('div'), txt = document.createElement('div');
+        row.className = 'row'; row.dataset.id = e.id; row.dataset.state = st;
+        const b = document.createElement('b'); b.textContent = e.title; txt.appendChild(b);
+        txt.appendChild(document.createTextNode(' ' + (e.levels > 1 ? '\u00b7 ' + e.levels + ' levels' : '')));
+        const sm = document.createElement('small');
+        sm.textContent = (e.about ? e.about + ' ' : '') + (e.author ? 'By ' + e.author + '. ' : '') + e.licence + '. ';
+        if (/^https:\/\//.test(e.source)) { const a = document.createElement('a'); a.href = e.source; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'source'; sm.appendChild(a); }
+        txt.appendChild(document.createElement('br')); txt.appendChild(sm);
+        const go = document.createElement('button');
+        go.id = 'lvGo-' + e.id;
+        go.className = st === 'have' ? 'go' : '';
+        go.textContent = st === 'have' ? 'Play' : st === 'busy' ? (L.progress || '\u2026') : (st === 'old' ? 'Update (' : 'Get (') + mb(e.bytes) + ')';
+        go.disabled = st === 'busy';
+        go.addEventListener('click', function () { if (stateOf(e) === 'have') play(e); else get(e); });
+        row.appendChild(txt); row.appendChild(go);
+        if (st === 'have' || st === 'old') {
+          const rm = document.createElement('button'); rm.id = 'lvRm-' + e.id; rm.className = 'rm'; rm.textContent = '\u2715'; rm.title = 'Remove this download';
+          rm.addEventListener('click', function () { remove(e); });
+          row.appendChild(rm);
+        }
+        list.appendChild(row);
+      }
+    }
+    // Fetch a pack (progress by its known size), gunzip it (the browser's DecompressionStream), write its files.
+    async function get(e) {
+      if (L.state[e.id] === 'busy') return;
+      L.state[e.id] = 'busy'; L.progress = '0 %'; note.textContent = ''; render();
+      try {
+        if (typeof DecompressionStream === 'undefined') throw new Error('this browser is too old to unpack it');
+        const r = await fetch(e.file);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const reader = r.body.getReader(), chunks = [];
+        for (let got = 0;;) {
+          const c = await reader.read();
+          if (c.done) break;
+          chunks.push(c.value); got += c.value.length;
+          L.progress = Math.min(99, Math.round(100 * got / e.bytes)) + ' %';
+          const btn = list.querySelector('.row[data-id="' + e.id + '"] button'); if (btn) btn.textContent = L.progress;
+        }
+        const raw = new Uint8Array(await new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+        const hl = new DataView(raw.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + hl)));
+        const FS = Module.FS, dir = dirOf(e);
+        if (mounted()[e.id]) { engine(dir, 2, ''); mounted()[e.id] = false; }
+        rmTree(dir);
+        let at = 4 + hl;
+        for (const f of head.files) {
+          if (!/^[\w .()\-]+(\/[\w .()\-]+)*$/.test(f[0]) || /(^|\/)\.\.?(\/|$)/.test(f[0])) throw new Error('bad file name in the pack');
+          const p = dir + '/' + f[0];
+          FS.mkdirTree(p.slice(0, p.lastIndexOf('/')));
+          FS.writeFile(p, raw.subarray(at, at + f[1]));
+          at += f[1];
+        }
+        if (at !== raw.length) throw new Error('the pack is damaged');
+        FS.writeFile(markOf(e), JSON.stringify({ id: e.id, file: e.file, title: e.title, licence: e.licence, source: e.source }));
+        L.state[e.id] = '';
+        mount(e);
+      } catch (x) {
+        L.state[e.id] = '';
+        note.textContent = 'Could not get \u201c' + e.title + '\u201d: ' + x.message;
+      }
+      render();
+    }
+    // A pack from an earlier visit was mounted by the engine at start-up; one fetched now is mounted here.
+    function mount(e) {
+      if (mounted()[e.id]) return true;
+      mounted()[e.id] = engine(dirOf(e), 1, '') >= 0;
+      return mounted()[e.id];
+    }
+    function play(e) {
+      if (!mount(e)) { note.textContent = 'Could not open \u201c' + e.title + '\u201d.'; return; }
+      close();
+      engine('', 0, e.chapters[0]);
+    }
+    function remove(e) {
+      engine(dirOf(e), 2, ''); mounted()[e.id] = false;
+      try { rmTree(dirOf(e)); } catch (x) { note.textContent = 'Could not remove it: ' + x.message; }
+      engine('', 0, '');
+      render();
+    }
+    function close() { L.open = false; lv.classList.remove('shown'); canvas.focus(); }
+    // asked by the engine inside its frame: true = the page shows this panel, and the stock list stays shut
+    acweb.openLevels = function () {
+      if (L.open || acweb.state !== 'running' || !Module._acweb_levels) return L.open;
+      L.open = true; L.opened++; note.textContent = '';
+      render();
+      lv.classList.add('shown');
+      return true;
+    };
+    document.getElementById('lvStock').addEventListener('click', function () { close(); engine('', 0, '*'); });
+    document.getElementById('lvDone').addEventListener('click', close);
+    lv.addEventListener('click', function (ev) { if (ev.target === lv) close(); });
+    // keys stay in the panel while it is open (the game underneath would take Escape as "quit"); Escape closes it
+    for (const t of ['keydown', 'keyup', 'keypress']) {
+      window.addEventListener(t, function (ev) {
+        if (!L.open) return;
+        ev.stopPropagation();
+        if (ev.key === 'Escape') { ev.preventDefault(); if (t === 'keydown') close(); }
+      }, true);
+    }
+  })();
+
   // The quality ladder, best first. A rung is a full set of settings: scale (render scale per axis), msaa (samples),
   // shadows + shadowres (the shadow map), ao / dof (look 2's ambient occlusion and depth of field), post (2 = FXAA +
   // bloom + grade, 1 = grade, 0 = none), look (2 or 1), fxlights (shots light the scene), particles (the share drawn),
@@ -1299,6 +1465,9 @@
     // the engine asks when the game's Options button is pressed (CScreenSetup::AcPageOptions): true = the page shows
     // its short options (the touch layer; a desktop has no acweb.openOptions and gets the stock screens)
     acwebOptions: function () { return !!(acweb.openOptions && acweb.openOptions()); },
+    // the engine asks when the game's "Custom levels" button is pressed: true = the page shows its list of community
+    // levels (the "lv" panel; none in this build, or ?uilevels=0: the stock list)
+    acwebLevels: function () { return !!(acweb.openLevels && acweb.openLevels()); },
     canvas: canvas,
     // The engine's command line (CApplication::ParseArguments). /data is the preloaded pack
     // (colobot-data.js); /save starts empty and is writable (in memory).
@@ -1412,6 +1581,17 @@
             const p = '/save/' + rel;
             m.FS.mkdirTree(p.slice(0, p.lastIndexOf('/')));
             m.FS.writeFile(p, Uint8Array.from(text, (c) => c.charCodeAt(0)));   // latin-1: one char per byte
+          }
+        }
+        // play: the community levels fetched on an earlier visit (the "lv" panel: /save/mods/<id>, kept in IndexedDB)
+        // are mounted by the engine at start-up, each as a mod (--mod; the engine's own search of <save>/mods is
+        // made before --savedir is read and looks elsewhere). Pushed onto the array the runtime already holds.
+        acweb.levelsAtStart = {};
+        if (mode === 'play' && m.FS.analyzePath('/save/mods').exists) {
+          for (const n of m.FS.readdir('/save/mods')) {
+            if (n[0] === '.' || !m.FS.analyzePath('/save/mods/' + n + '/acweb-pack.json').exists) continue;
+            m.arguments.push('--mod', '/save/mods/' + n);
+            acweb.levelsAtStart[n] = true;
           }
         }
       }

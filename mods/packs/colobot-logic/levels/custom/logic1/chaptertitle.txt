@@ -1,0 +1,3 @@
+Title.E text="First steps" resume="First steps"
+Title.B text="Primeiros passos" resume="Primeiros passos"
+

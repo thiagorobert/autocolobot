@@ -1,0 +1,11 @@
+\b;Objective
+
+Move the robot to the target by collecting the blue crosses along the way.
+
+\t;Instructions
+
+To collect the blue crosses, just make the robot go over them.
+
+The following functions will be used in this mission:
+   \c;\l;move\u cbot\move;\n; - moves forward or backward;
+   \c;\l;turn\u cbot\turn;\n; - rotates according to the given angle.

@@ -1,0 +1,16 @@
+\b;Objective
+
+Collect the blue crosses.
+
+\t;Instructions
+
+Capture the information \type;qtd\norm; (type \type;int\norm;) from the exchange post.
+
+Collect only the amount of blue crosses reported in the value of \type;qtd\norm;.
+
+The following functions will be used in this mission:
+   \c;\l;goto\u cbot\goto;\n; - moves to the informed position;
+   \c;\l;receive\u cbot\receive;\n; - requests information from a post;
+   \c;\l;radar\u cbot\radar;\n; - captures information from a nearby object.
+
+

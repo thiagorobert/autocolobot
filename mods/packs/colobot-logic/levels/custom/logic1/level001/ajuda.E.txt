@@ -1,0 +1,16 @@
+\b;Objective
+
+Move the robot to the target using the keyboard.
+
+\t;Instructions
+
+Use the following keys to move the robot:
+
+\key up; - front;
+\key left; - left;
+\key right; - right;
+\key down; - back.
+
+You should take the robot to the platform on the other side.
+
+Keep in mind that the bombs explode if you touch them.

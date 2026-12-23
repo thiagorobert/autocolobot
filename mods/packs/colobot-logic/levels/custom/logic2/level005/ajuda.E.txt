@@ -1,0 +1,23 @@
+\b;Objective
+
+Move the robot according to the values obtained.
+
+\t;Instructions
+
+Capture 2 values (type \type;int\norm;) from the exchange post: \type;m\norm; and \type;d\norm;.
+
+First you must rotate the robot in the direction indicated by \type;d\norm;, where:
+   North if \type;d\norm; is equal to 1;
+   East if \type;d\norm; is equal to 2;
+   South if \type;d\norm; is equal to 3;
+   West if \type;d\norm; is equal to 4;
+
+After rotating the robot, you should move it \type;m\norm; meters.
+
+When your program is finished, click \token;7 times\norm; in the button to run the program  (click only when the previous run ends).
+
+The following functions will be used in this mission:
+   \c;\l;move\u cbot\move;\n; - moves forward or backward;
+   \c;\l;turn\u cbot\turn;\n; - rotates according to the given angle;
+   \c;\l;receive\u cbot\receive;\n; - requests information from a post.
+

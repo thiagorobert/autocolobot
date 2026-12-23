@@ -1,0 +1,18 @@
+\b;Objective
+
+Move the robot according to the values obtained.
+
+\t;Instructions
+
+Capture 3 values (type \type;int\norm;) from the exchange post: \type;v1\norm;, \type;v2\norm; and \type;v3\norm;.
+
+Perform in sequence:
+1) If the value of \type;v1\norm; is positive, move 6 meters toward the north; if negative, 12 meters north;
+2) If the value of \type;v2\norm; for pair move 4 meters towards the west; if it is odd, 7 meters towards the east;
+3) If the value of \type;v3\norm; is a multiple of 3, move 2 meters north; if it is not a multiple of 3, 5 meters towards the south.
+
+The following functions will be used in this mission:
+   \c;\l;move\u cbot\move;\n; - moves forward or backward;
+   \c;\l;turn\u cbot\turn;\n; - rotates according to the given angle;
+   \c;\l;receive\u cbot\receive;\n; - requests information from a post.
+

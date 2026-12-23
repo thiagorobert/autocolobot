@@ -90,6 +90,15 @@ def main():
                 vfiles[v] = hashed_copy(os.path.join(vdir, v + '.json'), a.out, 'variants')
         variants = {'default': index['default'], 'variants': index['variants'], 'files': vfiles}
 
+    # The community levels (make_levels.py; play only): one pack each, fetched when the player asks for it, so none
+    # is in the first-visit size below.
+    levels = None
+    ldir = os.path.join(a.pack, 'levels')
+    if a.mode == 'play' and os.path.isfile(os.path.join(ldir, 'index.json')):
+        levels = json.load(open(os.path.join(ldir, 'index.json')))['packs']
+        for e in levels:
+            e['file'] = hashed_copy(os.path.join(ldir, e['file']), a.out, 'levels')
+
     # Sound: the mixer script, the pack (one file of Ogg Vorbis sounds, its index in the manifest) and the music.
     # The page fetches the pack once the level runs and the music when the sound is switched on, so neither is
     # in the first-visit size below.
@@ -113,6 +122,7 @@ def main():
         'sizes': sizes,
         'variants': variants,
         'sound': sound,
+        'levels': levels,
         'wireMB': round(sum(wire) / 1e6, 1) if wire else None,
     }
     page = open(a.page, encoding='utf-8').read()

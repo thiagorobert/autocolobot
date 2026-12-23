@@ -274,6 +274,11 @@ build_play_data() {
   echo "   staged: $(find "$data" -type f | wc -l) files, $(du -sh "$data" | cut -f1)"
   mkdir -p "$BUILD_DIR/pack-play"
   pack_data "$data" "$BUILD_DIR/pack-play"
+  # The community levels (mods/catalog.json, the entries with "bundle": true): one pack each next to the game's,
+  # fetched by the page when the player asks for it (make_levels.py). Not in the game's pack: the first download
+  # stays as it is.
+  rm -rf "$BUILD_DIR/pack-play/levels"
+  python3 -I "$HERE/make_levels.py" --catalog "$ROOT/mods/catalog.json" --repo "$ROOT" --out "$BUILD_DIR/pack-play/levels"
 }
 
 # build_site battle|play: the page, the engine and the pack (+ the variants) under content-hashed names
@@ -287,7 +292,7 @@ build_site() {
   esac
   echo "== $mode site: $s"
   commit=$(git -C "$ROOT" rev-parse HEAD)
-  if ! git -C "$ROOT" diff --quiet HEAD -- autocolobot/colobot autocolobot/web volcano-arena codebattle; then
+  if ! git -C "$ROOT" diff --quiet HEAD -- autocolobot/colobot autocolobot/web volcano-arena codebattle mods; then
     echo "   WARNING: uncommitted changes: the page's source link (commit $commit) won't match this build" >&2
     dirty=(--dirty)
   fi

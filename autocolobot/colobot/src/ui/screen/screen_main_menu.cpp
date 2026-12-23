@@ -40,6 +40,8 @@
 #include <emscripten.h>
 #endif
 
+extern "C" { bool g_acLevelsStock = false; }   // Autocolobot (web): see EVENT_INTERFACE_USER below; set by acweb_levels
+
 namespace Ui
 {
 
@@ -322,6 +324,13 @@ bool CScreenMainMenu::EventProcess(const Event &event)
             break;
 
         case EVENT_INTERFACE_USER:
+#ifdef __EMSCRIPTEN__
+            // Autocolobot (web): the page shows its list of community levels first (index.html: Module.acwebLevels;
+            // each is fetched when the player asks for it). acweb_levels with a chapter to open sets g_acLevelsStock:
+            // the stock list opens, once.
+            if (!g_acLevelsStock && EM_ASM_INT({ return (typeof Module !== 'undefined' && Module.acwebLevels && Module.acwebLevels()) ? 1 : 0; }) != 0) break;
+            g_acLevelsStock = false;
+#endif
             m_main->SetLevel(LevelCategory::CustomLevels, 0, 0);
             m_main->ChangePhase(PHASE_LEVEL_LIST);
             break;
