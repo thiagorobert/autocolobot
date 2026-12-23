@@ -5505,6 +5505,7 @@ CObject* CRobotMain::IOReadScene(std::string filename, std::string filecbot)
     FILE* file = CBot::fOpen((CResourceManager::GetSaveLocation() + "/" + filecbot).c_str(), "rb");
     if (file != nullptr)
     {
+        bool stacksRead = true;
         long version;
         CBot::fRead(&version, sizeof(long), 1, file);  // version of COLOBOT
         if (version == 1)
@@ -5519,15 +5520,23 @@ CObject* CRobotMain::IOReadScene(std::string filename, std::string filecbot)
                     if (IsObjectBeingTransported(obj)) continue;
                     if (obj->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(obj)->IsDying()) continue;
 
-                    if (!ReadFileStack(obj, file, objRank++)) break;
+                    if (!ReadFileStack(obj, file, objRank++))
+                    {
+                        // the file's position is unknown from here: the other stacks and the classes' static
+                        // variables are not read (the programs marked as running start from their first line)
+                        GetLogger()->Warn("Saved stacks: stopped at object %d, the rest is not restored\n", obj->GetID());
+                        stacksRead = false;
+                        break;
+                    }
                 }
             }
         }
-        CBot::CBotClass::RestoreStaticState(file);
+        if (stacksRead) CBot::CBotClass::RestoreStaticState(file);
         CBot::fClose(file);
     }
 
     m_ui->GetLoadingScreen()->SetProgress(1.0f, RT_LOADING_FINISHED);
+    AcSaveLoadTrace("read");
 
     return sel;
 }
