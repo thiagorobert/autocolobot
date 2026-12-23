@@ -267,6 +267,22 @@ The page:
     the one in force: **the web pack has English only** (no `po/`, one help tree), so the list is shown with
     "English" alone and a line saying so; `?optlang=all` lists the stock eight (the tests). `?uiopts=0`: the stock
     screens. A desktop is not asked (`acweb.openOptions` exists only in the touch layer).
+  - **Community levels** (`index.html`, "lv"; game page only). The main menu's **Custom levels** button asks the
+    page first (`Module.acwebLevels`; a desktop and a phone alike) and a panel opens over the menu: one row per
+    level set of `mods/catalog.json` with `"bundle": true` (title, author, licence, a link to its source), with
+    **Get (size)** (the pack is fetched with a percentage, gunzipped, written under `/save/mods/<id>/`: IndexedDB,
+    as the saves), then **Play** (`acweb_levels(path, 1, chapter)`: the engine mounts the directory, reads
+    `levels/custom` again and opens its own list of custom levels on that chapter) and a x that removes the
+    download. "Downloaded levels…" opens the stock screen as before. A pack kept from an earlier visit is mounted
+    at start-up (`--mod /save/mods/<id>`), so `?scene=custom<chapter><level>` and a saved game of a custom level
+    work after a reload. **The packs are not in the first download:** `make_levels.py` writes one
+    `play/levels/<id>.<hash>.bin` per set (gzip of a JSON header and the files; `.bmp` pictures stored as `.png`,
+    the web engine reads PNG only) and `site.json` lists them. Only sets whose licence allows passing them on are
+    packed; `mods/catalog.md` lists every set found and why the others are left out. `?uilevels=0`: the stock list
+    alone. Tests: `capture/scenarios/lv.mjs` (`LVPACK=<id>`; panel, Get, Play, reload, every level started with a
+    picture, remove; `LVWATCH=<s>` leaves each level alone that long) and `lvlocal.mjs` (`LVDIR=<mod directory>`:
+    a set that is not in the build is written into the test browser's storage and each level started; for "does it
+    load" of sets without a licence, nothing is served).
   - Not there: iOS is untried; the phone's clipboard; the stock options' checkboxes and sliders (17-19 CSS px high,
     behind "All options"); a layout for upright.
 - **Fullscreen:** the button puts the stage (canvas + overlays) in fullscreen; an "Exit fullscreen"

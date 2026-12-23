@@ -1,0 +1,17 @@
+\b;Objective
+
+Destroy the targets.
+
+\t;Instructions
+
+The target category is \const;TargetBot\norm;.
+
+Your robot has very little energy, so slow down the shooting time.
+
+The following functions will be used in this mission:
+   \c;\l;turn\u cbot\turn;\n; - rotates according to the given angle;
+   \c;\l;fire\u cbot\fire;\n; - shoot for the amount of time given;
+   \c;\l;radar\u cbot\radar;\n; - captures information from a nearby object;
+   \c;\l;direction\u cbot\direct;\n; - calculates the angle of rotation for the given position.
+
+

@@ -1,0 +1,7 @@
+gold-self-complete: self-completing missions (the bots play the first three missions by themselves), made to check
+that the basic game features work.
+Author: tomangelo2. Source: https://github.com/tomangelo2/gold-self-complete (commit dc6ad6a, 2022-02-05). Licence: GPL-3.0 (LICENSE).
+
+Changed for this repository on 2026-12-22 (mods/import_missions.py): the chapter, made to replace the game's first
+missions (levels/missions/chapter001), is here as a chapter of custom levels (levels/custom/selfcomplete). The
+levels are otherwise as published.

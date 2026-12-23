@@ -7436,6 +7436,41 @@ EMSCRIPTEN_KEEPALIVE double acweb_option(const char* name, double value, int set
     if (n == "language") return static_cast<double>(settings->GetLanguage());
     return 0.0;
 }
+// Community levels (index.html, "lv"): the page fetches a pack when the player asks for it, writes its files under
+// /save/mods/<id> (kept in IndexedDB; a mod directory there is mounted at start-up, CPathManager) and calls this.
+// mode 1: mount `path` now (a pack just written); 2: unmount it (a pack removed); 0: neither. Then the list of
+// levels/custom is read again. `open` not empty: the stock "custom levels" list opens on that chapter directory (the
+// main menu only). Returns the number of custom chapters, or -1 if the mount failed.
+extern bool g_acLevelsStock;
+EMSCRIPTEN_KEEPALIVE int acweb_levels(const char* path, int mode, const char* open)
+{
+    if (!CRobotMain::IsCreated()) return -1;
+    CRobotMain* main = CRobotMain::GetInstancePointer();
+    bool ok = true;
+    if (path != nullptr && path[0] != 0 && (mode == 1 || mode == 2))
+    {
+        // mounted already (a pack written again): unmount first, PhysFS would keep the old place in the search path
+        for (const std::string& loc : CResourceManager::GetLocations())
+        {
+            if (loc == path || loc == std::string(path) + "/") { CResourceManager::RemoveLocation(loc); break; }
+        }
+        if (mode == 1) ok = CResourceManager::AddLocation(path);
+    }
+    main->UpdateCustomLevelList();
+    const std::vector<std::string>& list = main->GetCustomLevelList();
+    if (ok && open != nullptr && open[0] != 0 && main->GetPhase() == PHASE_MAIN_MENU)
+    {
+        for (size_t i = 0; i < list.size(); i++)
+        {
+            if (list[i] != open) continue;
+            main->GetPlayerProfile()->SetSelectedChap(LevelCategory::CustomLevels, static_cast<int>(i) + 1);
+            break;
+        }
+        g_acLevelsStock = true;
+        CApplication::GetInstancePointer()->GetEventQueue()->AddEvent(Event(EVENT_INTERFACE_USER));
+    }
+    return ok ? static_cast<int>(list.size()) : -1;
+}
 // What a finger at (x, y) would touch, x and y in fractions of the canvas from its top left corner: 0 the world, 1 a
 // button or a window, 2 a text or list that scrolls, 3 an editable line, 4 an editable text, 5 a control that is
 // pressed at once and held (Ui::CControl::AcKindAt).

@@ -1,0 +1,3 @@
+Title.E text="Making decisions" resume="Making decisions"
+Title.B text="Tomando decisões" resume="Tomando decisões"
+

@@ -1,0 +1,7 @@
+colobot-logic: missions for teaching introductory programming logic (30 missions in 5 chapters).
+Author: badernageral. Source: https://github.com/badernageral/colobot-logic (commit 9aad3fd, 2019-11-26). Licence: GPL-3.0 (LICENSE).
+
+Changed for this repository on 2026-12-22 (mods/import_missions.py): the five chapters, made to replace the game's
+missions (missions/chapter001-005), are here as five chapters of custom levels (levels/custom/logic1-5); the .bmp
+pictures are stored as .png (lossless) and the levels' references renamed; the chapters' music (musica.ogg) and the
+levels' Audio lines are left out. The levels are otherwise as published.
