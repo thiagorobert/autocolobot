@@ -7,6 +7,7 @@
 // The game: while an interface window lies over the level (acweb.uiCovers) the rung is held, up and down.
 // A rung climbed to and left in its trial by a far too slow reading is barred for the page load; a phone stores it
 // for a week (run it once more with --query quality=phone for those checks).
+// A step up that does not hold its trial: tried again after ten minutes, an hour, six hours.
 (async function () {
   // (the ladder starts a moment after the level is shown: up to 10 s for it)
   for (let k = 0; k < 100 && !acweb.ladderFeed; k++) await new Promise(function (r) { setTimeout(r, 100); });
@@ -125,6 +126,30 @@
     try { real = localStorage.getItem('acweb.ladder'); } catch (e) { /* no storage */ }
     ck(mode + ': made-up readings left the real store alone', real === null || real === 'no storage', { real: real });
     acweb.ladderRecall();
+  }
+  // 7. a step up that does not hold its trial (slower than what let the page climb, not far too slow): the rung is
+  //    tried again after ten minutes, then after an hour, then after six (2026-12-23; ten minutes every time before)
+  {
+    const MIN = 60, HOUR = 3600;                     // (in readings: one a second)
+    const fails = function () { return acweb.autoQuality.filter(function (q) { return q.why === 'the step up did not hold'; }).length; };
+    feed(4, 60);                                     // room above: down a rung or more
+    now += 24 * HOUR * 1000;                         // past every retry time
+    const r0 = acweb.rung, n0 = fails();
+    for (let k = 0; k < 40 && acweb.rung === r0; k++) feed(1, 12, 3);
+    const m = acweb.rung;
+    const fail = function () { feed(1, 12, 3); return feed(1, 30, 3).rung; };   // (the reading after a step is not read)
+    // fast readings, one a second, until the page leaves the rung it fell back to: how many it took, and where to
+    const wait = function (most) { let n = 0; while (n < most && acweb.rung === r0) { feed(1, 12, 3); n++; } return { after: n, rung: acweb.rung }; };
+    const t1 = fail();
+    ck(mode + ', a step up that does not hold: taken back', m === r0 - 1 && t1 === r0 && fails() === n0 + 1, { from: r0, up: m, back: t1, fails: fails() - n0 });
+    const w1 = wait(2 * HOUR);
+    ck(mode + ': tried again after ten minutes, not before', w1.rung === m && w1.after >= 10 * MIN - 5 && w1.after <= 10 * MIN + 20, w1);
+    const t2 = fail(), w2 = wait(8 * HOUR);
+    ck(mode + ', the second time: after an hour, not before', t2 === r0 && w2.rung === m && w2.after >= HOUR - 5 && w2.after <= HOUR + 20, { back: t2, then: w2 });
+    const t3 = fail(), w3 = wait(8 * HOUR);
+    ck(mode + ', the third time: after six hours, not before', t3 === r0 && w3.rung === m && w3.after >= 6 * HOUR - 5 && w3.after <= 6 * HOUR + 20, { back: t3, then: w3 });
+    const t4 = fail(), w4 = wait(8 * HOUR);
+    ck(mode + ', from then on: six hours each time', t4 === r0 && w4.rung === m && w4.after >= 6 * HOUR - 5 && w4.after <= 6 * HOUR + 20 && fails() === n0 + 4, { back: t4, then: w4, fails: fails() - n0 });
   }
   return JSON.stringify({ mode: mode, ok: checks.every(function (x) { return x[1]; }), checks: checks,
                           steps: acweb.autoQuality.map(function (q) { return q.step.slice(0, 40) + ' [' + (q.why || '') + '] ' + Math.round(q.scale * 100) + '%'; }) });

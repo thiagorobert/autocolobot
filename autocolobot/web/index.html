@@ -23,7 +23,7 @@
                      play: the engine fits it to the level, see lk=fit; no depth of field)
     post=0|1|2       post-processing: 0 off (the low preset), 1 grade + vignette, 2 + FXAA and bloom (the default)
     lk=name:value,.. look knobs (graphics/engine/look.h): bloom, bloomthreshold, fxaa, contrast, saturation, vignette, splittone;
-                     look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke, fxdebris, fill, snow, bumpw, rockedge, grassfade, snowform, nmap, grassmap, grassedge, groundmap, horizon, waterz, shore, contact, scorch (0 = off);
+                     look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke, fxdebris, fill, snow, bumpw, rockedge, grassfade, snowform, nmap, grassmap, grassedge, groundmap, horizon, skyfoot, foggrade, fogh, fogfloor, waterz, shore, contact, scorch (0 = off);
                      fit (which levels get look 2's own ground, sky and lake: default by the level's ground, i.e. the code
                      battle's planet; 1 = every level, 0 = none: the level's own tiles, sky, fog and water under look 2's light);
                      arena (the battle's Volcano Arena drawn as a volcano, by rules from where a point lies: default by the
@@ -1629,9 +1629,10 @@
   // under 18.5 ms (54 fps: a 60 Hz display shows 16.7 ms whatever headroom the GPU has, so going up is a trial).
   // The trial (2026-12-21; a Pixel 8a climbed to rung 0, fell from 60 to 39-46 fps and stayed there, as 40-54 fps
   // moved nothing): a rung the page climbed to has to hold those 54 fps. One of the first three readings under it
-  // and the step is taken back at once, and not tried again for ten minutes; later, three readings in a row under
+  // and the step is taken back at once, and not tried again for ten minutes (longer each time, below); later, three readings in a row under
   // it. A rung at or below the start rung keeps the 40 fps rule (a slow machine is not chased down the ladder).
   // A rung the machine had to leave is tried again only after 20 s, then 60 s, then 3 min: no see-sawing.
+  // A step up that did not hold its trial is tried again after ten minutes, then an hour, then six hours.
   // A rung climbed to and left during its trial with a reading far too slow is not tried again (barred, below).
   // A step down that only lowered the resolution and gained under 5 %: pixels are not what is slow (a slow CPU, or
   // a software renderer bound by the scene's geometry): the resolution goes back and stays, the other rungs still apply.
@@ -1662,6 +1663,7 @@
     let settle = (!duel && mode !== 'play') ? 6 : 1, slow = 0, fast = 0, check = null, trial = 0, sag = 0, sags = [];
     let cpuHeld = false;
     const climbed = RUNGS.map(function () { return false; });
+    const upFailed = RUNGS.map(function () { return 0; });     // how many times a step up to the rung did not hold its trial
     // A rung the page climbed to and had to leave during its trial with a reading far too slow (over twice the frame
     // budget, right after five readings in a row at 54 fps a rung lower) is too heavy for this machine: it is not tried again in this page load. (A Moto
     // edge 2022 in a quiet level of the game: up to rung 0, 2 s at under 20 fps, down two rungs, again after 20 s,
@@ -1782,7 +1784,14 @@
       const inTrial = trial > 0, failed = inTrial && sag > 0;
       if (trial > 0) trial--;
       if (climbed[i] && (failed || sag >= 3 || often) && !far && slow < 2 && i < RUNGS.length - 1) {
-        retryAt[i] = r.now + (failed ? 600000 : 60000 * Math.pow(3, Math.min(left[i], 3)));
+        // (a step up that did not hold its trial: ten minutes, then an hour, then six. Until 2026-12-23 it was ten
+        // minutes every time: a Moto edge 2022 on a quiet level, 11 ms on rung 4 and 25 on rung 3, tried rung 3
+        // every ten minutes for as long as the page was open, two seconds of slow frames and two resizes each time)
+        retryAt[i] = r.now + (failed ? 600000 * Math.pow(6, Math.min(upFailed[i], 2)) : 60000 * Math.pow(3, Math.min(left[i], 3)));
+        if (failed) {
+          upFailed[i]++;
+          addLog('auto quality: rung ' + i + ' did not hold its step up (' + upFailed[i] + (upFailed[i] > 1 ? ' times' : ' time') + '): not tried for ' + Math.round((retryAt[i] - r.now) / 60000) + ' min');
+        }
         left[i]++;
         goToRung(i + 1, failed ? 'the step up did not hold' : 'did not hold', ms);
         settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0;
