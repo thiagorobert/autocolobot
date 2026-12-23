@@ -131,6 +131,12 @@ def behaviour(g):
     return (g['rush'], first['role'], ucat(first)[:3], tuple(used), g['towers'] > 0,
             any(t['flankX'] != 0 for t in att), any(t['rallyN'] > 1 for t in att))
 
+def niche(g):
+    """Six kinds of team (air / ground / mixed, first unit before the PowerPlant or not): the best of each kind is kept,
+    so one winning tactic does not take the whole population."""
+    u = [unit_of(g, n)['role'] == 'flyer' for n in range(6)]
+    return ('air' if sum(u) >= 5 else 'ground' if sum(u) == 0 else 'mixed') + ('-rush' if g['rush'] else '')
+
 def words(g):
     if isinstance(g, str): return HAND[g] + ' (hand-written)'
     def one(t):
@@ -403,9 +409,19 @@ class Evo:
         if ghash(champ) not in [ghash(h) for h in self.s['hof']]:
             self.s['hof'].append(copy.deepcopy(champ))
             if len(self.s['hof']) > 12: self.s['hof'].pop(rng.randrange(0, 6))     # keep the recent ones, thin the old
-        new = [copy.deepcopy(g) for g in pop[:4]]
+        new, seen = [], set()                                          # the best of each kind of team, then the best overall
+        for g in pop:
+            if niche(g) not in seen: seen.add(niche(g)); new.append(copy.deepcopy(g))
+        for g in pop:
+            if len(new) >= max(4, len(seen)): break
+            if ghash(g) not in [ghash(x) for x in new]: new.append(copy.deepcopy(g))
+        new.sort(key=lambda g: -g['fit'])
         have = {ghash(g) for g in new}
-        def pick(): return max(rng.sample(pop, 3), key=lambda g: g['fit'])
+        def pick():                                                    # half of the parents from one kind of team
+            c = rng.sample(pop, 3)
+            if rng.random() < 0.5:
+                k = rng.choice(sorted(seen)); c = [g for g in pop if niche(g) == k][:3]
+            return max(c, key=lambda g: g['fit'])
         tries = 0
         while len(new) < self.npop:
             tries += 1
@@ -436,7 +452,7 @@ class Evo:
         for h in s['hof']: L.append(f"- Evo{h['id']} (born gen {h['born']}, parents {h['parents']}): {words(h)}")
         L += ['', "## Current population (last scored order)", '']
         for g in s['pop']:
-            L.append(f"- Evo{g['id']} fit={g.get('fit', '-')} {g.get('parts', '')}: {words(g)}")
+            L.append(f"- Evo{g['id']} [{niche(g)}] fit={g.get('fit', '-')} {g.get('parts', '')} vs={g.get('vs', '')}: {words(g)}")
         open(os.path.join(self.dir, 'progress.md'), 'w').write('\n'.join(L) + '\n')
 
     def loop(self, gens):
