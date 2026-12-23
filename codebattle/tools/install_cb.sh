@@ -42,6 +42,10 @@ mkdir -p "$SG" "$SAVEDIR/ai" "$LV"
 rm -f "$SG"/*
 cp "$HERE/saves/$VARIANT/data.sav" "$SG/data.sav"
 cp "$HERE"/ai/cb_*.txt "$SAVEDIR/ai/"
+# (12-23, int13) CB_AI_OVERLAY=<dir>: its cb_*.txt replace the stock ones in the installed copy. The evolved teams'
+# games (tools/evo/evo.py) install evo/ai/ this way: Blitz's two programs with the gene hooks. The hooks cost a few
+# instructions, which moved one stock picker game by a second, so the stock games keep the programs without them.
+[ -n "${CB_AI_OVERLAY:-}" ] && cp "$CB_AI_OVERLAY"/cb_*.txt "$SAVEDIR/ai/"
 # Blitz's slope rule (12-11, brief-11): SLOPE=0 = on "target above the gun" reverse straight away (before), 1 = drive to a
 # firing spot the gun reaches; unset = cb_a_shooter.txt's BzSlope()
 SLOPE=${SLOPE:-}

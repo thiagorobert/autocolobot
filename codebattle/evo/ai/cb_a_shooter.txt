@@ -1,0 +1,720 @@
+// cb_a_shooter.txt - Team A "BLITZ": attack unit (built as WheeledShooter; works for any ground shooter).
+//
+// Goes for the enemy the moment it has a power cell. Target score = weight / (distance + 25):
+//   armed enemy within 45 m 5.0 (self-defence) | enemy grabber 3.0 (the enemy economy) |
+//   BotFactory 2.5 | PowerStation / PowerPlant 1.5 | other armed 1.5 | Converter 1.2 | other buildings 0.8
+// Shooting (lessons from the volcano aim work, autocolobot state.md):
+//   - face the target, re-read position/velocity, lead by velocity x (flight time + 0.15 s);
+//     PARTIGUN1 = 50 m/s for 2 s (100 m range), muzzle 1.6 m above position.z
+//   - aim at the body (+0.8 m bots, +2.5 m buildings), not the ground: each 2.5-m particle step is
+//     terrain-tested before the hit test
+//   - gun elevation is body-relative and limited to -70..+10 deg: elevation = atan2(dz, dh) - pitch
+//   - shots hit friends too: no shot while a friendly bot/building is near the line of fire
+// Anti-air: a flyer more than ~8 deg above the gun cannot be hit (+10 deg limit): back away until it is
+// low enough in the sky (needs about 5.7 x its height of horizontal distance), then shoot.
+// Never blocks: every action is a bounded motor/wait/fire; the target is re-acquired every step.
+// Line of fire (12-09): no burst while the terrain cuts the line to the target; reposition instead
+// (shared block ai/shared/cb_lof.txt, appended at install).
+// Opening range (12-10, brief-07): against an armed ground enemy it stops and fires from up to 45 m when the line of
+// fire is clear (shared block ai/shared/cb_range.txt, the rule of Hawk's guard at its post; BzOpenRange()); while it
+// holds there it keeps firing burst after burst, re-checking the target, range and line before each one; with the
+// line cut it keeps closing to 34 m, then the line-of-fire reposition applies as before.
+// Energy (12-09): fire(0.5) needs a cell of 0.10 (taskfire.cpp: 0.5 x 0.1 + 0.05) and fails silently under errmode(0).
+// Below BzFireE() the unit never shoots: it recharges if a PowerStation of ours exists, otherwise it waits
+// (logged "CBA unit <id> noenergy"); a fire() that still fails (returns non-zero) counts as nofire and waits too.
+// Log: "CBUNIT ..." once; "CBA unit ... lof= rep= skip= nofire= hold=" every 30 s; "CBLOF ..." for the first blocked bursts.
+
+// Slope (12-11, brief-11, the human's option (c)): the gun can't aim more than +10 deg above the unit's own body. Below
+// Hawk's bank (river bed, its own bank's slope, nose-down toward the target) every shoot call at a guard on the plateau
+// returned "target above the gun" (r=2), and the unit reversed 1 s straight away from it, back up its own bank, then
+// drove in again (README 4j: its first shooter never fired at an armed enemy in 20 of 40 games). Now, at a ground target
+// it can't reach, it looks for a firing spot (bzSlopeSpot: rings of 14-44 m around the target, the body-relative
+// elevation it would need there with the pitch the terrain gives it facing the target, the line of fire clear, no
+// building within 7 m; the quickest to reach and turn to the target from, bzGoTime) and drives there (bzSlopeGo, at most
+// BzSlopeTime() s; it stops earlier on the way at any point that qualifies). No spot: the 1-s back-off as before.
+// Flyers: unchanged (back off until low enough in the sky).
+// Log: "CBSLOPE ..." for the first BzSlopeLogN() searches per unit, "slope= sfound= snone= sreach=" in the 30-s lines.
+
+float BzGunH() { return 1.6; }
+float BzBullet() { return 50.0; }
+float BzFireE() { return 0.11; }   // cell needed before a 0.5-s burst (engine minimum 0.10, + margin)
+bool BzOpenRange() { return true; } // (12-10, brief-07, the human) equal opening range: against an armed ground enemy,
+                                    // stop and fire from up to OpenRange() (45) m when the line of fire is clear, by the
+                                    // rule Hawk's guard uses at its post (shared cb_range.txt); otherwise keep closing.
+                                    // false = drive on until within 34 m first (before 12-10)
+float BzGrabberW() { return 3.0; }   // target weight of the enemy's builder; Rush's units (cb_r_shooter.txt, written by
+                                     // tools/install_cb.sh) get 12: the builder first, wherever it is
+// (12-22, round 11) Genes: one-line knobs the evolution's assembler (tools/evo/) rewrites per team. The values here are
+// Blitz's, so Blitz plays the game it played before.
+float BzWArmedFar() { return 1.5; }   // target weights: an armed enemy beyond 45 m
+float BzWFactory() { return 2.5; }
+float BzWPower() { return 1.5; }      // PowerStation, PowerPlant
+float BzWConverter() { return 1.2; }
+float BzWBuilding() { return 0.8; }   // other buildings
+float BzWTower() { return 0.8; }      // a DefenseTower
+float BzDistBias() { return 25; }     // score = weight / (distance + this): small = the nearest first
+float BzRange() { return 34; }        // m: stop and fire at a ground unit from here
+float BzRechargeE() { return 0.12; }  // below this cell level: to our PowerStation
+int BzRallyN() { return 1; }          // wait at the front of our base until this many armed units of ours have a cell
+float BzRallyWait() { return 60; }    // ... at most this long (game-s)
+float BzFlankX() { return 0; }        // m: 0 = straight at the enemy; else cross the river at this world x first
+float BzFlankY() { return 0; }        // ... then drive this far past the river on the enemy's side before the hunt
+int BzSlope() { return 1; }         // (12-11, brief-11) 1 = on "target above the gun" at a ground target, drive to a firing
+                                    // spot the gun reaches; 0 = reverse 1 s straight away from it (before). SLOPE=0|1 at install
+float BzSlopeEl() { return 6; }     // deg: the most body-relative gun elevation a spot may need (limit +10; margin for the
+                                    // terrain estimate, the lead and the stop point)
+float BzSlopeTime() { return 8; }   // game-s: the longest drive to a spot
+int BzSlopeTries() { return 3; }    // spot drives in a row at one target that still end in r=2; then one back-off as before
+int BzSlopeLogN() { return 12; }    // CBSLOPE lines per unit
+
+extern void object::CB_A_Shooter()
+{
+  errmode(0);
+  ipf(1000 * CbIpfFactor());   // shared cb_ipf.txt (12-10 eve, brief-08 §3); ipf(1000) per step before
+  point ghome = position;                        // (round 11) where we were built: our base
+  bzLeaveFactory();
+  if (BzRallyN() > 1 or BzFlankX() != 0) bzApproach(ghome);
+  message("CBUNIT side=A team=" + team + " id=" + id + " cat=" + category);
+  int nfire = 0;
+  int nblock = 0;
+  float tlog = abstime() + 30;
+  point last = position;
+  float tcheck = abstime() + 4;
+  bool drove = false;
+  int nlof = 0;                                  // bursts the terrain blocked
+  int nrep = 0;                                  // repositions that reached a clear line
+  int nskip = 0;                                 // targets skipped after repeated blocks
+  int lofId = -1;                                // target of the current run of blocked bursts
+  int lofRun = 0;
+  int skipId = -1;
+  float skipUntil = 0;
+  int nnofire = 0;                               // fire() calls that failed (cell too weak)
+  int nhold = 0;                                 // waits for lack of energy with no station to go to
+  bool holding = false;
+  int nopen = 0;                                 // bursts at armed ground enemies from beyond 34 m (log-only)
+  bool firstArmed = false;                       // first burst at an armed enemy logged ("firstshot", log-only)
+  float bts[];                                   // burst timing stamps (log-only, shared cb_btime.txt). CBOT: fill it
+  for (int i = 0; i < 11; i = i + 1) bts[i] = -1; // here so it is passed by reference (a sized float bts[11] fails
+                                                 // as an argument: index out of array; an empty one is null there)
+  int nbt = 0;                                   // shoot calls so far (cb_btime.txt logs the first BtLogN())
+  int nslope = 0;                                // (12-11) spot searches after r=2 at a ground target
+  int nsfound = 0;                               // ... that found a spot
+  int nsnone = 0;                                // ... that found none (backed off as before)
+  int nsreach = 0;                               // spot drives that ended in a firing position (spot or on the way)
+  int slopeId = -1;                              // target of the current run of spot drives
+  int slopeRun = 0;
+
+  while (true)
+  {
+    if (abstime() > tlog)
+    {
+      float e = 0;
+      if (energyCell != null) e = energyCell.energyLevel;
+      message("CBA unit " + id + " team=" + team + " fire=" + nfire + " blocked=" + nblock
+              + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100)
+              + " lof=" + nlof + " rep=" + nrep + " skip=" + nskip + " nofire=" + nnofire + " hold=" + nhold + " open=" + nopen
+              + " slope=" + nslope + " sfound=" + nsfound + " snone=" + nsnone + " sreach=" + nsreach);
+      tlog = abstime() + 30;
+    }
+    // stuck while driving (rock, building, bank): back up and turn
+    if (abstime() > tcheck)
+    {
+      if (drove and distance2d(position, last) < 1.5)
+      {
+        motor(-1, -1); wait(1);
+        turn(60 + rand() * 60);
+        motor(0, 0);
+      }
+      last = position;
+      drove = false;
+      tcheck = abstime() + 4;
+    }
+    if (energyCell == null) { motor(0, 0); wait(1); continue; }
+    if (energyCell.energyLevel < BzRechargeE()) { if (bzRecharge() == 1) continue; }
+    if (energyCell.energyLevel < BzFireE())
+    {   // no station to go to (or it is gone): never spin on an empty gun, wait for one to appear
+      if (!holding) message("CBA unit " + id + " team=" + team + " noenergy e=" + round(energyCell.energyLevel * 100));
+      holding = true;
+      nhold = nhold + 1;
+      motor(0, 0);
+      wait(2);
+      continue;
+    }
+    holding = false;
+
+    int skip = -1;
+    if (abstime() < skipUntil) skip = skipId;
+    object t = bzTarget(skip);
+    if (t == null) { motor(0, 0); wait(0.5); continue; }
+    point tp = t.position;
+    int tc = t.category;
+    float d = distance2d(position, tp);
+
+    if (bzIsFlyer(tc))
+    {
+      float dz = (tp.z + 0.5) - (position.z + BzGunH());
+      float need = atan2(dz, d) - pitch;
+      if (need > 8) { bzBackOff(tp); drove = true; continue; }
+      if (d > 90) { bzDrive(tp); drove = true; continue; }
+    }
+    else
+    {
+      float range = BzRange();
+      if (bzIsBuilding(tc)) range = 40;
+      else if (BzOpenRange() and bzIsArmed(tc)) range = orRange(t, range, bzAimUp(tc));   // (12-10) cb_range.txt
+      if (d > range) { bzDrive(tp); drove = true; continue; }
+    }
+    motor(0, 0);
+    int tid = t.id;
+    btInit(bts);
+    int r = bzShoot(t, 0.5, bts);
+    nbt = nbt + 1;
+    btLog("CBA", nbt, r, tid, tc, d, bts);       // log-only (12-11): shared cb_btime.txt, off unless BTLOG=<n>
+    if (r == 4 or r == 5)
+    {   // the terrain cuts the line of fire (4: held fire, 5: LofMode 0, fired anyway)
+      nlof = nlof + 1;
+      if (nlof <= 6 and t != null)
+      {
+        point mp = position;
+        point np = t.position;
+        message("CBLOF id=" + id + " team=" + team + " me=" + round(mp.x) + "," + round(mp.y) + "," + rf1(mp.z)
+                + " t=" + t.category + ":" + round(np.x) + "," + round(np.y) + "," + rf1(np.z)
+                + " d=" + round(distance2d(mp, np)) + " at=" + round(lofBlockAt(mp, mp.z + LofGunH(), np, np.z + bzAimUp(tc)))
+                + " mode=" + LofMode());
+      }
+    }
+    if (r == 1 or r == 5)
+    {
+      nfire = nfire + 1; lofRun = 0; slopeRun = 0;
+      if (d > 34 and bzIsArmed(tc) and !bzIsFlyer(tc)) nopen = nopen + 1;
+      if (!firstArmed and bzIsArmed(tc))
+      {   // log-only (12-10, brief-07): the range of our first burst at an armed enemy
+        firstArmed = true;
+        message("CBA unit " + id + " team=" + team + " firstshot tid=" + tid + " cat=" + tc + " d=" + round(d)
+                + " open=" + BzOpenRange());
+      }
+    }
+    else if (r == 6) { nnofire = nnofire + 1; motor(0, 0); wait(1); }
+    else if (r == 0) { nblock = nblock + 1; bzSidestep(); drove = true; }
+    else if (r == 4)
+    {
+      if (tid == lofId) lofRun = lofRun + 1; else { lofId = tid; lofRun = 1; }
+      if (lofRun >= 3)
+      {   // fallback: three blocked tries on this target -> leave it alone for a while
+        skipId = tid; skipUntil = abstime() + LofSkip(); lofRun = 0; nskip = nskip + 1;
+        message("CBLOF id=" + id + " skip target=" + tid + " for=" + LofSkip());
+      }
+      else if (lofReposition(t, bzAimUp(tc), position, 100000) == 1) nrep = nrep + 1;
+      drove = true;
+    }
+    else if (r == 2 and BzSlope() == 1 and !bzIsFlyer(tc))
+    {   // (12-11, brief-11) a ground target above the gun: drive to a spot the gun reaches instead of straight back
+      if (tid == slopeId) slopeRun = slopeRun + 1; else { slopeId = tid; slopeRun = 1; }
+      if (slopeRun > BzSlopeTries())
+      {   // the spots of the last BzSlopeTries() drives all still ended in r=2 (the estimate was off): back off once
+        slopeRun = 0;
+        bzBackOff(tp);
+      }
+      else
+      {
+        nslope = nslope + 1;
+        int sg = bzSlopeMove(t, tc, nslope, d);
+        if (sg == 0) { nsnone = nsnone + 1; bzBackOff(tp); }
+        else if (sg != 4)
+        {
+          nsfound = nsfound + 1;
+          if (sg == 1) nsreach = nsreach + 1;
+        }
+      }
+      drove = true;
+    }
+    else { bzBackOff(tp); drove = true; }
+  }
+}
+
+float rf1(float x) { return round(x * 10) / 10; }
+
+// ---------------------------------------------------------------- categories
+bool bzIsFlyer(int c)
+{
+  return c == WingedShooter or c == WingedOrgaShooter or c == WingedGrabber or c == WingedSniffer;
+}
+
+bool bzIsArmed(int c)
+{
+  if (c == WheeledShooter or c == TrackedShooter or c == WingedShooter or c == LeggedShooter) return true;
+  if (c == WheeledOrgaShooter or c == TrackedOrgaShooter or c == WingedOrgaShooter or c == LeggedOrgaShooter) return true;
+  return c == PhazerShooter;
+}
+
+bool bzIsGrabber(int c)
+{
+  return c == WheeledGrabber or c == TrackedGrabber or c == WingedGrabber or c == LeggedGrabber;
+}
+
+bool bzIsBuilding(int c)
+{
+  if (c == BotFactory or c == PowerStation or c == Converter or c == RepairCenter or c == DefenseTower) return true;
+  if (c == ResearchCenter or c == RadarStation or c == ExchangePost or c == PowerPlant or c == AutoLab) return true;
+  return c == NuclearPlant or c == PowerCaptor or c == Derrick or c == Destroyer;
+}
+
+float bzWeight(int c, float d)
+{
+  if (bzIsArmed(c)) { if (d < 45) return 5.0 + (BzGrabberW() - 3.0) * 1.5; return BzWArmedFar(); }   // self-defence stays first
+  if (bzIsGrabber(c)) return BzGrabberW();
+  if (c == BotFactory) return BzWFactory();
+  if (c == PowerStation or c == PowerPlant) return BzWPower();
+  if (c == Converter) return BzWConverter();
+  if (c == DefenseTower) return BzWTower();
+  if (bzIsBuilding(c)) return BzWBuilding();
+  return 0.5;                                    // other enemy bots (sniffers, ...)
+}
+
+float bzAimUp(int c)
+{
+  if (bzIsBuilding(c)) return 2.5;
+  if (bzIsFlyer(c)) return 0.5;
+  return 0.8;
+}
+
+// ---------------------------------------------------------------- targeting
+object object::bzTarget(int skip)
+{
+  object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+  object best = null;
+  float bs = -1;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    if (o.id == skip) continue;                  // line of fire failed repeatedly (cb_lof.txt)
+    float d = distance2d(position, o.position);
+    float s = bzWeight(o.category, d) / (d + BzDistBias());
+    if (s > bs) { bs = s; best = o; }
+  }
+  return best;
+}
+
+// 1 = fired, 0 = a friend is in the line of fire, 2 = target outside the gun's elevation range,
+// 4 = the terrain cuts the line of fire (held fire), 5 = it does but LofMode() 0 fired anyway,
+// 6 = fire() failed (cell too weak; errmode(0) returns the error instead of stopping)
+// b[]: log-only timing stamps (12-11, shared cb_btime.txt)
+int object::bzShoot(object t, float dur, float[] b)
+{
+  if (t == null) return 0;
+  b[0] = abstime(); b[6] = pitch;
+  point p = t.position;
+  b[7] = direction(p);
+  turn(b[7]);                                    // coarse: face it
+  b[1] = abstime();
+  if (t == null) return 0;
+  p = t.position;                                // fresh position/velocity after the turn
+  point v = t.velocity;
+  float up = bzAimUp(t.category);
+  float dh = distance2d(position, p);
+  float dz = (p.z + up) - (position.z + BzGunH());
+  float dzb = dz;                                // (12-10 eve) shared cb_aim.txt: a target below (by the old aim point)
+  up = aimUpBelow(up, dzb);                      // gets a higher aim point
+  dz = (p.z + up) - (position.z + BzGunH());
+  float tf = sqrt(dh * dh + dz * dz) / BzBullet() + 0.15;
+  point q = p;
+  q.x = p.x + v.x * tf;
+  q.y = p.y + v.y * tf;
+  q.z = p.z + v.z * tf;
+  float qh = distance2d(position, q);
+  float dzq = (q.z + up) - (position.z + BzGunH());
+  float av = atan2(dzq, qh) - pitch;             // the gun is body-relative
+  if (av > 10) return 2;
+  if (av < -70) av = -70;
+  float qd = direction(q);
+  if (abs(qd) > 2) { b[8] = qd; turn(qd); }      // fine: face the lead point
+  b[2] = abstime();
+  if (bzFriendInLine(q, av, qh)) return 0;
+  bool lof = lofClearLine(position, position.z + BzGunH(), q, q.z + up);
+  b[3] = abstime();
+  if (!lof and LofMode() == 1) return 4;
+  b[9] = av - aimRiseComp(dzb);
+  aim(b[9], 0);                                  // (12-10 eve) shared cb_aim.txt: chassis climb compensation; aim(av, 0) before
+  b[4] = abstime();
+  int fe = fire(dur);
+  b[5] = abstime(); b[10] = pitch;
+  if (fe != 0) return 6;
+  if (!lof) return 5;
+  return 1;
+}
+
+// a friendly bot or building near the line of fire (bots: up to just past the target; buildings: 30 m
+// past it, because misses fly on for up to 100 m)
+bool object::bzFriendInLine(point q, float av, float dist)
+{
+  object[] f = radarall(Any, 0, 360, 0, dist + 30, 1, FilterFriendly);
+  float b = atan2(q.y - position.y, q.x - position.x);
+  float z0 = position.z + BzGunH();
+  float sl = tan(av + pitch);
+  for (int i = 0; i < sizeof(f); i = i + 1)
+  {
+    object o = f[i];
+    if (o == null) continue;
+    point m = o.position;
+    float dx = m.x - position.x;
+    float dy = m.y - position.y;
+    float along = dx * cos(b) + dy * sin(b);
+    float lat = abs(-dx * sin(b) + dy * cos(b));
+    float w = 2.75 + 0.015 * along;              // hit radius + particle spread
+    float lim = dist + 6;
+    float h = 1;
+    if (bzIsBuilding(o.category)) { w = w + 4; lim = dist + 30; h = 4; }
+    if (along <= 0 or along > lim) continue;
+    float vz = abs(m.z + h - (z0 + along * sl));
+    if (lat < w and vz < w + h) return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- movement
+void object::bzDrive(point tp)
+{
+  tp = lofAround(tp);                           // (12-22) shared cb_lof.txt: round a building in the way
+  float dir = direction(tp);
+  if (abs(dir) > 60) { motor(0, 0); turn(dir); dir = direction(tp); }
+  float l = 1;
+  float r = 1;
+  if (dir > 0) l = 1 - dir / 45; else r = 1 + dir / 45;   // steer while driving (stock formula)
+  if (l < -1) l = -1;
+  if (r < -1) r = -1;
+  motor(l, r);
+  wait(0.6);
+}
+
+void object::bzBackOff(point tp)
+{
+  turn(direction(tp));                           // keep it in front, reverse away from it
+  motor(-1, -1);
+  wait(1.0);
+  motor(0, 0);
+}
+
+// ---------------------------------------------------------------- slope (12-11, brief-11)
+// the pitch (deg, > 0 = nose up) the terrain gives a WheeledShooter at c facing along (ux, uy): the engine's
+// CPhysics::FloorAngle with its wheel points 0.75 m ahead and 1.0 m behind (motionvehicle.cpp: wheelFront 3,
+// wheelBack 4 world units; character height 0)
+float bzPitchAt(point c, float ux, float uy)
+{
+  point f = c;
+  f.x = c.x + ux * 0.75;
+  f.y = c.y + uy * 0.75;
+  point b = c;
+  b.x = c.x - ux;
+  b.y = c.y - uy;
+  float hc = topo(c);
+  return (atan(hc - topo(b)) - atan((hc - topo(f)) / 0.75)) / 2;
+}
+
+// the body-relative gun elevation (deg) a unit standing at c would need for the aim point (tp.x, tp.y, tz), facing it
+float bzElAt(point c, point tp, float tz)
+{
+  float dh = distance2d(c, tp);
+  if (dh < 1) return 0;
+  return atan2(tz - (topo(c) + BzGunH()), dh) - bzPitchAt(c, (tp.x - c.x) / dh, (tp.y - c.y) / dh);
+}
+
+// the worst bzElAt at c and 2 m ahead, behind, left and right of it: the unit stops within ~2.5 m of a spot, and the
+// river bed's slope changes from one terrain triangle (5 m) to the next
+float bzElAround(point c, point tp, float tz)
+{
+  float e = bzElAt(c, tp, tz);
+  float dh = distance2d(c, tp);
+  if (dh < 1) return e;
+  float ux = (tp.x - c.x) / dh;
+  float uy = (tp.y - c.y) / dh;
+  point n = c;
+  for (int k = 0; k < 4; k = k + 1)
+  {
+    float ax = ux;
+    float ay = uy;
+    if (k == 1) { ax = -ux; ay = -uy; }
+    if (k == 2) { ax = -uy; ay = ux; }
+    if (k == 3) { ax = uy; ay = -ux; }
+    n.x = c.x + ax * 2;
+    n.y = c.y + ay * 2;
+    float en = bzElAt(n, tp, tz);
+    if (en > e) e = en;
+  }
+  return e;
+}
+
+float bzNorm(float a)
+{
+  while (a > 180) a = a - 360;
+  while (a < -180) a = a + 360;
+  return a;
+}
+
+// game-s to get to c and face tp from there, as bzSlopeGo drives (we face the target now, after the shoot call's turn):
+// within 10 m behind us reverse at 2.5 m/s (WheeledShooter recede speed); else turn in place if it is more than 60 deg
+// off (144 deg/s), drive at 5 m/s, then turn to the target
+float object::bzGoTime(point c, point tp)
+{
+  float dist = distance2d(position, c);
+  float ds = direction(c);
+  float bs = atan2(c.y - position.y, c.x - position.x);
+  float bt = atan2(tp.y - c.y, tp.x - c.x);
+  if (abs(ds) > 135 and dist < 10) return dist / 2.5 + abs(bzNorm(bt - bs - 180)) / 144;
+  float tin = 0;
+  if (abs(ds) > 60) tin = abs(ds) / 144;
+  return tin + dist / 5 + abs(bzNorm(bt - bs)) / 144;
+}
+
+// a firing spot for ground target t (aim point up m above its base) that the gun can't reach from here: on rings of
+// 14, 20, ... m around it up to maxr m (the last ring at maxr), 24 directions; the gun elevation needed there
+// (bzElAround) within -60 .. BzSlopeEl(), the line of fire clear (lofClearLine), no building within 7 m, not within 3 m
+// of where we are (that just failed); the quickest to get to and face the target from (bzGoTime).
+// Returns it with .z = its terrain height, or .z = -999 if none.
+point object::bzSlopeSpot(object t, float up, float maxr)
+{
+  point best = position;
+  best.z = -999;
+  if (t == null) return best;
+  point tp = t.position;
+  float tz = tp.z + up;
+  int cats[];
+  cats[0] = BotFactory; cats[1] = Converter; cats[2] = PowerStation; cats[3] = PowerPlant; cats[4] = ResearchCenter;
+  cats[5] = RepairCenter; cats[6] = Derrick; cats[7] = DefenseTower; cats[8] = RadarStation;
+  object[] bl = radarall(cats, 0, 360, 0, 1000, 1, FilterNone);
+  int nb = sizeof(bl);
+  float bc = 100000;
+  point c = tp;
+  for (int k = 0; k < 24; k = k + 1)
+  {
+    float a = k * 15;
+    float r = 14;
+    while (true)
+    {
+      c.x = tp.x + r * cos(a);
+      c.y = tp.y + r * sin(a);
+      float cost = bzGoTime(c, tp);
+      bool ok = cost < bc and distance2d(position, c) >= 3;
+      if (ok)
+      {
+        float el = bzElAround(c, tp, tz);
+        if (el > BzSlopeEl() or el < -60) ok = false;
+      }
+      for (int i = 0; ok and i < nb; i = i + 1)
+      {
+        object o = bl[i];
+        if (o != null) { if (distance2d(o.position, c) < 7) ok = false; }
+      }
+      if (ok) ok = lofClearLine(c, topo(c) + BzGunH(), tp, tz);
+      if (ok) { bc = cost; best = c; best.z = topo(c); }
+      if (r >= maxr) break;
+      r = r + 6;
+      if (r > maxr) r = maxr;
+    }
+  }
+  return best;
+}
+
+// drive to spot s for a shot at ground target t (aim point up m above its base; the main loop stops and fires within
+// range m on a clear line): at most BzSlopeTime() s. Stop at the spot (within 2.5 m) or, after 3 m of driving, at any
+// point on the way where the gun reaches (bzElAt <= BzSlopeEl() - 1), within range - 1 m, on a clear line. A spot behind
+// us within 10 m: point the rear at it and reverse (the nose stays toward the target); else lofDrive (the stock
+// steer-while-driving step, cb_lof.txt). Returns 1 = in a firing position, 2 = timed out, 3 = the target is gone.
+int object::bzSlopeGo(point s, object t, float up, float range)
+{
+  point start = position;
+  point last = position;
+  float tq = abstime() + BzSlopeTime();
+  float tmove = abstime() + 3;
+  while (abstime() < tq)
+  {
+    if (t == null) { motor(0, 0); return 3; }
+    point tp = t.position;
+    float tz = tp.z + up;
+    if (distance2d(position, s) < 2.5) { motor(0, 0); return 1; }
+    if (distance2d(position, start) > 3 and distance2d(position, tp) <= range - 1)
+    {
+      if (bzElAt(position, tp, tz) <= BzSlopeEl() - 1)
+      {
+        if (lofClearLine(position, position.z + BzGunH(), tp, tz)) { motor(0, 0); return 1; }
+      }
+    }
+    if (abstime() > tmove)
+    {   // stuck (bank, rock, building): back up, turn, carry on
+      if (distance2d(position, last) < 1.5) { motor(-1, -1); wait(1); turn(60 + rand() * 60); }
+      last = position;
+      tmove = abstime() + 3;
+    }
+    float dir = direction(s);
+    if (abs(dir) > 135 and distance2d(position, s) < 10)
+    {
+      float e = dir - 180;
+      if (dir < 0) e = dir + 180;
+      if (abs(e) > 5) { motor(0, 0); turn(e); }
+      motor(-1, -1);
+      wait(0.6);
+    }
+    else lofDrive(s);
+  }
+  motor(0, 0);
+  return 2;
+}
+
+// r=2 (the target is above the gun) at ground target t of category tc, d m away: find a spot (bzSlopeSpot) and drive
+// there (bzSlopeGo). Returns 0 = no spot (the caller backs off as before), 1 = in a firing position, 2 = the drive timed
+// out, 3 = the target died during the drive, 4 = it was gone before the search. Logs the first BzSlopeLogN() per unit.
+int object::bzSlopeMove(object t, int tc, int n, float d)
+{
+  if (t == null) return 4;
+  float up = bzAimUp(tc);
+  float range = 34;                              // where the main loop stops to fire at it (on a clear line)
+  if (bzIsBuilding(tc)) range = 40;
+  else if (BzOpenRange() and bzIsArmed(tc)) range = OpenRange();
+  point me = position;
+  float p0 = pitch;
+  int tid = t.id;
+  point s = bzSlopeSpot(t, up, range - 3);
+  bool lg = n <= BzSlopeLogN();
+  string head = "CBSLOPE id=" + id + " team=" + team + " n=" + n + " tid=" + tid + " tc=" + tc + " d=" + round(d)
+                + " me=" + round(me.x) + "," + round(me.y) + "," + rf1(me.z) + " p=" + rf1(p0);
+  if (s.z < -900)
+  {
+    if (lg) message(head + " none");
+    return 0;
+  }
+  if (t == null) return 3;
+  point tp = t.position;
+  if (lg) message(head + " spot=" + round(s.x) + "," + round(s.y) + "," + rf1(s.z) + " r=" + round(distance2d(s, tp))
+                  + " el=" + rf1(bzElAround(s, tp, tp.z + up)) + " go=" + round(distance2d(me, s))
+                  + " tt=" + rf1(bzGoTime(s, tp)));
+  float t0 = abstime();
+  int g = bzSlopeGo(s, t, up, range);
+  if (lg)
+  {
+    string dt = "-";
+    if (t != null) dt = "" + round(distance2d(position, t.position));
+    message("CBSLOPE id=" + id + " team=" + team + " n=" + n + " end=" + g + " dur=" + rf1(abstime() - t0)
+            + " at=" + round(position.x) + "," + round(position.y) + "," + rf1(position.z) + " p=" + rf1(pitch) + " d=" + dt);
+  }
+  return g;
+}
+
+void object::bzSidestep()
+{
+  motor(1, -1); wait(0.3);
+  motor(1, 1); wait(0.5);
+  motor(0, 0);
+}
+
+int object::bzRecharge()
+{
+  object st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+  if (st == null) return 0;
+  goto(st.position);
+  float tq = abstime() + 15;
+  while (abstime() < tq)
+  {
+    if (energyCell == null) return 1;
+    if (energyCell.energyLevel > 0.9) return 1;
+    if (radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly) == null) return 1;
+    wait(0.5);
+  }
+  return 1;
+}
+
+// new bot: wait for the grabber's power cell, wait until nothing stands behind, back out of the factory
+void object::bzLeaveFactory()
+{
+  while (energyCell == null) wait(0.5);         // nothing to do without power
+  float tq = abstime() + 12;
+  while (radar(Any, 180, 45, 0, 5) != null and abstime() < tq) wait(0.25);
+  // (12-22) still something behind (Rush's builder, which cannot move once its own cell is in us): turn until it
+  // is abeam, so that backing out leads away from it; backing straight out wedged us between it and the factory
+  object bh = radar(Any, 180, 100, 0, 5);
+  if (bh != null)
+  {
+    float bd = direction(bh.position);
+    if (bd > 90) turn(bd - 90);
+    if (bd < -90) turn(bd + 90);
+  }
+  move(-7.5);
+  turn(180);
+}
+
+// ---------------------------------------------------------------- (12-22, round 11) rally and flank (genes; off for Blitz)
+// an enemy armed unit within r
+bool object::bzArmedNear(float r)
+{
+  object[] e = radarall(Any, 0, 360, 0, r, 1, FilterEnemy);
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    if (e[i] == null) continue;
+    if (bzIsArmed(e[i].category)) return true;
+  }
+  return false;
+}
+
+// our armed units that have a cell (ourselves included)
+int object::bzArmedMine()
+{
+  object[] f = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  int n = 0;
+  if (energyCell != null) n = 1;                 // radarall() never returns ourselves
+  for (int i = 0; i < sizeof(f); i = i + 1)
+  {
+    if (f[i] == null) continue;
+    if (!bzIsArmed(f[i].category)) continue;
+    if (f[i].energyCell != null) n = n + 1;
+  }
+  return n;
+}
+
+// drive toward w until within 8 m, tmax game-s pass or an armed enemy is within 35 m
+void object::bzLeg(point w, float tmax)
+{
+  float tq = abstime() + tmax;
+  point last = position;
+  float tc = abstime() + 4;
+  while (abstime() < tq and distance2d(position, w) > 8)
+  {
+    if (bzArmedNear(35)) break;
+    if (energyCell == null) break;
+    if (energyCell.energyLevel < 0.15) break;
+    bzDrive(w);
+    if (abstime() > tc)
+    {
+      if (distance2d(position, last) < 1.5) { motor(-1, -1); wait(1); turn(60 + rand() * 60); motor(0, 0); }
+      last = position;
+      tc = abstime() + 4;
+    }
+  }
+  motor(0, 0);
+}
+
+// before the hunt: wait at the front of the base for the others (BzRallyN), then take the flank route (BzFlankX/Y).
+// The river runs along world y = 0 on this map; the enemy's side is the one our base is not on.
+void object::bzApproach(point ghome)
+{
+  float sy = 1;
+  if (ghome.y > 0) sy = -1;                      // +1 = the enemy is to the north
+  if (BzRallyN() > 1)
+  {
+    point rp = ghome;
+    rp.x = ghome.x + 10;
+    rp.y = ghome.y + sy * 24;
+    float tq = abstime() + BzRallyWait();
+    bzLeg(rp, 20);
+    while (abstime() < tq and bzArmedMine() < BzRallyN() and !bzArmedNear(45)) wait(0.5);
+    message("CBA unit " + id + " team=" + team + " rally end n=" + bzArmedMine() + " t=" + round(abstime()));
+  }
+  if (BzFlankX() != 0 and !bzArmedNear(45))
+  {
+    point w = ghome;
+    w.x = BzFlankX();
+    w.y = 0 - sy * 12;                           // our bank, at the crossing
+    bzLeg(w, 70);
+    w.y = sy * BzFlankY();
+    bzLeg(w, 70);
+    message("CBA unit " + id + " team=" + team + " flank end at=" + round(position.x) + "," + round(position.y) + " t=" + round(abstime()));
+  }
+}

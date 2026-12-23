@@ -1,0 +1,52 @@
+{
+ "name": "evo-fleet",
+ "label": "Evolved: Fleet (Blue) vs Blitz (Red)",
+ "start": "quick",
+ "seed": 1001,
+ "a": {
+  "rush": 0,
+  "station_after": 2,
+  "air": 0,
+  "flee": 1,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "flyer",
+    "alt": 14.33,
+    "flrush": 0,
+    "rushGrabberW": 5.87,
+    "padGuard": 1
+   },
+   {
+    "role": "flyer",
+    "alt": 11.03,
+    "flrush": 0,
+    "rushGrabberW": 11.95,
+    "padGuard": 1
+   },
+   {
+    "role": "flyer",
+    "alt": 19.27,
+    "flrush": 1,
+    "rushGrabberW": 9.62,
+    "padGuard": 0
+   }
+  ],
+  "plan": [
+   2,
+   1,
+   0
+  ],
+  "loop": 0,
+  "id": 9,
+  "name": "Fleet",
+  "parents": [],
+  "born": 0
+ },
+ "b": "A",
+ "a_words": "then repeat [rush flyer(alt 19) + flyer(alt 11) + flyer(alt 14)]; station after 2; no air answer",
+ "b_words": "Blitz (hand-written)"
+}

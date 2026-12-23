@@ -2375,7 +2375,10 @@
         // {default, variants: [names], files: {name: url}}; without a manifest, variants/index.json.
         const index = BUILD.variants || await (await fetch('variants/index.json')).json();
         acweb.variant = index.default;
-        if (duel && params.get('map') === 'long' && !/^long-/.test(want || '')) want = 'long-' + (want || index.default);
+        Object.assign(VARIANT_LABELS, index.labels || {});   // (round 11) the evolved teams' games name themselves
+        // ?map=long: the game's long-map twin; a game without one (the evolved teams' games) stays as asked
+        if (duel && params.get('map') === 'long' && !/^long-/.test(want || '')
+            && index.variants.includes('long-' + (want || index.default))) want = 'long-' + (want || index.default);
         const names = [index.default].concat(index.variants.filter((v) => v !== index.default));
         const sel = document.getElementById('variant');
         for (const v of names) {
