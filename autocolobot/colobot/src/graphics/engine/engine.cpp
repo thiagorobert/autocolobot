@@ -4456,6 +4456,20 @@ void CEngine::UseMSAA(bool enable)
                 pp.saturation = LookGet("saturation", 1.04f);
                 pp.vignette = LookGet("vignette", 0.30f);
                 pp.splitTone = LookGet("splittone", 1.0f);
+                // The planet tour (2026-12-23): a level's own sky and fog are pictures and colours chosen for the
+                // stock renderer, which showed them as they are. The duel's grade is made for its own blue sky: the
+                // tone curve's shoulder dulled every pale sky, the warm highlights / cool shadows turned Crystalium's
+                // cyan horizon white-green and Tropica's cream one yellow. Where the level's sky is drawn the curve
+                // starts later (light above white still rolls off), the exposure is 1 and the split toning is off
+                // (the light's tints are already the level's: uni_LookTint*). Knobs lvlexposure, lvlshoulder,
+                // lvlsplit, lvlcontrast; lvlgrade 0 = the duel's grade everywhere, as before.
+                if (!AcLookFit().sky && m_drawWorld && LookGet("lvlgrade", 1.0f) > 0.5f)
+                {
+                    pp.exposure = LookGet("lvlexposure", 1.0f);
+                    pp.shoulder = std::min(std::max(LookGet("lvlshoulder", 0.95f), 0.5f), 0.98f);
+                    pp.splitTone *= LookGet("lvlsplit", 0.0f);
+                    pp.contrast = LookGet("lvlcontrast", pp.contrast);
+                }
                 // Autocolobot look 2: depth of field on close shots only (the camera within ~22 m of what it looks at)
                 if (full && LookGet("look", 0.0f) > 1.5f && LookGet("dof", 1.0f) > 0.5f)
                 {
