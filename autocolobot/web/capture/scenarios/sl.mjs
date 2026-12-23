@@ -47,8 +47,17 @@ export default async function (h) {
   await u.tap(/^Load/); await h.sleep(2000);
   { const l = await u.find(/saved/, /List/); if (l) { await u.tapC(l, 0.4, 20 / (l.h * (await u.css()).h)); await h.sleep(800); } }
   await h.shot('02-load-list');
-  await u.tap(/^Load/); await h.sleep(12000);
-  const w1 = await world(); out.after = w1;
+  // the loaded world is read as soon as it is there (the page counts the loads), not 12 s later: a level whose insects
+  // shoot from the first second (Terranova 2: both bots are shot down within 10 s, save or no save) had fewer objects
+  // by then, and that read as a save that lost them (Saves 2004; scenarios/sv.mjs compares the two worlds exactly)
+  const loads = await h.ev('acweb.levelLoads');
+  const t0 = Date.now();
+  await u.tap(/^Load/);
+  let w1 = null;
+  for (let i = 0; i < 48 && !w1; i++) { await h.sleep(250); if (await h.ev('acweb.levelLoads') > loads) w1 = await world(); }
+  if (!w1) w1 = await world();
+  out.after = w1; out.loadedAfterMs = Date.now() - t0;
+  await h.sleep(Math.max(0, 12000 - (Date.now() - t0)));
   const m1 = await mean('03-loaded');
   ok('the save loads: the level plays again', w1.playing === 1, w1.playing);
   ok('the same objects', w1.types === w0.types, [w0.n, w1.n]);
@@ -57,8 +66,9 @@ export default async function (h) {
   ok('the picture is a level\'s (not black, not blown out: mean 20..235; before the save it was ' + m0 + ')', m1 >= 20 && m1 <= 235, m1);
   // the loaded world runs: the Up key walks the astronaut (Tour 1405: the engine stayed paused after a load, nothing moved and
   // no object was drawn)
+  const w1b = await world();
   await h.page.keyboard.down('ArrowUp'); await h.sleep(2500); await h.page.keyboard.up('ArrowUp'); await h.sleep(500);
-  const w2 = await world(); const walked = Math.hypot(w2.me[0] - w1.me[0], w2.me[1] - w1.me[1]);
+  const w2 = await world(); const walked = Math.hypot(w2.me[0] - w1b.me[0], w2.me[1] - w1b.me[1]);
   ok('the loaded world runs: the Up key moves the astronaut (or the first object) at least 1 m in 2.5 s (a key or a bot stands in its way on a ship\'s pad; 0 = nothing runs, or a bot is the selected object)', walked >= 1, Math.round(walked * 10) / 10);
   await mean('03b-walked');
   }
