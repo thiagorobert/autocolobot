@@ -44,6 +44,21 @@ bool BzOpenRange() { return true; } // (12-10, brief-07, the human) equal openin
                                     // false = drive on until within 34 m first (before 12-10)
 float BzGrabberW() { return 3.0; }   // target weight of the enemy's builder; Rush's units (cb_r_shooter.txt, written by
                                      // tools/install_cb.sh) get 12: the builder first, wherever it is
+// (12-22, round 11) Genes: one-line knobs the evolution's assembler (tools/evo/) rewrites per team. The values here are
+// Blitz's, so Blitz plays the game it played before.
+float BzWArmedFar() { return 1.5; }   // target weights: an armed enemy beyond 45 m
+float BzWFactory() { return 2.5; }
+float BzWPower() { return 1.5; }      // PowerStation, PowerPlant
+float BzWConverter() { return 1.2; }
+float BzWBuilding() { return 0.8; }   // other buildings
+float BzWTower() { return 0.8; }      // a DefenseTower
+float BzDistBias() { return 25; }     // score = weight / (distance + this): small = the nearest first
+float BzRange() { return 34; }        // m: stop and fire at a ground unit from here
+float BzRechargeE() { return 0.12; }  // below this cell level: to our PowerStation
+int BzRallyN() { return 1; }          // wait at the front of our base until this many armed units of ours have a cell
+float BzRallyWait() { return 60; }    // ... at most this long (game-s)
+float BzFlankX() { return 0; }        // m: 0 = straight at the enemy; else cross the river at this world x first
+float BzFlankY() { return 0; }        // ... then drive this far past the river on the enemy's side before the hunt
 int BzSlope() { return 1; }         // (12-11, brief-11) 1 = on "target above the gun" at a ground target, drive to a firing
                                     // spot the gun reaches; 0 = reverse 1 s straight away from it (before). SLOPE=0|1 at install
 float BzSlopeEl() { return 6; }     // deg: the most body-relative gun elevation a spot may need (limit +10; margin for the
@@ -56,7 +71,9 @@ extern void object::CB_A_Shooter()
 {
   errmode(0);
   ipf(1000 * CbIpfFactor());   // shared cb_ipf.txt (12-10 eve, brief-08 §3); ipf(1000) per step before
+  point ghome = position;                        // (round 11) where we were built: our base
   bzLeaveFactory();
+  if (BzRallyN() > 1 or BzFlankX() != 0) bzApproach(ghome);
   message("CBUNIT side=A team=" + team + " id=" + id + " cat=" + category);
   int nfire = 0;
   int nblock = 0;
@@ -113,7 +130,7 @@ extern void object::CB_A_Shooter()
       tcheck = abstime() + 4;
     }
     if (energyCell == null) { motor(0, 0); wait(1); continue; }
-    if (energyCell.energyLevel < 0.12) { if (bzRecharge() == 1) continue; }
+    if (energyCell.energyLevel < BzRechargeE()) { if (bzRecharge() == 1) continue; }
     if (energyCell.energyLevel < BzFireE())
     {   // no station to go to (or it is gone): never spin on an empty gun, wait for one to appear
       if (!holding) message("CBA unit " + id + " team=" + team + " noenergy e=" + round(energyCell.energyLevel * 100));
@@ -142,7 +159,7 @@ extern void object::CB_A_Shooter()
     }
     else
     {
-      float range = 34;
+      float range = BzRange();
       if (bzIsBuilding(tc)) range = 40;
       else if (BzOpenRange() and bzIsArmed(tc)) range = orRange(t, range, bzAimUp(tc));   // (12-10) cb_range.txt
       if (d > range) { bzDrive(tp); drove = true; continue; }
@@ -244,12 +261,13 @@ bool bzIsBuilding(int c)
 
 float bzWeight(int c, float d)
 {
-  if (bzIsArmed(c)) { if (d < 45) return 5.0 + (BzGrabberW() - 3.0) * 1.5; return 1.5; }   // self-defence stays first
+  if (bzIsArmed(c)) { if (d < 45) return 5.0 + (BzGrabberW() - 3.0) * 1.5; return BzWArmedFar(); }   // self-defence stays first
   if (bzIsGrabber(c)) return BzGrabberW();
-  if (c == BotFactory) return 2.5;
-  if (c == PowerStation or c == PowerPlant) return 1.5;
-  if (c == Converter) return 1.2;
-  if (bzIsBuilding(c)) return 0.8;
+  if (c == BotFactory) return BzWFactory();
+  if (c == PowerStation or c == PowerPlant) return BzWPower();
+  if (c == Converter) return BzWConverter();
+  if (c == DefenseTower) return BzWTower();
+  if (bzIsBuilding(c)) return BzWBuilding();
   return 0.5;                                    // other enemy bots (sniffers, ...)
 }
 
@@ -272,7 +290,7 @@ object object::bzTarget(int skip)
     if (o == null) continue;
     if (o.id == skip) continue;                  // line of fire failed repeatedly (cb_lof.txt)
     float d = distance2d(position, o.position);
-    float s = bzWeight(o.category, d) / (d + 25);
+    float s = bzWeight(o.category, d) / (d + BzDistBias());
     if (s > bs) { bs = s; best = o; }
   }
   return best;
@@ -621,4 +639,81 @@ void object::bzLeaveFactory()
   }
   move(-7.5);
   turn(180);
+}
+
+// ---------------------------------------------------------------- (12-22, round 11) rally and flank (genes; off for Blitz)
+// an enemy armed unit within r
+bool object::bzArmedNear(float r)
+{
+  object[] e = radarall(Any, 0, 360, 0, r, 1, FilterEnemy);
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    if (e[i] == null) continue;
+    if (bzIsArmed(e[i].category)) return true;
+  }
+  return false;
+}
+
+// our armed units that have a cell (ourselves included)
+int object::bzArmedMine()
+{
+  object[] f = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  int n = 0;
+  for (int i = 0; i < sizeof(f); i = i + 1)
+  {
+    if (f[i] == null) continue;
+    if (!bzIsArmed(f[i].category)) continue;
+    if (f[i].energyCell != null) n = n + 1;
+  }
+  return n;
+}
+
+// drive toward w until within 8 m, tmax game-s pass or an armed enemy is within 35 m
+void object::bzLeg(point w, float tmax)
+{
+  float tq = abstime() + tmax;
+  point last = position;
+  float tc = abstime() + 4;
+  while (abstime() < tq and distance2d(position, w) > 8)
+  {
+    if (bzArmedNear(35)) break;
+    if (energyCell == null) break;
+    if (energyCell.energyLevel < 0.15) break;
+    bzDrive(w);
+    if (abstime() > tc)
+    {
+      if (distance2d(position, last) < 1.5) { motor(-1, -1); wait(1); turn(60 + rand() * 60); motor(0, 0); }
+      last = position;
+      tc = abstime() + 4;
+    }
+  }
+  motor(0, 0);
+}
+
+// before the hunt: wait at the front of the base for the others (BzRallyN), then take the flank route (BzFlankX/Y).
+// The river runs along world y = 0 on this map; the enemy's side is the one our base is not on.
+void object::bzApproach(point ghome)
+{
+  float sy = 1;
+  if (ghome.y > 0) sy = -1;                      // +1 = the enemy is to the north
+  if (BzRallyN() > 1)
+  {
+    point rp = ghome;
+    rp.x = ghome.x + 10;
+    rp.y = ghome.y + sy * 24;
+    float tq = abstime() + BzRallyWait();
+    bzLeg(rp, 20);
+    while (abstime() < tq and bzArmedMine() < BzRallyN() and !bzArmedNear(45)) wait(0.5);
+    message("CBA unit " + id + " team=" + team + " rally end n=" + bzArmedMine() + " t=" + round(abstime()));
+  }
+  if (BzFlankX() != 0 and !bzArmedNear(45))
+  {
+    point w = ghome;
+    w.x = BzFlankX();
+    w.y = 0 - sy * 12;                           // our bank, at the crossing
+    bzLeg(w, 70);
+    w.y = sy * BzFlankY();
+    bzLeg(w, 70);
+    message("CBA unit " + id + " team=" + team + " flank end at=" + round(position.x) + "," + round(position.y) + " t=" + round(abstime()));
+  }
 }

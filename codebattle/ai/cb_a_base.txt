@@ -42,6 +42,17 @@ int BzRushOwn() { return 0; }   // 0: the builder then stands in the factory's d
                                  // never leaves (round 4: 4 of 4; round 5: no stand clear of the door is within the
                                  // arm's reach); RUSHOWN=1 at install
 
+// (12-22, round 11) Genes: knobs the evolution's assembler (tools/evo/) rewrites per team. The values here are Blitz's.
+int BzPlan() { return 0; }            // 1 = the units come from the plan below (category and program per unit number)
+int BzPlanCat(int n) { return WheeledShooter; }
+string BzPlanProg(int n) { return BzUnitProg(); }
+int BzStationAfter() { return 1; }    // the PowerStation once this many units have their cell (or on a low cell)
+int BzAirAnswer() { return 1; }       // 1 = an enemy flyer about: our next unit is a flyer (BzAirProg())
+int BzTowers() { return 0; }          // DefenseTowers to keep (each: one Titanium, one cell)
+int BzTowerAfter() { return 1; }      // ... once this many units have their cell
+float BzTowerLat() { return 0; }      // the first tower's slot: lateral metres from home, the second at minus this
+float BzTowerBack() { return -10; }   // ... and metres back from home (negative = toward the river)
+
 extern void object::CB_A_Base()
 {
   errmode(0);
@@ -90,6 +101,7 @@ extern void object::CB_A_Base()
       if (BzRush() == 1 and made == 0) gcat = BzRushCat();
       string gprog = BzUnitProg();
       if (gcat == WingedShooter) gprog = BzFlyerProg();
+      if (BzPlan() == 1) { gcat = BzPlanCat(made); gprog = BzPlanProg(made); }
       int g = ecGuard(gcat, gprog, BzAirProg(), home, fo, est, "CBA");
       if (g == 2) made = made + 1;
       if (g != 0) continue;
@@ -148,10 +160,14 @@ extern void object::CB_A_Base()
     // first while the cell holds 0.28 (a station costs ~55 s; 0.28 lasts ~70 s of driving)
     // (12-22, round 8) ... or while the unit's charged cell is in our claw (ecServeFirst)
     if (lowE and EcoOn() == 1) { if (ecServeFirst()) lowE = false; }
-    if ((made >= 1 or lowE) and bzMine(PowerStation) == null)
+    if ((made >= BzStationAfter() or lowE) and bzMine(PowerStation) == null)
     {
       bzBuild(PowerStation, bzSlot(home, bx, by, 17, 12), home);
       continue;
+    }
+    if (BzTowers() > 0 and made >= BzTowerAfter() and !rush and EcoOn() == 1)
+    {
+      if (!ecUnitPending()) { if (bzTowerCare(home, bx, by) == 1) continue; }
     }
     if (EcoOn() == 1)                            // (12-22) shared cb_eco.txt: one job per pass, no waiting at a machine
     {
@@ -160,7 +176,8 @@ extern void object::CB_A_Base()
       string uprog = BzUnitProg();
       if (rush) { ucat = BzRushCat(); est[2] = 0; }   // Rush: fetch the cell right after the order
       if (rush and ucat == WingedShooter) uprog = BzFlyerProg();
-      if (ecAirAlarm()) { ucat = WingedShooter; uprog = BzAirProg(); }   // (12-22, round 5) the enemy flies: so do we
+      if (BzPlan() == 1) { ucat = BzPlanCat(made); uprog = BzPlanProg(made); }   // (round 11) the evolved teams' plan
+      if (ecAirAlarm() and BzAirAnswer() == 1) { ucat = WingedShooter; uprog = BzAirProg(); }   // (12-22, round 5) the enemy flies: so do we
       if (ecProduce(ucat, uprog, home, fo, est, "CBA") == 1) made = made + 1;
       continue;
     }
@@ -581,4 +598,46 @@ void object::bzDeliver(string what, int eg, int ed, object fac)
   point fp = fac.position;
   message("CBA team=" + team + " deliver " + what + " goto=" + eg + " drop=" + ed
           + " d=" + round(distance2d(position, fp) * 10) / 10);
+}
+
+// ---------------------------------------------------------------- (12-22, round 11) DefenseTowers (a gene; Blitz keeps none)
+// One job per call: build a missing tower, or bring a cell to one without (or with a flat one). 1 = did something.
+int object::bzTowerCare(point home, float bx, float by)
+{
+  object[] tw = radarall(DefenseTower, 0, 360, 0, 1000, 1, FilterFriendly);
+  int n = 0;
+  for (int i = 0; i < sizeof(tw); i = i + 1)
+  {
+    object o = tw[i];
+    if (o == null) continue;
+    n = n + 1;
+    bool need = false;
+    if (o.energyCell == null) need = true;
+    else if (o.energyCell.energyLevel < 0.08) need = true;
+    if (!need) continue;
+    point tp = o.position;
+    if (bzGetCell(home) == 0) return 0;
+    o = search(DefenseTower, tp);
+    if (o == null) return 1;
+    if (distance2d(o.position, tp) > 3) return 1;
+    drGoto(tp);
+    if (o.energyCell != null)
+    {   // swap the flat cell for ours (as at the ResearchCenter)
+      drop(Behind);
+      grab();
+      turn(90);
+      drop();
+      turn(-90);
+      grab(Behind);
+    }
+    int ed = drop();
+    message("CBA team=" + team + " tower cell drop=" + ed + " d=" + round(distance2d(position, tp) * 10) / 10 + " t=" + round(abstime()));
+    move(-4);
+    return 1;
+  }
+  if (n >= BzTowers()) return 0;
+  float lat = BzTowerLat();
+  if (n == 1) lat = 0 - lat - 9;
+  bzBuild(DefenseTower, bzSlot(home, bx, by, lat, BzTowerBack()), home);
+  return 1;
 }

@@ -1,0 +1,488 @@
+#!/usr/bin/env python3
+"""Co-evolution of duel teams (round 11). CPU only, no model calls; runs unattended.
+
+  evo.py run   [--state DIR] [--pop 16] [--jobs 8] [--gens N]   # the loop (holds DIR/lock; stops on DIR/STOP)
+  evo.py game  --state DIR --a <id|letter> --b <id|letter> --seed N [--start quick|stock] [--trace] [--keep DIR]
+  evo.py install --state DIR --a .. --b .. --start quick --out <.../codebattle/save>   # only write the save dir
+  evo.py show  --state DIR [id ...]                              # genomes in plain words
+
+A team is a genome (JSON, see SPEC) or a hand-written team (letters A B C R W). assemble() writes a save dir: the
+hand-written programs as tools/install_cb.sh installs them, plus, for a genome in team slot k, cb_x<k>_base.txt (Blitz's
+base with the genome's knobs) and cb_x<k>_u<i>.txt per unit type (Blitz's shooter, Hawk's guard or Hawk's flyer with the
+type's knobs). Every genome compiles because only one-line knob functions are rewritten.
+A game is fixed by (code hash, genome a, genome b, start, seed): results are cached in DIR/games.jsonl, and a stopped
+generation resumes with the games it lacks. State: DIR/state.json (after every generation), DIR/progress.md.
+"""
+import copy, fcntl, hashlib, json, os, random, re, shutil, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CB = os.path.dirname(os.path.dirname(HERE))                    # codebattle/
+HAND = {'A': 'Blitz', 'B': 'Hawk', 'C': 'Thieves', 'R': 'Rush', 'W': 'Skyrush'}
+SEEDS = [1001, 1337, 2718, 3141, 4242, 5150, 6502, 7919, 8086, 9973]   # spread, not consecutive (round 8's advice)
+GROUND = ['WheeledShooter', 'TrackedShooter', 'LeggedShooter']
+
+# ---------------------------------------------------------------- genome
+# (name, kind, lo, hi | choices): f float, i int, c choice
+BASE = [('rush', 'i', 0, 1), ('station_after', 'i', 0, 3), ('air', 'i', 0, 1), ('flee', 'i', 0, 1),
+        ('towers', 'c', [0, 0, 0, 1, 2]), ('tower_after', 'i', 0, 2), ('tower_lat', 'f', -20, 20),
+        ('tower_back', 'f', -28, 8)]
+ROLE = {
+    'attack': [('chassis', 'c', GROUND), ('grabberW', 'f', 0.5, 14), ('wArmedFar', 'f', 0.3, 5), ('wFactory', 'f', 0.3, 6),
+               ('wPower', 'f', 0.3, 6), ('wConverter', 'f', 0.3, 6), ('wBuilding', 'f', 0.3, 3), ('wTower', 'f', 0.3, 6),
+               ('distBias', 'f', 5, 80), ('range', 'f', 18, 44), ('openRange', 'i', 0, 1), ('rechargeE', 'f', 0.12, 0.5),
+               ('rallyN', 'c', [1, 1, 1, 2, 3, 4]), ('rallyWait', 'f', 20, 150),
+               ('flankX', 'c', [0, 0, 0, -140, -100, -60, 60, 100, 140]), ('flankY', 'f', 20, 110)],
+    'guard': [('chassis', 'c', GROUND), ('leash', 'f', 40, 120), ('raid', 'i', 0, 1), ('raidE', 'f', 0.3, 0.8),
+              ('postRange', 'f', 30, 55)],
+    'flyer': [('alt', 'f', 8, 22), ('flrush', 'i', 0, 1), ('rushGrabberW', 'f', 4, 14), ('padGuard', 'i', 0, 1)],
+}
+
+def rgene(rng, g):
+    if g[1] == 'c': return rng.choice(g[2])
+    if g[1] == 'i': return rng.randint(g[2], g[3])
+    return round(rng.uniform(g[2], g[3]), 2)
+
+def rtype(rng, role=None):
+    role = role or rng.choice(['attack', 'attack', 'attack', 'guard', 'flyer', 'flyer'])
+    t = {'role': role}
+    for g in ROLE[role]: t[g[0]] = rgene(rng, g)
+    return t
+
+def rgenome(rng):
+    g = {k[0]: rgene(rng, k) for k in BASE}
+    g['types'] = [rtype(rng) for _ in range(3)]
+    n = rng.randint(1, 5)
+    g['plan'] = [rng.randint(0, 2) for _ in range(n)]
+    g['loop'] = rng.randint(0, n - 1)
+    return g
+
+def seeded(kind):
+    """Genomes that play roughly as the hand-written teams do: the first population's seeds."""
+    att = {'role': 'attack', 'chassis': 'WheeledShooter', 'grabberW': 3.0, 'wArmedFar': 1.5, 'wFactory': 2.5, 'wPower': 1.5,
+           'wConverter': 1.2, 'wBuilding': 0.8, 'wTower': 0.8, 'distBias': 25, 'range': 34, 'openRange': 1, 'rechargeE': 0.12,
+           'rallyN': 1, 'rallyWait': 60, 'flankX': 0, 'flankY': 40}
+    fly = {'role': 'flyer', 'alt': 14, 'flrush': 0, 'rushGrabberW': 12, 'padGuard': 1}
+    grd = {'role': 'guard', 'chassis': 'TrackedShooter', 'leash': 70, 'raid': 1, 'raidE': 0.5, 'postRange': 45}
+    g = {'rush': 0, 'station_after': 1, 'air': 1, 'flee': 1, 'towers': 0, 'tower_after': 1, 'tower_lat': 0, 'tower_back': -10,
+         'types': [att, fly, grd], 'plan': [0], 'loop': 0}
+    g = copy.deepcopy(g)
+    if kind == 'rush':
+        g['rush'] = 1; g['types'][0].update(chassis='TrackedShooter', grabberW=12.0)
+    elif kind == 'skyrush':
+        g['rush'] = 1; g['types'][1].update(flrush=1); g['plan'] = [1, 0]; g['loop'] = 1
+    elif kind == 'hawk':
+        g['plan'] = [1, 2, 1, 1]; g['loop'] = 2
+    elif kind == 'turtle':
+        g['towers'] = 1; g['tower_after'] = 0; g['plan'] = [2, 0, 0]; g['loop'] = 1; g['types'][0].update(rallyN=3)
+    elif kind == 'flank':
+        g['types'][0].update(flankX=100, flankY=70, grabberW=10.0)
+    return g
+
+def ghash(g):
+    if isinstance(g, str): return g
+    c = {k: v for k, v in g.items() if k not in ('id', 'name', 'parents', 'born')}
+    return hashlib.sha1(json.dumps(c, sort_keys=True).encode()).hexdigest()[:12]
+
+def mutate(rng, g, rate=0.15):
+    g = copy.deepcopy(g)
+    def mg(d, spec):
+        for s in spec:
+            if rng.random() > rate: continue
+            if s[1] == 'c': d[s[0]] = rng.choice(s[2])
+            elif s[1] == 'i': d[s[0]] = min(s[3], max(s[2], d[s[0]] + rng.choice([-1, 1])))
+            else: d[s[0]] = round(min(s[3], max(s[2], d[s[0]] + rng.gauss(0, 0.2 * (s[3] - s[2])))), 2)
+    mg(g, BASE)
+    for i, t in enumerate(g['types']):
+        if rng.random() < 0.06: g['types'][i] = rtype(rng)          # a new kind of unit
+        else: mg(t, ROLE[t['role']])
+    r = rng.random()                                               # the plan: change, insert, delete
+    if r < 0.15: g['plan'][rng.randrange(len(g['plan']))] = rng.randint(0, 2)
+    elif r < 0.25 and len(g['plan']) < 6: g['plan'].insert(rng.randint(0, len(g['plan'])), rng.randint(0, 2))
+    elif r < 0.33 and len(g['plan']) > 1: del g['plan'][rng.randrange(len(g['plan']))]
+    if rng.random() < 0.1: g['loop'] = rng.randrange(len(g['plan']))
+    g['loop'] = min(g['loop'], len(g['plan']) - 1)
+    return g
+
+def cross(rng, a, b):
+    g = copy.deepcopy(a)
+    for s in BASE:
+        if rng.random() < 0.5: g[s[0]] = b[s[0]]
+    for i in range(3):
+        if rng.random() < 0.5: g['types'][i] = copy.deepcopy(b['types'][i])
+    if rng.random() < 0.5: g['plan'] = list(b['plan']); g['loop'] = b['loop']
+    return g
+
+def unit_of(g, n):
+    p, l = g['plan'], g['loop']
+    if n >= len(p): n = l + (n - len(p)) % (len(p) - l)
+    return g['types'][p[n]]
+
+def ucat(t): return 'WingedShooter' if t['role'] == 'flyer' else t['chassis']
+
+def behaviour(g):
+    """What a watcher would call the strategy (for the novelty bonus and the one-line descriptions)."""
+    if isinstance(g, str): return ('hand', g)
+    first = unit_of(g, 0)
+    used = sorted({(unit_of(g, n)['role'], ucat(unit_of(g, n))[:3]) for n in range(8)})
+    att = [unit_of(g, n) for n in range(8) if unit_of(g, n)['role'] == 'attack']
+    return (g['rush'], first['role'], ucat(first)[:3], tuple(used), g['towers'] > 0,
+            any(t['flankX'] != 0 for t in att), any(t['rallyN'] > 1 for t in att))
+
+def words(g):
+    if isinstance(g, str): return HAND[g] + ' (hand-written)'
+    def one(t):
+        c = ucat(t).replace('Shooter', '').lower()
+        if t['role'] == 'flyer': return f"{'rush ' if t['flrush'] else ''}flyer(alt {t['alt']:.0f})"
+        if t['role'] == 'guard': return f"{c} guard(leash {t['leash']:.0f}{', raids' if t['raid'] else ''})"
+        x = f"{c} attacker(builder w{t['grabberW']:.0f}, factory w{t['wFactory']:.1f}, range {t['range']:.0f}"
+        if t['rallyN'] > 1: x += f", waits for {t['rallyN']}"
+        if t['flankX']: x += f", flanks x={t['flankX']} y={t['flankY']:.0f}"
+        return x + ')'
+    p = g['plan']
+    seq = ' > '.join(one(g['types'][i]) for i in p[:g['loop']])
+    lp = ' + '.join(one(g['types'][i]) for i in p[g['loop']:])
+    s = ('first unit before the PowerPlant; ' if g['rush'] else '') + (seq + ' > ' if seq else '') + 'then repeat [' + lp + ']'
+    if g['towers']: s += f"; {g['towers']} tower(s) after {g['tower_after']} unit(s) at lat {g['tower_lat']:.0f} back {g['tower_back']:.0f}"
+    s += f"; station after {g['station_after']}" + ('' if g['air'] else '; no air answer') + ('' if g['flee'] else '; builder never flees')
+    return s
+
+# ---------------------------------------------------------------- assembler
+def knob(src, name, val):
+    pat = re.compile(r'^(int|float|bool|string) ' + name + r'\(\) \{ return [^;]*; \}', re.M)
+    if len(pat.findall(src)) != 1: raise RuntimeError('knob ' + name)
+    return pat.sub(lambda m: f"{m.group(1)} {name}() {{ return {val}; }}", src)
+
+def fl(x): return ('%.3f' % float(x)).rstrip('0') + ('0' if ('%.3f' % float(x)).rstrip('0').endswith('.') else '')
+
+def code_hash():
+    h = hashlib.sha1()
+    for root in (os.path.join(CB, 'ai'), os.path.join(CB, 'level')):
+        for d, _, fs in sorted(os.walk(root)):
+            for f in sorted(fs): h.update(f.encode()); h.update(open(os.path.join(d, f), 'rb').read())
+    for f in ('tools/install_cb.sh', 'tools/evo/evo.py'):
+        s = open(os.path.join(CB, f)).read()
+        if f.endswith('evo.py'): s = s[s.index('# ---------------------------------------------------------------- assembler'):s.index('# ---------------------------------------------------------------- one game')]
+        h.update(s.encode())
+    return h.hexdigest()[:10]
+
+def template(state, start):
+    """The hand-written programs as install_cb.sh writes them, once per code hash and start."""
+    t = os.path.join(state, 'tmpl', code_hash(), start, 'codebattle', 'save')
+    if not os.path.exists(os.path.join(t, 'ok')):
+        shutil.rmtree(os.path.dirname(os.path.dirname(t)), ignore_errors=True)
+        os.makedirs(t)
+        env = dict(os.environ, CB_SAVEDIR=t)
+        subprocess.run([os.path.join(CB, 'tools', 'install_cb.sh'), start + '-A1'], env=env, check=True, stdout=subprocess.DEVNULL)
+        open(os.path.join(t, 'ok'), 'w').close()
+    return t
+
+def write_team(ai, k, g, name):
+    """Genome g as team slot k's programs in the save dir's ai/. Returns the base's file name."""
+    rd = lambda f: open(os.path.join(ai, f)).read()
+    progs = []
+    for i, t in enumerate(g['types']):
+        fn, entry = f"cb_x{k}_u{i}.txt", f"CB_X{k}_U{i}"
+        if t['role'] == 'attack':
+            s = rd('cb_a_shooter.txt').replace('CB_A_Shooter', entry).replace('CBUNIT side=A ', 'CBUNIT side=E ')
+            for kn, v in (('BzGrabberW', fl(t['grabberW'])), ('BzWArmedFar', fl(t['wArmedFar'])), ('BzWFactory', fl(t['wFactory'])),
+                          ('BzWPower', fl(t['wPower'])), ('BzWConverter', fl(t['wConverter'])), ('BzWBuilding', fl(t['wBuilding'])),
+                          ('BzWTower', fl(t['wTower'])), ('BzDistBias', fl(t['distBias'])), ('BzRange', fl(t['range'])),
+                          ('BzOpenRange', 'true' if t['openRange'] else 'false'), ('BzRechargeE', fl(t['rechargeE'])),
+                          ('BzRallyN', int(t['rallyN'])), ('BzRallyWait', fl(t['rallyWait'])), ('BzFlankX', fl(t['flankX'])),
+                          ('BzFlankY', fl(t['flankY']))):
+                s = knob(s, kn, v)
+        elif t['role'] == 'guard':
+            s = rd('cb_b_guard.txt').replace('CB_B_Guard', entry).replace('CBUNIT side=B ', 'CBUNIT side=E ')
+            for kn, v in (('HkLeash', fl(t['leash'])), ('HkRaidOn', 'true' if t['raid'] else 'false'), ('HkRaidE', fl(t['raidE'])),
+                          ('HkPostRange', fl(t['postRange']))):
+                s = knob(s, kn, v)
+        else:
+            s = rd('cb_b_flyer.txt').replace('CB_B_Flyer', entry).replace('CBUNIT side=B ', 'CBUNIT side=E ')
+            for kn, v in (('HkAlt', fl(t['alt'])), ('HkFlRush', int(t['flrush'])), ('HkRushGrabberW', fl(t['rushGrabberW'])),
+                          ('HkPadGuard', int(t['padGuard']))):
+                s = knob(s, kn, v)
+        open(os.path.join(ai, fn), 'w').write(s)
+        progs.append((ucat(t), 'ai/' + fn))
+    L, S = len(g['plan']), g['loop']
+    idx = f"if (n >= {L}) n = {S} + (n - {L}) % {L - S}; "
+    cat = idx + ' '.join(f"if (n == {n}) return {progs[g['plan'][n]][0]};" for n in range(L)) + ' return WheeledShooter;'
+    prg = idx + ' '.join(f'if (n == {n}) return "{progs[g["plan"][n]][1]}";' for n in range(L)) + ' return BzUnitProg();'
+    s = rd('cb_a_base.txt')
+    for a, b in (('"CBA ', '"CBE '), (', "CBA")', ', "CBE")'), ('side=A strategy=blitz', 'side=E strategy=' + name),
+                 ('CB_A_Base', f'CB_X{k}_Base'),
+                 ('int BzPlanCat(int n) { return WheeledShooter; }', 'int BzPlanCat(int n) { ' + cat + ' }'),
+                 ('string BzPlanProg(int n) { return BzUnitProg(); }', 'string BzPlanProg(int n) { ' + prg + ' }')):
+        if a not in s: raise RuntimeError('base text ' + a)
+        s = s.replace(a, b)
+    first = unit_of(g, 0)
+    for kn, v in (('BzPlan', 1), ('BzRush', int(g['rush'])), ('BzRushCat', ucat(first)), ('BzStationAfter', int(g['station_after'])),
+                  ('BzAirAnswer', int(g['air'])), ('BzFlee', 'true' if g['flee'] else 'false'), ('BzTowers', int(g['towers'])),
+                  ('BzTowerAfter', int(g['tower_after'])), ('BzTowerLat', fl(g['tower_lat'])), ('BzTowerBack', fl(g['tower_back']))):
+        s = knob(s, kn, v)
+    open(os.path.join(ai, f'cb_x{k}_base.txt'), 'w').write(s)
+    return f'cb_x{k}_base.txt'
+
+def tname(g):
+    return HAND[g] if isinstance(g, str) else re.sub(r'\W', '', g.get('name') or ('Evo' + ghash(g)[:5]))
+
+def assemble(state, save, start, a, b):
+    shutil.copytree(template(state, start), save)
+    os.remove(os.path.join(save, 'ok'))
+    ai = os.path.join(save, 'ai')
+    base = [f'cb_{g.lower()}_base.txt' if isinstance(g, str) else write_team(ai, k + 1, g, tname(g)) for k, g in enumerate((a, b))]
+    sav = os.path.join(save, 'savegame', 'thiago', 'saveTropica3', 'data.sav')
+    s = open(sav).read()
+    s, n1 = re.subn(r'(id=1001 .*script1=")[^"]*', lambda m: m.group(1) + base[0], s)
+    s, n2 = re.subn(r'(id=2001 .*script1=")[^"]*', lambda m: m.group(1) + base[1], s)
+    if n1 != 1 or n2 != 1: raise RuntimeError('save')
+    open(sav, 'w').write(s)
+
+# ---------------------------------------------------------------- one game
+def engine():
+    b = os.environ['BUILD_DIR']
+    return os.environ['NODE'], os.path.join(b, 'engine', 'colobot-node.js'), os.path.join(b, 'stage-duel', 'data')
+
+def summarize(text):
+    r = dict(winner=0, reason='none', t=None, err=0, built={1: [], 2: []}, lost={1: [], 2: []})
+    for line in text.splitlines():
+        if 'ACTR' in line or 'ACHIT' in line: continue
+        if 'script error' in line or 'CScript::' in line: r['err'] += 1
+        m = re.search(r'msg: (CB\w+) (.*)', line)
+        if not m: continue
+        k, tx = m.groups()
+        if k in ('CBBUILT', 'CBLOST'):
+            mm = re.search(r't=([\d.]+) team=(\d) id=\d+ cat=(\w+)', tx)
+            if mm and mm.group(2) in '12':
+                l = r['built' if k == 'CBBUILT' else 'lost'][int(mm.group(2))]
+                if len(l) < 14: l.append([mm.group(3), round(float(mm.group(1)))])
+        elif k == 'CBRESULT':
+            mm = re.search(r'winner=(\d) reason=([\w-]+).* t=([\d.]+)', 'CBRESULT ' + tx)
+            r['winner'], r['reason'], r['t'] = int(mm.group(1)), mm.group(2), float(mm.group(3))
+            r['line'] = ('CBRESULT ' + tx)[:160]
+    return r
+
+def play(state, a, b, start, seed, trace=False, keep=None):
+    """a plays team 1 (south, Blue). Returns the game's summary."""
+    key = f"{ghash(a)}-{ghash(b)}-{start}-{seed}"
+    run = os.path.join('/tmp/duelevo-run', f"{os.getpid()}-{key}")
+    shutil.rmtree(run, ignore_errors=True)
+    save = os.path.join(run, 'codebattle', 'save')
+    os.makedirs(run)
+    assemble(state, save, start, a, b)
+    node, js, data = engine()
+    env = dict(os.environ, COLOBOT_FIXED_FRAME='1/60', COLOBOT_SEED=str(seed), COLOBOT_AUTOCAM='duel', COLOBOT_AUTOCAM_INTRO='15',
+               COLOBOT_FIXED_STEP='0.0048828125')
+    if trace: env['COLOBOT_UNITTRACE'] = '1'
+    log = os.path.join(run, 'game.log')
+    t0 = time.time()
+    try:
+        with open(log, 'w') as f:
+            subprocess.run([node, js, '--runscene', 'missions303', '--autocolobot', '-headless', '--datadir', data, '--savedir', save,
+                            '--loglevel', 'info'], env=env, stderr=f, stdout=subprocess.DEVNULL, cwd=run, timeout=7200)
+    except subprocess.TimeoutExpired:
+        pass
+    r = summarize(open(log, errors='replace').read())
+    r['wall'] = round(time.time() - t0, 1)
+    if keep:
+        os.makedirs(keep, exist_ok=True)
+        shutil.copy(log, os.path.join(keep, key + '.log'))
+        shutil.rmtree(os.path.join(keep, key + '-save'), ignore_errors=True)
+        shutil.copytree(save, os.path.join(keep, key + '-save'))
+    shutil.rmtree(run, ignore_errors=True)
+    return r
+
+# ---------------------------------------------------------------- the loop
+class Evo:
+    def __init__(self, state, pop=16, jobs=8):
+        self.dir, self.npop, self.jobs = state, pop, jobs
+        self.code = code_hash()
+        self.cache = {}
+        self.gf = os.path.join(state, 'games.jsonl')
+        if os.path.exists(self.gf):
+            for line in open(self.gf):
+                try: d = json.loads(line)
+                except ValueError: continue
+                self.cache[d['key']] = d
+        sf = os.path.join(state, 'state.json')
+        if os.path.exists(sf): self.s = json.load(open(sf))
+        else:
+            rng = random.Random(20261222)
+            pop = [seeded(k) for k in ('blitz', 'rush', 'skyrush', 'hawk', 'turtle', 'flank')]
+            while len(pop) < self.npop: pop.append(rgenome(rng))
+            self.s = dict(gen=0, next_id=0, pop=[], hof=[], history=[])
+            for g in pop: self.adopt(g, [], 0)
+            self.s['pop'] = pop
+            self.save()
+
+    def adopt(self, g, parents, gen):
+        g['id'] = self.s['next_id']; self.s['next_id'] += 1
+        g['name'] = 'Evo%d' % g['id']; g['parents'] = parents; g['born'] = gen
+        return g
+
+    def save(self):
+        tmp = os.path.join(self.dir, 'state.json.tmp')
+        json.dump(self.s, open(tmp, 'w'), indent=1)
+        os.replace(tmp, os.path.join(self.dir, 'state.json'))
+
+    def key(self, a, b, start, seed): return f"{self.code}|{ghash(a)}|{ghash(b)}|{start}|{seed}"
+
+    def schedule(self, gen):
+        """This generation's games: (a, b, start, seed, group), a = team 1. Every pairing on both sides, two seeds."""
+        rng = random.Random(gen * 7919 + 13)
+        pop, hof = self.s['pop'], self.s['hof']
+        seeds = [SEEDS[gen % 10], SEEDS[(gen + 5) % 10]]
+        out = []
+        def pair(x, y, start, ss, grp):
+            for sd in ss: out.append((x, y, start, sd, grp)); out.append((y, x, start, sd, grp))
+        for i, g in enumerate(pop):
+            for h in HAND: pair(g, h, 'quick', seeds, 'hand')
+            for h in ('A', 'B'): pair(g, h, 'stock', seeds[:1], 'hand')
+            for h in rng.sample(hof, min(3, len(hof))): pair(g, h, 'quick', seeds, 'hof')
+            for j in rng.sample([j for j in range(len(pop)) if j != i], 3):
+                pair(g, pop[j], 'quick', seeds[:1], 'peer')
+        return out
+
+    def run_games(self, games):
+        todo, seen = [], set()
+        for a, b, start, seed, _ in games:
+            k = self.key(a, b, start, seed)
+            if k in self.cache or k in seen: continue
+            seen.add(k); todo.append((k, a, b, start, seed))
+        stop = os.path.join(self.dir, 'STOP')
+        def one(j):
+            if os.path.exists(stop): return None
+            k, a, b, start, seed = j
+            try: r = play(self.dir, a, b, start, seed)
+            except Exception as e: r = dict(winner=0, reason='crash', t=None, err=1, built={}, lost={}, line=str(e)[:200])
+            r['key'] = k; r['a'] = a if isinstance(a, str) else a['id']; r['b'] = b if isinstance(b, str) else b['id']
+            return r
+        with ThreadPoolExecutor(self.jobs) as ex:
+            for r in ex.map(one, todo):
+                if r is None: continue
+                self.cache[r['key']] = r
+                with open(self.gf, 'a') as f: f.write(json.dumps(r) + '\n')
+        return len(todo), not os.path.exists(stop)
+
+    def fitness(self, games):
+        pop = self.s['pop']
+        sc = {g['id']: {} for g in pop}; vs = {g['id']: {} for g in pop}
+        def add(g, opp, grp, me, r):
+            if isinstance(g, str): return
+            if r['reason'] in ('none', 'crash'): pts = 0.0 if r.get('err') else 0.5
+            elif r['winner'] == me: pts = 1.0 + 0.1 * (1 - min(r['t'] or 1500, 1500) / 1500)
+            elif r['winner'] == 0: pts = 0.4
+            else: pts = 0.0
+            if g['id'] not in sc: return
+            sc[g['id']].setdefault(grp, []).append(pts)
+            on = opp if isinstance(opp, str) else 'evo'
+            w = vs[g['id']].setdefault(on, [0, 0]); w[1] += 1; w[0] += r['winner'] == me
+        for a, b, start, seed, grp in games:
+            r = self.cache.get(self.key(a, b, start, seed))
+            if not r: continue
+            add(a, b, grp, 1, r); add(b, a, grp, 2, r)
+        beh = [behaviour(g) for g in pop]
+        W = dict(hand=0.4, hof=0.3, peer=0.3)
+        for g, bh in zip(pop, beh):
+            parts = {k: sum(v) / len(v) for k, v in sc[g['id']].items() if v}
+            tw = sum(W[k] for k in parts)
+            g['fit_raw'] = round(sum(W[k] * parts[k] for k in parts) / tw, 4) if tw else 0
+            g['novelty'] = round(1 - beh.count(bh) / len(pop), 3)
+            g['fit'] = round(g['fit_raw'] + 0.05 * g['novelty'], 4)
+            g['parts'] = {k: round(v, 3) for k, v in parts.items()}
+            g['vs'] = vs[g['id']]
+
+    def breed(self, gen):
+        rng = random.Random(gen * 104729 + 7)
+        pop = sorted(self.s['pop'], key=lambda g: -g['fit'])
+        champ = pop[0]
+        if ghash(champ) not in [ghash(h) for h in self.s['hof']]:
+            self.s['hof'].append(copy.deepcopy(champ))
+            if len(self.s['hof']) > 12: self.s['hof'].pop(rng.randrange(0, 6))     # keep the recent ones, thin the old
+        new = [copy.deepcopy(g) for g in pop[:4]]
+        have = {ghash(g) for g in new}
+        def pick(): return max(rng.sample(pop, 3), key=lambda g: g['fit'])
+        tries = 0
+        while len(new) < self.npop:
+            tries += 1
+            if len(new) >= self.npop - 2: c, par = rgenome(rng), []
+            else:
+                a = pick(); c, par = a, [a['id']]
+                if rng.random() < 0.5: b = pick(); c = cross(rng, a, b); par = [a['id'], b['id']]
+                c = mutate(rng, c, 0.15 if tries < 200 else 0.5)
+                for k in ('fit', 'fit_raw', 'novelty', 'parts', 'vs'): c.pop(k, None)
+            if ghash(c) in have: continue
+            have.add(ghash(c)); new.append(self.adopt(c, par, gen + 1))
+        self.s['history'].append(dict(gen=gen, best=champ['id'], fit=champ['fit'], vs=champ['vs'], words=words(champ),
+                                      mean=round(sum(g['fit'] for g in pop) / len(pop), 3), time=time.strftime('%m-%d %H:%M')))
+        self.s['pop'] = new; self.s['gen'] = gen + 1
+
+    def progress(self, note=''):
+        s = self.s
+        L = [f"# Duel co-evolution: progress", '',
+             f"Updated {time.strftime('%Y-%m-%d %H:%M')}. Generation {s['gen']} (finished: {len(s['history'])}). Games in the cache: {len(self.cache)}. "
+             f"Code {self.code}. {note}", '',
+             "Stop: `touch <state>/STOP` (it finishes the running games, then exits). Resume: remove STOP and run `evo.py run` again.", '',
+             "## Champions per generation (wins / games against each hand-written team and against evolved teams, both sides)", '',
+             "| gen | champion | fitness | mean | Blitz | Hawk | Thieves | Rush | Skyrush | evolved | strategy |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+        for h in s['history'][-40:]:
+            v = h['vs']; c = lambda k: '%d/%d' % tuple(v[k]) if k in v else '-'
+            L.append(f"| {h['gen']} | Evo{h['best']} | {h['fit']} | {h['mean']} | {c('A')} | {c('B')} | {c('C')} | {c('R')} | {c('W')} | {c('evo')} | {h['words']} |")
+        L += ['', "## Hall of fame", '']
+        for h in s['hof']: L.append(f"- Evo{h['id']} (born gen {h['born']}, parents {h['parents']}): {words(h)}")
+        L += ['', "## Current population (last scored order)", '']
+        for g in s['pop']:
+            L.append(f"- Evo{g['id']} fit={g.get('fit', '-')} {g.get('parts', '')}: {words(g)}")
+        open(os.path.join(self.dir, 'progress.md'), 'w').write('\n'.join(L) + '\n')
+
+    def loop(self, gens):
+        t0 = time.time(); n0 = len(self.cache)
+        while gens != 0:
+            gen = self.s['gen']
+            games = self.schedule(gen)
+            n, ok = self.run_games(games)
+            if not ok: self.progress('STOPPED by the STOP file inside generation %d.' % gen); return
+            self.fitness(games)
+            self.breed(gen)
+            self.save()
+            rate = (len(self.cache) - n0) / max(1e-9, (time.time() - t0) / 3600)
+            self.progress(f"This run: {len(self.cache) - n0} games, {rate:.0f} games/hour with {self.jobs} jobs.")
+            gens -= 1
+
+def find(state, x):
+    if x in HAND: return x
+    s = json.load(open(os.path.join(state, 'state.json')))
+    for g in s['pop'] + s['hof']:
+        if str(g['id']) == str(x).replace('Evo', ''): return g
+    p = os.path.join(state, 'genomes', str(x) + '.json')
+    if os.path.exists(x): p = x
+    return json.load(open(p))
+
+def main():
+    a = sys.argv[1:]
+    def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
+    state = os.path.abspath(opt('--state', '/workspace/autocolobot-evo'))
+    os.makedirs(state, exist_ok=True)
+    if os.nice(0) < 10: os.nice(10 - os.nice(0))
+    cmd = a[0]
+    if cmd == 'run':
+        lock = open(os.path.join(state, 'lock'), 'w')
+        try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError: sys.exit('another evo.py run holds ' + state + '/lock')
+        lock.write(str(os.getpid())); lock.flush()
+        Evo(state, int(opt('--pop', '16')), int(opt('--jobs', '8'))).loop(int(opt('--gens', '-1')))
+    elif cmd == 'game':
+        r = play(state, find(state, opt('--a')), find(state, opt('--b')), opt('--start', 'quick'), int(opt('--seed', '1001')),
+                 '--trace' in a, opt('--keep'))
+        print(json.dumps(r))
+    elif cmd == 'install':
+        out = os.path.abspath(opt('--out')); shutil.rmtree(out, ignore_errors=True); os.makedirs(os.path.dirname(out), exist_ok=True)
+        assemble(state, out, opt('--start', 'quick'), find(state, opt('--a')), find(state, opt('--b')))
+    elif cmd == 'show':
+        s = json.load(open(os.path.join(state, 'state.json')))
+        for g in s['pop'] + s['hof']:
+            if len(a) > 1 and not any(str(g['id']) == x for x in a[1:]): continue
+            print(f"Evo{g['id']} fit={g.get('fit')} vs={g.get('vs')}\n  {words(g)}")
+
+if __name__ == '__main__':
+    main()
