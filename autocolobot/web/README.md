@@ -810,7 +810,13 @@ viewer is the page's own files, once.
   renderer's, the GPU process's and the whole browser's Pss, the JS heap, DevTools' counts of documents, frames, nodes
   and listeners). `--rate 4` runs the page's clock four times faster (only `Date.now()` is replaced, in the page and
   in every stage: each match still loads its own engine and plays its game to the referee's line, fast-forwarding).
-  @@SOAK@@
+  Measured in headless Chrome on the build host (RTX 3090): 22 matches on the real clock (52 min, a desktop window)
+  and 22 on a 4x clock (13 min, an upright phone window). In both every match ended in its own frame with the
+  table's line, and at every match's start there were exactly two documents: the page and one stage. The renderer
+  held 229 to 311 MB at a match's start with no upward trend (the highest is the first match's; a straight line
+  through the starts after the third: -1.5 and -0.95 MB a match), the GPU process 134 to 160 MB (187 to 220 on the
+  phone-sized run), the whole browser 551 to 700 MB, the JS heap 3 MB, 57 listeners from first to last. No leak was
+  found, so nothing was changed and the page does not reload itself. Not measured: a phone's own browser.
 - **Known limits.** The channel is a 25 h loop of 564 matches (457 different games); a longer or fresher one is only
   more instrument time (`play` with more seeds, `table`). Of the 44 games only 18 can go either way, so the long map
   is mostly Blitz against somebody, and the evolved teams appear in 51 matches. The table evens out what the teams
