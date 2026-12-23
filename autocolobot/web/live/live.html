@@ -315,7 +315,8 @@
   // time (the stage keeps it: game-s per second) or a guess, with a few seconds for the load.
   const mobile = (navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
   function estimate(gameT) {
-    let rate = mobile ? 6 : 12;
+    // (measured: 13 on a desktop, 11.6 on a Motorola edge 2022, a low-end phone of its year; the cap of 16 is the engine's)
+    let rate = mobile ? 10 : 12;
     try { const j = JSON.parse(localStorage.getItem('aclive.rate') || 'null'); if (j && j.rate > 0) rate = j.rate; } catch (e) { /* no storage */ }
     const load = 4;
     return rate > SPEED * 1.25 ? (load + (gameT + load * SPEED) / (rate - SPEED)) * 1000 : Infinity;

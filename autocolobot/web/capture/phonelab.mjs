@@ -181,7 +181,8 @@ try {
     console.log('phonelab: on the clock ' + live.toLiveS.toFixed(1) + ' s after ' + (live.forcedJoin ? 'the join' : 'opening') + ': fast-forward ' + live.seekS.toFixed(1) + ' s at ' + live.rate + ' game-s/s to game-s ' + Math.round(r.gameT)
       + '; load ' + JSON.stringify(r.times) + '; ' + JSON.stringify(live.page));
     await sleep(3000);                               // (the resolution comes back, the ladder settles)
-    await evaluate(FR + '.__lab.dts.length = 0; ' + FR + '.__lab.cbs.length = 0; ' + FR + '.__lab.last = 0; ' + FR + '.__lab.on = true; 1');
+    // every frame's time in the stage, through its own requestAnimationFrame (a frame its pacing skips is not a frame)
+    await evaluate('(function () { const w = ' + FR + ', L = w.__live = { dts: [], last: 0 }; (function tick(now) { w.requestAnimationFrame(tick); if (L.last && now > L.last) L.dts.push(now - L.last); L.last = now; })(0); return 1; })()');
     const samples = [];
     for (let k = 0; k < seconds; k++) {
       await sleep(1000);
@@ -190,7 +191,7 @@ try {
       if (k === Math.floor(seconds / 2)) await shot('mid.png');
       if (r.result) break;
     }
-    const dts = await evaluate('JSON.stringify(' + FR + '.__lab.dts.map(function (v) { return Math.round(v * 10) / 10; }))').then(JSON.parse);
+    const dts = await evaluate('JSON.stringify(' + FR + '.__live.dts.map(function (v) { return Math.round(v * 10) / 10; }))').then(JSON.parse);
     const sorted = dts.slice().sort(function (a, b) { return a - b; }), total = dts.reduce(function (a, b) { return a + b; }, 0);
     const over = function (ms) { return dts.filter(function (v) { return v > ms; }).length; };
     live.frames = { n: dts.length, seconds: Math.round(total / 100) / 10, fpsMean: Math.round(10000 * dts.length / total) / 10, msMedian: sorted[Math.floor(sorted.length / 2)],
