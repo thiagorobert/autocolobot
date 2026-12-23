@@ -1,0 +1,1936 @@
+{
+ "epoch": "2026-12-23T00:00:00Z",
+ "matches": [
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 130.127,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=128.1 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2103,
+   "variant": "quick-WR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 501.714,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=499.7 T1 sh=2 fly=1 gr=1 bld=5 live=2 e=0.1 pw=2 weak=0 noeco=0 built=4 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=41 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2101,
+   "variant": "long-quick-B1",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 88.086,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=86.1 T1 sh=1 fly=1 gr=1 bld=4 live=2 e=0.2 pw=2 weak=0 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=28 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2101,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 231.294,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=229.3 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 score1=9 score2=38",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2104,
+   "variant": "long-quick-WA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 211.235,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=209.2 T1 sh=2 fly=1 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=6",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2105,
+   "variant": "quick-BR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "end": 71.069,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=69.1 T1 sh=0 fly=0 gr=1 bld=3 live=1 e=0 pw=1 weak=0 noeco=0 built=0 wf=0 | T2 sh=1 fly=0 gr=1 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=15 score2=28",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2103,
+   "variant": "long-quick-CA",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 89.087,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=87.1 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=1 gr=1 bld=4 live=2 e=0.3 pw=2 weak=0 noeco=0 built=1 wf=0 score1=9 score2=28",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2102,
+   "variant": "quick-BW",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 117.114,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=115.1 T1 sh=2 fly=0 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 | T2 sh=1 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=16",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2103,
+   "variant": "long-quick-RC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 125.142,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=123.1 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=12",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2101,
+   "variant": "evo-vanguard",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 145.142,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=143.1 T1 sh=2 fly=1 gr=0 bld=4 live=1 e=0.1 pw=1 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=32 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2106,
+   "variant": "long-quick-WR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 388.55,
+   "feature": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=386.5 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=1 e=0.1 pw=3 weak=2 noeco=0 built=4 wf=0 score1=9 score2=48",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2103,
+   "variant": "quick-B1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 121.118,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=119.1 T1 sh=2 fly=0 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 | T2 sh=1 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=16",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2101,
+   "variant": "long-quick-RC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 158.154,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=156.2 T1 sh=1 fly=1 gr=0 bld=3 live=1 e=0.2 pw=1 weak=0 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=19 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2105,
+   "variant": "quick-BW",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 241.314,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko-eco kod=T1:weak0,noeco1 t=239.3 T1 sh=0 fly=0 gr=1 bld=2 live=0 e=0 pw=1 weak=0 noeco=1 built=2 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=3 weak=1 noeco=0 built=2 wf=0 score1=12 score2=38",
+   "map": "long",
+   "reason": "ko-eco",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2102,
+   "variant": "long-quick-RA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 279.346,
+   "feature": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=277.3 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=38 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2102,
+   "variant": "evo-champions",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 246.284,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=244.3 T1 sh=3 fly=2 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=48 score2=9",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2103,
+   "variant": "long-quick-BR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "end": 294.287,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=292.3 T1 sh=1 fly=0 gr=1 bld=4 live=2 e=0.5 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=1 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=28 score2=15",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2103,
+   "variant": "quick-CA",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 139.136,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=137.1 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2102,
+   "variant": "long-quick-WR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "end": 371.509,
+   "feature": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=369.5 T1 sh=1 fly=0 gr=1 bld=4 live=1 e=0.1 pw=2 weak=1 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=28 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2103,
+   "variant": "quick-A1",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 122.119,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=120.1 T1 sh=2 fly=0 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 | T2 sh=1 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=19",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2105,
+   "variant": "long-quick-RC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 478.496,
+   "feature": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=476.5 T1 sh=3 fly=1 gr=1 bld=4 live=3 e=0.3 pw=3 weak=0 noeco=0 built=5 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=48 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2102,
+   "variant": "evo-vanguard",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 160.156,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=158.2 T1 sh=1 fly=1 gr=1 bld=3 live=1 e=0.1 pw=1 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=25 score2=16",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2101,
+   "variant": "long-quick-BC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 128.125,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=126.1 T1 sh=2 fly=2 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=6",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2104,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 502.715,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=500.7 T1 sh=2 fly=1 gr=1 bld=5 live=2 e=0.1 pw=2 weak=0 noeco=0 built=4 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=41 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2106,
+   "variant": "long-quick-B1",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 255.249,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=wipe t=253.2 T1 sh=0 fly=0 gr=0 bld=0 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=2 wf=0 score1=0 score2=38",
+   "map": "stock",
+   "reason": "wipe",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2101,
+   "variant": "quick-RC",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 230.293,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=228.3 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 score1=9 score2=38",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2106,
+   "variant": "long-quick-WA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 109.106,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=107.1 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=1 bld=4 live=1 e=0.1 pw=2 weak=1 noeco=0 built=1 wf=0 score1=9 score2=28",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2106,
+   "variant": "quick-BR",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "end": 236.23,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=wipe t=234.2 T1 sh=0 fly=0 gr=0 bld=0 live=0 e=0 pw=0 weak=0 noeco=0 built=0 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=2 wf=0 score1=0 score2=38",
+   "map": "long",
+   "reason": "wipe",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2104,
+   "variant": "long-quick-CA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 130.127,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=128.1 T1 sh=1 fly=1 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=2 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 score1=16 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2106,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "end": 448.638,
+   "feature": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=446.6 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=2 fly=1 gr=1 bld=5 live=2 e=0.1 pw=2 weak=0 noeco=0 built=4 wf=0 score1=9 score2=41",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2106,
+   "variant": "long-quick-A1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 106.104,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=104.1 T1 sh=1 fly=0 gr=1 bld=4 live=1 e=0.1 pw=2 weak=1 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=0 wf=0 score1=28 score2=3",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2102,
+   "variant": "quick-RC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 232.295,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=230.3 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 score1=9 score2=38",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2103,
+   "variant": "long-quick-WA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 206.23,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=204.2 T1 sh=2 fly=1 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=6",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2102,
+   "variant": "quick-BR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "end": 234.229,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=wipe t=232.2 T1 sh=0 fly=0 gr=0 bld=0 live=0 e=0 pw=0 weak=0 noeco=0 built=0 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=2 wf=0 score1=0 score2=38",
+   "map": "long",
+   "reason": "wipe",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2102,
+   "variant": "long-quick-CA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 126.123,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=124.1 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=3",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2105,
+   "variant": "quick-WR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "end": 500.713,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=498.7 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=2 fly=1 gr=1 bld=5 live=2 e=0.1 pw=2 weak=0 noeco=0 built=4 wf=0 score1=6 score2=41",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2104,
+   "variant": "long-quick-A1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 105.103,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=103.1 T1 sh=1 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=28 score2=13",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2106,
+   "variant": "quick-RC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 248.252,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=246.3 T1 sh=1 fly=1 gr=0 bld=4 live=1 e=0.2 pw=1 weak=0 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=22 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2105,
+   "variant": "long-quick-BW",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "end": 171.167,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=169.2 T1 sh=1 fly=0 gr=1 bld=3 live=2 e=0.4 pw=2 weak=0 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=1 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=25 score2=15",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2105,
+   "variant": "quick-CA",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 245.288,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=243.3 T1 sh=3 fly=2 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=48 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2101,
+   "variant": "long-quick-BR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 153.169,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=151.2 T1 sh=1 fly=1 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=1 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=1 wf=0 score1=22 score2=28",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2104,
+   "variant": "evo-vanguard",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 158.154,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=156.2 T1 sh=1 fly=1 gr=1 bld=3 live=1 e=0.2 pw=1 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=25 score2=16",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2103,
+   "variant": "long-quick-BC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 200.249,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=198.2 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=1 gr=0 bld=4 live=1 e=0.1 pw=1 weak=0 noeco=0 built=2 wf=0 score1=9 score2=32",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2102,
+   "variant": "quick-WA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 243.281,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=241.3 T1 sh=3 fly=2 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=48 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2104,
+   "variant": "long-quick-BR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 171.182,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko-energy kod=T2:weak1,noeco0 t=169.2 T1 sh=0 fly=0 gr=1 bld=4 live=1 e=0 pw=1 weak=0 noeco=0 built=2 wf=0 | T2 sh=1 fly=0 gr=0 bld=3 live=0 e=0.1 pw=1 weak=1 noeco=0 built=1 wf=0 score1=18 score2=19",
+   "map": "stock",
+   "reason": "ko-energy",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2106,
+   "variant": "evo-vanguard",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 139.136,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=137.1 T1 sh=2 fly=1 gr=0 bld=4 live=1 e=0.1 pw=1 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=32 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2103,
+   "variant": "long-quick-WR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 196.216,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=194.2 T1 sh=1 fly=1 gr=1 bld=4 live=2 e=0.8 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=28 score2=12",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2106,
+   "variant": "evo-fleet",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 100.098,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=98.1 T1 sh=0 fly=0 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=1 gr=1 bld=4 live=2 e=0.2 pw=2 weak=0 noeco=0 built=1 wf=0 score1=12 score2=28",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2103,
+   "variant": "long-quick-BW",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 106.108,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=104.1 T1 sh=1 fly=0 gr=1 bld=4 live=1 e=0.1 pw=2 weak=1 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=28 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2104,
+   "variant": "quick-RA",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 159.155,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=157.2 T1 sh=1 fly=1 gr=1 bld=3 live=1 e=0.1 pw=1 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=25 score2=16",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2104,
+   "variant": "long-quick-BC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 172.192,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=170.2 T1 sh=2 fly=2 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=12",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2103,
+   "variant": "evo-fleet",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 92.09,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=90.1 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=1 wf=0 score1=9 score2=28",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2106,
+   "variant": "long-quick-BW",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 131.133,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=129.1 T1 sh=1 fly=0 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=1 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=1 wf=0 score1=22 score2=28",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2103,
+   "variant": "quick-RA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 160.156,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=158.2 T1 sh=1 fly=1 gr=1 bld=3 live=1 e=0.2 pw=1 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=25 score2=16",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2106,
+   "variant": "long-quick-BC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 360.483,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=358.5 T1 sh=3 fly=2 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=48 score2=12",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2103,
+   "variant": "evo-vanguard",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 260.317,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=258.3 T1 sh=3 fly=2 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=48 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2101,
+   "variant": "long-quick-BW",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "end": 173.179,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=171.2 T1 sh=1 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 score1=19 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2106,
+   "variant": "quick-CA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 246.284,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=244.3 T1 sh=3 fly=2 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=48 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2105,
+   "variant": "long-quick-BR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 171.191,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=169.2 T1 sh=2 fly=2 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2101,
+   "variant": "evo-fleet",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 123.12,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=121.1 T1 sh=2 fly=0 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 | T2 sh=1 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=19",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2102,
+   "variant": "long-quick-RC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 382.544,
+   "feature": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=380.5 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=1 e=0 pw=3 weak=2 noeco=0 built=4 wf=0 score1=9 score2=48",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2102,
+   "variant": "quick-B1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 140.137,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=138.1 T1 sh=2 fly=1 gr=0 bld=4 live=1 e=0.1 pw=1 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=32 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2105,
+   "variant": "long-quick-WR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 171.167,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=169.2 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=3",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2104,
+   "variant": "quick-BC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 493.711,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=491.7 T1 sh=3 fly=0 gr=1 bld=4 live=1 e=0.1 pw=3 weak=2 noeco=0 built=4 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=48 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2105,
+   "variant": "long-quick-RA",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 199.194,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=197.2 T1 sh=1 fly=1 gr=0 bld=3 live=1 e=0.2 pw=1 weak=0 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=19 score2=3",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2106,
+   "variant": "quick-BW",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "end": 78.076,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=76.1 T1 sh=0 fly=0 gr=1 bld=3 live=1 e=0 pw=1 weak=0 noeco=0 built=0 wf=0 | T2 sh=1 fly=0 gr=1 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=15 score2=28",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2101,
+   "variant": "long-quick-CA",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 89.087,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=87.1 T1 sh=1 fly=1 gr=1 bld=4 live=2 e=0.2 pw=2 weak=0 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=28 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2102,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 271.387,
+   "feature": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=269.4 T1 sh=1 fly=1 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=3 wf=0 score1=22 score2=38",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2102,
+   "variant": "long-quick-B1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 254.248,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko-energy kod=T1:weak1,noeco0 t=252.2 T1 sh=1 fly=0 gr=0 bld=0 live=0 e=0 pw=1 weak=1 noeco=0 built=1 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=2 e=0.2 pw=3 weak=1 noeco=0 built=2 wf=0 score1=10 score2=38",
+   "map": "stock",
+   "reason": "ko-energy",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2105,
+   "variant": "quick-RC",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 229.292,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=227.3 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 score1=9 score2=38",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2101,
+   "variant": "long-quick-WA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 208.232,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=206.2 T1 sh=2 fly=1 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=6",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2101,
+   "variant": "quick-BR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "end": 469.6,
+   "feature": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=467.6 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=4 wf=0 score1=9 score2=38",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2106,
+   "variant": "long-quick-CA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 129.126,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=127.1 T1 sh=2 fly=2 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=6",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2106,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "end": 445.64,
+   "feature": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=443.6 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=2 fly=1 gr=1 bld=5 live=2 e=0.1 pw=2 weak=0 noeco=0 built=4 wf=0 score1=9 score2=41",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2105,
+   "variant": "long-quick-A1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 126.123,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=124.1 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=6",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2102,
+   "variant": "quick-WR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 159.155,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=157.2 T1 sh=1 fly=1 gr=1 bld=3 live=1 e=0.2 pw=1 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=25 score2=16",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2105,
+   "variant": "long-quick-BC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 131.133,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=129.1 T1 sh=1 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=1 fly=0 gr=1 bld=4 live=1 e=0.1 pw=2 weak=1 noeco=0 built=1 wf=0 score1=19 score2=28",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2101,
+   "variant": "quick-RA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 179.209,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=177.2 T1 sh=2 fly=1 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=9",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2104,
+   "variant": "long-quick-BW",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 223.281,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=221.3 T1 sh=2 fly=1 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2101,
+   "variant": "evo-champions",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "end": 528.794,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=526.8 T1 sh=0 fly=0 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=2 fly=1 gr=1 bld=5 live=3 e=0.6 pw=3 weak=0 noeco=0 built=4 wf=0 score1=12 score2=41",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2102,
+   "variant": "long-quick-A1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 105.103,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=103.1 T1 sh=1 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=0 wf=0 score1=28 score2=3",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2104,
+   "variant": "quick-RC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 235.269,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=233.3 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=1 fly=1 gr=0 bld=4 live=1 e=0.1 pw=1 weak=0 noeco=0 built=1 wf=0 score1=9 score2=22",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2105,
+   "variant": "long-quick-WA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 187.183,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=185.2 T1 sh=1 fly=1 gr=1 bld=3 live=1 e=0.2 pw=1 weak=0 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=25 score2=3",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2101,
+   "variant": "quick-BC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 152.188,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=150.2 T1 sh=1 fly=0 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 score1=22 score2=38",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2101,
+   "variant": "long-quick-RA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 90.088,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=88.1 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=1 gr=1 bld=4 live=2 e=0.4 pw=2 weak=0 noeco=0 built=1 wf=0 score1=9 score2=28",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2104,
+   "variant": "quick-BW",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 120.117,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=118.1 T1 sh=2 fly=0 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 | T2 sh=1 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=16",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2104,
+   "variant": "long-quick-RC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "end": 372.51,
+   "feature": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=370.5 T1 sh=1 fly=0 gr=1 bld=4 live=1 e=0.1 pw=2 weak=1 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=28 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2101,
+   "variant": "quick-A1",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 138.135,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=136.1 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2101,
+   "variant": "long-quick-WR",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "end": 313.306,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=311.3 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=0 wf=0 | T2 sh=3 fly=0 gr=1 bld=4 live=1 e=0 pw=3 weak=2 noeco=0 built=3 wf=0 score1=6 score2=48",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2104,
+   "variant": "quick-CA",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "end": 527.783,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=525.8 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=2 fly=1 gr=1 bld=5 live=3 e=0.6 pw=3 weak=0 noeco=0 built=4 wf=0 score1=9 score2=41",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2101,
+   "variant": "long-quick-A1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 273.345,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=271.3 T1 sh=3 fly=1 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=48 score2=3",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2105,
+   "variant": "evo-champions",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 93.091,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=91.1 T1 sh=1 fly=1 gr=1 bld=4 live=2 e=0.4 pw=2 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=1 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=1 score1=28 score2=22",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2106,
+   "variant": "quick-WA",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 169.165,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=167.2 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=3",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "seed": 2103,
+   "variant": "quick-BC",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 170.19,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=168.2 T1 sh=2 fly=2 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2102,
+   "variant": "evo-fleet",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 209.204,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=207.2 T1 sh=1 fly=1 gr=0 bld=3 live=1 e=0.2 pw=1 weak=0 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=19 score2=6",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2103,
+   "variant": "quick-BW",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Thieves",
+    "style": "Opens with a heist: steals the enemy's power cells"
+   },
+   "end": 127.124,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=125.1 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=0 wf=1 | T2 sh=1 fly=0 gr=1 bld=4 live=1 e=0.1 pw=2 weak=1 noeco=0 built=1 wf=0 score1=6 score2=28",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2102,
+   "variant": "quick-CA",
+   "winner": 2
+  }
+ ],
+ "name": "autocolobot live",
+ "pick": 30,
+ "post": 20,
+ "pre": 30,
+ "speed": 2,
+ "tail": 4,
+ "trees": {
+  "codebattle": "8cf061fb3845e90ebb6be477452c367ae37bafd5",
+  "engine": "152da673840ee88cd6b1cc1aa03ab1ee3fdeeecb"
+ },
+ "version": 1
+}
