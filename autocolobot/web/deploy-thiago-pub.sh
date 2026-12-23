@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Deploy the web build to thiago.pub/autocolobot (S3 static-website bucket behind CloudFront).
 #
-#   autocolobot/web/deploy-thiago-pub.sh [--site <build>/site] [--play <build>/play] [--duel <build>/duel] [options]
+#   autocolobot/web/deploy-thiago-pub.sh [--site <build>/site] [--play <build>/play] [--duel <build>/duel]
+#                                        [--live <build>/live] [options]
 #
 # DRY RUN BY DEFAULT: it stages the exact bytes it would upload (in --stage, default <site>/../upload) and
 # prints every object with its headers, the exact `aws s3 cp` commands and the CloudFront invalidation. It
@@ -11,7 +12,10 @@
 #   --site DIR          the battle site (build.sh site): goes to s3://<bucket>/<prefix>/
 #   --play DIR          the full game (build.sh play): goes to s3://<bucket>/<prefix>/play/
 #   --duel DIR          the duel (build.sh duel): goes to s3://<bucket>/<prefix>/duel/
-#                       (at least one of the three; each is optional, and only the given ones are uploaded
+#   --live DIR          the live page (build.sh live): goes to s3://<bucket>/<prefix>/live/. Its second page
+#                       (stage.html: the duel page the channel plays its matches in) goes up as a page; the
+#                       share image (share.<hash>.jpg) as it is, immutable; stage.json is build metadata.
+#                       (at least one of the four; each is optional, and only the given ones are uploaded
 #                       and invalidated)
 #   --pages-only        upload only the pages (index.html, public-resume.html): for a page-only change whose
 #                       hashed files are already published. The hashed files are still staged and listed; with
@@ -25,7 +29,7 @@
 #   --apply             upload and invalidate (only after the human approved the publication)
 #
 # What gets uploaded (thiago.pub serves an S3 website endpoint; its index document is public-resume.html):
-#   - hashed files (colobot.<hash>.wasm/.js/.data, colobot-data.<hash>.js, variants/<v>.<hash>.json):
+#   - hashed files (colobot.<hash>.wasm/.js/.data, colobot-data.<hash>.js, variants/<v>.<hash>.json; not .jpg):
 #     brotli-compressed (quality 11) with Content-Encoding: br, Cache-Control: public, max-age=31536000,
 #     immutable. CloudFront compresses on the fly only some types and only objects of 1-10 MB, so the data
 #     pack (application/octet-stream) must be pre-compressed; the rest is too, for the best ratio.
@@ -33,7 +37,8 @@
 #     with no CloudFront change; S3 redirects /<prefix> to /<prefix>/) and as <prefix>/index.html (a direct
 #     link), text/html, Cache-Control: no-cache, uncompressed (CloudFront compresses HTML itself).
 #   The invalidation names only the given sites' pages and redirects: /<prefix>, /<prefix>/ and its two page
-#   keys for --site; the same under /<prefix>/play for --play; one wildcard path /<prefix>/duel* for --duel.
+#   keys for --site; the same under /<prefix>/play for --play; one wildcard path /<prefix>/duel* for --duel
+#   and /<prefix>/live* for --live.
 #   Hashed files go first and the pages last, so a page never names a file that isn't there yet. Older
 #   hashed files are left in place (a cached old page may still ask for them).
 # Content types: .wasm application/wasm, .js text/javascript, .json application/json, .data
@@ -42,12 +47,13 @@
 # Needs: node (brotli), and for --apply/--check-remote the aws CLI with write access to the bucket.
 set -euo pipefail
 
-SITE= PLAY= DUEL= BUCKET=thiago.pub PREFIX=autocolobot DIST=EJLT6FMDLT5 STAGE= APPLY=0 CHECK=0 PAGES_ONLY=0
+SITE= PLAY= DUEL= LIVE= BUCKET=thiago.pub PREFIX=autocolobot DIST=EJLT6FMDLT5 STAGE= APPLY=0 CHECK=0 PAGES_ONLY=0
 while [ $# -gt 0 ]; do
   case $1 in
     --site) SITE=$2; shift 2 ;;
     --play) PLAY=$2; shift 2 ;;
     --duel) DUEL=$2; shift 2 ;;
+    --live) LIVE=$2; shift 2 ;;
     --bucket) BUCKET=$2; shift 2 ;;
     --prefix) PREFIX=${2%/}; PREFIX=${PREFIX#/}; shift 2 ;;
     --distribution) DIST=$2; shift 2 ;;
@@ -56,29 +62,29 @@ while [ $# -gt 0 ]; do
     --pages-only) PAGES_ONLY=1; shift ;;
     --apply) APPLY=1; shift ;;
     --dryrun|--dry-run) APPLY=0; shift ;;
-    -h|--help) sed -n '2,43p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,48p' "$0"; exit 0 ;;
     *) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
   esac
 done
-[ -n "$SITE$PLAY$DUEL" ] || { echo "at least one of --site, --play, --duel <dir> is required (see --help)" >&2; exit 2; }
-for d in ${SITE:+"$SITE"} ${PLAY:+"$PLAY"} ${DUEL:+"$DUEL"}; do
+[ -n "$SITE$PLAY$DUEL$LIVE" ] || { echo "at least one of --site, --play, --duel, --live <dir> is required (see --help)" >&2; exit 2; }
+for d in ${SITE:+"$SITE"} ${PLAY:+"$PLAY"} ${DUEL:+"$DUEL"} ${LIVE:+"$LIVE"}; do
   [ -f "$d/index.html" ] && [ -f "$d/site.json" ] || { echo "$d is not a build.sh site (no index.html + site.json)" >&2; exit 2; }
 done
 NODE=${NODE:-$(command -v node || true)}
 [ -n "$NODE" ] || { echo "node not found (set NODE=)" >&2; exit 2; }
-STAGE=${STAGE:-$(cd "${SITE:-${PLAY:-$DUEL}}/.." && pwd)/upload}
+STAGE=${STAGE:-$(cd "${SITE:-${PLAY:-${DUEL:-$LIVE}}}/.." && pwd)/upload}
 
 echo "== stage: $STAGE"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 # Stage <site dir> under <key prefix>: brotli for hashed files, the page as public-resume.html + index.html.
 # Writes $STAGE/<key> and appends {key, file, raw, sent, type, encoding, cache} lines to $STAGE/_plan.jsonl.
-"$NODE" - "$STAGE" "$PREFIX" "$PAGES_ONLY" "$SITE" "$PLAY" "$DUEL" <<'JS'
+"$NODE" - "$STAGE" "$PREFIX" "$PAGES_ONLY" "$SITE" "$PLAY" "$DUEL" "$LIVE" <<'JS'
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
-const [stage, prefix, pagesOnly, site, play, duel] = process.argv.slice(2);
+const [stage, prefix, pagesOnly, site, play, duel, live] = process.argv.slice(2);
 const TYPES = { '.wasm': 'application/wasm', '.js': 'text/javascript', '.json': 'application/json',
                 '.data': 'application/octet-stream', '.html': 'text/html; charset=utf-8',
-                '.ogg': 'audio/ogg', '.bin': 'application/octet-stream' };   // the sound pack and the music (build.sh sound)
+                '.ogg': 'audio/ogg', '.bin': 'application/octet-stream', '.jpg': 'image/jpeg' };   // the sound pack and the music (build.sh sound)
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const plan = [];
 function walk(dir, rel = '') {
@@ -94,17 +100,22 @@ function put(key, buf, raw, type, encoding, cache) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, buf);
   const page = type.startsWith('text/html');
-  plan.push({ key, file, raw, sent: buf.length, type, encoding, cache, page, skip: pagesOnly === '1' && !page });
+  plan.push({ key, file, raw, sent: buf.length, type, encoding, cache, page, skip: pagesOnly === '1' && !page,
+              last: page && !key.endsWith('/stage.html') });   // the live page's stage goes up before the page that names it
 }
 function stageSite(dir, keyPrefix) {
   for (const rel of walk(dir).sort()) {
-    if (rel === 'site.json') continue;                        // build metadata, not served
+    if (rel === 'site.json' || rel === 'stage.json') continue;   // build metadata, not served
     const buf = fs.readFileSync(path.join(dir, rel));
     const ext = path.extname(rel);
     const type = TYPES[ext] || 'application/octet-stream';
     if (rel === 'index.html') {
       put(keyPrefix + 'public-resume.html', buf, buf.length, type, '', 'no-cache');
       put(keyPrefix + 'index.html', buf, buf.length, type, '', 'no-cache');
+    } else if (rel === 'stage.html') {                         // the live page's stage: a page, under its own name
+      put(keyPrefix + rel, buf, buf.length, type, '', 'no-cache');
+    } else if (/\.[0-9a-f]{12}\.jpg$/.test(rel)) {             // the share image: already compressed
+      put(keyPrefix + rel, buf, buf.length, type, '', IMMUTABLE);
     } else if (/\.[0-9a-f]{12}\.[a-z]+$/.test(rel)) {
       const br = zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
                                                           [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length } });
@@ -117,7 +128,8 @@ function stageSite(dir, keyPrefix) {
 if (site) stageSite(site, prefix + '/');
 if (play) stageSite(play, prefix + '/play/');
 if (duel) stageSite(duel, prefix + '/duel/');
-plan.sort((a, b) => (a.page - b.page) || a.key.localeCompare(b.key));   // hashed files first, pages last
+if (live) stageSite(live, prefix + '/live/');
+plan.sort((a, b) => (a.page - b.page) || (a.last - b.last) || a.key.localeCompare(b.key));   // hashed files first, pages last
 fs.writeFileSync(path.join(stage, '_plan.jsonl'), plan.map((p) => JSON.stringify(p)).join('\n') + '\n');
 const headers = {};
 for (const p of plan) headers[p.key] = Object.assign({ 'Content-Type': p.type, 'Cache-Control': p.cache },
@@ -155,6 +167,7 @@ INVAL=()
 [ -n "$SITE" ] && INVAL+=("/$PREFIX" "/$PREFIX/" "/$PREFIX/index.html" "/$PREFIX/public-resume.html")
 [ -n "$PLAY" ] && INVAL+=("/$PREFIX/play" "/$PREFIX/play/" "/$PREFIX/play/index.html" "/$PREFIX/play/public-resume.html")
 [ -n "$DUEL" ] && INVAL+=("/$PREFIX/duel*")   # one path: /duel, /duel/, its two pages (hashed files are new names)
+[ -n "$LIVE" ] && INVAL+=("/$PREFIX/live*")   # /live, /live/, its two pages and stage.html
 INV_CMD=(aws cloudfront create-invalidation --distribution-id "$DIST" --paths "${INVAL[@]}")
 
 echo
@@ -164,7 +177,7 @@ echo
 echo "== invalidation (the pages and the redirects only; hashed files are new names)"
 printf '%q ' "${INV_CMD[@]}"; echo
 echo
-echo "== then:${SITE:+ https://thiago.pub/$PREFIX/}${PLAY:+ https://thiago.pub/$PREFIX/play/}${DUEL:+ https://thiago.pub/$PREFIX/duel/}"
+echo "== then:${SITE:+ https://thiago.pub/$PREFIX/}${PLAY:+ https://thiago.pub/$PREFIX/play/}${DUEL:+ https://thiago.pub/$PREFIX/duel/}${LIVE:+ https://thiago.pub/$PREFIX/live/}"
 
 # --pages-only: every hashed object the pages name must already be in the bucket, with the staged size.
 check_published() {
@@ -214,4 +227,4 @@ echo
 echo "== APPLY: uploading ${#CMDS[@]} objects to s3://$BUCKET/ and invalidating $DIST"
 for c in "${CMDS[@]}"; do echo "+ $c"; eval "$c"; done
 "${INV_CMD[@]}"
-echo "done:${SITE:+ https://thiago.pub/$PREFIX/}${PLAY:+ https://thiago.pub/$PREFIX/play/}${DUEL:+ https://thiago.pub/$PREFIX/duel/}"
+echo "done:${SITE:+ https://thiago.pub/$PREFIX/}${PLAY:+ https://thiago.pub/$PREFIX/play/}${DUEL:+ https://thiago.pub/$PREFIX/duel/}${LIVE:+ https://thiago.pub/$PREFIX/live/}"

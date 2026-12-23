@@ -891,9 +891,14 @@ autocolobot/web/deploy-thiago-pub.sh --duel $BUILD_DIR/duel --check-remote      
 - `serve.py` serves a staged upload like the bucket would: each object's headers from
   `_headers.json`, the index document, the `/dir` → `/dir/` redirect, 404s. Use `--https` (a self-signed
   certificate): browsers only offer brotli over HTTPS.
-- `--site`, `--play` and `--duel` are each optional (at least one). `--duel` goes to `<prefix>/duel/` (page as
+- `--site`, `--play`, `--duel` and `--live` are each optional (at least one). `--duel` goes to `<prefix>/duel/` (page as
   `index.html` and `public-resume.html`, like the others) and is invalidated with the one wildcard path
   `/<prefix>/duel*`; only the given sites are uploaded and invalidated.
+- `--live $BUILD_DIR/live` goes to `<prefix>/live/` (invalidated as `/<prefix>/live*`): the page like the others,
+  its stage (`stage.html`, the duel page the matches play in) as a page under its own name and before the page that
+  names it, the share image as it is (`image/jpeg`, immutable, no brotli); `stage.json` is build metadata and stays
+  behind. The live site carries its own copy of the duel's engine and pack (same hashes, another address). Build it
+  with `LIVE_BASE_URL=https://thiago.pub/autocolobot/live` so link previews get the image's full address.
 
 ## What differs from the native build
 
