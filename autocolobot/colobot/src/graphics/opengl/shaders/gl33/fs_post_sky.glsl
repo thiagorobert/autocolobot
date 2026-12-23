@@ -9,7 +9,7 @@
 
 uniform vec4 uni_Right;     // camera right * tan(fov x / 2); w = the far sea from high up (0 = as before, see below)
 uniform vec4 uni_Up;        // camera up * tan(fov y / 2); w = the volcano's sky (0 = the duel's, see below)
-uniform vec4 uni_Fwd;       // camera forward
+uniform vec4 uni_Fwd;       // camera forward; w = the sky's foot from high up (knob skyfoot, 0 = as before, see below)
 uniform vec4 uni_Sun;       // xyz = direction to the sun, w = time (s)
 uniform vec4 uni_Eye;       // xyz = the eye (world units), w = the water level (below -1e5: the level has no water)
 uniform vec4 uni_Fog;       // x, y = the scene's fog range (world units)
@@ -69,6 +69,12 @@ void main()
     // haze at the horizon that reaches higher up the sky, a paler blue overhead, clouds with brown-grey undersides
     float vol = uni_Up.w;
     if (vol > 0.0f) { hor = mix(hor, vec3(0.86f, 0.77f, 0.64f), vol); zen = mix(zen, vec3(0.25f, 0.38f, 0.68f), vol); }
+    // From high up (2026-12-23, knob skyfoot; nothing below 60 m over the water, as the far sea): the sky's foot
+    // was the valley's pale haze, a white band between the sea's blue line and the clouds. Up there the foot is
+    // the far air's blue-grey, close to the sea's last tone, so the horizon is a soft line; the clouds that sink
+    // towards it take that tone too.
+    float foot = uni_Fwd.w * uni_Right.w;
+    if (foot > 0.0f) hor = mix(hor, mix(vec3(0.60f, 0.71f, 0.89f), vec3(0.72f, 0.70f, 0.68f), vol), 0.8f * foot);
     vec3 c = mix(hor, zen, pow(clamp(h, 0.0f, 1.0f), 0.48f + 0.22f * vol));
     float s = max(dot(d, sun), 0.0f);
     c += vec3(1.0f, 0.82f, 0.58f) * (0.22f * pow(s, 6.0f) + 0.5f * pow(s, 48.0f));
@@ -160,8 +166,10 @@ void main()
             // air below is thin: the sea drifts to a hazy blue instead, never all the way, and ends in a line
             // under the sky's pale foot.
             float hz = 1.0f - exp(-dist * 0.00022f);
-            vec3 far = mix(sea0, vec3(0.50f, 0.62f, 0.81f), hz * 0.92f);
-            far = mix(far, hor, 0.35f * exp(h * 45.0f));          // (the last degree: the haze thickens)
+            // (skyfoot: under the volcano's warm sky the far sea is not the duel's blue; the last degree goes
+            // further towards the sky's foot)
+            vec3 far = mix(sea0, mix(vec3(0.50f, 0.62f, 0.81f), vec3(0.60f, 0.63f, 0.68f), vol * uni_Fwd.w), hz * 0.92f);
+            far = mix(far, hor, mix(0.35f, 0.75f, uni_Fwd.w) * exp(h * 45.0f));          // (the last degree: the haze thickens)
             c = mix(c, far, uni_Right.w);
         }
     }

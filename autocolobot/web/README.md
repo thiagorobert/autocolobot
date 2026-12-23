@@ -523,6 +523,14 @@ with `?variant=` (only their `data.sav` differs).
     grass's colour never came from the tile). (2) The noise that moves the grass's line was strong enough away
     from it to cross the half on its own: small rock holes in the grass near the camera. It now fades faster away
     from the line and its metre-size layer is weaker. No texture read added.
+    `skyfoot` (round 13; 0 = as before): from high up (as `horizon`: nothing below 60 m over the water) the sky's
+    foot is the far air's blue-grey in place of the valley's pale haze, and the sea's last degree goes further
+    towards it: the white band between the sea's line and the clouds is gone, the horizon is a soft line. Over
+    the volcano the far sea is a warm grey, not the duel's blue.
+    `foggrade` (round 13; 0 = the haze by distance alone): the land's haze lies in the valley. Its density falls
+    with the height over the floor (the water's level; 1/e at `fogh` metres, default 50): a ridge or a summit
+    stands clear of it from any height. Far off (60 m to 350 m) the floor's haze is `fogfloor` times (default 2)
+    what distance alone gave; near the camera nothing changes. Two exp() per pixel, no texture read.
     `horizon` (look 5; 0 = as before): from high up the sea beyond the rim faded into the land's fog, white from
     the fog's end out: a band a hand wide under the horizon from 220 m, a wall of fog. With the eye above 60 m over
     the water (all of it from 180 m) the sea drifts to a hazy blue with distance instead, never all the way, and
@@ -584,7 +592,7 @@ with `?variant=` (only their `data.sav` differs).
     once, three under 10 fps). Up: five readings in a row at 54 fps or more; a rung that had to be left is tried
     again only after 20 s, then 60 s, 3 min. A step up is a trial (2026-12-21; a Pixel 8a climbed to rung 0, ran at
     39-46 fps there and stayed, as 40-54 fps moved nothing): a rung climbed to must hold 54 fps; one of the first three
-    readings under it takes the step back at once (no new try for 10 minutes), later three in a row do. Three of the last ten do too (the same phone dipped to 41 fps every few seconds, never three seconds in a row). A step down that only cut pixels and gained under 5 % is taken back
+    readings under it takes the step back at once (no new try for 10 minutes; after the second such step back an hour, from the third six hours: round 13, a Moto edge 2022 tried rung 3 every ten minutes for as long as the page was open), later three in a row do. Three of the last ten do too (the same phone dipped to 41 fps every few seconds, never three seconds in a row). A step down that only cut pixels and gained under 5 % is taken back
     (pixels are not what is slow) and the resolution stays. `acweb.autoQuality` lists the steps, `acweb.rung` is the
     rung in use; a setting the URL gives is left alone; `quality=high|low`, `rung=<n>`, `auto=0` and `res=` switch
     the ladder off. Shadows, shadow map size, MSAA and the share of particles drawn change at run time through
