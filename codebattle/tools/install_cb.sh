@@ -149,17 +149,14 @@ done
 # and move the stock games). mapset fails loudly if a line is no longer there. LONGFIX=0 = none of them (the
 # programs as on the stock map: a control). Lengths: SHIFT = 45 m (each base is that much farther from the river),
 # and 90 m more of driving home costs a wheeled or tracked bot ~10 % of a cell (measured: 0.11 % per m).
-mapset() {   # mapset <file in ai/> <fixed string to find> <replacement> [<another form of the line> <its replacement>]
-  python3 -I - "$SAVEDIR/ai/$1" "${@:2}" <<'PY'
+mapset() {   # mapset <file in ai/> <fixed string to find> <replacement>
+  python3 -I - "$SAVEDIR/ai/$1" "$2" "$3" <<'PY'
 import sys
-path, pairs = sys.argv[1], sys.argv[2:]
+path, old, new = sys.argv[1:4]
 s = open(path, encoding='latin-1').read()
-for old, new in zip(pairs[0::2], pairs[1::2]):
-    if old in s:
-        open(path, 'w', encoding='latin-1').write(s.replace(old, new))
-        break
-else:
-    sys.exit('install_cb.sh: the long map expects "%s" in %s' % ('" or "'.join(pairs[0::2]), path))
+if old not in s:
+    sys.exit('install_cb.sh: the long map expects "%s" in %s' % (old, path))
+open(path, 'w', encoding='latin-1').write(s.replace(old, new))
 PY
 }
 case "${LONGFIX:-1}" in 0|1) ;; *) echo "LONGFIX must be 0 or 1" >&2; exit 1;; esac
@@ -168,11 +165,9 @@ if [ "$MAP" = long ] && [ "${LONGFIX:-1}" = 1 ]; then
   # stock map that ground is the river (0-16 m from the map's axis, the edge within 10 m of it); here it is 45 m out
   mapset cb_b_guard.txt 'for (float v = hv; v >= 10; v = v - 1)' 'for (float v = hv; v >= 55; v = v - 1)'
   mapset cb_b_guard.txt 'for (float tv = 0; tv <= 16; tv = tv + 8)' 'for (float tv = 45; tv <= 61; tv = tv + 8)'
-  # "enough cell to drive home": Blitz's unit goes to recharge, Hawk's guard ends a raid, the thief ends a heist
-  # (the second form: the same level as a one-line knob, as the evolution's branch has it, ac/20261222-duel-evo)
-  mapset cb_a_shooter.txt 'if (energyCell.energyLevel < 0.12) { if (bzRecharge() == 1) continue; }' \
-                          'if (energyCell.energyLevel < 0.22) { if (bzRecharge() == 1) continue; }' \
-                          'float BzRechargeE() { return 0.12; }' 'float BzRechargeE() { return 0.22; }'
+  # "enough cell to drive home": Hawk's guard ends a raid, the thief ends a heist. (Not Blitz's unit, which goes to
+  # recharge below 12 %: it calls the engine's goto(), and that gives up when the station is across the river, on
+  # either map, so the unit stands where it is; a higher level only stops its fire sooner. README 4s.)
   mapset cb_b_guard.txt 'float HkRaidBackE() { return 0.3; }' 'float HkRaidBackE() { return 0.4; }'
   mapset cb_c_base.txt 'float ThMinE() { return 0.3; }' 'float ThMinE() { return 0.4; }'
   mapset cb_c_base.txt 'float ThMinENoSt() { return 0.6; }' 'float ThMinENoSt() { return 0.7; }'
