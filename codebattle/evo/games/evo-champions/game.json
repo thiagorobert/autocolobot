@@ -1,0 +1,121 @@
+{
+ "name": "evo-champions",
+ "label": "Evolved: Vanguard (Blue) vs Dart (Red)",
+ "start": "quick",
+ "seed": 1001,
+ "a": {
+  "rush": 1,
+  "station_after": 3,
+  "air": 0,
+  "flee": 0,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "attack",
+    "chassis": "WheeledShooter",
+    "grabberW": 1.23,
+    "wArmedFar": 1.2,
+    "wFactory": 5.79,
+    "wPower": 3.45,
+    "wConverter": 3.97,
+    "wBuilding": 1.45,
+    "wTower": 0.82,
+    "distBias": 48.32,
+    "range": 42.75,
+    "openRange": 0,
+    "rechargeE": 0.27,
+    "rallyN": 4,
+    "rallyWait": 50.83,
+    "flankX": 60,
+    "flankY": 57.54
+   },
+   {
+    "role": "flyer",
+    "alt": 17.41,
+    "flrush": 1,
+    "rushGrabberW": 4.47,
+    "padGuard": 1
+   },
+   {
+    "role": "attack",
+    "chassis": "WheeledShooter",
+    "grabberW": 5.16,
+    "wArmedFar": 1.91,
+    "wFactory": 2.7,
+    "wPower": 3.05,
+    "wConverter": 1.84,
+    "wBuilding": 2.17,
+    "wTower": 3.36,
+    "distBias": 35.55,
+    "range": 32.29,
+    "openRange": 1,
+    "rechargeE": 0.14,
+    "rallyN": 1,
+    "rallyWait": 75.85,
+    "flankX": 0,
+    "flankY": 79.93
+   }
+  ],
+  "plan": [
+   2,
+   1,
+   2,
+   2,
+   0
+  ],
+  "loop": 4,
+  "id": 110,
+  "name": "Vanguard",
+  "parents": [],
+  "born": 8
+ },
+ "b": {
+  "rush": 1,
+  "station_after": 1,
+  "air": 0,
+  "flee": 0,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "flyer",
+    "alt": 9.49,
+    "flrush": 1,
+    "rushGrabberW": 4.27,
+    "padGuard": 0
+   },
+   {
+    "role": "flyer",
+    "alt": 8.73,
+    "flrush": 1,
+    "rushGrabberW": 8.43,
+    "padGuard": 0
+   },
+   {
+    "role": "flyer",
+    "alt": 8.28,
+    "flrush": 0,
+    "rushGrabberW": 4.63,
+    "padGuard": 1
+   }
+  ],
+  "plan": [
+   0,
+   1,
+   0,
+   1
+  ],
+  "loop": 0,
+  "id": 38,
+  "name": "Dart",
+  "parents": [],
+  "born": 2
+ },
+ "a_words": "first unit before the PowerPlant; wheeled attacker(builder w5, factory w2.7, range 32) > rush flyer(alt 17) > wheeled attacker(builder w5, factory w2.7, range 32) > wheeled attacker(builder w5, factory w2.7, range 32) > then repeat [wheeled attacker(builder w1, factory w5.8, range 43, waits for 4, flanks x=60 y=58)]; station after 3; no air answer; builder never flees",
+ "b_words": "first unit before the PowerPlant; then repeat [rush flyer(alt 9) + rush flyer(alt 9) + rush flyer(alt 9) + rush flyer(alt 9)]; station after 1; no air answer; builder never flees"
+}

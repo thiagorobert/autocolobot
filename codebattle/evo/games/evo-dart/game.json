@@ -1,0 +1,53 @@
+{
+ "name": "evo-dart",
+ "label": "Evolved: Dart (Blue) vs Rush (Red)",
+ "start": "quick",
+ "seed": 1001,
+ "a": {
+  "rush": 1,
+  "station_after": 1,
+  "air": 0,
+  "flee": 0,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "flyer",
+    "alt": 9.49,
+    "flrush": 1,
+    "rushGrabberW": 4.27,
+    "padGuard": 0
+   },
+   {
+    "role": "flyer",
+    "alt": 8.73,
+    "flrush": 1,
+    "rushGrabberW": 8.43,
+    "padGuard": 0
+   },
+   {
+    "role": "flyer",
+    "alt": 8.28,
+    "flrush": 0,
+    "rushGrabberW": 4.63,
+    "padGuard": 1
+   }
+  ],
+  "plan": [
+   0,
+   1,
+   0,
+   1
+  ],
+  "loop": 0,
+  "id": 38,
+  "name": "Dart",
+  "parents": [],
+  "born": 2
+ },
+ "b": "R",
+ "a_words": "first unit before the PowerPlant; then repeat [rush flyer(alt 9) + rush flyer(alt 9) + rush flyer(alt 9) + rush flyer(alt 9)]; station after 1; no air answer; builder never flees",
+ "b_words": "Rush (hand-written)"
+}
