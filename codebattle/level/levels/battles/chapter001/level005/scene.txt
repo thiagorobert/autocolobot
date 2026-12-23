@@ -1,0 +1,144 @@
+Title.E text="Code battle - the long map (autocolobot)"
+Resume.E text="A map of its own: the bases 170 m apart (the stock map: 80), an open middle way, a ridge on each side of it and a valley behind each ridge. The north is the south's mirror image. Both teams run CBOT programs from the start; a neutral referee logs the battle and ends it."
+
+// The stock code-battle levels' common file (levels/battles/level_common.txt) line for line, but for the
+// relief and the resource map, which are this level's own (tools/make_longmap.py writes all three files).
+HelpFile name="cbot.txt"
+Instructions name="%lvl%/help/help.%lng%.txt"
+EndingFile win=-1 lost=-1
+
+AmbientColor air=0.400;0.400;0.400;0.400 water=0.078;0.078;0.078;0.078 // grey
+FogColor air=0.816;0.784;0.875;0.000 water=0.369;0.600;0.706;0.000 // magenta
+VehicleColor color=0.784;0.769;0.682;0.000 // sable
+VehicleColor team=1 color=0;0;1
+VehicleColor team=2 color=1;0;0
+Background up=0.937;0.875;0.878;0.000 down=0.749;0.753;0.875;0.000 cloudUp=0.306;0.306;0.498;0.000 cloudDown=0.306;0.306;0.498;
+ForegroundName image="lens5.png"
+Planet pos=3.0;0.2 dim=0.35 speed= 0.001 dir=0.4 image="planet03.png" uv1=0.5;0.5 uv2=1.0;1.0
+Planet pos=0.0;0.7 dim=0.20 speed= 0.002 dir=0.3 image="planet03.png" uv1=0.0;0.5 uv2=0.5;1.0
+Planet pos=0.5;0.5 dim=0.15 speed=-0.005 dir=0.5 image="planet03.png" uv1=0.5;0.0 uv2=1.0;0.5
+
+TeamName team=1 name="Blue"
+TeamName team=2 name="Red"
+
+TerrainGenerate vision=500.00 depth=1 slope=3.0 hard=0.3
+TerrainWind speed=-2.0;0.0
+TerrainCloud image="cloud02.png" level=87.5
+TerrainRelief image="%lvl%/relief.png" factor=1.0
+TerrainResource image="%lvl%/res.png"
+TerrainWater image="water12.png" level=8.0 moveX=1.0 moveY=0.3
+
+TerrainMaterial id=1 image="roca2" u=0.00 v=0.00 up=1 down=1 left=1 right=1 hard=0.8
+TerrainMaterial image="roca2" u=0.25 v=0.00 up=2 down=1 left=1 right=1 hard=0.6
+TerrainMaterial image="roca2" u=0.50 v=0.00 up=1 down=1 left=1 right=2 hard=0.6
+TerrainMaterial image="roca2" u=0.75 v=0.00 up=2 down=1 left=1 right=2 hard=0.6
+TerrainMaterial image="roca2" u=0.00 v=0.25 up=1 down=2 left=1 right=1 hard=0.6
+TerrainMaterial image="roca2" u=0.25 v=0.25 up=2 down=2 left=1 right=1 hard=0.6
+TerrainMaterial image="roca2" u=0.50 v=0.25 up=1 down=2 left=1 right=2 hard=0.6
+TerrainMaterial image="roca2" u=0.75 v=0.25 up=2 down=2 left=1 right=2 hard=0.6
+TerrainMaterial image="roca2" u=0.00 v=0.50 up=1 down=1 left=2 right=1 hard=0.6
+TerrainMaterial image="roca2" u=0.25 v=0.50 up=2 down=1 left=2 right=1 hard=0.6
+TerrainMaterial image="roca2" u=0.50 v=0.50 up=1 down=1 left=2 right=2 hard=0.6
+TerrainMaterial image="roca2" u=0.75 v=0.50 up=2 down=1 left=2 right=2 hard=0.6
+TerrainMaterial image="roca2" u=0.00 v=0.75 up=1 down=2 left=2 right=1 hard=0.6
+TerrainMaterial image="roca2" u=0.25 v=0.75 up=2 down=2 left=2 right=1 hard=0.6
+TerrainMaterial image="roca2" u=0.50 v=0.75 up=1 down=2 left=2 right=2 hard=0.6
+TerrainMaterial id=2 image="roca2" u=0.75 v=0.75 up=2 down=2 left=2 right=2 hard=0.3
+
+TerrainMaterial id=3 image="rocb2" u=0.00 v=0.00 up=1 down=1 left=1 right=1 hard=0.8
+TerrainMaterial image="rocb2" u=0.25 v=0.00 up=3 down=1 left=1 right=1 hard=0.4
+TerrainMaterial image="rocb2" u=0.50 v=0.00 up=1 down=1 left=1 right=3 hard=0.4
+TerrainMaterial image="rocb2" u=0.75 v=0.00 up=3 down=1 left=1 right=3 hard=0.4
+TerrainMaterial image="rocb2" u=0.00 v=0.25 up=1 down=3 left=1 right=1 hard=0.4
+TerrainMaterial image="rocb2" u=0.25 v=0.25 up=3 down=3 left=1 right=1 hard=0.4
+TerrainMaterial image="rocb2" u=0.50 v=0.25 up=1 down=3 left=1 right=3 hard=0.4
+TerrainMaterial image="rocb2" u=0.75 v=0.25 up=3 down=3 left=1 right=3 hard=0.4
+TerrainMaterial image="rocb2" u=0.00 v=0.50 up=1 down=1 left=3 right=1 hard=0.4
+TerrainMaterial image="rocb2" u=0.25 v=0.50 up=3 down=1 left=3 right=1 hard=0.4
+TerrainMaterial image="rocb2" u=0.50 v=0.50 up=1 down=1 left=3 right=3 hard=0.4
+TerrainMaterial image="rocb2" u=0.75 v=0.50 up=3 down=1 left=3 right=3 hard=0.4
+TerrainMaterial image="rocb2" u=0.00 v=0.75 up=1 down=3 left=3 right=1 hard=0.4
+TerrainMaterial image="rocb2" u=0.25 v=0.75 up=3 down=3 left=3 right=1 hard=0.4
+TerrainMaterial image="rocb2" u=0.50 v=0.75 up=1 down=3 left=3 right=3 hard=0.4
+TerrainMaterial id=4 image="rocb2" u=0.75 v=0.75 up=3 down=3 left=3 right=3 hard=0.0
+
+TerrainInit id=3
+TerrainLevel id=2 min=0.0 max=25.0 slope=100.0 freq=100.0 // grass
+TerrainLevel id=4 min=37.5 max=99.0 slope=20.0 freq= 80.0 // snow
+
+TerrainCreate
+
+// Normally, objects go here. We'll see if it works in changed order.
+
+CreateLight dir= 0.0;-1.0; 0.0 color= 0.63; 0.63; 0.63 type=Terrain
+CreateLight dir= 1.0; 0.0;-1.0 color=-0.70;-0.70;-0.70 type=Terrain
+CreateLight dir=-1.0; 0.0; 1.0 color= 1.40; 1.40; 1.40 type=Terrain
+CreateLight dir=-1.0;-1.0; 1.0 color= 0.56; 0.56; 0.56 type=Object
+CreateLight dir= 1.0;-1.0; 1.0 color= 0.32; 0.32; 0.32 type=Object
+CreateLight dir=-1.0;-1.0;-1.0 color= 0.32; 0.32; 0.32 type=Object
+CreateLight dir= 1.0;-1.0;-1.0 color= 0.16; 0.16; 0.16 type=Object
+WaterColor color=-0.6;-0.1;-0.1
+
+MapColor floor=0.647;0.557;0.420 water=0.604;0.922;1.000
+MapZoom factor=2
+
+EnableBuild type=Flag
+EnableBuild type=FlatGround
+EnableBuild type=BotFactory
+EnableBuild type=ResearchCenter
+EnableBuild type=RadarStation
+EnableBuild type=ExchangePost
+EnableBuild type=RepairCenter
+EnableBuild type=DefenseTower
+EnableBuild type=AutoLab
+EnableBuild type=PowerStation
+EnableBuild type=PowerPlant
+EnableBuild type=NuclearPlant
+EnableBuild type=Converter
+EnableBuild type=Derrick
+EnableBuild type=PowerCaptor
+
+EnableResearch type=TRACKER
+EnableResearch type=WINGER
+EnableResearch type=SHOOTER
+EnableResearch type=TOWER
+EnableResearch type=ATOMIC
+EnableResearch type=THUMPER
+EnableResearch type=SHIELDER
+EnableResearch type=PHAZER
+EnableResearch type=iPAW
+EnableResearch type=iGUN
+EnableResearch type=SUBBER
+EnableResearch type=SNIFFER
+EnableResearch type=RECYCLER
+
+Camera eye=0.00;5.00;0.00 lookat=0.00;1.00;0.00 delay=0
+
+// The stock code-battle levels say "Level type=CODE_BATTLE magnifyDamage=10". CODE_BATTLE is left out
+// on purpose: in that mode CRobotMain pauses the engine after the first frame until someone presses the
+// Start button (robotmain.cpp, EVENT_CODE_BATTLE_START), and autocolobot mode hides the HUD and runs
+// headless, so nothing would ever move. Without it the mission type is MISSION_NORMAL; teams, team
+// colours, FilterEnemy/FilterFriendly and team EndMissionTake conditions do not depend on the type.
+// magnifyDamage=10 is the stock code-battle damage: a PARTIGUN1 particle takes 0.01 of a shield, so a
+// bot or building dies after 100 hits (1.7 s of point-blank fire).
+Level magnifyDamage=10
+
+// Wrecks (12-09, engine scene line added by autocolobot; stock: no such line = wrecks stay for good). A bot killed
+// by gunfire burns for 15 s, then stays as a Wreck. One that dies inside its BotFactory (a new unit waiting for
+// its cell) leaves its wreck on the spot where the grabber must drop the Titanium: drop() fails (106, "location
+// occupied") and the factory never builds again. With WreckDecay, wrecks shrink away this many game-s after they
+// form. tools/install_cb.sh WRECK=<s> overrides it (WRECK=0 = stock).
+WreckDecay delay=8
+
+// The referee: neutral (team 0), reads and logs the battle, decides the result with endmission().
+LevelController script="cb_referee.txt"
+
+// Objects come from the save (savegame/thiago/saveTropica3/data.sav in the --savedir), as for every
+// autocolobot game: --runscene always loads that save, and its Mission line selects this level.
+BeginObject
+
+// Backup end conditions (stock semantics: team 1 = "you"). Once the referee calls endmission() these
+// are ignored (CRobotMain::m_missionResultFromScript). They only fire if the referee is broken.
+EndMissionTake pos=0;0 dist=10000 type=Any team=1 lost=0
+EndMissionTake pos=0;0 dist=10000 type=Any team=-1 min=0 max=0
+EndMissionDelay win=2.0 lost=2.0

@@ -13,6 +13,7 @@
 #                                                                with the Thieves' log tag (CBC) and entry CB_C_Shooter
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
+#   (12-23) long-<start>-<sides> = the same game on the long map (level005; LONGFIX=0 = without the map's numbers, below)
 #   [DRIVE=0|1] [ECO=0|1] [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [HEIST=0|1] [THTARGET=1|2]
 #   install_cb.sh <stock|quick>-<A1|B1|CA|AC|CB|BC|RA|AR|RB|BR|RC|CR|WA|AW|WB|BW|WC|CW|RW|WR>
 #   (A1/B1 = Blitz vs Hawk with Blitz / Hawk as team 1; 12-12: XY = team 1 strategy X vs team 2 strategy Y, C = Thieves)
@@ -33,6 +34,9 @@ case "$SAVEDIR" in */codebattle/save) ;; *) echo "refusing: CB_SAVEDIR must end 
 
 SG=$SAVEDIR/savegame/thiago/saveTropica3
 LV=$SAVEDIR/levels/battles/chapter001/level004
+# (12-23) the long map: a variant named long-<start>-<sides> plays level005 (tools/make_longmap.py, saves from
+# make_saves.py --map long); its level goes in beside level004 and the programs get the map's numbers (below)
+case "$VARIANT" in long-*) MAP=long; LV5=$SAVEDIR/levels/battles/chapter001/level005 ;; *) MAP=stock ;; esac
 mkdir -p "$SG" "$SAVEDIR/ai" "$LV"
 # a stale cbot.run (saved execution stacks) or prog*.txt in the save dir would be loaded with the save
 rm -f "$SG"/*
@@ -138,6 +142,43 @@ for f in "$HERE"/ai/cb_*.txt; do
     cat "$HERE/ai/shared/cb_ipf.txt" >> "$SAVEDIR/ai/$(basename "$f")"
   fi
 done
+# (12-23) The long map's numbers (MAP=long: a long-* variant). The programs find most things from their own start
+# ("home") and the mirror across the river, so they carry over; what follows are the places where a stock-map length
+# is written into a program. Each is rewritten in the INSTALLED copy only, for the long map only, so on the stock
+# map every installed file stays byte for byte what it was (a knob read through a function would cost instructions
+# and move the stock games). mapset fails loudly if a line is no longer there. LONGFIX=0 = none of them (the
+# programs as on the stock map: a control). Lengths: SHIFT = 45 m (each base is that much farther from the river),
+# and 90 m more of driving home costs a wheeled or tracked bot ~10 % of a cell (measured: 0.11 % per m).
+mapset() {   # mapset <file in ai/> <fixed string to find> <replacement>
+  python3 -I - "$SAVEDIR/ai/$1" "$2" "$3" <<'PY'
+import sys
+path, old, new = sys.argv[1:4]
+s = open(path, encoding='latin-1').read()
+if old not in s:
+    sys.exit('install_cb.sh: the long map expects "%s" in %s' % (old, path))
+open(path, 'w', encoding='latin-1').write(s.replace(old, new))
+PY
+}
+case "${LONGFIX:-1}" in 0|1) ;; *) echo "LONGFIX must be 0 or 1" >&2; exit 1;; esac
+if [ "$MAP" = long ] && [ "${LONGFIX:-1}" = 1 ]; then
+  # Hawk's guard picks its post at the plateau's edge by what it sees of the ground in front of the base: on the
+  # stock map that ground is the river (0-16 m from the map's axis, the edge within 10 m of it); here it is 45 m out
+  mapset cb_b_guard.txt 'for (float v = hv; v >= 10; v = v - 1)' 'for (float v = hv; v >= 55; v = v - 1)'
+  mapset cb_b_guard.txt 'for (float tv = 0; tv <= 16; tv = tv + 8)' 'for (float tv = 45; tv <= 61; tv = tv + 8)'
+  # "enough cell to drive home": Blitz's unit goes to recharge, Hawk's guard ends a raid, the thief ends a heist
+  mapset cb_a_shooter.txt 'if (energyCell.energyLevel < 0.12) { if (bzRecharge() == 1) continue; }' \
+                          'if (energyCell.energyLevel < 0.22) { if (bzRecharge() == 1) continue; }'
+  mapset cb_b_guard.txt 'float HkRaidBackE() { return 0.3; }' 'float HkRaidBackE() { return 0.4; }'
+  mapset cb_c_base.txt 'float ThMinE() { return 0.3; }' 'float ThMinE() { return 0.4; }'
+  mapset cb_c_base.txt 'float ThMinENoSt() { return 0.6; }' 'float ThMinENoSt() { return 0.7; }'
+  # the thief's way out of and back into its own yard: 11 m in front of home (0.72 x 40 on the stock map)
+  mapset cb_c_base.txt 'gate.y = home.y * 0.72;' 'gate.y = home.y * 0.868;'
+  mapset cb_c_base.txt 'back.y = home.y * 0.72;' 'back.y = home.y * 0.868;'
+  # the builders' thief alarm: an enemy builder within 55 m of our home (the homes' distance less EcoGuardR())
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    mapset $f 'float EcoGuardR() { return 25; }' 'float EcoGuardR() { return 115; }'
+  done
+fi
 # (12-12, brief-12) the Thieves' units run Blitz's WheeledShooter program, every switch and shared block included, under
 # their own log tag: "CBA unit" -> "CBC unit", CBUNIT side=A -> side=C, entry CB_A_Shooter -> CB_C_Shooter
 sed -e 's/"CBA unit /"CBC unit /g' -e 's/CBUNIT side=A /CBUNIT side=C /' -e 's/CB_A_Shooter/CB_C_Shooter/' \
@@ -169,6 +210,11 @@ sed -e 's/"CBR flyer /"CBW flyer /g' -e 's/CBUNIT side=R /CBUNIT side=W /' -e 's
   "$SAVEDIR/ai/cb_r_flyer.txt" > "$SAVEDIR/ai/cb_w_flyer.txt"
 [ -n "${RUSHCAT:-}" ] && sed -i "s/^int BzRushCat() { return TrackedShooter; }/int BzRushCat() { return $RUSHCAT; }/" "$SAVEDIR/ai/cb_r_base.txt"
 cp -r "$HERE/level/levels/battles/chapter001/level004/." "$LV/"
+if [ "$MAP" = long ]; then
+  mkdir -p "$LV5"
+  cp -r "$HERE/level/levels/battles/chapter001/level005/." "$LV5/"
+  LV=$LV5          # WRECK below changes the scene that is played
+fi
 # wreck decay (12-09, engine scene line "WreckDecay delay=<game-s>"): WRECK=<s> overrides the scene's value,
 # WRECK=0 = stock (wrecks of destroyed bots stay for good); unset = whatever scene.txt says
 if [ -n "${WRECK:-}" ]; then
