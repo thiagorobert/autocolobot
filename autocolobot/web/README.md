@@ -783,7 +783,9 @@ viewer is the page's own files, once.
   (The research's note on betting: a stake or a prize, even a free extra play, is what would make it a wager.)
 - **Sound** starts off: a browser plays none before a tap. The picture says so (round 22): a "Tap for sound" pill in
   its corner for the first 12 s, then its crossed-out speaker alone, until a tap on it (or on the bar's button)
-  switches the stage's mixer on; the choice is kept for the following matches' frames and the next visit.
+  switches the stage's mixer on; the choice is kept for the following matches' frames and the next visit. Where a
+  card reaches the cue's corner (an upright phone: the result with the next pick, the waiting card) the cue moves
+  onto the bar's Sound button (the same sign, a bright border), so it never sits on a card and is never missing.
 - **The featured duel**: one match per UTC day, the first one of a real fight's length (150–480 game-s, at least five
   units built and four lost) that starts at or after 12:00 UTC. `?match=<n>` plays match n from its start whatever the
   clock says (the same stage on a clock of the page's own, with a banner and "Go to the live channel"); the panel has
