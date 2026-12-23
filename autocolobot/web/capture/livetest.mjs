@@ -170,7 +170,7 @@ let shotNo = 0;
 const shot = async (w, name) => { const f = String(++shotNo).padStart(2, '0') + '-' + name + '.png'; report.shots.push(await w.shot(f)); return f; };
 
 // Known console lines: the stock game asks for shadow textures the pack does not carry (as on the duel page).
-const KNOWN = [/shadow\d+\.png/, /Failed to load resource.*favicon/, /favicon\.ico/];
+const KNOWN = [/shadow\d+\.png/];
 const unknownConsole = (w) => w.console.filter((l) => !KNOWN.some((k) => k.test(l)));
 
 const at = /^(\d+):(-?[\d.]+)$/.exec(args.at || (args.mode === 'run' ? '6:-8' : '5:30'));
@@ -312,7 +312,7 @@ try {
       /Daniel Roux/.test(l.legal) && /General Public License/.test(l.legal) && /NO WARRANTY/.test(l.legal) && /\/tree\/[0-9a-f]{40}$/.test(l.src), l.src);
     const u = unknownConsole(w);
     check('console clean', u.length === 0, u.slice(0, 5));
-    const foreign = requests.filter((p) => !fs.existsSync(path.join(site, path.normalize(p))) && !/favicon/.test(p));
+    const foreign = requests.filter((p) => !fs.existsSync(path.join(site, path.normalize(p))));
     check('only the page\'s own files were asked for', foreign.length === 0, foreign.slice(0, 5));
   } else if (args.mode === 'match') {
     const w = await openWindow('w', query(''));

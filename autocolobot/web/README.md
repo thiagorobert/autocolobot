@@ -26,6 +26,7 @@ the first build (Emscripten ports, PhysFS 3.2.0 source, Boost 1.83 headers).
 ```bash
 EMSDK=/path/to/emsdk BUILD_DIR=/path/outside/git autocolobot/web/build.sh   # engine, data, site, play, duel
 autocolobot/web/build.sh engine|data|site|play|duel                         # one step
+autocolobot/web/build.sh share; autocolobot/web/build.sh live              # the live page, after duel (below)
 ```
 
 - `engine`: `embuilder build` of the Emscripten ports (once; on an empty cache parallel make jobs
@@ -689,6 +690,77 @@ with `?variant=` (only their `data.sav` differs).
     - SwiftShader, 640x360, 12 cores: 5 → 21-31 fps (31 at 480x270); RTX 3090, high preset, 1080p: 172 → ~430 fps.
 - **Capture harness:** `capture/` (reference screenshots at fixed game times with pinned cameras, fps, wire size).
 - Cost on an RTX 3090 at 1920x1080 (headless Chrome, uncapped, back to back): 222 fps median with the look, 227 stock.
+
+## The live page (2026-12-23, a prototype: built and served on the LAN only)
+
+`live/live.html`, built by `build.sh live` into `$BUILD_DIR/live`: "autocolobot live", an always-on channel of duels.
+Every visitor sees the same match at the same moment, and there is no streaming server: the match on air is a pure
+function of the UTC clock, and a duel is the same game for a seed on every machine (the fixed step). The cost per
+viewer is the page's own files, once.
+
+- **The schedule** (`live/live-schedule.js`, used by the page and by the tests under Node): `LiveSchedule.create(table)`
+  gives `at(ms)` → the match, its phase (`pre` / `play` / `post`) and the game time on air, `match(n)` and `featured(ms)`.
+  The table (`live/schedule.json`) is a cycle of matches that repeats from its `epoch` for good; a match's slot is
+  `pre` s ("up next", the pick, the countdown; 30) + its play time + `post` s (the result on the battlefield; 20), and
+  its play time is `ceil((end + tail) / speed)` s: `end` is the game time of the referee's result line, known in
+  advance, `tail` (4 game-s) the engine's own end after it, `speed` the duel page's 2. Matches are numbered from 1.
+- **The table** (`live/make_schedule.py`): `play` plays the candidates headless on the page's own engine under Node (as
+  `codebattle/tools/duel_batch.py`; the quick-start games of the picker on both maps and the evolved teams' games, six
+  seeds each: 144 games, ~7 min at 4 jobs), `table` keeps the games with a winner that end between 70 and 540 game-s,
+  drops repeats, orders them (never the same pairing twice in a row, the maps mixed) and writes the table: today 96
+  matches, a cycle of 4.3 h, 51 on the river map and 45 on the long one, 17 with an evolved team, Blue 63 / Red 33.
+  Each entry keeps the variant, the seed, both teams' names and one line on how they play, `end`, the winner and the
+  referee's whole `CBRESULT` line. `check` replays a sample and compares. The table records the git trees of
+  `codebattle/` and of the engine's sources; `build.sh live` refuses a table played on other ones (`LIVE_STALE=1`: a
+  warning), because the table promises results. **After any change to the teams' programs, the level or the engine:
+  `make_schedule.py play` and `table` again.**
+- **The stage.** The picture is the duel page itself (`stage.html` in the live site = `index.html` built in duel mode),
+  in a frame, one frame per match: `stage.html?variant=…&seed=…&live=<UTC ms of the match's start>`. With `live=` the
+  duel page hides its bar and cards and keeps its game on the clock (the block "Live" in `index.html`): before the start
+  it waits, frozen on its first steps; more than 3 game-s behind (opened mid-match, a tab that was hidden) it
+  fast-forwards at up to 16 times with a third of the resolution and no sound, saying so on the loading overlay; within
+  that it runs at twice or half the speed until it is within a tenth of a second. Speed and freeze are the capture
+  harness's hooks: the game is not changed. `acweb.live` tells the live page the state, the game time, the lag, the
+  counts from the referee's `CBSTAT` lines and the units built and lost. Without `live=` the duel page is as it was.
+- **Opened mid-match.** The fast-forward runs at 13 game-s per second on a desktop and 11.6 on a Motorola edge 2022
+  (so a match joined a minute in is on the clock after 16 s on that phone, load included). The page estimates it from
+  the rate the device showed last time (`localStorage` `aclive.rate`; a first visit guesses 12, a phone 10) and joins
+  at once when it is under `?catchup=` seconds (20); otherwise it shows the match on air, a countdown to the next one
+  and a button to join all the same.
+- **The watcher's page**: a score strip over the picture (both teams, units / buildings / the armed units' mean charge,
+  the match clock), the team cards (name, colour, one line of style), a ticker of units built and lost, "up next", the
+  last five results, the day's featured duel; the director's camera, with the duel page's free camera behind the bar's
+  button, Tab or a double tap; one layout for a desktop, a phone upright (picture on top, panels under it) and a phone
+  sideways (the picture fills the screen). No match's length is shown while it runs.
+- **Pick a side.** Before a match and in its first 30 s a tap on a team calls the winner; the result card then says
+  "You called it" or "Not this time", and a tally (called n of m, the run) is kept in `localStorage` (`aclive.v1`:
+  the last 60 picks and four counters). Nothing to win, nothing that looks like points or currency, no reward of any
+  kind, nothing sent anywhere; the page says so under the cards. (The research's note on betting: a stake or a prize,
+  even a free extra play, is what would make it a wager.)
+- **The featured duel**: one match per UTC day, the first one of a real fight's length (150–480 game-s, at least five
+  units built and four lost) that starts at or after 12:00 UTC. `?match=<n>` plays match n from its start whatever the
+  clock says (the same stage on a clock of the page's own, with a banner and "Go to the live channel"); the panel has
+  the link and a copy button. **The share image** (`build.sh share` → `$BUILD_DIR/share/share.jpg`, 1200×630, ~105 kB):
+  one frame of the duel site rendered at build time by `capture.mjs` (`capture/shots-live-share.json`) with the page's
+  name on it (`live/make_share.py`); `build.sh live` copies it under a hashed name and writes `og:image` (with
+  `LIVE_BASE_URL` its address is absolute, which link previews need; there is no address yet).
+- **The footer** has the GPL's "Appropriate Legal Notices": the copyright line, GPLv3 or later, that the build is
+  modified (by "the autocolobot project", 2026), no warranty, the source at the build's commit, the licence's text.
+- **Build:** `build.sh duel` (the duel site), `build.sh share` (optional), `build.sh live`. The live site is the duel
+  site's files plus `index.html` (the live page with the table in it, ~88 kB raw), `live-schedule.<hash>.js` and the
+  share image: the first download is the duel page's 6.4 MB.
+- **Tests** (`capture/livetest.mjs`, headless Chrome on the GPU; `?shift=<ms>` puts the page's clock anywhere on the
+  channel): `--mode sync` (two Chrome processes 20 s apart, both joining mid-match: the same match, the game time
+  equal to 0.02 game-s, both frozen on one step with an equal checksum of every object's place and shield, the
+  referee's line equal on both and to the table's), `--mode run` (a window through a match, its result, the
+  intermission and the next start: the pick by a tap, the result card, the tally, the layout, the sound kept across
+  frames, the console, the requests), `--mode match` (the featured link), `--mode join` (what a page opened mid-match
+  chooses). A real phone: `capture/phonelab.mjs --mode live`.
+- **Known limits.** The channel is a 4.3 h loop of the same 96 games (a longer table is only more instrument time);
+  several pairings always go one way (Hawk beats the Thieves in all 8 of their matches here), and Blue wins two in
+  three. A device clock that is wrong by a minute shows the channel a minute off (the page asks no server for the
+  time). A phone too slow to simulate at twice real time would fall behind for good; the Moto is not near that.
+  Every match is a new frame with a new engine instance: memory over many hours of watching on a phone is not measured.
 
 ## Deploy (thiago.pub/autocolobot)
 

@@ -126,6 +126,26 @@ node_modules/playwright-core/cli.js install firefox`; on this host under `/works
 The end time moves by a few steps from run to run (280.37-280.45 seen before the camera existed), and the referee's
 `CBRESULT` line shows `live=1 weak=1` or `live=2 weak=0` for the winner on the same seed, also before it.
 
+## The live page: `livetest.mjs`
+
+```
+$NODE autocolobot/web/capture/livetest.mjs --site $BUILD_DIR/live --out <dir> --mode sync --at 5:30 --gap 20
+$NODE autocolobot/web/capture/livetest.mjs --site $BUILD_DIR/live --out <dir> --mode run --at 3:-8 --mobile 915x412@2.625
+$NODE autocolobot/web/capture/livetest.mjs --site $BUILD_DIR/live --out <dir> --mode match --at 6:0
+$NODE autocolobot/web/capture/livetest.mjs --site $BUILD_DIR/live --out <dir> --mode join --at 5:40
+```
+
+The live page (`web/live/live.html`, README "The live page") in headless Chrome on the GPU. `--at <n>:<s>` opens the
+page s seconds after match n's start (negative: in its intermission) through the page's `?shift=`; every window of a
+run gets the same shift, so they share a clock as real visitors do. `sync`: two Chrome processes `--gap` s apart, both
+joining mid-match: the same match, the same game time (five readings), both frozen on the same step with the same
+checksum over every object, the same referee line, equal to the table's. `run`: one window (a desktop's or a
+phone's) through a match, the result, the intermission and the next start, with a pick by a tap. `match`: the
+featured duel's link (`?match=<n>`). `join`: what a page opened mid-match chooses (join or wait) and how long the
+fast-forward takes. Out: pictures, `livetest.json`, `console-<window>.log`; exit 1 if a check failed.
+On a real phone: `phonelab.mjs --mode live --url '<lan address of the live page>?shift=<ms>'` (below) reports the
+page's choice, the fast-forward's seconds and rate, and the frame times and the lag behind the clock once it is on it.
+
 ## A real phone: `phonelab.mjs`
 
 `node phonelab.mjs --serial <adb serial> --url 'http://<lan host>:<port>/<build>/?stats=1&seed=1001' --out <dir>
