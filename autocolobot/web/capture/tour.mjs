@@ -137,7 +137,17 @@ for (const scene of scenes) {
       await page.goto(base + '?scene=' + scene + (args.query ? '&' + args.query : ''));
       await page.waitForFunction('window.acweb && acweb.levelLoaded && !document.getElementById("loading").classList.contains("shown")', null,
         { timeout: Number(args.timeout || 180) * 1000 });
-      await sleep(at * 1000);
+      // a challenge opens with its instructions over the picture (the SatCom): switched off by its own button
+      await sleep(2000);
+      const off = await page.evaluate(`(function () { const l = Module.ccall('acweb_ui_dump', 'string', [], []).split('\\n').map(function (x) { return x.split('\\t'); })
+        .find(function (f) { return /^SatCom on standby/.test(f[7] || '') && +f[4] > 0; }); return l ? [+l[2] + l[4] / 2, +l[3] + l[5] / 2] : null; })()`);
+      if (off) {
+        const box = await page.locator('#canvas').boundingBox();
+        if (win === 'phone') await page.touchscreen.tap(box.x + off[0] * box.width, box.y + off[1] * box.height);
+        else { await page.mouse.click(box.x + off[0] * box.width, box.y + off[1] * box.height); await page.mouse.move(box.x + box.width * 0.5, box.y + 4); }
+        r.satcom = 'closed';
+      }
+      await sleep(at * 1000 - 2000);
       r.fps = await page.evaluate(FPS);
       await page.screenshot({ path: path.join(out, win, scene + '-base.png') });
       r.views = await page.evaluate(VIEWS);
