@@ -1278,11 +1278,16 @@ void main()
     }
 #endif
 
+    // (perf, 2026-12-23) a program that may discard a pixel makes a phone's GPU shade the pixels hidden behind what
+    // is drawn later (no early depth write, no hidden-pixel removal). The variants drawn without the alpha test
+    // (the terrain, most objects, the water) are compiled without it: LOOK_ALPHATEST 0.
+#if !defined(LOOK_KIND) || LOOK_ALPHATEST
     if (uni_AlphaTestEnabled)
     {
         if(color.a < uni_AlphaReference)
             discard;
     }
+#endif
 
 #if LOOK_MAX >= 2
     if (uni_LookEnv.w > 0.5f)

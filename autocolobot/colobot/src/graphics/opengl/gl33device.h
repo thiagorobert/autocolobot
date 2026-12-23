@@ -405,7 +405,7 @@ private:
     };
     std::vector<AcSlot> m_acSlots;
     std::map<std::string, int> m_acSlotIds;
-    std::map<int, std::unique_ptr<AcVariant>> m_acVariants;     // by level * 16 + kind
+    std::map<int, std::unique_ptr<AcVariant>> m_acVariants;     // by level * 32 + kind (+ 16: with the alpha test)
     AcVariant* m_acVariant = nullptr;                           // the one in use for normal rendering
     unsigned long long m_acSlotEpoch = 1;
     int m_acLookSlot = -1;                                      // "uni_Look"

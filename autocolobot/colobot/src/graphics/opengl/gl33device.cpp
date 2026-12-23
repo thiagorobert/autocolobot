@@ -2007,6 +2007,7 @@ bool CGL33Device::AcSlotSet(int slot, unsigned char tag, const void* data, unsig
 }
 
 // The variant the value of uni_Look asks for. Level 0 reads no kind (the stock shading), so it is one program.
+// (kind: bit 16 = drawn with the alpha test, the only programs that can discard a pixel)
 void CGL33Device::AcVariantKey(int& level, int& kind) const
 {
     level = 0;
@@ -2015,13 +2016,15 @@ void CGL33Device::AcVariantKey(int& level, int& kind) const
     const AcSlot& look = m_acSlots[m_acLookSlot];
     level = look.f[0] > 1.5f ? 2 : look.f[0] > 0.5f ? 1 : 0;
     if (level > 0) kind = std::min(std::max(static_cast<int>(look.f[1] + 0.5f), 0), 15);
+    const int alpha = m_uniforms[0].alphaTestEnabled;
+    if (alpha >= 0 && alpha < static_cast<int>(m_acSlots.size()) && m_acSlots[alpha].i != 0) kind |= 16;
 }
 
 // Compiles and links a variant without waiting for the result (a browser builds programs in another process:
 // several can be on their way at once); AcVariantFinish reads it.
 CGL33Device::AcVariant* CGL33Device::AcVariantStart(int level, int kind)
 {
-    const int key = level * 16 + kind;
+    const int key = level * 32 + kind;
     auto it = m_acVariants.find(key);
     if (it != m_acVariants.end()) return it->second.get();
     std::unique_ptr<AcVariant> v(new AcVariant());
@@ -2030,8 +2033,8 @@ CGL33Device::AcVariant* CGL33Device::AcVariantStart(int level, int kind)
     std::string defines = m_acDefines;
     if (m_acVariantsOn)
     {
-        char buf[64];
-        snprintf(buf, sizeof(buf), "#define LOOK_LEVEL %d\n#define LOOK_KIND %d\n", level, kind);
+        char buf[128];
+        snprintf(buf, sizeof(buf), "#define LOOK_LEVEL %d\n#define LOOK_KIND %d\n#define LOOK_ALPHATEST %d\n", level, kind & 15, (kind & 16) ? 1 : 0);
         defines += buf;
     }
     v->program = glCreateProgram();
@@ -2106,6 +2109,7 @@ CGL33Device::AcVariant* CGL33Device::AcVariantGet(int level, int kind)
     if (!v->linked)
     {
         const bool first = m_acVariants.size() == 1;
+        if (!first) GetLogger()->Info("Normal shader: a program made in mid-game (look level %d, kind %d%s)\n", level, kind & 15, (kind & 16) ? ", alpha test" : "");
         // a level met for the first time in the middle of a game (the quality ladder's step to the simpler look):
         // all its kinds now, in one go, rather than one long frame per kind as each is first drawn
         if (!first && m_acVariantsOn) AcVariantWarm(level);
@@ -2119,11 +2123,15 @@ CGL33Device::AcVariant* CGL33Device::AcVariantGet(int level, int kind)
 void CGL33Device::AcVariantWarm(int level)
 {
     if (!m_acVariantsOn) return;
+    // (with the alpha test: what is not a kind of its own (the interface's models, plants drawn as "other") and objects)
+    // and the two the duel and the battle used to make in mid-match (kinds 6 and 8)
+    static const int LIST[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 16 + 0, 16 + 2, 16 + 6, 16 + 8 };
     const int kinds = level >= 2 ? 9 : level == 1 ? 5 : 1;
     std::vector<AcVariant*> made;
-    for (int kind = 0; kind < kinds; kind++)
+    for (int kind : LIST)
     {
-        if (m_acVariants.find(level * 16 + kind) == m_acVariants.end()) made.push_back(AcVariantStart(level, kind));
+        if ((kind & 15) >= kinds) continue;
+        if (m_acVariants.find(level * 32 + kind) == m_acVariants.end()) made.push_back(AcVariantStart(level, kind));
     }
     for (AcVariant* v : made) AcVariantFinish(*v);
     if (!made.empty()) GetLogger()->Info("Normal shader: %d programs for look level %d\n", static_cast<int>(made.size()), level);
