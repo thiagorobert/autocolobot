@@ -1,0 +1,38 @@
+{
+ "about": "The live page's share image (link previews; live/make_share.py): one frame of the duel page's default game, the first firefight, at the preview's size (build.sh share: capture.mjs --shots this --res 1200x630).",
+ "seed": 1001,
+ "res": "1920x1080",
+ "query": "",
+ "fps": "off",
+ "shots": [
+  {
+   "name": "05-firefight",
+   "t": 100.5,
+   "cam": {
+    "target": {
+     "team": 1,
+     "types": [
+      120,
+      121
+     ]
+    },
+    "azRel": 40,
+    "toEnemy": 0.35,
+    "dist": 24,
+    "pitch": 14,
+    "fallback": {
+     "eye": [
+      10,
+      16,
+      -20
+     ],
+     "look": [
+      -16,
+      10,
+      10
+     ]
+    }
+   }
+  }
+ ]
+}

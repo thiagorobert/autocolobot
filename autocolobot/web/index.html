@@ -313,6 +313,12 @@
     #variant { max-width: 46vw; }
     #bar select, #bar button { padding: 3px 8px; }
   }
+  /* The live page's stage (?live=<UTC ms>, in a frame of live.html): the picture only. The bar, the result card, the
+     pause notes and the sound prompt are the live page's own; a catch-up is said on the loading overlay. */
+  body.live #bar, body.live #note, body.live #result, body.live #paused, body.live #sndHint, body.live #fsExit { display: none !important; }
+  body.live #stage.liveseek #canvas { opacity: 0.45; }
+  body.live #loading { top: 50%; padding: 12px 20px; }
+  body.live #loading .about { display: none; }
 </style>
 </head>
 <body>
@@ -412,6 +418,11 @@
   const mode = ['play', 'duel'].includes(BUILD.mode) ? BUILD.mode : 'battle';
   const duel = mode === 'duel';
   const auto = mode !== 'play';   // battle or duel: the engine's autocolobot mode (plays itself)
+  // Duel, ?live=<UTC ms>: this page is the live page's stage (web/live/live.html: one frame per match). The match
+  // starts at that moment for everybody: before it the game waits on its first step, after it the game is brought to
+  // (now - start) x speed and kept there (the block "Live" below). Unset: the duel page as it always was.
+  const liveT0 = duel && /^\d{12,14}$/.test(params.get('live') || '') ? Number(params.get('live')) : null;
+  if (liveT0 !== null) document.body.classList.add('live');
   const fileName = (name) => (BUILD.files && BUILD.files[name]) || name;
   const canvas = document.getElementById('canvas');
   const stage = document.getElementById('stage');
@@ -481,7 +492,7 @@
     fillEl.classList.toggle('busy', !!busy);
     loadingEl.classList.add('shown');
   }
-  function hideLoading() { loadingEl.classList.remove('shown'); }
+  function hideLoading() { if (acweb.live && acweb.live.state === 'seek') return; loadingEl.classList.remove('shown'); }   // (a live catch-up says so on it)
 
   // "Loading level…": the engine loads the level inside main(), blocking the page for a few seconds, so the
   // browser must paint the overlay before main() starts. preRun holds a run dependency; once the data pack is
@@ -1504,7 +1515,7 @@
       if (auto) {
         // The battle's camera: the arena's framing ("volcano") since integration 9 (the human, 2026-12-22); ?autocam=1 = the aerial camera of before.
         m.ENV.COLOBOT_AUTOCAM = params.get('autocam') === '0' ? '0' : (duel || params.get('autocam') === 'duel' ? 'duel' : (params.get('autocam') === '1' ? '1' : 'volcano'));
-        m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || '15';
+        m.ENV.COLOBOT_AUTOCAM_INTRO = params.get('intro') || (liveT0 !== null ? '0' : '15');   // (live: the start is the clock's)
       }
       // (the battle: only a seed the URL gives, ?seed=<n>: the same battle again; without it the engine draws one)
       if (acweb.seed) m.ENV.COLOBOT_SEED = String(acweb.seed);
@@ -1673,7 +1684,7 @@
           mark('shown');
           hideLoading();
           // a phone held upright shows a narrow slice of the battlefield
-          if (phone && window.innerHeight > window.innerWidth * 1.2) showHint('Turn the phone sideways for a wider view', 5000);
+          if (phone && liveT0 === null && window.innerHeight > window.innerWidth * 1.2) showHint('Turn the phone sideways for a wider view', 5000);
           watchFrameTime(); runBench();
           return;
         }
@@ -1929,6 +1940,8 @@
       covered = false;
       // after the result the ladder goes on only where the battlefield stays (it is still drawn, and flown over)
       if (!test && ((acweb.result && !acweb.stayed) || acweb.frozenAt != null)) { slow = 0; fast = 0; return; }
+      // (the live stage: not while it waits for its start or fast-forwards to the clock at a fraction of the resolution)
+      if (!test && acweb.live && acweb.live.state !== 'live' && acweb.live.state !== 'over') { slow = 0; fast = 0; settle = Math.max(settle, 2); return; }
       if (settle > 0) { settle--; return; }     // the reading after a change has the change itself in it (a resize)
       const ms = r.ms;
       // The battle runs at speed 4: on a phone the simulation takes the frame, not the picture (a Moto edge 2022:
@@ -2239,7 +2252,7 @@
   // On the fixed step the same seed plays the same duel at any speed (the capture harness seeks this way).
   acweb.speedNow = null;
   acweb.gameSpeed = function (dir) {
-    if (!duel || acweb.state !== 'running' || !acweb.levelLoaded || acweb.result || acweb.paused || !Module._acweb_speed) return false;
+    if (!duel || acweb.live || acweb.state !== 'running' || !acweb.levelLoaded || acweb.result || acweb.paused || !Module._acweb_speed) return false;   // (live: the clock sets the speed)
     const SPEEDS = [0.25, 0.5, 1, 2, 4], cur = acweb.speedNow || acweb.speed;
     let i = SPEEDS.findIndex(function (s) { return s >= cur - 1e-6; });
     if (i < 0) i = SPEEDS.length - 1;
@@ -2314,6 +2327,39 @@
     }
     m = /msg: CBRESULT winner=(\d) reason=([\w-]+)/.exec(text);
     if (m) { acweb.duel.winner = Number(m[1]); acweb.duel.reason = m[2]; }
+    if (acweb.live) liveTrack(text);
+  }
+  // Live: what the live page shows beside the picture, from the referee's lines (cb_referee.txt): the counts every
+  // 10 game-s (CBSTAT, and CBSTART / CBRESULT), the units built and lost in between, and the result line itself.
+  function liveTrack(text) {
+    const L = acweb.live;
+    // (the speed the engine really has: its own start-up sets the page's speed after the level's load, over a
+    // fast-forward asked for at the load)
+    let m = /Simulation speed = ([\d.]+)/.exec(text);
+    if (m) { L.speed = Number(m[1]); return; }
+    m = /msg: (CBSTART|CBSTAT|CBRESULT) (.*)$/.exec(text);
+    if (m) {
+      const st = { t: Number((/ t=([\d.]+)/.exec(' ' + m[2]) || [0, 0])[1]) };
+      for (const part of m[2].split(' | ')) {
+        const tm = /T([12]) sh=(\d+) fly=(\d+) gr=(\d+) bld=(\d+) live=(\d+) e=([\d.]+)/.exec(part);
+        if (tm) st[tm[1]] = { sh: +tm[2], fly: +tm[3], gr: +tm[4], bld: +tm[5], live: +tm[6], e: +tm[7] };
+      }
+      if (st[1] && st[2]) L.stats = st;
+      if (m[1] === 'CBRESULT') L.line = (m[1] + ' ' + m[2]).trim();
+      return;
+    }
+    m = /msg: CB(BUILT|LOST) t=([\d.]+) team=([12]) id=\d+ cat=(\w+)/.exec(text);
+    if (m) {
+      L.events.push({ t: Number(m[2]), team: Number(m[3]), what: m[1] === 'BUILT' ? 'built' : 'lost', cat: m[4] });
+      if (L.events.length > 40) L.events.shift();
+      L.eventCount++;
+      const s = L.stats && L.stats[m[3]];                    // keep the counts current between two CBSTAT lines
+      if (s) {
+        const d = m[1] === 'BUILT' ? 1 : -1;
+        if (/Shooter$/.test(m[4])) { s.sh = Math.max(0, s.sh + d); if (/^Winged/.test(m[4])) s.fly = Math.max(0, s.fly + d); }
+        else if (/Grabber$/.test(m[4])) s.gr = Math.max(0, s.gr + d);
+      }
+    }
   }
   function showDuelResult(min) {
     const d = acweb.duel, w = d.winner;
@@ -2348,6 +2394,89 @@
     document.getElementById('replay').addEventListener('click', function () { go(acweb.seed); });
     setStatus('Duel over: ' + head + ' (' + min + ' game-min, seed ' + acweb.seed + ')'
       + (fly ? ' \u00b7 the battlefield stays: Tab flies the camera, a click on a unit follows it' : ''));
+  }
+
+  // Live (?live=<UTC ms of the match's start>; the live page, web/live/live.html, frames this page once per match).
+  // The game time on air is (now - start) x speed for everybody. This page keeps its game there:
+  //   - before the start it waits, frozen on its first steps (the picture is drawn; "hold");
+  //   - behind the clock by more than 3 game-s (opened mid-match, a tab that was hidden, a slow start) it fast-forwards
+  //     at up to 16 times, with a third of the resolution and no sound, and says so on the loading overlay ("seek");
+  //     the fixed step makes that the same game, so it arrives in the state everybody else is watching;
+  //   - within that, it runs at twice or half the speed until it is within a tenth of a second ("live").
+  // acweb.live tells the live page: state (loading | hold | seek | live | over), gameT, target, lag (game-s), rate
+  // (game-s per real second of the last fast-forward; kept in localStorage for the live page's estimate), seekMs,
+  // stats / events / line (liveTrack above). Nothing here changes the game: speed and freeze are the capture's hooks.
+  if (liveT0 !== null) {
+    const L = acweb.live = { t0: liveT0, state: 'loading', gameT: 0, target: 0, lag: 0, rate: null, seekMs: 0, seeks: 0,
+                             speed: null, stats: null, events: [], eventCount: 0, line: null };
+    const SEEK_AT = 3, FAST = 16;
+    let held = false, seek = null, nudge = 0;
+    const clock = function (s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+    const setSpeed = function (s) { if (L.speed !== s) { L.speed = s; Module._acweb_speed(s); } };
+    const quiet = function (on) { if (Module.acSound && Module.acSound.mute) Module.acSound.mute(on); };
+    function seekOn(gt) {
+      seek = { t: performance.now(), gt: gt, scale: acweb.scale };
+      L.state = 'seek'; L.seeks++;
+      stage.classList.add('liveseek');
+      quiet(true);
+      // (the steps get the frame, not the picture: a third of the resolution while it is behind the overlay)
+      if (!pin.scale && !fixedRes) { acweb.scale = Math.min(acweb.scale, 0.3); onResize(); }
+      fillEl.style.width = '0%';
+      showLoading('Catching up with the live match\u2026', '', false);
+    }
+    function seekOff(gt) {
+      const ms = performance.now() - seek.t;
+      L.seekMs = Math.round(ms);
+      if (ms > 1500) {
+        L.rate = Math.round((gt - seek.gt) / (ms / 1000) * 10) / 10;
+        try { localStorage.setItem('aclive.rate', JSON.stringify({ rate: L.rate, at: Date.now() })); } catch (e) { /* no storage */ }
+      }
+      if (!pin.scale && !fixedRes) { acweb.scale = Math.max(cur.scale, seek.scale); onResize(); }
+      seek = null;
+      L.state = 'live';
+      stage.classList.remove('liveseek');
+      quiet(false);
+      hideLoading();
+      if (acweb.ladderSettle) acweb.ladderSettle(3);
+    }
+    function tick() {
+      if (acweb.state !== 'running' || !acweb.levelLoaded || !Module._acweb_gametime) return;
+      const own = acweb.speed, gt = Module._acweb_gametime(), target = (Date.now() - L.t0) / 1000 * own;
+      L.gameT = gt; L.target = target;
+      if (acweb.result) {
+        if (seek) seekOff(gt);
+        L.state = 'over'; L.lag = 0;
+        return;
+      }
+      if (target < 0) {
+        if (!held) { held = true; Module._acweb_freeze(1); }
+        L.state = 'hold'; L.lag = 0;
+        return;
+      }
+      if (held) { held = false; Module._acweb_freeze(0); acweb.frozenAt = null; }
+      const lag = L.lag = target - gt;
+      if (seek) {
+        if (lag <= 0.1) { setSpeed(own); nudge = 0; seekOff(gt); return; }
+        setSpeed(lag > 6 ? FAST : lag > 2 ? 8 : 4);
+        const done = gt - seek.gt, rate = done / Math.max(0.2, (performance.now() - seek.t) / 1000);
+        fillEl.style.width = Math.min(100, 100 * gt / Math.max(1, target)).toFixed(1) + '%';
+        loadSubEl.textContent = clock(gt / own) + ' of ' + clock(target / own)
+          + (rate > own * 1.2 && done > 4 ? ' \u00b7 about ' + Math.max(1, Math.round(lag / (rate - own))) + ' s' : '');
+        return;
+      }
+      if (lag > SEEK_AT) { seekOn(gt); setSpeed(FAST); return; }
+      if (L.state !== 'live') L.state = 'live';
+      // within 3 game-s: twice or half the speed until even (nobody sees a jump, and two screens agree to a few steps)
+      if (nudge === 0 && lag > 0.35) nudge = 1; else if (nudge === 0 && lag < -0.35) nudge = -1;
+      else if ((nudge > 0 && lag < 0.05) || (nudge < 0 && lag > -0.05)) nudge = 0;
+      setSpeed(nudge > 0 ? own * 2 : nudge < 0 ? own / 2 : own);
+    }
+    const loadedLive = Module.onLevelLoaded;
+    Module.onLevelLoaded = function () {
+      loadedLive.apply(this, arguments);
+      tick();
+      setInterval(tick, 50);
+    };
   }
 
   // Variants: the picker (battle) and ?variant=<name>. The pack's own variant needs nothing; another one's

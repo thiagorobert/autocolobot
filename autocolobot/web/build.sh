@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build autocolobot for the web (Emscripten + WebGL 2). See README.md in this directory.
 #
-#   autocolobot/web/build.sh [engine|data|site|play|duel|all]      (default: all)
+#   autocolobot/web/build.sh [engine|data|site|play|duel|live|all] (default: all)
 #
 # Steps:
 #   engine  emcmake cmake + make: colobot.js/.wasm (browser) and colobot-node.js/.wasm (headless
@@ -21,7 +21,15 @@
 #           DUEL_LONG_VARIANTS (default: the long-map twin of every one of those, long-<name>; "" = none) are the
 #           same games on the long map (codebattle level005, ?map=long): what they share (the level, the programs
 #           with the map's numbers) is one file, variants/long-base.json, and each one's own JSON only its save.
-#   all     engine, data, sound, site, play, duel.
+#   live    the live page (live/live.html: an always-on channel of duels on the UTC clock, README "The live page"):
+#           the duel site ($BUILD_DIR/duel: run duel first) with its page as stage.html and the live page as
+#           index.html, in $BUILD_DIR/live. The matches are live/schedule.json (live/make_schedule.py plays them);
+#           LIVE_SHARE = the image for link previews (live/make_share.py; default $BUILD_DIR/share/share.jpg if there),
+#           LIVE_BASE_URL its address' prefix, LIVE_STALE=1 = build with a table played on other programs.
+#   share   the live page's image for link previews, $BUILD_DIR/share/share.jpg: one frame of the duel site rendered
+#           now (capture/capture.mjs: headless Chrome on the GPU, CHROME / EMSDK_NODE as there) with the page's name
+#           on it (live/make_share.py; Pillow). Run duel first, live after.
+#   all     engine, data, sound, site, play, duel (not live: its table is played first).
 #
 # Env:
 #   EMSDK      emsdk checkout (its emsdk_env.sh is sourced); default: emcc already on PATH
@@ -358,6 +366,34 @@ build_sound() {
   "${NICE[@]}" python3 "$HERE/sound/build_sounds.py" --stock "$DATA_SRC/sounds" --out "$BUILD_DIR/sound"
 }
 
+# The live page: the duel site + live/live.html (make_live.py).
+build_live() {
+  local s=$BUILD_DIR/live commit dirty=() share=${LIVE_SHARE-$BUILD_DIR/share/share.jpg}
+  echo "== live site: $s"
+  [ -f "$BUILD_DIR/duel/site.json" ] || { echo "no duel site in $BUILD_DIR/duel: build.sh duel first" >&2; exit 1; }
+  commit=$(git -C "$ROOT" rev-parse HEAD)
+  [ "$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["commit"])' "$BUILD_DIR/duel/site.json")" = "$commit" ] \
+    || { echo "the duel site in $BUILD_DIR/duel was built from another commit: build.sh duel first" >&2; exit 1; }
+  if ! git -C "$ROOT" diff --quiet HEAD -- autocolobot/colobot autocolobot/web volcano-arena codebattle mods; then
+    echo "   WARNING: uncommitted changes: the page's source link (commit $commit) won't match this build" >&2
+    dirty=(--dirty)
+  fi
+  [ "${LIVE_STALE:-0}" = 1 ] && dirty+=(--force-stale)
+  python3 -I "$HERE/live/make_live.py" --duel "$BUILD_DIR/duel" --page "$HERE/live/live.html" --schedule "$HERE/live/schedule.json" \
+    --schedule-js "$HERE/live/live-schedule.js" --out "$s" --commit "$commit" --share "$share" --base-url "${LIVE_BASE_URL:-}" \
+    --trees "codebattle=$(git -C "$ROOT" rev-parse HEAD:codebattle),engine=$(git -C "$ROOT" rev-parse HEAD:autocolobot/colobot/src)" "${dirty[@]}"
+}
+
+# The live page's share image: a reference frame of the duel site + the name (make_share.py).
+build_share() {
+  local s=$BUILD_DIR/share node=${EMSDK_NODE:-$(command -v node)}
+  echo "== share image: $s"
+  rm -rf "$s"; mkdir -p "$s"
+  "${NICE[@]}" "$node" "$HERE/capture/capture.mjs" --site "$BUILD_DIR/duel" --out "$s/frame" --shots "$HERE/capture/shots-live-share.json" \
+    --res 1200x630 --fps off > "$s/capture.log" 2>&1 || { tail -5 "$s/capture.log"; exit 1; }
+  python3 -I "$HERE/live/make_share.py" --frame "$s/frame/05-firefight.png" --font "$DATA_SRC/fonts/dvu_sans_bold.ttf" --out "$s/share.jpg"
+}
+
 case $STEP in
   engine) build_engine ;;
   sound) build_sound ;;
@@ -365,6 +401,8 @@ case $STEP in
   site) build_site battle ;;
   play) build_play_data; build_site play ;;
   duel) build_duel_data; build_site duel ;;
+  share) build_share ;;
+  live) build_live ;;
   all) build_engine; build_data; build_sound; build_site battle; build_play_data; build_site play; build_duel_data; build_site duel ;;
-  *) echo "usage: $0 [engine|data|sound|site|play|duel|all]" >&2; exit 2 ;;
+  *) echo "usage: $0 [engine|data|sound|site|play|duel|share|live|all]" >&2; exit 2 ;;
 esac

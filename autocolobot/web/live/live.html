@@ -1,0 +1,538 @@
+<!doctype html>
+<!--
+  autocolobot live: an always-on duel channel (a prototype; web/README.md, "The live page").
+
+  Every visitor sees the same match at the same moment, and there is no streaming server: the match on air is a pure
+  function of the UTC clock (live-schedule.js over the build's match table, schedule.json), and a duel is the same
+  game for a seed on every machine. This page is the watcher's shell: the schedule, the team cards, the score strip,
+  "pick a side" and the results. The picture is the duel page itself (stage.html = web/index.html built in duel mode),
+  one frame per match with ?live=<UTC ms of its start>: that page waits for the start, or fast-forwards to the clock.
+
+  URL: ?match=<n>   play match n now, from its start (the featured duel's link); not on the clock
+       ?catchup=<s> the longest fast-forward taken without asking when the page opens mid-match (default 20)
+       ?shift=<ms>  a constant added to the clock (tests: two windows with the same shift stay in step)
+       quality, phone, rung, sound, stats, pace, auto, lk, maxpx: passed to the stage as they are
+  Nothing is sent anywhere: the picks and the tally are kept in this browser's localStorage ("aclive.v1").
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0f14">
+<link rel="icon" href="data:,"><!-- no icon yet: without this line the browser asks the server's root for /favicon.ico -->
+<title>autocolobot live</title>
+<meta name="description" content="Two teams of programmed robots, one battlefield, a new duel every few minutes. Everybody watches the same match at the same moment. Pick a side.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="autocolobot live">
+<meta property="og:description" content="Robot duels, always on: everybody sees the same match at the same moment. Pick a side.">
+<!-- ACLIVE_SHARE: make_live.py puts the share image's tags here -->
+<script>window.ACLIVE = null; /* ACLIVE: make_live.py writes the build manifest here */</script>
+<style>
+  :root { --blue: #4aa3ff; --red: #ff5f52; --bg: #0c0f14; --panel: #151a22; --line: #252c38; --text: #d7dde6; --dim: #8b95a5; --ok: #6fd08c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { min-height: 100vh; min-height: 100dvh; -webkit-text-size-adjust: 100%; }
+  a { color: #8fc4ff; }
+  button { font: inherit; color: var(--text); background: #222a36; border: 1px solid #3a4454; border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+  button:hover { border-color: #6b7a90; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .hidden { display: none !important; }
+  .blue { color: var(--blue); } .red { color: var(--red); }
+
+  #top { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; background: #10141b; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  #brand { font-weight: 600; letter-spacing: 0.2px; }
+  #brand b { color: #fff; }
+  #onair { font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 2px 7px; border-radius: 4px; background: #3a2226; color: #ff8d84; }
+  #onair.on { background: #c62f2f; color: #fff; }
+  #onair.on::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: #fff; animation: blink 1.6s infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+  #matchNo { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+  #top .sp { flex: 1 1 auto; }
+  #top button { padding: 3px 9px; font-size: 13px; }
+
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 12px; padding: 12px; max-width: 1700px; margin: 0 auto; }
+  #screen { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 16 / 9; max-height: calc(100dvh - 64px); width: 100%; align-self: start; }
+  #screen:fullscreen { border-radius: 0; max-height: none; aspect-ratio: auto; }
+  #frameBox, #frameBox iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  #backdrop { position: absolute; inset: 0; background: #06080b center / cover no-repeat; filter: brightness(0.45); }
+
+  /* The score strip: both teams, their counts, the match clock. */
+  #bug { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: flex; align-items: stretch; gap: 0; max-width: calc(100% - 16px);
+         background: rgba(8, 10, 14, 0.78); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px; overflow: hidden; pointer-events: none; font-size: 13px; }
+  #bug .team { display: flex; align-items: center; gap: 9px; padding: 5px 11px; min-width: 0; }
+  #bug .team.b { border-left: 4px solid var(--blue); }
+  #bug .team.r { border-right: 4px solid var(--red); flex-direction: row-reverse; text-align: right; }
+  #bug .name { font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bug .name .me { font-weight: 400; font-size: 11px; color: var(--ok); margin: 0 5px; }
+  #bug .stats { color: #b9c2cf; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12px; }
+  #bug .stats b { color: #fff; font-weight: 600; }
+  #bug .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3px 12px; background: rgba(255, 255, 255, 0.07); min-width: 64px; }
+  #clock { font-weight: 700; font-size: 16px; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  #clockSub { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.6px; white-space: nowrap; }
+
+  #card { position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%); width: min(520px, calc(100% - 24px)); max-height: calc(100% - 70px); overflow: auto;
+          padding: 14px 18px 16px; border-radius: 10px; background: rgba(10, 13, 18, 0.96); border: 1px solid rgba(255, 255, 255, 0.14); text-align: center; }
+  #card .kick { font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); }
+  #card h2 { margin: 2px 0 4px; font-size: 26px; line-height: 1.15; color: #fff; }
+  #card h2.blue { color: var(--blue); } #card h2.red { color: var(--red); }
+  #card .sub { color: #c3cbd6; }
+  #card .count { margin-top: 6px; font-size: 15px; color: #fff; font-variant-numeric: tabular-nums; }
+  #card .call { margin-top: 8px; font-weight: 700; font-size: 16px; }
+  #card .call.yes { color: var(--ok); } #card .call.no { color: #d9b36b; }
+  #card .vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: stretch; margin-top: 10px; text-align: left; }
+  #card .vs .v { align-self: center; color: var(--dim); font-size: 12px; }
+  #card .row { margin-top: 10px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .pickBtn { display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid #3a4454; background: #1b222d; line-height: 1.25; }
+  .pickBtn .n { display: block; font-weight: 700; font-size: 16px; }
+  .pickBtn .s { display: block; font-size: 12px; color: var(--dim); white-space: normal; }
+  .pickBtn .p { display: block; margin-top: 4px; font-size: 12px; font-weight: 600; }
+  .pickBtn.b { border-left: 5px solid var(--blue); } .pickBtn.b .n, .pickBtn.b .p { color: var(--blue); }
+  .pickBtn.r { border-left: 5px solid var(--red); } .pickBtn.r .n, .pickBtn.r .p { color: var(--red); }
+  .pickBtn.sel { background: #243145; border-color: #8fb7e8; }
+  .pickBtn.r.sel { background: #3a2423; border-color: #e89a92; }
+  .pickBtn:disabled { opacity: 1; cursor: default; }
+  .pickBtn:disabled:not(.sel) .p { visibility: hidden; }
+
+  /* While a side can still be picked during the match: two buttons along the bottom of the picture. */
+  #pickBar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 22px;
+             background: rgba(8, 10, 14, 0.8); border: 1px solid rgba(255, 255, 255, 0.14); white-space: nowrap; max-width: calc(100% - 16px); }
+  #pickBar span { color: var(--dim); font-size: 12px; }
+  #pickBar button { border-radius: 16px; padding: 4px 12px; font-weight: 600; }
+  #pickBar button.b { border-color: var(--blue); color: var(--blue); } #pickBar button.r { border-color: var(--red); color: var(--red); }
+  #pickBar button.sel { color: #fff; } #pickBar button.b.sel { background: #1f4f85; } #pickBar button.r.sel { background: #8a2f28; }
+  #ticker { position: absolute; left: 10px; bottom: 12px; padding: 4px 10px; border-radius: 5px; background: rgba(8, 10, 14, 0.7); font-size: 13px; pointer-events: none;
+            opacity: 0; transition: opacity 0.5s; max-width: 60%; }
+  #ticker.shown { opacity: 1; }
+  #screen.picking #ticker { bottom: 56px; }
+
+  #side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; }
+  .panel h3 { margin: 0 0 7px; font-size: 11px; font-weight: 600; letter-spacing: 1.1px; text-transform: uppercase; color: var(--dim); }
+  .panel h3 span { float: right; letter-spacing: 0; text-transform: none; font-weight: 400; }
+  #teams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #pickNote { margin-top: 8px; font-size: 12px; color: var(--dim); }
+  #tally { margin-top: 6px; }
+  #tally b { color: #fff; }
+  .next { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  .next .when { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .tag { font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  #results { list-style: none; margin: 0; padding: 0; }
+  #results li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-top: 1px solid var(--line); }
+  #results li:first-child { border-top: 0; }
+  #results .no { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 44px; }
+  #results .what { flex: 1 1 auto; min-width: 0; }
+  #results .how { color: var(--dim); font-size: 12px; white-space: nowrap; }
+  #results .mine { font-size: 12px; white-space: nowrap; }
+  #results .mine.yes { color: var(--ok); } #results .mine.no { color: #d9b36b; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+  .dot.b { background: var(--blue); } .dot.r { background: var(--red); }
+  #feat .row { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #feat .row span { color: var(--dim); font-size: 12px; }
+  #banner { margin: 12px 12px 0; padding: 7px 12px; border-radius: 8px; background: #1d2633; border: 1px solid #33425a; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #banner .sp { flex: 1 1 auto; }
+
+  footer { max-width: 1700px; margin: 0 auto; padding: 4px 14px 22px; color: var(--dim); font-size: 12px; line-height: 1.5; }
+  footer p { margin: 6px 0; }
+
+  /* A phone held upright, a narrow window: the picture on top, the panels under it. */
+  @media (max-width: 900px) {
+    main { grid-template-columns: minmax(0, 1fr); padding: 0 0 10px; gap: 10px; }
+    #screen { border-radius: 0; aspect-ratio: 4 / 3; }
+    #side { padding: 0 10px; }
+    #banner { margin: 8px 10px 0; }
+    #top { height: 36px; padding: 0 10px; gap: 8px; }
+    #bFs { display: none; }
+    #matchNo { display: none; }
+    #bug { top: 6px; font-size: 12px; }
+    #bug .team { flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 8px; }
+    #bug .team.r { flex-direction: column; align-items: flex-end; }
+    #bug .mid { padding: 2px 8px; min-width: 54px; }
+    #bug .stats { font-size: 11px; }
+    #card { top: 56%; padding: 10px 12px 12px; }
+    #card h2 { font-size: 21px; }
+    .pickBtn .n { font-size: 15px; }
+  }
+  /* A phone held sideways: the picture is the whole screen, the bar a thin strip, the panels a scroll away. */
+  @media (orientation: landscape) and (max-height: 520px) {
+    main { grid-template-columns: minmax(0, 1fr); padding: 0 0 10px; gap: 10px; }
+    #top { height: 30px; padding: 0 10px; }
+    #top button { padding: 1px 8px; }
+    #screen { border-radius: 0; aspect-ratio: auto; height: calc(100dvh - 30px); max-height: none; }
+    #side { display: grid; grid-template-columns: 1fr 1fr; padding: 0 10px; }
+    #bug { top: 5px; }
+    #bug .team { flex-direction: row; align-items: center; gap: 9px; padding: 3px 10px; }
+    #bug .team.r { flex-direction: row-reverse; }
+    #card { top: 55%; padding: 8px 14px 10px; width: min(600px, calc(100% - 24px)); }
+    #card h2 { font-size: 20px; margin: 0 0 2px; }
+    #card .vs { margin-top: 6px; }
+    #card .row { margin-top: 6px; }
+    .pickBtn { padding: 5px 9px; }
+  }
+</style>
+</head>
+<body>
+<header id="top">
+  <span id="brand">autocolobot <b>live</b></span>
+  <span id="onair">LIVE</span>
+  <span id="matchNo"></span>
+  <span class="sp"></span>
+  <button id="bSound" title="Sound on / off">Sound: off</button>
+  <button id="bCam" title="Fly the camera yourself, or give it back to the director (in the picture: Tab, or a double tap)">Camera: auto</button>
+  <button id="bFs" title="Fullscreen">Fullscreen</button>
+</header>
+<div id="banner" class="hidden"></div>
+<main>
+  <section id="screen">
+    <div id="backdrop"></div>
+    <div id="frameBox"></div>
+    <div id="bug">
+      <div class="team b"><span class="name" id="bugNameB"></span><span class="stats" id="bugStatsB"></span></div>
+      <div class="mid"><span id="clock">0:00</span><span id="clockSub"></span></div>
+      <div class="team r"><span class="name" id="bugNameR"></span><span class="stats" id="bugStatsR"></span></div>
+    </div>
+    <div id="ticker"></div>
+    <div id="pickBar" class="hidden"><span id="pickBarText">Who wins?</span><button class="b" data-side="1"></button><button class="r" data-side="2"></button></div>
+    <div id="card" class="hidden"></div>
+  </section>
+  <section id="side">
+    <div class="panel">
+      <h3>On the field <span id="mapTag"></span></h3>
+      <div id="teams"></div>
+      <div id="tally"></div>
+      <div id="pickNote">Picking a side is just for fun: there is nothing to win, and nothing is sent anywhere. Your tally stays in this browser.</div>
+    </div>
+    <div class="panel"><h3>Up next</h3><div id="next"></div></div>
+    <div class="panel"><h3>Last results</h3><ul id="results"></ul></div>
+    <div class="panel" id="feat"><h3>Featured duel <span id="featDay"></span></h3><div id="featBody"></div></div>
+  </section>
+</main>
+<footer>
+  <p>Two teams of robots, each run by its own program, build a base and fight it out; nobody steers them. The channel
+    follows the clock: a match is the same game on every screen, so everybody watching sees the same moment.</p>
+  <p id="legal">autocolobot live runs a modified version of <i>Colobot: Gold Edition</i>, &copy; 2001&ndash;2018 Daniel Roux,
+    EPSITEC SA &amp; TerranovaTeam, free software under the GNU General Public License, version 3 or later; modified by the
+    autocolobot project, 2026. It comes with ABSOLUTELY NO WARRANTY.
+    <a id="src" href="https://github.com/thiagorobert/autocolobot" target="_blank" rel="noopener">Source of this build</a> &middot;
+    <a id="gpl" href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">The licence (GPLv3)</a> &middot;
+    <a id="lic" href="https://github.com/thiagorobert/autocolobot" target="_blank" rel="noopener">All licences</a>.
+    Not affiliated with or endorsed by Epsitec or TerranovaTeam.</p>
+</footer>
+<script src="live-schedule.js"></script><!-- ACLIVE_SCHEDULE_JS: the build gives it a content-hashed name -->
+<script>
+(async function () {
+  'use strict';
+  const $ = function (id) { return document.getElementById(id); };
+  const params = new URLSearchParams(location.search);
+  const BUILD = window.ACLIVE || { commit: null, stage: 'stage.html', schedule: null, share: null };
+  const esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  const clock = function (ms) { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+  // Source and licences (GPLv3 section 6(d)): the repository at the exact commit this page was built from.
+  if (BUILD.commit) {
+    const repo = BUILD.repo || 'https://github.com/thiagorobert/autocolobot';
+    $('src').href = repo + '/tree/' + BUILD.commit;
+    $('src').textContent = 'Source of this build (commit ' + BUILD.commit.slice(0, 7) + (BUILD.dirty ? ', with uncommitted changes' : '') + ')';
+    $('lic').href = repo + '/blob/' + BUILD.commit + '/autocolobot/web/README.md#licenses';
+  }
+  if (BUILD.share) $('backdrop').style.backgroundImage = 'url(' + BUILD.share + ')';
+
+  const table = BUILD.schedule || await (await fetch('schedule.json')).json();
+  const sched = LiveSchedule.create(table);
+  const SPEED = table.speed, PICK_MS = table.pick * 1000;
+  const HOW = { wipe: 'wiped out', ko: 'knocked out', 'ko-energy': 'out of energy', 'ko-eco': 'left without an economy', timeout: 'beaten on points' };
+  const SIDE = { 1: 'Blue', 2: 'Red' }, CLS = { 1: 'b', 2: 'r' };
+  const teamOf = function (g, side) { return side === 1 ? g.blue : g.red; };
+  const mapName = function (g) { return g.map === 'long' ? 'Long map' : 'River map'; };
+
+  // The clock. ?match=<n>: that match from its start, 12 s from now, on a clock of this page's own; ?shift: tests.
+  const asked = /^\d{1,9}$/.test(params.get('match') || '') ? Math.max(1, Number(params.get('match'))) : null;
+  const only = asked ? sched.match(asked) : null;
+  const shift = only ? only.start - 12000 - Date.now() : (Number(params.get('shift')) || 0);
+  const now = function () { return Date.now() + shift; };
+  const CATCHUP = Math.max(0, Number(params.get('catchup') || 20)) * 1000;
+  const live = window.aclive = { n: null, phase: null, mode: only ? 'match' : 'live', joined: false, waiting: false, result: null,
+                                 mismatch: null, estimate: null, shift: shift, switches: 0, frames: 0 };
+
+  // ---- the picks and the tally: this browser only -------------------------------------------------------------------
+  const KEY = 'aclive.v1';
+  let store = { picks: {}, called: 0, missed: 0, streak: 0, best: 0 };
+  try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.picks) store = Object.assign(store, j); } catch (e) { /* no storage */ }
+  const save = function () {
+    const ns = Object.keys(store.picks).map(Number).sort(function (a, b) { return a - b; });
+    while (ns.length > 60) delete store.picks[ns.shift()];
+    try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* no storage */ }
+  };
+  // A pick is settled once, when its match has a winner: the tally counts it, the streak grows or ends.
+  function settle(n, winner) {
+    const p = store.picks[n];
+    if (!p || p.done || (winner !== 1 && winner !== 2)) return;
+    p.done = true; p.won = p.side === winner;
+    if (p.won) { store.called++; store.streak++; store.best = Math.max(store.best, store.streak); }
+    else { store.missed++; store.streak = 0; }
+    save();
+  }
+  // Picks of matches that ended while the page was closed: the table knows how they ended (on the channel's clock).
+  if (!only) for (const n of Object.keys(store.picks).map(Number).sort(function (a, b) { return a - b; })) {
+    const m = sched.match(n);
+    if (!store.picks[n].done && m.end < now()) settle(n, m.game.winner);
+  }
+  const pickOpen = function (m) { return now() < m.start + PICK_MS && !(S && S.m.n === m.n && S.result); };
+  function pick(m, side) {
+    if (!pickOpen(m)) return;
+    const p = store.picks[m.n];
+    if (p && p.done) return;
+    if (p && p.side === side) delete store.picks[m.n]; else store.picks[m.n] = { side: side, t: Date.now() };
+    save();
+    draw(true);
+  }
+
+  // ---- the stage: the duel page in a frame, one per match ------------------------------------------------------------
+  let S = null;                                   // the slot on screen: { m, frame, joined, waiting, result, ... }
+  const PASS = ['quality', 'phone', 'rung', 'sound', 'stats', 'pace', 'auto', 'lk', 'maxpx', 'log'];
+  function stageUrl(m) {
+    const p = new URLSearchParams();
+    p.set('variant', m.game.variant);
+    p.set('seed', m.game.seed);
+    p.set('live', String(Math.round(m.start - shift)));       // the match's start on this machine's own clock
+    for (const k of PASS) if (params.has(k)) p.set(k, params.get(k));
+    return (BUILD.stage || 'stage.html') + '?' + p.toString();
+  }
+  function dropFrame() {
+    for (const f of Array.from($('frameBox').children)) { try { f.src = 'about:blank'; } catch (e) { /* gone */ } f.remove(); }
+  }
+  function loadStage() {
+    dropFrame();
+    const f = document.createElement('iframe');
+    f.setAttribute('allow', 'autoplay; fullscreen; gamepad');
+    f.title = 'The match';
+    f.src = stageUrl(S.m);
+    $('frameBox').appendChild(f);
+    S.frame = f; S.joined = true; S.waiting = false;
+    live.frames++;
+  }
+  const stageApi = function () { try { return S && S.frame && S.frame.contentWindow && S.frame.contentWindow.acweb || null; } catch (e) { return null; } };
+
+  // Opened mid-match: how long the fast-forward to the clock would take here, from the rate this device showed last
+  // time (the stage keeps it: game-s per second) or a guess, with a few seconds for the load.
+  const mobile = (navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
+  function estimate(gameT) {
+    // (measured: 13 on a desktop, 11.6 on a Motorola edge 2022, a low-end phone of its year; the cap of 16 is the engine's)
+    let rate = mobile ? 10 : 12;
+    try { const j = JSON.parse(localStorage.getItem('aclive.rate') || 'null'); if (j && j.rate > 0) rate = j.rate; } catch (e) { /* no storage */ }
+    const load = 4;
+    return rate > SPEED * 1.25 ? (load + (gameT + load * SPEED) / (rate - SPEED)) * 1000 : Infinity;
+  }
+
+  function enter(cur) {
+    S = { m: cur.match, frame: null, joined: false, waiting: false, result: null, first: live.n === null, tickerN: 0 };
+    live.n = S.m.n; live.result = null; live.mismatch = null; live.switches++;
+    if (cur.phase === 'pre') { loadStage(); return; }
+    dropFrame();
+    if (cur.phase === 'play') {
+      const est = live.estimate = estimate(cur.gameT);
+      // join at once when the fast-forward is short and leaves something to watch; otherwise wait for the next match
+      // (the card offers the fast-forward all the same, while it can still end before the match does)
+      if (est <= CATCHUP && est < cur.toEnd - 15000) loadStage(); else S.waiting = true;
+    }
+  }
+
+  // ---- drawing --------------------------------------------------------------------------------------------------------
+  const teamBtn = function (m, side, open) {
+    const t = teamOf(m.game, side), p = store.picks[m.n], mine = p && p.side === side;
+    return '<button class="pickBtn ' + CLS[side] + (mine ? ' sel' : '') + '" data-n="' + m.n + '" data-side="' + side + '"' + (open ? '' : ' disabled') + '>'
+      + '<span class="n">' + esc(t.name) + '</span><span class="s">' + esc(t.style) + '</span>'
+      + '<span class="p">' + (mine ? 'Your pick' : open ? 'Pick ' + SIDE[side] : '&nbsp;') + '</span></button>';
+  };
+  const resultText = function (g, winner, reason) {
+    const w = teamOf(g, winner), l = teamOf(g, 3 - winner);
+    return esc(w.name) + ' beat ' + esc(l.name) + ': ' + SIDE[3 - winner] + ' ' + (HOW[reason] || reason);
+  };
+  let lastHtml = {};
+  const put = function (id, html) { if (lastHtml[id] !== html) { lastHtml[id] = html; $(id).innerHTML = html; } };
+  const show = function (id, on) { $(id).classList.toggle('hidden', !on); };
+
+  function draw(force) {
+    if (force) lastHtml = {};
+    const t = now(), cur = sched.at(t);
+    if (only && t >= only.next) { cur.match = only; cur.phase = 'post'; cur.toNext = 0; cur.over = true; }
+    else if (only && cur.match.n !== only.n) { cur.match = only; cur.phase = 'pre'; cur.toStart = only.start - t; cur.gameT = 0; }
+    if (!S || S.m.n !== cur.match.n) enter(cur);
+    const m = S.m, g = m.game, a = stageApi(), L = a && a.live;
+    live.phase = cur.phase; live.joined = S.joined; live.waiting = S.waiting;
+    live.stage = L ? L.state : (S.frame ? 'loading' : null);
+
+    // the result: the stage's own, the moment its referee calls it; the table's for who is not watching the picture
+    if (!S.result) {
+      if (a && a.result && L && L.line) {
+        const w = a.duel && (a.duel.winner === 1 || a.duel.winner === 2) ? a.duel.winner : g.winner;
+        S.result = { winner: w, reason: (a.duel && a.duel.reason) || g.reason, seen: true };
+        // (the table was played headless on the same engine: the same line, or something is wrong with the build)
+        live.mismatch = L.line === g.line ? false : { stage: L.line, table: g.line };
+        if (live.mismatch) console.warn('autocolobot live: match ' + m.n + ' ended differently from the table', live.mismatch);
+      } else if (cur.phase === 'post' && !(L && (L.state === 'live' || L.state === 'seek'))) {
+        S.result = { winner: g.winner, reason: g.reason, seen: false };
+      } else if (cur.phase === 'post' && cur.toNext < 12000) {
+        S.result = { winner: g.winner, reason: g.reason, seen: false };          // (a stage that fell far behind)
+      }
+      if (S.result) { live.result = S.result; settle(m.n, S.result.winner); force = true; lastHtml = {}; }
+    }
+    const res = S.result, mine = store.picks[m.n];
+    const open = pickOpen(m);
+
+    // the bar
+    $('onair').classList.toggle('on', !only && cur.phase === 'play' && S.joined && !!L && L.state === 'live');
+    $('onair').textContent = only ? 'REPLAY' : 'LIVE';
+    put('matchNo', 'Match #' + m.n + ' &middot; ' + esc(g.blue.name) + ' vs ' + esc(g.red.name));
+    document.title = (only ? '' : cur.phase === 'play' ? '\u25cf ' : '') + g.blue.name + ' vs ' + g.red.name + ' \u00b7 autocolobot live';
+    $('bSound').textContent = a && a.sound && a.sound.enabled ? 'Sound: on' : 'Sound: off';
+    $('bCam').textContent = a && a.cam && a.cam.mode && a.cam.mode !== 'auto' ? 'Camera: ' + a.cam.mode : 'Camera: auto';
+    $('bCam').disabled = !(a && a.camApi && a.levelLoaded);
+
+    // the score strip
+    const st = L && L.stats, seeking = L && L.state === 'seek';
+    const stats = function (side) {
+      const s = st && st[side];
+      if (!s || seeking) return '<b>&ndash;</b> units &middot; <b>&ndash;</b> buildings';
+      const units = s.sh + s.gr;
+      return '<b>' + units + '</b> unit' + (units === 1 ? '' : 's') + (s.fly ? ' (' + s.fly + ' in the air)' : '')
+        + ' &middot; <b>' + s.bld + '</b> building' + (s.bld === 1 ? '' : 's')
+        // (the referee's "e": the mean charge of the team's armed units; nothing to say before the first one)
+        + (s.sh ? ' &middot; energy <b>' + Math.round(Math.min(1, s.e) * 100) + '%</b>' : '');
+    };
+    const me = function (side) { return mine && mine.side === side ? '<span class="me">your pick</span>' : ''; };
+    put('bugNameB', esc(g.blue.name) + me(1));
+    put('bugNameR', me(2) + esc(g.red.name));
+    put('bugStatsB', stats(1));
+    put('bugStatsR', stats(2));
+    const playing = cur.phase === 'play' && !res;
+    const shownT = L && (L.state === 'live' || L.state === 'over') ? L.gameT / SPEED * 1000 : cur.phase === 'pre' ? 0 : Math.min(t - m.start, m.playMs);
+    $('clock').textContent = cur.phase === 'pre' ? clock(cur.toStart + 999) : clock(shownT);
+    $('clockSub').textContent = cur.phase === 'pre' ? 'starts in' : res ? 'final' : S.waiting ? 'on air' : seeking ? 'catching up' : 'played';
+
+    // the card over the picture: up next / in progress (not joined) / the result
+    let card = '';
+    const again = only ? '<div class="row"><button data-go="again">Watch it again</button><button data-go="live">Go to the live channel</button>'
+      + '<button data-go="share">Share</button></div>' : '';
+    if (res) {
+      const p = store.picks[m.n];
+      card = '<div class="kick">Match #' + m.n + ' &middot; ' + mapName(g) + '</div>'
+        + '<h2 class="' + (res.winner === 1 ? 'blue' : 'red') + '">' + SIDE[res.winner] + ' wins</h2>'
+        + '<div class="sub">' + resultText(g, res.winner, res.reason) + '</div>'
+        + (p && p.done ? '<div class="call ' + (p.won ? 'yes">You called it' : 'no">Not this time') + '</div>' : '')
+        + (only ? again : cur.toNext > 0 ? '<div class="count">Next match in ' + clock(sched.match(m.n + 1).start - t + 999) + '</div>' : '');
+    } else if (cur.phase === 'pre') {
+      card = '<div class="kick">' + (only ? 'Match' : 'Up next &middot; match') + ' #' + m.n + ' &middot; ' + mapName(g) + '</div>'
+        + '<div class="vs">' + teamBtn(m, 1, open) + '<span class="v">vs</span>' + teamBtn(m, 2, open) + '</div>'
+        + '<div class="count">Starts in ' + clock(cur.toStart + 999) + (mine ? '' : ' &middot; who wins?') + '</div>';
+    } else if (S.waiting) {
+      const est = estimate(cur.gameT), can = est < cur.toEnd - 10000;
+      card = '<div class="kick">Match #' + m.n + ' is on air &middot; ' + clock(t - m.start) + ' played</div>'
+        + '<h2>' + esc(g.blue.name) + ' vs ' + esc(g.red.name) + '</h2>'
+        + '<div class="count">The next match starts in ' + clock(m.next + table.pre * 1000 - t + 999) + '</div>'
+        + (can ? '<div class="row"><button data-go="join">Join this one now (about ' + Math.max(5, Math.round(est / 5000) * 5) + ' s to catch up)</button></div>' : '');
+    }
+    put('card', card);
+    show('card', !!card);
+    // a stage that is still loading, or holding before its start, is behind the backdrop only while there is a card
+    show('backdrop', !S.joined || !(a && a.levelLoaded));
+
+    // while the match runs and a side can still be picked: the two buttons along the bottom
+    const bar = playing && S.joined && open && !card;
+    show('pickBar', bar);
+    $('screen').classList.toggle('picking', bar);
+    if (bar) {
+      for (const b of $('pickBar').querySelectorAll('button')) {
+        const side = Number(b.dataset.side);
+        b.textContent = teamOf(g, side).name;
+        b.classList.toggle('sel', !!mine && mine.side === side);
+      }
+      $('pickBarText').textContent = (mine ? 'Change your mind? ' : 'Who wins? ') + clock(m.start + PICK_MS - t + 999);
+    }
+
+    // the ticker: units built and lost, as the referee logs them
+    if (L && L.state === 'live' && L.eventCount > S.tickerN) {
+      const e = L.events[L.events.length - 1];
+      S.tickerN = L.eventCount;
+      const unit = /Grabber$/.test(e.cat) ? 'builder' : e.cat.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+      $('ticker').innerHTML = '<span class="' + (e.team === 1 ? 'blue' : 'red') + '">' + esc(teamOf(g, e.team).name) + '</span> '
+        + (e.what === 'built' ? 'built a ' + unit : 'lost ' + (unit === 'builder' ? 'its builder' : 'a ' + unit));
+      $('ticker').classList.add('shown');
+      clearTimeout(S.tickerTimer);
+      S.tickerTimer = setTimeout(function () { $('ticker').classList.remove('shown'); }, 4500);
+    } else if (L && L.state !== 'live' && L.eventCount > S.tickerN) S.tickerN = L.eventCount;
+
+    // the panels
+    put('mapTag', mapName(g) + ' &middot; match #' + m.n);
+    put('teams', teamBtn(m, 1, open) + teamBtn(m, 2, open));
+    const total = store.called + store.missed;
+    put('tally', total ? 'You called <b>' + store.called + ' of ' + total + '</b>' + (store.streak > 1 ? ' &middot; ' + store.streak + ' in a row' : '')
+      + (store.best > 2 && store.best > store.streak ? ' &middot; best run ' + store.best : '')
+      : (mine ? 'Your pick is in: ' + esc(teamOf(g, mine.side).name) + '.' : open ? 'Tap a team to call the winner.' : 'You can pick a side before a match and in its first ' + table.pick + ' seconds.'));
+    const up = cur.phase === 'pre' && !only ? m : sched.match(m.n + 1);
+    put('next', only ? '<div class="next"><span>The live channel plays on.</span></div>'
+      : '<div class="next"><span><b class="blue">' + esc(up.game.blue.name) + '</b> vs <b class="red">' + esc(up.game.red.name) + '</b></span>'
+        + '<span class="tag">' + mapName(up.game) + '</span>' + (up.game.blue.evolved || up.game.red.evolved ? '<span class="tag">evolved team</span>' : '')
+        + '<span class="when">' + (cur.phase === 'play' && up.n !== m.n ? 'after this match' : 'in ' + clock(up.start - t + 999)) + '</span></div>');
+    let rows = '';
+    for (let n = (res || cur.phase === 'post' ? m.n : m.n - 1), k = 0; k < 5 && n >= 1; n--, k++) {
+      const r = sched.match(n), rg = r.game, w = n === m.n && res ? res.winner : rg.winner, p = store.picks[n];
+      if (only && n !== m.n && r.end > Date.now()) continue;            // (a replay never tells what the channel has not played yet)
+      rows += '<li><span class="no">#' + n + '</span><span class="what"><span class="dot ' + CLS[w] + '"></span><b>' + esc(teamOf(rg, w).name) + '</b> beat ' + esc(teamOf(rg, 3 - w).name) + '</span>'
+        + (p && p.done ? '<span class="mine ' + (p.won ? 'yes">called' : 'no">missed') + '</span>' : '')
+        + '<span class="how">' + clock(r.game.end / SPEED * 1000) + '</span></li>';
+    }
+    put('results', rows || '<li><span class="what" style="color:var(--dim)">The first match is still to come.</span></li>');
+    const f = sched.featured(Date.now() + (only ? 0 : shift)), fg = f.game, ft = Date.now() + (only ? 0 : shift);
+    const at = new Date(f.start - (only ? 0 : shift)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    put('featDay', sched.day(ft));
+    put('featBody', '<div class="next"><span>#' + f.n + ' &middot; <b class="blue">' + esc(fg.blue.name) + '</b> vs <b class="red">' + esc(fg.red.name) + '</b></span>'
+      + '<span class="tag">' + mapName(fg) + '</span><span class="when">' + (ft < f.slot ? 'on air at ' + at : ft < f.end ? 'on air now' : 'was on air at ' + at) + '</span></div>'
+      + '<div class="row"><button data-go="feat">' + (only && only.n === f.n ? 'Watch it again' : 'Watch it now') + '</button><button data-go="copy">Copy the link</button><span id="copied"></span></div>');
+    show('banner', !!only);
+    if (only) put('banner', '<span>You are watching <b>match #' + only.n + '</b> from its start' + (only.n === f.n ? ' (the featured duel of ' + sched.day(ft) + ')' : '')
+      + ', not the live channel.</span><span class="sp"></span><button data-go="live">Go to the live channel</button>');
+  }
+
+  // ---- the buttons ----------------------------------------------------------------------------------------------------
+  const linkTo = function (n) { const u = new URL(location.href); u.search = n ? '?match=' + n : ''; u.hash = ''; return u.toString(); };
+  document.addEventListener('click', function (e) {
+    const b = e.target.closest && e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.side && (b.dataset.n || S)) { pick(b.dataset.n ? sched.match(Number(b.dataset.n)) : S.m, Number(b.dataset.side)); return; }
+    const go = b.dataset.go, f = sched.featured(Date.now() + (only ? 0 : shift));
+    if (go === 'join' && S && S.waiting) { loadStage(); draw(true); }
+    else if (go === 'live') location.href = linkTo(null);
+    else if (go === 'again') location.reload();
+    else if (go === 'feat') location.href = linkTo(f.n);
+    else if (go === 'copy' || go === 'share') {
+      const n = go === 'share' && only ? only.n : f.n, g = sched.match(n).game, p = store.picks[n];
+      const text = 'autocolobot live, match #' + n + ': ' + g.blue.name + ' vs ' + g.red.name
+        + (go === 'share' && p && p.done ? (p.won ? ' \u2014 I called it ' : ' \u2014 I picked wrong ') + (p.side === 1 ? '\ud83d\udfe6' : '\ud83d\udfe5') : '');
+      const done = function (ok) { const c = $('copied'); if (c) { c.textContent = ok ? 'Copied.' : linkTo(n); } };
+      if (go === 'share' && navigator.share) navigator.share({ title: 'autocolobot live', text: text, url: linkTo(n) }).catch(function () {});
+      else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text + ' ' + linkTo(n)).then(function () { done(true); }, function () { done(false); });
+      else done(false);
+    }
+  });
+  $('bSound').addEventListener('click', function () {
+    const a = stageApi();
+    let on = false;
+    try { on = localStorage.getItem('acweb.sound') === '1'; } catch (e) { /* no storage */ }
+    // the stage's own switch (it keeps the choice for the next matches); without a stage, the kept choice alone
+    const btn = a && S.frame.contentDocument && S.frame.contentDocument.getElementById('snd');
+    if (btn && !btn.classList.contains('hidden')) btn.click();
+    else { try { localStorage.setItem('acweb.sound', on ? '0' : '1'); } catch (e) { /* no storage */ } }
+    setTimeout(draw, 300);
+  });
+  $('bCam').addEventListener('click', function () { const a = stageApi(); if (a && a.camApi) { a.camApi.toggle(); S.frame.contentWindow.focus(); } });
+  if (document.fullscreenEnabled) $('bFs').addEventListener('click', function () {
+    if (document.fullscreenElement) document.exitFullscreen(); else $('screen').requestFullscreen().catch(function () {});
+  }); else $('bFs').classList.add('hidden');
+
+  draw(true);
+  setInterval(draw, 250);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) draw(true); });
+})();
+</script>
+</body>
+</html>

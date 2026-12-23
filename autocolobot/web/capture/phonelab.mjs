@@ -7,6 +7,10 @@
 //   --mode bench   (default when the URL has bench=1) waits for acweb.bench.done, writes bench.json and bench.txt
 //   --mode stats   plays for --seconds, records every frame's time: fps mean / 5th percentile, frames over 33 / 50 /
 //                  100 ms, the quality ladder's steps (acweb.autoQuality), the ?stats=1 box once a second (stats.json)
+//   --mode live    the live page (web/live/live.html; the game is in a frame of it): what the page chose when opened
+//                  mid-match (join or wait, its estimate), the fast-forward to the clock (seconds, game-s per second;
+//                  a page that chose to wait is joined through its own button, to measure it all the same), then
+//                  --seconds of the match on the clock: frame times as in stats, the lag behind the clock (live.json)
 //   --eval js      also evaluates this in the page at the end and prints the result
 //
 // Privacy: the phone is somebody's own. This tool opens ONE tab of its own (an address with a token), finds that tab by
@@ -131,6 +135,77 @@ try {
   })();` });
   await cdp('Page.navigate', { url: args.url });
   const t0 = Date.now();
+  if (mode === 'live') {
+    // FR = the stage's window (the duel page in the live page's frame; the same origin)
+    const FR = '(document.querySelector("#frameBox iframe") || {}).contentWindow';
+    const rd = function () {
+      return evaluate('(function () { const f = ' + FR + ', a = f && f.acweb, L = a && a.live, v = window.aclive || {};'
+        + ' return JSON.stringify({ n: v.n, phase: v.phase, waiting: v.waiting, joined: v.joined, estimate: v.estimate, result: v.result, mismatch: v.mismatch,'
+        + ' stage: L ? L.state : null, gameT: L ? L.gameT : null, target: L ? L.target : null, lag: L ? L.lag : null, rate: L ? L.rate : null, seekMs: L ? L.seekMs : null,'
+        + ' loaded: !!(a && a.levelLoaded), rung: a ? a.rung : null, size: a ? a.size : null, times: a ? a.times : null, renderer: a ? a.renderer : null,'
+        + ' preset: a ? a.preset : null, state: a ? a.state : null, dpr: window.devicePixelRatio, view: [innerWidth, innerHeight] }); })()').then(JSON.parse).catch(function () { return {}; });
+    };
+    let r = {};
+    for (;;) {
+      r = await rd();
+      if (r.n != null && (r.waiting || r.joined)) break;
+      if (Date.now() - t0 > 60000) throw new Error('the live page did not start in 60 s');
+      await sleep(250);
+    }
+    const live = result.live = { choice: { n: r.n, phase: r.phase, waiting: r.waiting, joined: r.joined, estimateS: r.estimate == null ? null : Math.round(r.estimate / 100) / 10, afterS: (Date.now() - t0) / 1000 } };
+    console.log('phonelab: the page chose: ' + JSON.stringify(live.choice));
+    await sleep(700);
+    await shot('opened.png');
+    let tJoin = t0;
+    if (r.waiting) {
+      const clicked = await evaluate('(function () { const b = document.querySelector("[data-go=join]"); if (b) b.click(); return !!b; })()');
+      if (!clicked) throw new Error('the page waits and offers no join (the match is nearly over)');
+      live.forcedJoin = true;
+      tJoin = Date.now();
+    }
+    const track = [];
+    let seekShot = false;
+    for (;;) {
+      r = await rd();
+      track.push([Math.round((Date.now() - tJoin) / 100) / 10, r.stage, r.gameT == null ? null : Math.round(r.gameT * 10) / 10, r.target == null ? null : Math.round(r.target * 10) / 10]);
+      if (r.stage === 'seek' && !seekShot && r.gameT > 10) { seekShot = true; await shot('seek.png'); }
+      if (r.stage === 'live' || r.stage === 'over') break;
+      if (r.state === 'aborted') throw new Error('the engine aborted');
+      if (Date.now() - tJoin > 300000) throw new Error('not on the clock after 300 s: ' + JSON.stringify(r));
+      await sleep(500);
+    }
+    live.toLiveS = (Date.now() - tJoin) / 1000;      // from opening the page (or the join) to the match on the clock
+    live.seekS = r.seekMs / 1000; live.rate = r.rate; live.joinedAtGameS = r.gameT; live.loadTimes = r.times;
+    live.page = { renderer: r.renderer, preset: r.preset, dpr: r.dpr, view: r.view, size: r.size, rung: r.rung };
+    live.track = track;
+    console.log('phonelab: on the clock ' + live.toLiveS.toFixed(1) + ' s after ' + (live.forcedJoin ? 'the join' : 'opening') + ': fast-forward ' + live.seekS.toFixed(1) + ' s at ' + live.rate + ' game-s/s to game-s ' + Math.round(r.gameT)
+      + '; load ' + JSON.stringify(r.times) + '; ' + JSON.stringify(live.page));
+    await sleep(3000);                               // (the resolution comes back, the ladder settles)
+    // every frame's time in the stage, through its own requestAnimationFrame (a frame its pacing skips is not a frame)
+    await evaluate('(function () { const w = ' + FR + ', L = w.__live = { dts: [], last: 0 }; (function tick(now) { w.requestAnimationFrame(tick); if (L.last && now > L.last) L.dts.push(now - L.last); L.last = now; })(0); return 1; })()');
+    const samples = [];
+    for (let k = 0; k < seconds; k++) {
+      await sleep(1000);
+      r = await rd();
+      samples.push({ s: k + 1, g: r.gameT, lag: r.lag == null ? null : Math.round(r.lag * 1000) / 1000, stage: r.stage, rung: r.rung, size: r.size });
+      if (k === Math.floor(seconds / 2)) await shot('mid.png');
+      if (r.result) break;
+    }
+    const dts = await evaluate('JSON.stringify(' + FR + '.__live.dts.map(function (v) { return Math.round(v * 10) / 10; }))').then(JSON.parse);
+    const sorted = dts.slice().sort(function (a, b) { return a - b; }), total = dts.reduce(function (a, b) { return a + b; }, 0);
+    const over = function (ms) { return dts.filter(function (v) { return v > ms; }).length; };
+    live.frames = { n: dts.length, seconds: Math.round(total / 100) / 10, fpsMean: Math.round(10000 * dts.length / total) / 10, msMedian: sorted[Math.floor(sorted.length / 2)],
+                    fpsP5: Math.round(10000 / sorted[Math.floor(sorted.length * 0.95)]) / 10, over33: over(33.4), over50: over(50), over100: over(100), worst: sorted[sorted.length - 1] };
+    const lags = samples.filter(function (x) { return x.stage === 'live' && x.lag != null; }).map(function (x) { return Math.abs(x.lag); });
+    live.lagMax = lags.length ? Math.max.apply(null, lags) : null;
+    live.rungs = Array.from(new Set(samples.map(function (x) { return x.rung; })));
+    live.samples = samples;
+    live.ladder = await evaluate('JSON.stringify(' + FR + '.acweb.autoQuality || [])').then(JSON.parse);
+    live.end = await rd();
+    fs.writeFileSync(path.join(args.out, 'live.json'), JSON.stringify(live, null, 1));
+    console.log('phonelab: on the clock: ' + JSON.stringify(live.frames) + ', lag at most ' + live.lagMax + ' game-s, rungs ' + live.rungs.join(',') + ', size ' + live.end.size);
+    await shot('end.png');
+  } else {
   for (;;) {
     if (await evaluate('!!(window.acweb && window.acweb.levelLoaded)').catch(function () { return false; })) break;
     if (Date.now() - t0 > 180000) throw new Error('the level did not load in 180 s');
@@ -185,6 +260,7 @@ try {
     const eng = samples.filter(function (x) { return x.engine != null; }).map(function (x) { return x.engine; }).sort(function (a, b) { return a - b; });
     if (eng.length) console.log('phonelab: engine ms median ' + eng[Math.floor(eng.length / 2)] + ', rungs seen ' + Array.from(new Set(samples.map(function (x) { return x.rung; }))).join(','));
     await shot('end.png');
+  }
   }
   if (args.eval) { result.eval = await evaluate(args.eval); console.log('phonelab: eval: ' + JSON.stringify(result.eval)); }
 } catch (e) {
