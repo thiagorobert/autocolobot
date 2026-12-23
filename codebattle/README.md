@@ -1410,3 +1410,15 @@ base (N=2 per assignment).
   `scriptfunc.cpp` / `cbottoken.cpp`. `--run` executes non-method `extern void` test programs; that
   is how I checked that an array passed to a function is filled only if it already exists.
 - `patches/codebattle-autostart.diff`: the optional engine draft.
+
+## 4t. Where the evolved teams' programs live (int13, 12-23)
+
+`codebattle/ai/` holds the hand-written teams as published. The evolution's gene hooks in Blitz's base and shooter
+(`BzPlan`, `BzStationAfter`, `BzAirAnswer`, the tower and the rally / flank knobs) are in **`codebattle/evo/ai/`**
+(`cb_a_base.txt`, `cb_a_shooter.txt`: the `ac/20261222-duel-evo` copies). `tools/evo/evo.py` installs them over
+the stock ones (`install_cb.sh`, `CB_AI_OVERLAY=<dir>`), for every team in an evolved game, Blitz as the opponent
+included; `web/build.sh duel` goes through `evo.py install` for the games in `evo/games/`. Why: with the hooks at
+Blitz's own values the programs do the same but run a few more instructions, and on the evo branch that moved one
+stock picker game (Thieves vs Blitz, seed 1002: 418.5 s for 419.5 s). A change to Blitz's stock programs has to be
+carried into `evo/ai/` by hand (`diff codebattle/ai/cb_a_base.txt codebattle/evo/ai/cb_a_base.txt` shows the hooks
+alone). The evolved games have no long-map twin (`DUEL_EVO_VARIANTS` in `web/build.sh`).
