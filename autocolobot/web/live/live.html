@@ -12,7 +12,10 @@
        ?catchup=<s> the longest fast-forward taken without asking when the page opens mid-match (default 20)
        ?shift=<ms>  a constant added to the clock (tests: two windows with the same shift stay in step)
        quality, phone, rung, sound, stats, pace, auto, lk, maxpx: passed to the stage as they are
-  Nothing is sent anywhere: the picks and the tally are kept in this browser's localStorage ("aclive.v1").
+  A side is picked for the match on screen (until 30 s into it) or, once its result is up or while this screen waits
+  for the next one, for the match after it. Nothing is sent anywhere: the picks and the tally are kept in this
+  browser's localStorage ("aclive.v1"). The sound starts off (browsers play none before a tap); #sndCue in the picture
+  says so and turns it on, as the bar's button does.
 -->
 <html lang="en">
 <head>
@@ -103,7 +106,22 @@
   #ticker { position: absolute; left: 10px; bottom: 12px; padding: 4px 10px; border-radius: 5px; background: rgba(8, 10, 14, 0.7); font-size: 13px; pointer-events: none;
             opacity: 0; transition: opacity 0.5s; max-width: 60%; }
   #ticker.shown { opacity: 1; }
-  #screen.picking #ticker { bottom: 56px; }
+  #screen.picking #ticker, #screen.picking #sndCue { bottom: 56px; }
+  /* The next match's pick under a result, or while this screen waits for the next match. */
+  #card .nx { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, 0.13); }
+  #card .nx .vs { margin-top: 6px; }
+  /* Sound starts off (a browser plays none before a tap): the cue in the picture says so, and one tap turns it on. */
+  #sndCue { position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 7px; padding: 6px 12px 6px 9px; border-radius: 18px; font-weight: 600;
+            background: rgba(8, 10, 14, 0.82); border: 1px solid rgba(255, 255, 255, 0.35); color: #fff; white-space: nowrap; }
+  #sndCue svg { width: 18px; height: 18px; flex: none; }
+  #sndCue.small { padding: 6px 8px; opacity: 0.8; }
+  #sndCue.small span { display: none; }
+  /* A tall card on a small upright screen reaches the cue's corner: the cue then moves into the bar's sound button. */
+  #sndCue.docked { visibility: hidden; }
+  #bSound svg { display: none; width: 15px; height: 15px; vertical-align: -2px; margin-right: 4px; }
+  #bSound.cue { border-color: #fff; color: #fff; animation: cue 1.6s infinite; }
+  #bSound.cue svg { display: inline-block; }
+  @keyframes cue { 50% { border-color: #6b7a90; } }
 
   #side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; }
@@ -150,6 +168,7 @@
     #bug .stats { font-size: 11px; }
     #card { top: 56%; padding: 10px 12px 12px; }
     #card h2 { font-size: 21px; }
+    #card .nx .pickBtn .s { display: none; }
     .pickBtn .n { font-size: 15px; }
   }
   /* A phone held sideways: the picture is the whole screen, the bar a thin strip, the panels a scroll away. */
@@ -166,6 +185,9 @@
     #card h2 { font-size: 20px; margin: 0 0 2px; }
     #card .vs { margin-top: 6px; }
     #card .row { margin-top: 6px; }
+    #card .nx { margin-top: 6px; padding-top: 5px; }
+    #card .nx .pickBtn .s, #card .nx ~ .row { display: none; }
+    #card .count { margin-top: 4px; }
     .pickBtn { padding: 5px 9px; }
   }
 </style>
@@ -176,7 +198,7 @@
   <span id="onair">LIVE</span>
   <span id="matchNo"></span>
   <span class="sp"></span>
-  <button id="bSound" title="Sound on / off">Sound: off</button>
+  <button id="bSound" title="Sound on / off"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" d="M16 9.5l5 5m0-5l-5 5"/></svg><span id="bSoundText">Sound: off</span></button>
   <button id="bCam" title="Fly the camera yourself, or give it back to the director (in the picture: Tab, or a double tap)">Camera: auto</button>
   <button id="bFs" title="Fullscreen">Fullscreen</button>
 </header>
@@ -192,6 +214,7 @@
     </div>
     <div id="ticker"></div>
     <div id="pickBar" class="hidden"><span id="pickBarText">Who wins?</span><button class="b" data-side="1"></button><button class="r" data-side="2"></button></div>
+    <button id="sndCue" class="hidden" aria-label="Sound is off: turn it on"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" d="M16 9.5l5 5m0-5l-5 5"/></svg><span>Tap for sound</span></button>
     <div id="card" class="hidden"></div>
   </section>
   <section id="side">
@@ -276,7 +299,13 @@
     const m = sched.match(n);
     if (!store.picks[n].done && m.end < now()) settle(n, m.game.winner);
   }
-  const pickOpen = function (m) { return now() < m.start + PICK_MS && !(S && S.m.n === m.n && S.result); };
+  // A side can be picked for the match on screen until PICK_MS into it, and for the one after it as soon as this
+  // screen has nothing left to wait for in the current one: its result is up, or the screen is waiting for the next.
+  const pickOpen = function (m) {
+    if (!S || now() >= m.start + PICK_MS) return false;
+    if (m.n === S.m.n) return !S.result;
+    return !only && m.n === S.m.n + 1 && (!!S.result || S.waiting);
+  };
   function pick(m, side) {
     if (!pickOpen(m)) return;
     const p = store.picks[m.n];
@@ -347,7 +376,7 @@
     const w = teamOf(g, winner), l = teamOf(g, 3 - winner);
     return esc(w.name) + ' beat ' + esc(l.name) + ': ' + SIDE[3 - winner] + ' ' + (HOW[reason] || reason);
   };
-  let lastHtml = {};
+  let lastHtml = {}, cueAt = 0;
   const put = function (id, html) { if (lastHtml[id] !== html) { lastHtml[id] = html; $(id).innerHTML = html; } };
   const show = function (id, on) { $(id).classList.toggle('hidden', !on); };
 
@@ -367,7 +396,7 @@
         const w = a.duel && (a.duel.winner === 1 || a.duel.winner === 2) ? a.duel.winner : g.winner;
         S.result = { winner: w, reason: (a.duel && a.duel.reason) || g.reason, seen: true };
         // (the table was played headless on the same engine: the same line, or something is wrong with the build)
-        live.mismatch = L.line === g.line ? false : { stage: L.line, table: g.line };
+        live.mismatch = LiveSchedule.hash(L.line) === g.hash ? false : { stage: L.line, table: g.hash };
         if (live.mismatch) console.warn('autocolobot live: match ' + m.n + ' ended differently from the table', live.mismatch);
       } else if (cur.phase === 'post' && !(L && (L.state === 'live' || L.state === 'seek'))) {
         S.result = { winner: g.winner, reason: g.reason, seen: false };
@@ -384,7 +413,13 @@
     $('onair').textContent = only ? 'REPLAY' : 'LIVE';
     put('matchNo', 'Match #' + m.n + ' &middot; ' + esc(g.blue.name) + ' vs ' + esc(g.red.name));
     document.title = (only ? '' : cur.phase === 'play' ? '\u25cf ' : '') + g.blue.name + ' vs ' + g.red.name + ' \u00b7 autocolobot live';
-    $('bSound').textContent = a && a.sound && a.sound.enabled ? 'Sound: on' : 'Sound: off';
+    const sndOn = !!(a && a.sound && a.sound.enabled), sndNone = !!(a && a.sound && /^(none|unsupported|error)$/.test(a.sound.state));
+    $('bSoundText').textContent = sndOn ? 'Sound: on' : 'Sound: off';
+    // the cue in the picture while the sound is off: spelled out for the first seconds, then only its icon
+    if (!sndOn && !sndNone && !cueAt) cueAt = Date.now();
+    show('sndCue', !sndOn && !sndNone);
+    $('sndCue').classList.toggle('small', Date.now() - cueAt > 12000);
+    live.sound = sndOn ? 'on' : sndNone ? 'none' : 'off';
     $('bCam').textContent = a && a.cam && a.cam.mode && a.cam.mode !== 'auto' ? 'Camera: ' + a.cam.mode : 'Camera: auto';
     $('bCam').disabled = !(a && a.camApi && a.levelLoaded);
 
@@ -413,13 +448,19 @@
     let card = '';
     const again = only ? '<div class="row"><button data-go="again">Watch it again</button><button data-go="live">Go to the live channel</button>'
       + '<button data-go="share">Share</button></div>' : '';
+    const nextPick = function () {
+      const nx = sched.match(m.n + 1), o = pickOpen(nx);
+      return '<div class="nx"><div class="kick">Up next &middot; match #' + nx.n + ' &middot; ' + mapName(nx.game) + '</div>'
+        + '<div class="vs">' + teamBtn(nx, 1, o) + '<span class="v">vs</span>' + teamBtn(nx, 2, o) + '</div>'
+        + '<div class="count">Starts in ' + clock(nx.start - t + 999) + (store.picks[nx.n] ? '' : ' &middot; who wins?') + '</div></div>';
+    };
     if (res) {
       const p = store.picks[m.n];
       card = '<div class="kick">Match #' + m.n + ' &middot; ' + mapName(g) + '</div>'
         + '<h2 class="' + (res.winner === 1 ? 'blue' : 'red') + '">' + SIDE[res.winner] + ' wins</h2>'
         + '<div class="sub">' + resultText(g, res.winner, res.reason) + '</div>'
         + (p && p.done ? '<div class="call ' + (p.won ? 'yes">You called it' : 'no">Not this time') + '</div>' : '')
-        + (only ? again : cur.toNext > 0 ? '<div class="count">Next match in ' + clock(sched.match(m.n + 1).start - t + 999) + '</div>' : '');
+        + (only ? again : cur.toNext > 0 ? nextPick() : '');
     } else if (cur.phase === 'pre') {
       card = '<div class="kick">' + (only ? 'Match' : 'Up next &middot; match') + ' #' + m.n + ' &middot; ' + mapName(g) + '</div>'
         + '<div class="vs">' + teamBtn(m, 1, open) + '<span class="v">vs</span>' + teamBtn(m, 2, open) + '</div>'
@@ -428,11 +469,19 @@
       const est = estimate(cur.gameT), can = est < cur.toEnd - 10000;
       card = '<div class="kick">Match #' + m.n + ' is on air &middot; ' + clock(t - m.start) + ' played</div>'
         + '<h2>' + esc(g.blue.name) + ' vs ' + esc(g.red.name) + '</h2>'
-        + '<div class="count">The next match starts in ' + clock(m.next + table.pre * 1000 - t + 999) + '</div>'
+        + nextPick()
         + (can ? '<div class="row"><button data-go="join">Join this one now (about ' + Math.max(5, Math.round(est / 5000) * 5) + ' s to catch up)</button></div>' : '');
     }
     put('card', card);
     show('card', !!card);
+    // the cue never sits on a card: where a card reaches its corner, the bar's button carries it
+    let docked = false;
+    if (card && !sndOn && !sndNone) {
+      const c = $('card').getBoundingClientRect(), q = $('sndCue').getBoundingClientRect();
+      docked = q.width > 0 && !(c.right + 4 <= q.left || q.right <= c.left || c.bottom + 4 <= q.top || q.bottom <= c.top);
+    }
+    $('sndCue').classList.toggle('docked', docked);
+    $('bSound').classList.toggle('cue', docked);
     // a stage that is still loading, or holding before its start, is behind the backdrop only while there is a card
     show('backdrop', !S.joined || !(a && a.levelLoaded));
 
@@ -467,11 +516,12 @@
     const total = store.called + store.missed;
     put('tally', total ? 'You called <b>' + store.called + ' of ' + total + '</b>' + (store.streak > 1 ? ' &middot; ' + store.streak + ' in a row' : '')
       + (store.best > 2 && store.best > store.streak ? ' &middot; best run ' + store.best : '')
-      : (mine ? 'Your pick is in: ' + esc(teamOf(g, mine.side).name) + '.' : open ? 'Tap a team to call the winner.' : 'You can pick a side before a match and in its first ' + table.pick + ' seconds.'));
+      : (mine ? 'Your pick is in: ' + esc(teamOf(g, mine.side).name) + '.' : open ? 'Tap a team to call the winner.' : 'You can pick a side from the end of the match before until ' + table.pick + ' seconds into the match.'));
     const up = cur.phase === 'pre' && !only ? m : sched.match(m.n + 1);
     put('next', only ? '<div class="next"><span>The live channel plays on.</span></div>'
       : '<div class="next"><span><b class="blue">' + esc(up.game.blue.name) + '</b> vs <b class="red">' + esc(up.game.red.name) + '</b></span>'
         + '<span class="tag">' + mapName(up.game) + '</span>' + (up.game.blue.evolved || up.game.red.evolved ? '<span class="tag">evolved team</span>' : '')
+        + (store.picks[up.n] ? '<span class="tag">your pick: ' + esc(teamOf(up.game, store.picks[up.n].side).name) + '</span>' : '')
         + '<span class="when">' + (cur.phase === 'play' && up.n !== m.n ? 'after this match' : 'in ' + clock(up.start - t + 999)) + '</span></div>');
     let rows = '';
     for (let n = (res || cur.phase === 'post' ? m.n : m.n - 1), k = 0; k < 5 && n >= 1; n--, k++) {
@@ -498,6 +548,7 @@
   document.addEventListener('click', function (e) {
     const b = e.target.closest && e.target.closest('button');
     if (!b) return;
+    if (b.id === 'sndCue' || b.id === 'bSound') return;
     if (b.dataset.side && (b.dataset.n || S)) { pick(b.dataset.n ? sched.match(Number(b.dataset.n)) : S.m, Number(b.dataset.side)); return; }
     const go = b.dataset.go, f = sched.featured(Date.now() + (only ? 0 : shift));
     if (go === 'join' && S && S.waiting) { loadStage(); draw(true); }
@@ -514,7 +565,7 @@
       else done(false);
     }
   });
-  $('bSound').addEventListener('click', function () {
+  const toggleSound = function () {
     const a = stageApi();
     let on = false;
     try { on = localStorage.getItem('acweb.sound') === '1'; } catch (e) { /* no storage */ }
@@ -523,7 +574,10 @@
     if (btn && !btn.classList.contains('hidden')) btn.click();
     else { try { localStorage.setItem('acweb.sound', on ? '0' : '1'); } catch (e) { /* no storage */ } }
     setTimeout(draw, 300);
-  });
+    setTimeout(draw, 700);       // (the mixer answers within 400 ms)
+  };
+  $('bSound').addEventListener('click', toggleSound);
+  $('sndCue').addEventListener('click', toggleSound);
   $('bCam').addEventListener('click', function () { const a = stageApi(); if (a && a.camApi) { a.camApi.toggle(); S.frame.contentWindow.focus(); } });
   if (document.fullscreenEnabled) $('bFs').addEventListener('click', function () {
     if (document.fullscreenElement) document.exitFullscreen(); else $('screen').requestFullscreen().catch(function () {});

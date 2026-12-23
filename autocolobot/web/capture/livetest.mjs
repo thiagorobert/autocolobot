@@ -21,6 +21,16 @@
 //                (join or wait), the estimate, and, joined, the fast-forward's time and rate.
 // --mode match   the featured duel's link, ?match=<n> (n from --at): that match from its start whatever the clock says,
 //                with the "not the live channel" banner, to its result (the table's line) and the buttons after it.
+// --mode soak    hours of watching, in minutes: one window from --at through --matches matches (default 22) on a clock
+//                that runs --rate times faster (default 4; 1 = the real clock). Date.now() is replaced in the page and
+//                in every stage frame, nothing else: each match is a new frame with a new engine that loads, plays
+//                its game to the end (fast-forwarding after the quick clock, as a viewer who opened late does) and
+//                is dropped for the next. Memory at every match's start and end, after a forced collection: the
+//                renderer's, the GPU process's and the whole browser's (Pss from /proc), the JS heap, the documents,
+//                frames, nodes and listeners alive (DevTools' counters), the picks kept. Checks: every match
+//                ended in its own frame with the table's line; one document and one frame more than the page's own at
+//                every start (an old stage is gone); the renderer's memory at a start does not grow by more than
+//                --leak MB per match (default 3; a straight line through the starts after the third).
 // Out: NN-<name>.png, livetest.json, console-<w>.log. Exit 1 if a check failed.
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -32,7 +42,7 @@ import { createRequire } from 'node:module';
 
 const args = {};
 for (let i = 2; i < process.argv.length; i++) { const k = process.argv[i].replace(/^--/, ''); args[k] = process.argv[++i]; }
-if (!args.site || !args.out || !['sync', 'run', 'join', 'match'].includes(args.mode)) { console.error('usage: livetest.mjs --site <dir> --out <dir> --mode sync|run|join [options] (see the header)'); process.exit(2); }
+if (!args.site || !args.out || !['sync', 'run', 'join', 'match', 'soak'].includes(args.mode)) { console.error('usage: livetest.mjs --site <dir> --out <dir> --mode sync|run|join|match|soak [options] (see the header)'); process.exit(2); }
 const site = path.resolve(args.site), out = path.resolve(args.out);
 fs.mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,7 +57,8 @@ const manifest = JSON.parse(/window\.ACLIVE = (\{.*?\});\s*<\/script>/s.exec(fs.
 const tmpJs = path.join(os.tmpdir(), 'livetest-schedule-' + process.pid + '.cjs');
 fs.copyFileSync(path.join(site, jsName), tmpJs);
 const sched = require(tmpJs).create(manifest.schedule);
-fs.rmSync(tmpJs);
+const tmpJs2 = tmpJs;
+process.on('exit', () => { try { fs.rmSync(tmpJs); } catch (e) { /* gone */ } });
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.jpg': 'image/jpeg', '.ogg': 'audio/ogg' };
 const requests = [];
@@ -76,6 +87,8 @@ const findChrome = () => {
   throw new Error('no Chrome found: pass --chrome');
 };
 const wins = [];
+// (soak: the page's clock is T_BASE + (real - T_BASE) x RATE)
+const T_BASE = Date.now(), RATE = args.mode === 'soak' ? Number(args.rate || 4) : 1;
 let finished = false;
 function cleanup() {
   if (finished) return;
@@ -159,10 +172,13 @@ async function openWindow(name, url) {
     if (desk) { for (const type of ['mousePressed', 'mouseReleased']) await w.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); }
     else { await w.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await w.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
   };
+  if (w.name === 'soak' && RATE !== 1) await w.cdp('Page.addScriptToEvaluateOnNewDocument', { source:
+    `(function () { const B = ${T_BASE}, K = ${RATE}, real = Date.now.bind(Date); Date.now = function () { return Math.round(B + (real() - B) * K); }; })();` });
   await w.cdp('Page.navigate', { url });
   return w;
 }
 
+const isTable = (line, game) => !!line && sched.games && require(tmpJs2).hash(line) === game.hash;
 const checks = [];
 const check = (name, ok, detail) => { checks.push({ name, ok: !!ok, detail }); console.log((ok ? 'ok   ' : 'FAIL ') + name + (detail !== undefined ? ': ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : '')); };
 const report = { mode: args.mode, window: (desk ? 'desktop ' : 'phone ') + W + 'x' + H + (mob ? '@' + DPR : ''), checks, shots: [] };
@@ -173,17 +189,20 @@ const shot = async (w, name) => { const f = String(++shotNo).padStart(2, '0') + 
 const KNOWN = [/shadow\d+\.png/];
 const unknownConsole = (w) => w.console.filter((l) => !KNOWN.some((k) => k.test(l)));
 
-const at = /^(\d+):(-?[\d.]+)$/.exec(args.at || (args.mode === 'run' ? '6:-8' : '5:30'));
+const at = /^(\d+):(-?[\d.]+)$/.exec(args.at || (args.mode === 'run' || args.mode === 'soak' ? '6:-8' : '5:30'));
 const first = sched.match(Number(at[1]));
-const shift = Math.round(first.start + Number(at[2]) * 1000 - Date.now());
+const shift = Math.round(first.start + Number(at[2]) * 1000 - T_BASE);
 const query = (extra) => base + (args.mode === 'match' ? '?match=' + first.n : '?shift=' + shift) + (extra ? '&' + extra : '') + (args.query ? '&' + args.query : '');
-report.match = { n: first.n, variant: first.game.variant, seed: first.game.seed, end: first.game.end, line: first.game.line };
+report.match = { n: first.n, variant: first.game.variant, seed: first.game.seed, end: first.game.end, hash: first.game.hash };
 console.log('livetest ' + args.mode + ': match #' + first.n + ' ' + first.game.variant + ' seed ' + first.game.seed + ' (ends at ' + first.game.end + ' game-s), window ' + report.window);
 
 // the page's elements inside the picture, and whether two of them overlap
-const LAYOUT = `(function () { const r = function (id) { const e = document.getElementById(id); if (!e || e.classList.contains('hidden')) return null; const b = e.getBoundingClientRect();
+const LAYOUT = `(function () { const r = function (id) { const e = document.getElementById(id); if (!e || e.classList.contains('hidden') || e.classList.contains('docked')) return null; const b = e.getBoundingClientRect();
     return b.width ? [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)] : null; };
-  return JSON.stringify({ screen: r('screen'), bug: r('bug'), card: r('card'), pickBar: r('pickBar'), top: r('top'), view: [innerWidth, innerHeight], scrollW: document.documentElement.scrollWidth,
+  return JSON.stringify({ screen: r('screen'), bug: r('bug'), card: r('card'), pickBar: r('pickBar'), top: r('top'), sndCue: r('sndCue'), ticker: r('ticker'),
+    cueText: (function () { const c = document.getElementById('sndCue'); return c.classList.contains('small') ? '(icon)' : c.innerText.trim(); })(),
+    barCue: (function () { const b = document.getElementById('bSound'), i = b.querySelector('svg').getBoundingClientRect(), t = document.getElementById('top').getBoundingClientRect(), r = b.getBoundingClientRect();
+      return b.classList.contains('cue') && i.width > 0 && r.right <= t.right + 1 && r.left >= 0; })(), soundOff: /off/.test(document.getElementById('bSound').textContent), view: [innerWidth, innerHeight], scrollW: document.documentElement.scrollWidth,
     clock: document.getElementById('clock').textContent, sub: document.getElementById('clockSub').textContent, cardText: (document.getElementById('card').innerText || '').replace(/\\s+/g, ' ').slice(0, 300),
     tally: document.getElementById('tally').innerText, results: document.getElementById('results').innerText.replace(/\\s+/g, ' ').slice(0, 300), next: document.getElementById('next').innerText.replace(/\\s+/g, ' '),
     feat: document.getElementById('featBody').innerText.replace(/\\s+/g, ' ').slice(0, 200), bugText: document.getElementById('bug').innerText.replace(/\\s+/g, ' '), legal: document.getElementById('legal').innerText.replace(/\\s+/g, ' ').slice(0, 400),
@@ -195,6 +214,10 @@ async function layout(w, when) {
   check(when + ': the score strip is inside the picture', inside(l.bug, l.screen), l.bug);
   if (l.card) check(when + ': the card is inside the picture and under the score strip', inside(l.card, l.screen) && apart(l.card, l.bug), l.card);
   if (l.pickBar) check(when + ': the pick bar is inside the picture', inside(l.pickBar, l.screen), l.pickBar);
+  if (l.sndCue) check(when + ': the sound cue is inside the picture, clear of the score strip, the card and the pick bar',
+    inside(l.sndCue, l.screen) && apart(l.sndCue, l.bug) && apart(l.sndCue, l.card) && apart(l.sndCue, l.pickBar), { cue: l.sndCue, card: l.card, pickBar: l.pickBar });
+  // while the sound is off there is always a cue: in the picture, or (where a card reaches its corner) on the bar's button
+  if (l.soundOff && !args.query) check(when + ': the sound cue is shown, in the picture or on the bar\'s button', !!l.sndCue !== l.barCue, { inPicture: !!l.sndCue, onBar: l.barCue });
   check(when + ': nothing wider than the window', l.scrollW <= l.view[0] + 1, l.scrollW + ' of ' + l.view[0]);
   return l;
 }
@@ -244,9 +267,9 @@ try {
     for (const w of [A, B]) await w.ev(`(function () { const f = ${FRAME}; f.acweb.frozenAt = null; f.Module._acweb_freeze(0); return 1; })()`);
     const ra = await A.until((r) => r.result && r.line, 'the result on A');
     const rb = await B.until((r) => r.result && r.line, 'the result on B');
-    report.result = { a: ra.line, b: rb.line, table: first.game.line };
+    report.result = { a: ra.line, b: rb.line, table: first.game.hash };
     check('the referee\'s line is the same on both', ra.line === rb.line, ra.line.slice(0, 60));
-    check('and it is the table\'s (the instrument\'s) line', ra.line === first.game.line && ra.mismatch === false && rb.mismatch === false, first.game.line.slice(0, 60));
+    check('and it is the table\'s (the instrument\'s) line', isTable(ra.line, first.game) && ra.mismatch === false && rb.mismatch === false, first.game.hash);
     report.shots.push(await A.shot('03-a-result.png'), await B.shot('04-b-result.png'));
     for (const w of [A, B]) { const u = unknownConsole(w); check('console clean on ' + w.name, u.length === 0, u.slice(0, 5)); }
   } else if (args.mode === 'run') {
@@ -255,9 +278,10 @@ try {
     report.start = { preset: r0.preset, rung: r0.rung, size: r0.size, renderer: r0.renderer, times: r0.times };
     check('opened in the intermission: the stage waits for the start', r0.phase === 'pre' && r0.gameT < 0.5, { phase: r0.phase, gameT: r0.gameT });
     let l = await layout(w, 'before the match');
+    check('the sound is off at the start and the page says so: "Tap for sound" in the picture, or its sign on the bar\'s button', l.soundOff && ((!!l.sndCue && /Tap for sound/.test(l.cueText)) || l.barCue), { cue: l.cueText, onBar: l.barCue });
     await shot(w, 'pre');
     // pick Blue on the card
-    const btn = JSON.parse(await w.ev(`(function () { const b = document.querySelector('#card .pickBtn.b').getBoundingClientRect(); return JSON.stringify([b.left + b.width / 2, b.top + b.height / 2]); })()`));
+    const btn = JSON.parse(await w.ev(`(function () { const b = document.querySelector('#card .pickBtn.b, #teams .pickBtn.b').getBoundingClientRect(); return JSON.stringify([b.left + b.width / 2, b.top + b.height / 2]); })()`));
     await w.tap(btn[0], btn[1]);
     await sleep(400);
     const picked = JSON.parse(await w.ev('localStorage.getItem("aclive.v1")'));
@@ -271,17 +295,20 @@ try {
     await w.until((r) => r.gameT > Math.min(first.game.end * 0.6, 70), 'the middle of the match');
     l = await layout(w, 'mid-match');
     check('no card over the picture during the match', !l.card, l.cardText);
-    // the sound switch (the bar's button works the stage's mixer; the choice is kept for the next matches' frames)
-    const sb = JSON.parse(await w.ev(`(function () { const b = document.getElementById('bSound').getBoundingClientRect(); return JSON.stringify([b.left + b.width / 2, b.top + b.height / 2]); })()`));
+    // the sound: after its first seconds the cue is its icon alone; a tap on it works the stage's mixer (as the bar's
+    // button does), the cue goes, and the choice is kept for the next matches' frames
+    check('mid-match the sound cue is still there, as an icon', !!l.sndCue && l.cueText === '(icon)', l.cueText);
+    await shot(w, 'play-mid-quiet');
+    const sb = JSON.parse(await w.ev(`(function () { const b = document.getElementById('sndCue').getBoundingClientRect(); return JSON.stringify([b.left + b.width / 2, b.top + b.height / 2]); })()`));
     await w.tap(sb[0], sb[1]);
     await sleep(1200);
-    report.sound = { afterTap: (await w.read()).sound, button: await w.ev('document.getElementById("bSound").textContent') };
-    check('the Sound button switches the stage\'s sound on', report.sound.afterTap === 'on' && /on/.test(report.sound.button), report.sound);
+    report.sound = { afterTap: (await w.read()).sound, button: await w.ev('document.getElementById("bSound").textContent'), cue: JSON.parse(await w.ev(LAYOUT)).sndCue };
+    check('a tap on the cue switches the stage\'s sound on, and the cue goes', report.sound.afterTap === 'on' && /on/.test(report.sound.button) && !report.sound.cue, report.sound);
     report.midBug = l.bugText;
     await shot(w, 'play-mid');
     const res = await w.until((r) => r.result && r.line, 'the result');
     await sleep(600);
-    check('the result is the table\'s (the instrument\'s) line', res.line === first.game.line && res.mismatch === false, res.line.slice(0, 70));
+    check('the result is the table\'s (the instrument\'s) line', isTable(res.line, first.game) && res.mismatch === false, res.line.slice(0, 70));
     check('the match ended at the table\'s game time (the engine\'s own end comes 3 game-s after the referee\'s line)', res.gameT - first.game.end > 0 && res.gameT - first.game.end < 4.5, [res.gameT, first.game.end]);
     l = await layout(w, 'at the result');
     const won = first.game.winner === 1;
@@ -290,12 +317,22 @@ try {
     check('the tally counts it', tally.called === (won ? 1 : 0) && tally.missed === (won ? 0 : 1), { called: tally.called, missed: tally.missed, streak: tally.streak });
     report.result = { line: res.line, card: l.cardText, tally: l.tally };
     await shot(w, 'result');
+    // the next match can be picked on the result card already
     const nx = sched.match(first.n + 1);
+    check('the result card offers the next match\'s pick', new RegExp('Up next . match #' + nx.n, 'i').test(l.cardText) && /who wins\?/.test(l.cardText), l.cardText);
+    const nb = JSON.parse(await w.ev(`(function () { const b = document.querySelector('#card .nx .pickBtn.r'); if (!b || b.disabled) return 'null'; const r = b.getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })()`));
+    if (nb) await w.tap(nb[0], nb[1]);
+    await sleep(400);
+    const early = JSON.parse(await w.ev('localStorage.getItem("aclive.v1")'));
+    check('a tap on its Red card during the result picks Red for match #' + nx.n, !!nb && early.picks[nx.n] && early.picks[nx.n].side === 2 && !early.picks[nx.n].done, early.picks[nx.n]);
+    l = await layout(w, 'at the result, the next match picked');
+    await shot(w, 'result-next-picked');
     const pre = await w.until((r) => r.n === nx.n && r.phase === 'pre', 'the intermission before match #' + nx.n, 60);
     check('the next match is another frame', pre.frames === 2, pre.frames);
     await w.until((r) => r.n === nx.n && r.stage === 'hold', 'the next stage loaded', 60);
     l = await layout(w, 'in the intermission');
     check('the last result is listed', new RegExp('#' + first.n).test(l.results), l.results);
+    check('the countdown card shows the pick made during the result', /Your pick/.test(l.cardText) && (await w.ev('!!document.querySelector("#card .pickBtn.r.sel")')), l.cardText);
     await shot(w, 'intermission');
     const go = await w.until((r) => r.n === nx.n && r.stage === 'live' && r.gameT > 12, 'the next match running', 90);
     check('the next match starts on the clock (within 1 game-s)', Math.abs(go.lag) <= 1 && go.seeks === 0, { lag: go.lag, seeks: go.seeks });
@@ -314,6 +351,84 @@ try {
     check('console clean', u.length === 0, u.slice(0, 5));
     const foreign = requests.filter((p) => !fs.existsSync(path.join(site, path.normalize(p))));
     check('only the page\'s own files were asked for', foreign.length === 0, foreign.slice(0, 5));
+  } else if (args.mode === 'soak') {
+    const N = Number(args.matches || 22), LEAK = Number(args.leak || 3);
+    const w = await openWindow('soak', query(''));
+    // every process of this browser: Pss in MB by kind (/proc: the browser's own pid and all below it)
+    const procs = () => {
+      const kids = new Map();
+      for (const d of fs.readdirSync('/proc')) {
+        if (!/^\d+$/.test(d)) continue;
+        try { const st = fs.readFileSync('/proc/' + d + '/stat', 'utf8'); const pp = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); if (!kids.has(pp)) kids.set(pp, []); kids.get(pp).push(Number(d)); } catch (e) { /* gone */ }
+      }
+      const out = { renderer: 0, gpu: 0, other: 0, total: 0 }, todo = [w.chrome.pid];
+      while (todo.length) {
+        const pid = todo.pop();
+        for (const k of kids.get(pid) || []) todo.push(k);
+        try {
+          const pss = Number(/^Pss:\s+(\d+)/m.exec(fs.readFileSync('/proc/' + pid + '/smaps_rollup', 'utf8'))[1]) / 1024;
+          const cmd = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8');
+          const kind = /--type=renderer/.test(cmd) ? 'renderer' : /--type=gpu-process/.test(cmd) ? 'gpu' : 'other';
+          out[kind] += pss; out.total += pss;
+        } catch (e) { /* gone */ }
+      }
+      for (const k of Object.keys(out)) out[k] = Math.round(out[k] * 10) / 10;
+      return out;
+    };
+    const sample = async (n, when) => {
+      await w.cdp('HeapProfiler.collectGarbage'); await sleep(250); await w.cdp('HeapProfiler.collectGarbage');
+      const m = Object.fromEntries((await w.cdp('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      const inner = JSON.parse(await w.ev(`JSON.stringify({ frames: document.querySelectorAll('iframe').length, picks: Object.keys(JSON.parse(localStorage.getItem('aclive.v1') || '{"picks":{}}').picks).length })`));
+      const p = procs();
+      return { n, when, wallS: Math.round((Date.now() - T_BASE) / 100) / 10, rendererMB: p.renderer, gpuMB: p.gpu, browserMB: p.total, jsHeapMB: Math.round(m.JSHeapUsedSize / 1048576 * 10) / 10,
+        documents: m.Documents, frames: m.Frames, nodes: m.Nodes, listeners: m.JSEventListeners, iframes: inner.frames, picks: inner.picks };
+    };
+    await w.cdp('Performance.enable');
+    const samples = [], matches = [];
+    report.soak = { rate: RATE, matches, samples };
+    for (let i = 0; i < N; i++) {
+      const m = sched.match(first.n + i), g = m.game;
+      const r0 = await w.until((r) => r.n === m.n && (r.stage === 'hold' || r.stage === 'seek' || r.stage === 'live'), 'match #' + m.n + ': its stage loaded', 180);
+      const s0 = await sample(m.n, 'start');
+      samples.push(s0);
+      // a pick on every match, as a viewer who stays would make: the store must not grow either
+      await w.ev(`(function () { const b = document.querySelector('#card .pickBtn.b:not([disabled]), #teams .pickBtn.b:not([disabled])'); if (b) b.click(); return 1; })()`);
+      const res = await w.until((r) => r.n === m.n && r.result, 'match #' + m.n + ': its result', 600);
+      await sleep(300);
+      const r1 = await w.read();
+      const s1 = await sample(m.n, 'end');
+      samples.push(s1);
+      const row = { n: m.n, variant: g.variant, seed: g.seed, end: g.end, frame: r0.frames, loadedIn: r0.stage, seen: !!(r1.result && r1.result.seen), line: isTable(r1.line, g), mismatch: r1.mismatch, gameT: r1.gameT && Math.round(r1.gameT * 10) / 10,
+        startMB: s0.rendererMB, endMB: s1.rendererMB, gpuMB: s1.gpuMB, documents: s0.documents, frames: s0.frames };
+      matches.push(row);
+      console.log('soak #' + m.n + ' ' + g.variant + ' seed ' + g.seed + ': frame ' + row.frame + ', ' + (row.seen && row.line ? 'ended in its frame with the table\'s line' : 'NOT SEEN TO ITS END (seen ' + row.seen + ', line ' + row.line + ')')
+        + ' at ' + row.gameT + ' game-s; renderer ' + s0.rendererMB + ' -> ' + s1.rendererMB + ' MB, GPU process ' + s1.gpuMB + ' MB, JS heap ' + s1.jsHeapMB + ' MB, documents ' + s0.documents + ', frames ' + s0.frames + ', nodes ' + s1.nodes + ', listeners ' + s1.listeners);
+      fs.writeFileSync(path.join(out, 'livetest.json'), JSON.stringify(report, null, 1));
+      if (i === 0 || i === N - 1) await shot(w, i ? 'last-result' : 'first-result');
+    }
+    const starts = samples.filter((s) => s.when === 'start'), ends = samples.filter((s) => s.when === 'end');
+    // the slope of a least-squares line through the starts after the third match (the first ones warm caches up)
+    const slope = (list, key) => { const p = list.slice(3); const k = p.length, mx = (k - 1) / 2, my = p.reduce((a, s) => a + s[key], 0) / k;
+      let a = 0, b = 0; p.forEach((s, i) => { a += (i - mx) * (s[key] - my); b += (i - mx) * (i - mx); }); return Math.round(a / b * 100) / 100; };
+    report.soak.summary = { matches: N, rate: RATE, wallMin: Math.round((Date.now() - T_BASE) / 6000) / 10,
+      rendererStartMB: { first: starts[0].rendererMB, fourth: starts[3] && starts[3].rendererMB, last: starts[N - 1].rendererMB, max: Math.max(...starts.map((s) => s.rendererMB)), perMatch: slope(starts, 'rendererMB') },
+      rendererEndMB: { first: ends[0].rendererMB, last: ends[N - 1].rendererMB, max: Math.max(...ends.map((s) => s.rendererMB)), perMatch: slope(ends, 'rendererMB') },
+      gpuMB: { first: starts[0].gpuMB, last: starts[N - 1].gpuMB, max: Math.max(...samples.map((s) => s.gpuMB)), perMatch: slope(starts, 'gpuMB') },
+      browserMB: { first: starts[0].browserMB, last: starts[N - 1].browserMB, max: Math.max(...samples.map((s) => s.browserMB)), perMatch: slope(starts, 'browserMB') },
+      jsHeapMB: { first: starts[0].jsHeapMB, last: starts[N - 1].jsHeapMB, perMatch: slope(starts, 'jsHeapMB') },
+      documents: [...new Set(starts.map((s) => s.documents))], frames: [...new Set(starts.map((s) => s.frames))], nodes: { first: starts[0].nodes, last: starts[N - 1].nodes }, listeners: { first: starts[0].listeners, last: starts[N - 1].listeners } };
+    const S = report.soak.summary;
+    console.log('soak: ' + JSON.stringify(S));
+    check(N + ' matches, each in a frame of its own', matches.every((r, i) => r.frame === i + 1), matches.map((r) => r.frame).join(' '));
+    check('every match was played to its end in its frame, with the table\'s line', matches.every((r) => r.seen && r.line && r.mismatch === false), matches.filter((r) => !(r.seen && r.line)).map((r) => r.n));
+    check('at every start: the page\'s document and one stage (2 documents, 2 frames)', S.documents.length === 1 && S.documents[0] === 2 && S.frames.length === 1 && S.frames[0] === 2, { documents: S.documents, frames: S.frames });
+    check('the renderer\'s memory at a match\'s start grows by less than ' + LEAK + ' MB per match', S.rendererStartMB.perMatch < LEAK, S.rendererStartMB);
+    check('the GPU process\'s memory grows by less than ' + LEAK + ' MB per match', S.gpuMB.perMatch < LEAK, S.gpuMB);
+    check('the JS heap grows by less than 0.5 MB per match', S.jsHeapMB.perMatch < 0.5, S.jsHeapMB);
+    const u = unknownConsole(w);
+    check('console clean', u.length === 0, u.slice(0, 5));
+    const foreign = requests.filter((p) => !fs.existsSync(path.join(site, path.normalize(p))));
+    check('only the page\'s own files were asked for', foreign.length === 0, foreign.slice(0, 5));
   } else if (args.mode === 'match') {
     const w = await openWindow('w', query(''));
     const r0 = await w.until((r) => r.n === first.n && r.stage === 'hold', 'the stage loaded and holding before the start', 120);
@@ -323,7 +438,7 @@ try {
     check('the banner says it is not the live channel', /match #\d+.*not the live channel/s.test(banner), banner.replace(/\s+/g, ' '));
     await shot(w, 'match-pre');
     const res = await w.until((r) => r.result && r.line, 'the result');
-    check('the result is the table\'s (the instrument\'s) line', res.line === first.game.line && res.mismatch === false, res.line.slice(0, 70));
+    check('the result is the table\'s (the instrument\'s) line', isTable(res.line, first.game) && res.mismatch === false, res.line.slice(0, 70));
     await sleep(22000);
     l = await layout(w, 'after the match');
     check('after it: "Watch it again" and "Go to the live channel", no next match', /Watch it again/.test(l.cardText) && /Go to the live channel/.test(l.cardText) && (await w.read()).n === first.n, l.cardText);
@@ -345,7 +460,16 @@ try {
       check('joined and caught up with the clock', Math.abs(done.lag) <= 1, done.lag);
       await shot(w, 'live');
     } else {
-      check('waits for the next match with a countdown', /next match starts in \d+:\d\d/.test(l.cardText), l.cardText);
+      const nx = sched.match(first.n + 1);
+      check('waits for the next match: its teams and a countdown on the card', new RegExp('Up next . match #' + nx.n, 'i').test(l.cardText) && /Starts in \d+:\d\d/.test(l.cardText), l.cardText);
+      // ... and its side can be picked while waiting
+      const nb = JSON.parse(await w.ev(`(function () { const b = document.querySelector('#card .nx .pickBtn.b'); if (!b || b.disabled) return 'null'; const r = b.getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })()`));
+      if (nb) await w.tap(nb[0], nb[1]);
+      await sleep(400);
+      const st = JSON.parse(await w.ev('localStorage.getItem("aclive.v1")') || '{"picks":{}}');
+      check('a tap on the next match\'s Blue card while waiting picks Blue for match #' + nx.n, !!nb && st.picks[nx.n] && st.picks[nx.n].side === 1, st.picks);
+      await layout(w, 'waiting, the next match picked');
+      await shot(w, 'waiting-picked');
     }
     console.log(JSON.stringify(report.join));
   }
