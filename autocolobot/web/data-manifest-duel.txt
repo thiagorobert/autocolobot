@@ -35,6 +35,10 @@ models/station.mod
 # engine logged "Loading model ... failed" and drew nothing (seed 1001's default game now builds the RepairCenter)
 models/repair[1-2].mod
 models/ruin4.mod
+# (round 11) the evolved teams' units and buildings: a LeggedShooter's legs, a DefenseTower
+models/ant[4-6].mod
+models/tower.mod
+models/roller[2-3]c.mod
 models/metal.mod
 models/power.mod
 models/stone.mod

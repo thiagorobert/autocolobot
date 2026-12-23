@@ -44,7 +44,8 @@ BUILD_DIR=${BUILD_DIR:-$ROOT-web-build}
 VARIANT=${VARIANT:-v5-duo}
 VARIANTS=${VARIANTS-v5-dry-ants v5-aim2 v5-pace}
 DUEL_VARIANT=${DUEL_VARIANT:-quick-A1}
-DUEL_VARIANTS=${DUEL_VARIANTS-quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC quick-WA quick-BW quick-WR stock-A1}
+# (round 11) plus the evolved teams' games kept in codebattle/evo/games/<name>/game.json
+DUEL_VARIANTS=${DUEL_VARIANTS-quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC quick-WA quick-BW quick-WR stock-A1 $(cd "$(dirname "$0")/../../codebattle/evo/games" 2>/dev/null && ls -d */ 2>/dev/null | tr -d / | tr '\n' ' ')}
 JOBS=${JOBS:-4}
 BUILD_TYPE=${BUILD_TYPE:-Release}
 STEP=${1:-all}
@@ -187,7 +188,13 @@ build_data() {
 install_duel() {
   local v=$1 dst=$2 tmp
   tmp=$(mktemp -d)
-  CB_SAVEDIR=$tmp/codebattle/save "$ROOT/codebattle/tools/install_cb.sh" "$v" > /dev/null
+  if [ -f "$ROOT/codebattle/evo/games/$v/game.json" ]; then
+    # (round 11) an evolved team's game: the genomes' programs and the save, written by the evolution's assembler
+    python3 "$ROOT/codebattle/tools/evo/evo.py" install --state "$tmp/state" --game "$ROOT/codebattle/evo/games/$v/game.json" \
+      --out "$tmp/codebattle/save"
+  else
+    CB_SAVEDIR=$tmp/codebattle/save "$ROOT/codebattle/tools/install_cb.sh" "$v" > /dev/null
+  fi
   mkdir -p "$dst"
   cp -r "$tmp/codebattle/save/." "$dst/"
   rm -rf "$tmp"

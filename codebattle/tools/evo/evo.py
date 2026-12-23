@@ -81,7 +81,7 @@ def seeded(kind):
 
 def ghash(g):
     if isinstance(g, str): return g
-    c = {k: v for k, v in g.items() if k not in ('id', 'name', 'parents', 'born')}
+    c = {k: v for k, v in g.items() if k in ('types', 'plan', 'loop') or k in [b[0] for b in BASE]}
     return hashlib.sha1(json.dumps(c, sort_keys=True).encode()).hexdigest()[:12]
 
 def mutate(rng, g, rate=0.15):
@@ -478,7 +478,21 @@ def main():
         print(json.dumps(r))
     elif cmd == 'install':
         out = os.path.abspath(opt('--out')); shutil.rmtree(out, ignore_errors=True); os.makedirs(os.path.dirname(out), exist_ok=True)
-        assemble(state, out, opt('--start', 'quick'), find(state, opt('--a')), find(state, opt('--b')))
+        if opt('--game'):
+            gm = json.load(open(opt('--game')))
+            assemble(state, out, gm['start'], gm['a'], gm['b'])
+        else: assemble(state, out, opt('--start', 'quick'), find(state, opt('--a')), find(state, opt('--b')))
+    elif cmd == 'export':
+        # a game for the duel page's picker: codebattle/evo/games/<name>/game.json (web/build.sh duel picks it up)
+        ga, gb = copy.deepcopy(find(state, opt('--a'))), copy.deepcopy(find(state, opt('--b')))
+        for g, nm in ((ga, opt('--aname')), (gb, opt('--bname'))):
+            if not isinstance(g, str):
+                for k in ('fit', 'fit_raw', 'novelty', 'parts', 'vs'): g.pop(k, None)
+                if nm: g['name'] = nm
+        d = os.path.join(CB, 'evo', 'games', opt('--name')); os.makedirs(d, exist_ok=True)
+        json.dump(dict(name=opt('--name'), label=opt('--label', ''), start=opt('--start', 'quick'), seed=int(opt('--seed', '1001')),
+                       a=ga, b=gb, a_words=words(ga), b_words=words(gb)), open(os.path.join(d, 'game.json'), 'w'), indent=1)
+        print(d)
     elif cmd == 'show':
         s = json.load(open(os.path.join(state, 'state.json')))
         for g in s['pop'] + s['hof']:
