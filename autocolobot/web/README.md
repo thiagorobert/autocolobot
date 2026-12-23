@@ -184,13 +184,15 @@ The page:
     Round 21 (2026-12-23), all three pages, two rules for how a reading is read (test:
     `capture/ladder-reading.js`, run like `ladder-rule.js` on a fresh page load). **A reading is its steady
     frames:** a frame over three times the reading's median (and over 50 ms; at most one frame in eight) is a
-    stall, not the rate, and is left out of the frame time and of the page's share. Before, the reading right
+    stall, not the rate, and is left out of the frame time and of the page's share; a reading that one frame
+    over 250 ms makes up 40 % of is not read at all (the game's rule since round 9, now on all pages). Before, the reading right
     after a sudden slowdown could be "8 frames of 25 ms + one of 817 ms = 113 ms, 13 % inside the page": far too
     slow, two rungs and the resolution, although the page was what was slow (`phonecam.mjs` sideways failed
     about 1 run in 4 on it). `acweb.ladderFeed(ms, now, cpu, frames)` takes the frames one by one for tests;
-    `acweb.ladderReadings` keeps the last 120 readings as measured. **The band just under the slow line**
-    (21.5 to 25 ms: a 90 Hz phone missing every other refresh shows 22.2 ms, 45 fps, and no rule moved): six of
-    the last eight readings there, not the page's own work, and the page goes one rung down as a probe. Where
+    `acweb.ladderReadings` keeps the last 120 readings as measured. **The band where neither rule moves**
+    (18.5 to 25 ms: a 90 Hz phone missing every other refresh shows 22.2 ms, 45 fps; a Moto edge 2022 sat there
+    for 100 s of the duel's first 110): six of the last eight readings there or slower, not the page's own work,
+    on a rung the page did not climb to, and the page goes one rung down as a probe. Where
     the next reading is at least a fifth faster it stays (the rung above is left alone for ten minutes, then an
     hour: the step up's own rule); else it is taken back at once and that rung is not probed again in the page
     load. Not under the low preset (its aim is 30 fps).

@@ -1862,10 +1862,12 @@
   // program's first use, a resize, the browser's own work) is left out of the rate and of the page's share. A
   // desktop Chrome under the phone's test met [8 frames of 25 ms + one of 817 ms] right as the page was slowed: "113
   // ms, 13 % inside the page", far too slow, two rungs and the resolution, although the page was what was slow.
-  // Frames that are all slow, or stalls in more than one frame of eight, are read as they are.
-  // The band just under the slow line (2026-12-23; over 86 % of it: 21.5 to 25 ms): a 90 Hz phone that misses every
-  // other refresh shows 22.2 ms, 45 fps, for as long as the scene stays as it is, and neither rule moves. Six of
-  // the last eight readings there (not the page's own work): one rung down as a probe. It is kept where the next
+  // At most one frame in eight is left out (the longest), and frames that are all slow are read as they are. A
+  // reading that one long frame makes up 40 % of (over 250 ms) is not read at all, on every page.
+  // The band where neither rule moves (2026-12-23; 18.5 to 25 ms, 40 to 54 fps): a 90 Hz phone that misses every
+  // other refresh shows 22.2 ms, 45 fps, for as long as the scene stays as it is (a Moto edge 2022: the duel for
+  // 100 s of 110, the live page for a whole run at readings around 21.6 ms). Six of the last eight readings there
+  // or slower (not the page's own work), on a rung the page did not climb to: one rung down as a probe. It is kept where the next
   // reading is at least a fifth faster (the rung above is then left alone for ten minutes, as a step up that did
   // not hold); else it is taken back at once and that rung is not probed again in this page load.
   acweb.autoQuality = [];
@@ -1897,13 +1899,18 @@
       if (!d || d.length < 4) return { ms: r.ms, cpu: r.cpu, out: 0 };
       const med = d.slice().sort(function (a, b) { return a - b; })[Math.floor((d.length - 1) / 2)];
       let n = 0, sum = 0, cpu = 0;
-      for (let k = 0; k < d.length; k++) if (!(d[k] > 3 * med && d[k] > 50)) { n++; sum += d[k]; if (c) cpu += c[k]; }
+      // (the longest frames first: at most one frame in eight is left out)
+      const order = d.map(function (x, k) { return k; }).sort(function (a, b) { return d[b] - d[a]; });
+      const drop = {};
+      for (let k = 0; k < Math.max(1, Math.floor(d.length / 8)); k++) if (d[order[k]] > 3 * med && d[order[k]] > 50) drop[order[k]] = true;
+      for (let k = 0; k < d.length; k++) if (!drop[k]) { n++; sum += d[k]; if (c) cpu += c[k]; }
       const out = d.length - n;
-      if (!out || out > Math.max(1, Math.floor(d.length / 8))) return { ms: r.ms, cpu: r.cpu, out: 0 };
+      if (!out) return { ms: r.ms, cpu: r.cpu, out: 0 };
       return { ms: sum / n, cpu: c ? cpu / n : r.cpu, out: out };
     };
+    const pageBound = function (ms, cpu) { return cpu !== undefined && cpu > 0.7 * ms; };
     const nearBand = function (ms, cpu) {
-      return ms > 0.86 * downMs && ms <= downMs && !(cpu !== undefined && cpu > 0.7 * ms) && nears.reduce(function (a, b) { return a + b; }, 0) >= 6;
+      return ms >= upMs && ms <= downMs && !pageBound(ms, cpu) && nears.filter(function (x) { return x > 0; }).length >= 6;
     };
     const climbed = RUNGS.map(function () { return false; });
     const upFailed = RUNGS.map(function () { return 0; });     // how many times a step up to the rung did not hold its trial
@@ -1991,8 +1998,12 @@
       }
       if (!test && mode === 'play') {
         if (!Module._acweb_playing || !Module._acweb_playing()) { slow = 0; fast = 0; settle = Math.max(settle, 1); return; }
-        if (r.worst > 250 && r.worst > 0.4 * r.ms * r.frames) return;
       }
+      // one long frame that is over 40 % of the reading (a model read from the pack, a save; a program's first use,
+      // the browser's own work): not a rate, the reading is not read. (The game's rule since round 9; all pages
+      // since 2026-12-23: the duel's reading as its page was slowed held frames from before, one stall of 0.7 s
+      // and the first slow frames, and read "122 ms, 28 % inside the page".) Frames that are all long are read.
+      if (r.worst > 250 && r.frames && r.worst > 0.4 * r.ms * r.frames) return;
       if (mode === 'play' && acweb.uiCovers()) {
         if (!covered) {
           covered = true;
@@ -2053,7 +2064,7 @@
       }
       if (ms > downMs) { slow++; fast = 0; } else if (ms < upMs) { fast++; slow = 0; } else { slow = 0; fast = 0; }
       const far = ms > 2 * downMs, i = acweb.rung;
-      nears.push(ms > 0.86 * downMs ? 1 : 0);
+      nears.push(ms >= upMs && !pageBound(ms, r.cpu) ? ms : 0);
       if (nears.length > 8) nears.shift();
       // a rung climbed to must hold what let the page climb: not three readings in a row under it, and not three of
       // the last ten (a Pixel 8a sat on rung 0 dipping to 41 fps every few seconds, never three seconds in a row)
@@ -2102,11 +2113,13 @@
         check = scaleOnly && acweb.scale < before.scale ? before : null;
         settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0; nears = [];
       } else if (!low && i < RUNGS.length - 1 && !noProbe[i] && !climbed[i] && nearBand(ms, r.cpu)) {
-        // (the band just under the slow line, six readings of the last eight: one rung down, kept only if it pays)
-        probe = { from: i, to: i + 1, ms: ms, scale: acweb.scale, retry: retryAt[i], left: left[i], upFailed: upFailed[i] };
+        // (neither fast nor slow, six readings of the last eight: one rung down, kept only if it pays; what it has to
+        // beat is the mean of those readings)
+        const band = nears.filter(function (x) { return x > 0; });
+        probe = { from: i, to: i + 1, ms: band.reduce(function (a, b) { return a + b; }, 0) / band.length, scale: acweb.scale, retry: retryAt[i], left: left[i], upFailed: upFailed[i] };
         retryAt[i] = r.now + 600000 * Math.pow(6, Math.min(upFailed[i], 2));
         upFailed[i]++;
-        goToRung(i + 1, 'just under the slow line: a probe', ms);
+        goToRung(i + 1, 'neither fast nor slow: a probe', ms);
         settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0; nears = [];
       } else if (fast >= 5 && i > 0 && r.now >= retryAt[i - 1] && !barred[i - 1]) {
         goToRung(i - 1, 'headroom', ms);
