@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build autocolobot for the web (Emscripten + WebGL 2). See README.md in this directory.
 #
-#   autocolobot/web/build.sh [engine|data|site|play|duel|live|all] (default: all)
+#   autocolobot/web/build.sh [engine|data|site|play|duel|live|replay|all] (default: all)
 #
 # Steps:
 #   engine  emcmake cmake + make: colobot.js/.wasm (browser) and colobot-node.js/.wasm (headless
@@ -26,6 +26,9 @@
 #           index.html, in $BUILD_DIR/live. The matches are live/schedule.json (live/make_schedule.py plays them);
 #           LIVE_SHARE = the image for link previews (live/make_share.py; default $BUILD_DIR/share/share.jpg if there),
 #           LIVE_BASE_URL its address' prefix, LIVE_STALE=1 = build with a table played on other programs.
+#   replay  after a change to the engine or codebattle/: the live table's games played again on this build's instrument
+#           (live/make_schedule.py replay; 3 at a time, LIVE_JOBS) and compared: "replay: identical" or "replay: N
+#           changed" (exit 1; LIVE_UPDATE=1 writes the new results into the table). Resumable. Run engine and duel first.
 #   share   the live page's image for link previews, $BUILD_DIR/share/share.jpg: one frame of the duel site rendered
 #           now (capture/capture.mjs: headless Chrome on the GPU, CHROME / EMSDK_NODE as there) with the page's name
 #           on it (live/make_share.py; Pillow). Run duel first, live after.
@@ -379,9 +382,34 @@ build_live() {
     dirty=(--dirty)
   fi
   [ "${LIVE_STALE:-0}" = 1 ] && dirty+=(--force-stale)
+  # The table's games the duel site does not offer (the hand-written pairings the other way round): their files, made
+  # as build_duel_data makes the duel's own, for the live site's stage only. The duel page's picker stays as it is.
+  local extra=$BUILD_DIR/live-variants data=$BUILD_DIR/stage-duel/data lb=$BUILD_DIR/pack-duel/variants/long-base.json v tmp missing
+  missing=$(python3 -I "$HERE/live/make_live.py" --missing --duel "$BUILD_DIR/duel" --schedule "$HERE/live/schedule.json")
+  rm -rf "$extra"; mkdir -p "$extra"
+  if [ -n "$missing" ]; then
+    [ -d "$data" ] && [ -f "$lb" ] || { echo "no staged duel data in $BUILD_DIR/stage-duel (the table's extra games are made against it): build.sh duel first" >&2; exit 1; }
+    for v in $missing; do
+      tmp=$(mktemp -d)
+      install_duel "$v" "$tmp"
+      case $v in long-*) variant_json "$tmp" "$data" "$extra/$v.json" "$v" "$lb" ;; *) variant_json "$tmp" "$data" "$extra/$v.json" "$v" ;; esac
+      rm -rf "$tmp"
+    done
+  fi
   python3 -I "$HERE/live/make_live.py" --duel "$BUILD_DIR/duel" --page "$HERE/live/live.html" --schedule "$HERE/live/schedule.json" \
-    --schedule-js "$HERE/live/live-schedule.js" --out "$s" --commit "$commit" --share "$share" --base-url "${LIVE_BASE_URL:-}" \
+    --schedule-js "$HERE/live/live-schedule.js" --out "$s" --commit "$commit" --share "$share" --base-url "${LIVE_BASE_URL:-}" --variants "$extra" \
     --trees "codebattle=$(git -C "$ROOT" rev-parse HEAD:codebattle),engine=$(git -C "$ROOT" rev-parse HEAD:autocolobot/colobot/src)" "${dirty[@]}"
+}
+
+# Has an engine or codebattle/ change moved the live table? Its games played again on this build's instrument, compared
+# with live/schedule.json: "replay: identical" (the table then records the new trees) or "replay: N changed" (exit 1;
+# LIVE_UPDATE=1 takes the new results in the old order). Resumable: finished games are kept in $BUILD_DIR/sched.
+build_replay() {
+  local node=${NODE:-${EMSDK_NODE:-$(command -v node)}} up=()
+  [ -f "$BUILD_DIR/engine/colobot-node.js" ] && [ -d "$BUILD_DIR/stage-duel/data" ] \
+    || { echo "no instrument in $BUILD_DIR (engine/colobot-node.js, stage-duel/data): build.sh engine and duel first" >&2; exit 1; }
+  [ "${LIVE_UPDATE:-0}" = 1 ] && up=(--update)
+  NODE=$node BUILD_DIR=$BUILD_DIR python3 "$HERE/live/make_schedule.py" replay --out "$BUILD_DIR/sched" --jobs "${LIVE_JOBS:-3}" "${up[@]}"
 }
 
 # The live page's share image: a reference frame of the duel site + the name (make_share.py).
@@ -403,6 +431,7 @@ case $STEP in
   duel) build_duel_data; build_site duel ;;
   share) build_share ;;
   live) build_live ;;
+  replay) build_replay ;;
   all) build_engine; build_data; build_sound; build_site battle; build_play_data; build_site play; build_duel_data; build_site duel ;;
-  *) echo "usage: $0 [engine|data|sound|site|play|duel|share|live|all]" >&2; exit 2 ;;
+  *) echo "usage: $0 [engine|data|sound|site|play|duel|share|live|replay|all]" >&2; exit 2 ;;
 esac

@@ -9,6 +9,13 @@
 //   play = ceil((end + tail) / speed) s.
 // Matches are numbered from 1 (the first slot after the epoch) for good: n = cycle number x matches + place + 1.
 //
+// The table comes in two forms. The repository's (schedule.json, version 2): { games: [{variant, seed, map, blue, red,
+// end, winner, reason, line, feature}], order: [index into games, ...] }: a day of matches is a few hundred slots over
+// fewer distinct games. The page's (make_live.py packs it, a tenth of the bytes): teams [[name, style, evolved]],
+// variants [[name, blue, red, map]], games [[variant, seed, end, winner, reason, hash of the line, feature]], order.
+// Version 1's { matches: [game, ...] } is read as well. A game here always has .hash (LiveSchedule.hash(line)): what
+// the page compares the referee's line with at the end of a match.
+//
 //   const s = LiveSchedule.create(table);
 //   s.at(ms)        -> { match, phase: 'pre' | 'play' | 'post', gameT, toStart, toEnd, toNext }   (ms = UTC, Date.now())
 //   s.match(n)      -> { n, index, game, slot, start, end, next, playMs }                         (times in UTC ms)
@@ -21,9 +28,28 @@
   'use strict';
   const DAY = 86400000;
 
+  // FNV-1a, 32 bits, of a line of ASCII: eight hex digits (make_live.py computes the same).
+  function hash(text) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i) & 0xff; h = Math.imul(h, 0x01000193) >>> 0; }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+
+  // The distinct games of a table, whatever its form, as objects.
+  function gamesOf(table) {
+    const list = table.games || table.matches;
+    if (!table.variants) return list.map(function (g) { return g.hash ? g : Object.assign({ hash: hash(g.line) }, g); });
+    const teams = table.teams.map(function (t) { return { name: t[0], style: t[1], evolved: !!t[2] }; });
+    return list.map(function (g) {
+      const v = table.variants[g[0]];
+      return { variant: v[0], blue: teams[v[1]], red: teams[v[2]], map: v[3], seed: g[1], end: g[2], winner: g[3], reason: g[4], hash: g[5], feature: !!g[6] };
+    });
+  }
+
   function create(table) {
     const epoch = Date.parse(table.epoch);
-    const games = table.matches;
+    const distinct = gamesOf(table);
+    const games = table.order ? table.order.map(function (i) { return distinct[i]; }) : distinct;
     const N = games.length;
     if (!N || !Number.isFinite(epoch)) throw new Error('live schedule: an empty table or no epoch');
     const pre = table.pre * 1000, post = table.post * 1000;
@@ -66,9 +92,9 @@
       return first;
     }
 
-    return { table: table, epoch: epoch, cycle: cycle, count: N, speed: table.speed, match: match, at: at,
+    return { table: table, epoch: epoch, cycle: cycle, count: N, games: distinct, speed: table.speed, match: match, at: at,
              featured: featured, day: day };
   }
 
-  return { create: create };
+  return { create: create, hash: hash };
 });

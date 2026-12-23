@@ -1,24 +1,42 @@
 #!/usr/bin/env python3
 """The live page's match table (schedule.json): which duels the channel shows, in which order, and how each ends.
 
-  make_schedule.py play  --out <dir> [--seeds 2101-2106] [--jobs 4]     # play the candidate games on the instrument
-  make_schedule.py table --out <dir> --json schedule.json [--count 96]  # pick and order the matches, write the table
-  make_schedule.py check --out <dir> --json schedule.json [--n 6]       # replay n table entries, compare the lines
+  make_schedule.py play   --out <dir> [--seeds 2101-2112] [--variants <regex>] [--jobs 3]   # play candidate games
+  make_schedule.py table  --out <dir> [--json schedule.json] [--hours 25]                   # pick and order the matches
+  make_schedule.py replay --out <dir> [--json schedule.json] [--update] [--n <sample>]      # does the table still hold?
+  make_schedule.py report [--json schedule.json]                                            # what a table is like
 
 The live page (live.html + live-schedule.js) derives the match on air from the UTC clock, so it has to know how long
 every match lasts before anybody has watched it. A duel is the same game for a seed on every machine (the fixed step),
 so each candidate is played once here, headless on the page's own engine under Node (as codebattle/tools/duel_batch.py
 does), and the table keeps its seed, its end (game-s) and the referee's result line. The page checks the line it sees
-at the end of a match against the table's and says so when they differ (acweb.live.mismatch).
+at the end of a match against the table's and says so when they differ (aclive.mismatch).
 
-Candidates: every game of the duel page's picker that has two sides to pick from: the quick-start games on both maps
-(quick-*, long-quick-*) and the evolved teams' games (codebattle/evo/games), each with several seeds; the from-scratch
-games (stock-*) are left out: their build-up alone is three minutes. Kept: games with a winner, without script errors,
-that end between --min and --max game-s.
+Candidates (play): the quick-start games of every pairing of the five hand-written teams, each way round, on both maps
+(quick-XY, long-quick-XY: 40 games), and the evolved teams' games (codebattle/evo/games), each with the seeds asked
+for. The from-scratch games (stock-*) are left out: their build-up alone is three minutes. Nothing about a team or a
+rule is changed anywhere: the table is a choice among games as they are.
+
+The table (table) is made of matches worth picking a side in:
+  - a game (two teams, each on its side, on one map) is shown only if either side can win it: both outcomes among its
+    distinct games (--minority of each), the weaker side winning at least --natural of the games played;
+  - in the table the weaker side of a game wins at least --share of its matches, and Blue and Red win the same number
+    over the whole cycle (to one or two);
+  - the maps take turns, two matches in a row never have the same two teams, and share a team as seldom as can be had;
+  - the cycle is --hours long. A game is one (variant, seed); it may be shown --uses times a cycle, the second time at
+    least --gap of the cycle after the first.
+Kept: games with a winner, without script errors, that end between --min and --max game-s. The table records what was
+played and what was left out (its "stats"; the page gets none of that).
+
+After a change to the engine or to codebattle/ (replay): the table's games are played again on the checkout and compared
+line by line. "replay: identical" = the table holds, and the trees it records are updated (nothing else); "replay: N
+changed" lists them, exit 1; --update then takes the new results in the old order. The logs of one pair of trees are
+kept in <out>/<codebattle tree>-<engine tree>/, so a run that was stopped (a STOP file named by $STOPF, Ctrl-C) goes on
+where it was. build.sh replay is this command with the build's paths.
 
 Needs NODE and BUILD_DIR in the environment (BUILD_DIR/engine/colobot-node.js, BUILD_DIR/stage-duel/data: build.sh
-engine, duel). The table records the git trees of codebattle/ and of the engine's sources it was played on; build.sh
-live refuses a table whose trees are not the checkout's (--force-stale: a warning instead).
+engine, duel, built from the checkout). build.sh live refuses a table whose trees are not the checkout's (LIVE_STALE=1:
+a warning instead). $LIVE_NICE: the games' niceness (19).
 """
 import argparse
 import hashlib
@@ -49,7 +67,9 @@ EVOLVED = {
     'Dart': 'Evolved: low flyers, straight at the enemy builder',
     'Vanguard': 'Evolved: a wheeled shooter first, then a flyer and a flank',
 }
-QUICK = 'quick-A1 quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC quick-WA quick-BW quick-WR'.split()
+# Every pairing of the five hand-written teams, each way round (Blue and Red swapped is another game: the bases differ).
+PAIRS = 'A1 B1 AC CA BC CB AR RA BR RB CR RC AW WA BW WB CW WC RW WR'.split()
+QUICK = ['quick-' + p for p in PAIRS]
 
 
 def evo_games():
@@ -102,6 +122,8 @@ def install(variant, save):
 
 def play(job):
     out, variant, seed = job
+    if STOP and os.path.exists(STOP):
+        return None
     log = os.path.join(out, '%s-%d.log' % (variant, seed))
     if os.path.exists(log) and 'CBRESULT' in open(log, errors='replace').read():
         return log
@@ -116,7 +138,7 @@ def play(job):
                COLOBOT_FIXED_STEP='0.0048828125')
     b = os.environ['BUILD_DIR']
     with open(log, 'w') as f:
-        subprocess.run(['nice', '-n', '10', os.environ['NODE'], os.path.join(b, 'engine', 'colobot-node.js'),
+        subprocess.run(['nice', '-n', NICE, os.environ['NODE'], os.path.join(b, 'engine', 'colobot-node.js'),
                         '--runscene', 'missions303', '--autocolobot', '-headless', '--datadir',
                         os.path.join(b, 'stage-duel', 'data'), '--savedir', save, '--loglevel', 'info'],
                        env=env, stderr=f, stdout=subprocess.DEVNULL, cwd=run, timeout=1800)
@@ -144,80 +166,258 @@ def facts(log):
     return r
 
 
+STOP = os.environ.get('STOPF', '')     # a file whose appearance stops a batch between two games (the logs stay: resumable)
+NICE = os.environ.get('LIVE_NICE', '19')
+
+
 def tree(path):
     return subprocess.run(['git', '-C', ROOT, 'rev-parse', 'HEAD:' + path], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def candidates(a):
+def trees():
+    return {'codebattle': tree('codebattle'), 'engine': tree('autocolobot/colobot/src')}
+
+
+def logdir(a, t=None):
+    """The logs of one pair of trees (the programs', the engine's): a game played on other trees is another game."""
+    t = t or trees()
+    d = os.path.join(a.out, '%s-%s' % (t['codebattle'][:8], t['engine'][:8]))
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def variants(a):
     names = QUICK + ['long-' + v for v in QUICK] + evo_games()
-    return [(v, s) for v in names for s in seeds_of(a.seeds)]
+    return [v for v in names if re.search(a.variants, v)] if a.variants else names
+
+
+def candidates(a):
+    return [(v, s) for s in seeds_of(a.seeds) for v in variants(a)]
+
+
+def batch(d, pairs, jobs, what):
+    """Play (variant, seed) pairs that have no finished log in d yet. False when the STOP file ended it early."""
+    todo = [(d, v, s) for v, s in pairs]
+    done = 0
+    with ThreadPoolExecutor(max_workers=jobs) as ex:
+        for log in ex.map(play, todo):
+            if log is None:
+                continue
+            done += 1
+            if done % 20 == 0 or done == len(todo):
+                print('%s: %d of %d' % (what, done, len(todo)), flush=True)
+    if done < len(todo):
+        print('%s: stopped by %s after %d of %d (run it again to go on: finished games are kept)' % (what, STOP, done, len(todo)), flush=True)
+    return done == len(todo)
 
 
 def cmd_play(a):
-    os.makedirs(a.out, exist_ok=True)
-    jobs = [(a.out, v, s) for v, s in candidates(a)]
-    done = 0
-    with ThreadPoolExecutor(max_workers=a.jobs) as ex:
-        for log in ex.map(play, jobs):
-            done += 1
-            if done % 10 == 0 or done == len(jobs):
-                print('played %d of %d' % (done, len(jobs)), flush=True)
+    batch(logdir(a), candidates(a), a.jobs, 'played')
 
 
-def cmd_table(a):
-    games = []
-    skipped = {'no result': 0, 'draw': 0, 'script errors': 0, 'too short': 0, 'too long': 0}
-    for v, s in candidates(a):
-        log = os.path.join(a.out, '%s-%d.log' % (v, s))
-        if not os.path.exists(log):
+def usable(a):
+    """Every finished game in this checkout's log dir that the channel could show -> (games, skipped, played)."""
+    d = logdir(a)
+    games, skipped, played = [], {'no result': 0, 'draw': 0, 'script errors': 0, 'too short': 0, 'too long': 0}, 0
+    for name in sorted(os.listdir(d)):
+        m = re.match(r'(.+)-(\d+)\.log$', name)
+        if not m or (a.variants and not re.search(a.variants, m.group(1))):
             continue
-        f = facts(log)
+        v, s = m.group(1), int(m.group(2))
+        f = facts(os.path.join(d, name))
+        played += 1
         why = ('no result' if f['line'] is None else 'draw' if f['winner'] not in (1, 2) else 'script errors' if f['errors']
                else 'too short' if f['end'] < a.min else 'too long' if f['end'] > a.max else None)
         if why:
             skipped[why] += 1
             continue
-        blue, red, mp = sides(v)
-        games.append({'variant': v, 'seed': s, 'map': mp, 'blue': blue, 'red': red, 'end': round(f['end'], 3),
-                      'winner': f['winner'], 'reason': f['reason'], 'line': f['line'],
-                      # a match worth a day's "featured" slot: a real fight (units built and lost) of some length
-                      'feature': bool(150 <= f['end'] <= 480 and f['built'] >= 5 and f['lost'] >= 4)})
+        games.append(entry(v, s, f))
+    return games, skipped, played
+
+
+def entry(v, s, f):
+    blue, red, mp = sides(v)
+    return {'variant': v, 'seed': s, 'map': mp, 'blue': blue, 'red': red, 'end': round(f['end'], 3),
+            'winner': f['winner'], 'reason': f['reason'], 'line': f['line'],
+            # a match worth a day's "featured" slot: a real fight (units built and lost) of some length
+            'feature': bool(150 <= f['end'] <= 480 and f['built'] >= 5 and f['lost'] >= 4)}
+
+
+def pair(g):
+    return frozenset((g['blue']['name'], g['red']['name']))
+
+
+def slot_s(a, g):
+    return a.pre + -(-(g['end'] + a.tail) // a.speed) + a.post
+
+
+def select(a, by, quota, rnd):
+    """quota matches per map from the games worth a pick (by: variant -> {1: [Blue's wins], 2: [Red's wins]}).
+
+    Every game of the channel is one where either side can win: a variant (two teams, each on its side, on one map) is
+    taken only with both outcomes among its games, and in the table neither side of it wins less than --share of its
+    matches. A game is used at most --uses times a cycle. The slots are spread evenly over the variants of a map
+    (those with few wins of their weaker side get fewer), and Blue's and Red's wins are evened out over the whole.
+    """
+    picked, full = [], True
+    blue_total = 0
+    for mp in ('stock', 'long'):
+        vs = sorted(v for v in by if by[v]['map'] == mp)
+        cap = {}
+        for v in vs:
+            nb, nr = len(by[v][1]) * a.uses, len(by[v][2]) * a.uses
+            cap[v] = min(nb + nr, int(min(nb, nr) / a.share))
+        n = dict.fromkeys(vs, 0)
+        left = quota
+        while left > 0:                           # one more slot at a time to the variant with the fewest so far
+            open_ = [v for v in vs if n[v] < cap[v]]
+            if not open_:
+                full = False
+                break
+            v = min(open_, key=lambda v: (n[v], -cap[v], v))
+            n[v] += 1
+            left -= 1
+        for v in sorted(vs, key=lambda v: (n[v] % 2, v)):
+            if not n[v]:
+                continue
+            nb, nr = len(by[v][1]) * a.uses, len(by[v][2]) * a.uses
+            lo = max(n[v] - nr, -(-n[v] * a.share // 1))
+            hi = min(nb, n[v] - -(-n[v] * a.share // 1))
+            want = n[v] / 2
+            # an odd count: the extra win goes to the side the whole table has fewer of so far
+            b = int(want) if n[v] % 2 == 0 else (int(want) + (1 if blue_total * 2 <= len(picked) else 0))
+            b = int(max(lo, min(hi, b)))
+            blue_total += b
+            for side, k in ((1, b), (2, n[v] - b)):
+                pool = list(by[v][side])
+                rnd.shuffle(pool)
+                picked += [pool[i % len(pool)] for i in range(k)]
+    return picked, full
+
+
+def arrange(a, picked, rnd):
+    """The order of a cycle: the maps take turns, two matches in a row never have the same two teams, a team plays
+    twice in a row as seldom as it can be had, a game's second showing is at least --gap of the cycle from its first.
+    -> (order, the count of each thing that could not be had)."""
+    n = len(picked)
+    gap = int(n * a.gap)
+    key = lambda g: (g['variant'], g['seed'])
+    best = None
+    for attempt in range(a.tries):
+        r = random.Random(rnd.random())
+        pool = {'stock': [g for g in picked if g['map'] == 'stock'], 'long': [g for g in picked if g['map'] == 'long']}
+        left = {}
+        for g in picked:
+            left[g['variant']] = left.get(g['variant'], 0) + 1
+        order, at, bad = [], {}, {'same teams': 0, 'same map': 0, 'a team twice in a row': 0, 'a game again too soon': 0}
+        for i in range(n):
+            mp = 'stock' if i % 2 == 0 else 'long'
+            if not pool[mp]:
+                mp = 'long' if mp == 'stock' else 'stock'
+            last = order[-1] if order else None
+
+            def cost(g):
+                c = r.random()
+                c -= 6.0 * left[g['variant']] / len(pool[mp])          # the variants run out together, not one at the end
+                if key(g) in at and i - at[key(g)] < gap:
+                    c += 1000
+                if last is not None:
+                    c += 2000 * (pair(g) == pair(last)) + 40 * bool(pair(g) & pair(last))
+                    c += 4 * sum(1 for o in order[-3:] if o['variant'] == g['variant'])
+                    c += 3 * sum(1 for o in order[-2:] if pair(o) == pair(g))
+                    w = [o['winner'] for o in order[-3:]]
+                    c += 3 * (len(w) == 3 and w[0] == w[1] == w[2] == g['winner'])     # no long runs of one colour
+                return c
+            j = min(range(len(pool[mp])), key=lambda j: cost(pool[mp][j]))
+            g = pool[mp].pop(j)
+            left[g['variant']] -= 1
+            if last is not None:
+                bad['same teams'] += pair(g) == pair(last)
+                bad['same map'] += g['map'] == last['map']
+                bad['a team twice in a row'] += bool(pair(g) & pair(last)) and pair(g) != pair(last)
+            bad['a game again too soon'] += key(g) in at and i - at[key(g)] < gap
+            at[key(g)] = i
+            order.append(g)
+        # the cycle repeats: its last match is followed by its first
+        bad['same teams'] += pair(order[0]) == pair(order[-1])
+        bad['same map'] += order[0]['map'] == order[-1]['map']
+        bad['a team twice in a row'] += bool(pair(order[0]) & pair(order[-1])) and pair(order[0]) != pair(order[-1])
+        first = {}
+        for i, g in enumerate(order):
+            first.setdefault(key(g), i)
+        bad['a game again too soon'] += sum(1 for k, i in at.items() if first[k] != i and first[k] + n - i < gap)
+        score = (bad['same teams'], bad['a game again too soon'], bad['same map'], bad['a team twice in a row'])
+        if best is None or score < best[0]:
+            best = (score, order, bad)
+        if score == (0, 0, 0, 0):
+            break
+    return best[1], best[2]
+
+
+def cmd_table(a):
+    games, skipped, played = usable(a)
     # The same game twice (another seed, the same end to the tenth and the same counts) is one match.
     seen, uniq = set(), []
-    for g in games:
+    for g in sorted(games, key=lambda g: (g['variant'], g['seed'])):
         k = (g['variant'], re.sub(r'kod=\S+ ', '', g['line']))
         if k not in seen:
             seen.add(k)
             uniq.append(g)
-    # The order: a fixed shuffle, then greedily never the same pairing twice in a row, the maps and the kinds of team
-    # (hand-written, evolved) mixed, and no variant more often than its share.
-    rnd = random.Random(a.shuffle)
-    rnd.shuffle(uniq)
-    per = {}
-    pool = []
-    cap = max(2, -(-a.count // max(1, len({g['variant'] for g in uniq}))) + 1)
+    by, out = {}, {}
     for g in uniq:
-        if per.get(g['variant'], 0) < cap:
-            per[g['variant']] = per.get(g['variant'], 0) + 1
-            pool.append(g)
-    order = []
-    pair = lambda g: frozenset((g['blue']['name'], g['red']['name']))
-    while pool and len(order) < a.count:
-        last = order[-1] if order else None
-        prev = order[-2] if len(order) > 1 else None
-
-        def cost(g):
-            c = 0
-            if last is not None:
-                c += 8 * (pair(g) == pair(last)) + 3 * (g['map'] == last['map']) + 2 * (g['variant'] == last['variant'])
-                c += 2 * bool(pair(g) & pair(last))
-            if prev is not None:
-                c += 2 * (pair(g) == pair(prev)) + (g['map'] == prev['map'] == (last or g)['map'])
-            return c
-        best = min(range(len(pool)), key=lambda i: (cost(pool[i]), i))
-        order.append(pool.pop(best))
+        by.setdefault(g['variant'], {1: [], 2: [], 'map': g['map']})[g['winner']].append(g)
+    natural = {}
+    for g in games:
+        natural.setdefault(g['variant'], [0, 0])[g['winner'] - 1] += 1
+    # A game either side can win: both outcomes among its distinct games (--minority of each at least), and the weaker
+    # side winning --natural of the games played. The rest are foregone conclusions, or would be all cherry-picking.
+    for v in sorted(by):
+        if min(len(by[v][1]), len(by[v][2])) < a.minority or min(natural[v]) < a.natural * sum(natural[v]):
+            out[v] = by.pop(v)
+    # as many matches per map as make the cycle --hours long (or as the games worth showing allow)
+    quota, picked, full = 0, [], True
+    while True:
+        nxt, ok = select(a, by, quota + 1, random.Random(a.shuffle))
+        if not ok:
+            full = False
+            break
+        quota, picked = quota + 1, nxt
+        if sum(slot_s(a, g) for g in picked) >= a.hours * 3600:
+            break
+    rnd = random.Random(a.shuffle)
+    order, bad = arrange(a, picked, rnd)
+    used = sorted({(g['variant'], g['seed']): g for g in order}.values(), key=lambda g: (g['variant'], g['seed']))
+    index = {(g['variant'], g['seed']): i for i, g in enumerate(used)}
+    secs = sum(slot_s(a, g) for g in order)
+    wins = {1: sum(g['winner'] == 1 for g in order), 2: sum(g['winner'] == 2 for g in order)}
+    per = {}
+    for g in order:
+        p = per.setdefault(g['variant'], {'blue': g['blue']['name'], 'red': g['red']['name'], 'map': g['map'], 'matches': 0, 'blue wins': 0})
+        p['matches'] += 1
+        p['blue wins'] += g['winner'] == 1
+    for v, p in per.items():
+        p['games'] = len([g for g in used if g['variant'] == v])
+        p['played'] = {'blue wins': natural[v][0], 'red wins': natural[v][1]}
+    teams = {}
+    for g in order:
+        for side, t in ((1, g['blue']), (2, g['red'])):
+            x = teams.setdefault(t['name'], {'matches': 0, 'wins': 0})
+            x['matches'] += 1
+            x['wins'] += g['winner'] == side
+    pairs = {}
+    for g in order:
+        names = sorted(pair(g))
+        x = pairs.setdefault(' / '.join(names) + (', long map' if g['map'] == 'long' else ', river map'), {'matches': 0, names[0]: 0, names[1]: 0})
+        x['matches'] += 1
+        x[(g['blue'] if g['winner'] == 1 else g['red'])['name']] += 1
+    stats = {
+        'played': played, 'usable': len(games), 'skipped': skipped, 'distinct': len(uniq),
+        'left out': {v: {'blue wins': natural[v][0], 'red wins': natural[v][1]} for v in sorted(out)},
+        'matches': len(order), 'games': len(used), 'hours': round(secs / 3600, 2), 'blue wins': wins[1], 'red wins': wins[2],
+        'not had': bad, 'variants': per, 'teams': teams, 'pairings': pairs,
+    }
     doc = {
-        'version': 1,
+        'version': 2,
         'name': 'autocolobot live',
         # the first match's intermission starts here; the cycle of matches repeats from it for good
         'epoch': a.epoch,
@@ -226,45 +426,134 @@ def cmd_table(a):
         'post': a.post,          # s after it: the result on the battlefield
         'tail': a.tail,          # game-s after the referee's line (the engine's own end comes a moment later)
         'pick': a.pick,          # s into a match while a side can still be picked
-        'trees': {'codebattle': tree('codebattle'), 'engine': tree('autocolobot/colobot/src')},
-        'matches': order,
+        'trees': trees(),
+        'games': used,
+        'order': [index[(g['variant'], g['seed'])] for g in order],
+        'stats': stats,
     }
-    json.dump(doc, open(a.json, 'w'), indent=1, sort_keys=True)
-    secs = sum(a.pre + -(-(g['end'] + a.tail) // a.speed) + a.post for g in order)
-    wins = {1: sum(g['winner'] == 1 for g in order), 2: sum(g['winner'] == 2 for g in order)}
-    print('%d candidates with a usable result (%s), %d distinct, %d in the table' % (
-        len(games), ', '.join('%d %s' % (n, k) for k, n in skipped.items()), len(uniq), len(order)))
-    print('cycle: %d matches, %.1f h; Blue %d / Red %d; maps: %d stock, %d long; evolved in %d; featured-worthy %d; ends %d..%d game-s, median %d' % (
-        len(order), secs / 3600, wins[1], wins[2], sum(g['map'] == 'stock' for g in order), sum(g['map'] == 'long' for g in order),
-        sum(g['blue']['evolved'] or g['red']['evolved'] for g in order), sum(g['feature'] for g in order),
-        min(g['end'] for g in order), max(g['end'] for g in order), sorted(g['end'] for g in order)[len(order) // 2]))
+    write(a.json, doc)
+    print('%d games played, %d with a usable result (%s), %d distinct' % (played, len(games), ', '.join('%d %s' % (n, k) for k, n in skipped.items()), len(uniq)))
+    print('left out, one side wins (nearly) always: %s' % ', '.join('%s %d:%d' % (v, natural[v][0], natural[v][1]) for v in sorted(out)))
+    report(a, doc)
+    if not full:
+        print('NOTE: the cycle is shorter than --hours %g: the games worth showing ran out (play more seeds)' % a.hours)
     print('table sha256 %s' % hashlib.sha256(open(a.json, 'rb').read()).hexdigest()[:12])
 
 
-def cmd_check(a):
+def write(path, doc):
+    """schedule.json: readable, but an order of hundreds of numbers on a few lines."""
+    order = doc['order']
+    text = json.dumps(dict(doc, order='@ORDER@'), indent=1, sort_keys=True)
+    rows = [', '.join(str(i) for i in order[k:k + 30]) for k in range(0, len(order), 30)]
+    open(path, 'w').write(text.replace('"@ORDER@"', '[\n  ' + ',\n  '.join(rows) + '\n ]') + '\n')
+
+
+def report(a, doc):
+    """What a table is like, from the table alone."""
+    games, order = doc['games'], [doc['games'][i] for i in doc['order']]
+    n = len(order)
+    secs = sum(doc['pre'] + -(-(g['end'] + doc['tail']) // doc['speed']) + doc['post'] for g in order)
+    blue = sum(g['winner'] == 1 for g in order)
+    nxt = lambda i: order[(i + 1) % n]
+    print('cycle: %d matches of %d games, %.2f h; Blue wins %d, Red %d (%.1f %% / %.1f %%); maps: %d river, %d long; evolved teams in %d; featured-worthy %d; ends %d..%d game-s, median %d' % (
+        n, len(games), secs / 3600, blue, n - blue, 100 * blue / n, 100 - 100 * blue / n, sum(g['map'] == 'stock' for g in order),
+        sum(g['map'] == 'long' for g in order), sum(g['blue']['evolved'] or g['red']['evolved'] for g in order), sum(g['feature'] for g in order),
+        min(g['end'] for g in order), max(g['end'] for g in order), sorted(g['end'] for g in order)[n // 2]))
+    print('back to back: the same two teams %d times, the same map %d, one team in both %d (of %d)' % (
+        sum(pair(g) == pair(nxt(i)) for i, g in enumerate(order)), sum(g['map'] == nxt(i)['map'] for i, g in enumerate(order)),
+        sum(bool(pair(g) & pair(nxt(i))) and pair(g) != pair(nxt(i)) for i, g in enumerate(order)), n))
+    per = {}
+    for g in order:
+        per.setdefault(g['variant'], []).append(g['winner'])
+    worst = min(min(w.count(1), w.count(2)) / len(w) for w in per.values())
+    print('the %d games on the table (Blue team, Red team, map: matches, Blue wins; the weakest side of any wins %.0f %% of its matches):' % (len(per), 100 * worst))
+    for v in sorted(per):
+        g = next(g for g in games if g['variant'] == v)
+        print('  %-16s %-8s vs %-8s %-5s %3d matches, Blue wins %3d (%2.0f %%)' % (v, g['blue']['name'], g['red']['name'], 'long' if g['map'] == 'long' else 'river',
+                                                                                 len(per[v]), per[v].count(1), 100 * per[v].count(1) / len(per[v])))
+    teams = {}
+    for g in order:
+        for side, t in ((1, g['blue']), (2, g['red'])):
+            x = teams.setdefault(t['name'], [0, 0])
+            x[0] += 1
+            x[1] += g['winner'] == side
+    print('teams (matches, won): ' + ', '.join('%s %d, %.0f %%' % (t, x[0], 100 * x[1] / x[0]) for t, x in sorted(teams.items())))
+    uses = {}
+    for i in doc['order']:
+        uses[i] = uses.get(i, 0) + 1
+    print('a game is shown %s' % ', '.join('%d time%s: %d games' % (k, '' if k == 1 else 's', sum(1 for u in uses.values() if u == k)) for k in sorted(set(uses.values()))))
+
+
+def cmd_replay(a):
+    """Play the table's games again on this checkout and say whether the table still holds."""
     doc = json.load(open(a.json))
-    rnd = random.Random(7)
-    picks = rnd.sample(doc['matches'], min(a.n, len(doc['matches'])))
-    os.makedirs(a.out, exist_ok=True)
-    bad = 0
-    with ThreadPoolExecutor(max_workers=a.jobs) as ex:
-        for g, log in zip(picks, ex.map(play, [(a.out, g['variant'], g['seed']) for g in picks])):
-            f = facts(log)
-            same = f['line'] == g['line'] and abs(f['end'] - g['end']) < 1e-3
-            bad += not same
-            print('%s %s seed %d: %s' % ('same' if same else 'DIFFERENT', g['variant'], g['seed'], (f['line'] or 'no result')[:60]))
-    print('check: %d of %d equal to the table' % (len(picks) - bad, len(picks)))
-    sys.exit(1 if bad else 0)
+    if doc.get('version') != 2:
+        sys.exit('make_schedule.py replay: %s is not a version 2 table' % a.json)
+    t = trees()
+    games = doc['games']
+    if a.n:
+        games = random.Random(7).sample(games, min(a.n, len(games)))
+    d = logdir(a, t)
+    if not batch(d, [(g['variant'], g['seed']) for g in games], a.jobs, 'replayed'):
+        print('replay: NOT FINISHED (stopped): run the same command again, the games played so far are kept in %s' % d)
+        sys.exit(3)
+    changed, lost = [], []
+    for g in games:
+        f = facts(os.path.join(d, '%s-%d.log' % (g['variant'], g['seed'])))
+        if f['line'] == g['line'] and abs(f['end'] - g['end']) < 1e-3:
+            continue
+        changed.append((g, f))
+        if f['line'] is None or f['winner'] not in (1, 2) or f['errors'] or not a.min <= f['end'] <= a.max:
+            lost.append(g)
+    order = [doc['games'][i] for i in doc['order']]
+    what = 'all %d games of the table' % len(games) if not a.n else '%d of the table\'s %d games (a sample)' % (len(games), len(doc['games']))
+    same_trees = doc.get('trees') == t
+    if not changed:
+        print('replay: identical: %s end as recorded (%d matches a cycle)' % (what, len(order)))
+        if not same_trees and not a.n and not a.dry:
+            doc['trees'] = t
+            write(a.json, doc)
+            print('replay: %s now records this checkout\'s trees (codebattle %s, engine %s); nothing else in it changed' % (
+                os.path.basename(a.json), t['codebattle'][:8], t['engine'][:8]))
+        return
+    turned = [g for g, f in changed if f['winner'] != g['winner']]
+    hit = sum(1 for g in order if any(g is c for c, _ in changed))
+    print('replay: %d changed: of %s, %d end differently now (%d with another winner, %d no longer usable); %d of the cycle\'s %d matches show one of them' % (
+        len(changed), what, len(changed), len(turned), len(lost), hit, len(order)))
+    for g, f in changed:
+        print('  %s seed %d: %s at %.1f game-s -> %s' % (g['variant'], g['seed'], 'Blue' if g['winner'] == 1 else 'Red', g['end'],
+                                                       'no usable result' if g in lost else '%s at %.1f game-s' % ('Blue' if f['winner'] == 1 else 'Red', f['end'])))
+    if a.update and not a.n and not lost:
+        for g, f in changed:
+            g.update(entry(g['variant'], g['seed'], f))
+        doc['trees'] = t
+        doc.pop('stats', None)
+        write(a.json, doc)
+        print('replay: --update: the table now has the new results, in the old order (its matches start at other times from the first changed one on):')
+        report(a, doc)
+        return
+    print('replay: the table is as it was. --update takes the new results in the old order%s; "play" and "table" pick the matches anew.' % (
+        ' (not possible here: a game without a usable result has to be replaced)' if lost else ''))
+    sys.exit(1)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('cmd', choices=['play', 'table', 'check'])
-    ap.add_argument('--out', required=True, help='the logs\' dir')
+    ap.add_argument('cmd', choices=['play', 'table', 'replay', 'report'])
+    ap.add_argument('--out', help='the logs\' root: one dir per pair of trees (codebattle, engine) under it')
     ap.add_argument('--json', default=os.path.join(HERE, 'schedule.json'))
-    ap.add_argument('--seeds', default='2101-2106')
-    ap.add_argument('--jobs', type=int, default=4)
-    ap.add_argument('--count', type=int, default=96)
+    ap.add_argument('--seeds', default='2101-2112')
+    ap.add_argument('--jobs', type=int, default=3)
+    ap.add_argument('--variants', default='', help='play / table: only the games whose name matches this regular expression')
+    ap.add_argument('--hours', type=float, default=25, help='table: the length of the cycle')
+    ap.add_argument('--minority', type=int, default=3, help='table: a game is shown only if each side wins at least this many distinct games of it')
+    ap.add_argument('--natural', type=float, default=0.15, help='table: ... and wins at least this part of the games played')
+    ap.add_argument('--share', type=float, default=0.4, help='table: the least part of a game\'s matches its weaker side wins')
+    ap.add_argument('--uses', type=int, default=2, help='table: how often one game may be shown in a cycle')
+    ap.add_argument('--gap', type=float, default=0.3, help='table: a game\'s second showing is at least this part of the cycle after its first')
+    ap.add_argument('--tries', type=int, default=40, help='table: orders tried')
+    ap.add_argument('--update', action='store_true', help='replay: write the changed results into the table (the order stays)')
+    ap.add_argument('--dry', action='store_true', help='replay: never write the table')
     ap.add_argument('--min', type=float, default=70, help='shortest match kept, game-s')
     ap.add_argument('--max', type=float, default=540, help='longest match kept, game-s')
     ap.add_argument('--shuffle', type=int, default=17)
@@ -274,9 +563,11 @@ def main():
     ap.add_argument('--post', type=int, default=20)
     ap.add_argument('--tail', type=float, default=4)
     ap.add_argument('--pick', type=int, default=30)
-    ap.add_argument('--n', type=int, default=6)
+    ap.add_argument('--n', type=int, default=0, help='replay: only a sample of this many games')
     a = ap.parse_args()
-    {'play': cmd_play, 'table': cmd_table, 'check': cmd_check}[a.cmd](a)
+    if a.cmd != 'report' and not a.out:
+        ap.error('--out is needed')
+    {'play': cmd_play, 'table': cmd_table, 'replay': cmd_replay, 'report': lambda a: report(a, json.load(open(a.json)))}[a.cmd](a)
 
 
 if __name__ == '__main__':
