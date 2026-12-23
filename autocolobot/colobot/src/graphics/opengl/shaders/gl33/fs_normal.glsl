@@ -30,6 +30,20 @@
 #define LOOK_MAX 2
 #endif
 
+// Autocolobot perf (2026-12-23): the program's variants. The device compiles this file once per look level and kind of
+// surface in use (LOOK_LEVEL = 0..2, LOOK_KIND = the y of uni_Look; CGL33Device::AcVariantGet), so the level and the
+// kind are constants here and the code of every other kind is not in the program at all. One program with the
+// kind as a uniform cost a phone's GPU (Mali-G610) the same with the look's parts switched off as with them on:
+// it paid for branches not taken (a level of the game: 32 ms a frame against 19 with look 2's code compiled out).
+// Without the two defines (look knob "variants" 0) the level and the kind are read from uni_Look, as before.
+#ifdef LOOK_KIND
+#define LOOKX float(LOOK_LEVEL)
+#define LOOKY float(LOOK_KIND)
+#else
+#define LOOKX uni_Look.x
+#define LOOKY uni_Look.y
+#endif
+
 uniform sampler2D uni_PrimaryTexture;
 uniform sampler2D uni_SecondaryTexture;
 uniform sampler2DShadow uni_ShadowTexture;
@@ -341,8 +355,16 @@ void main()
 {
     vec4 color = data.Color;
     vec3 normal = normalize(data.Normal);
-    bool look2 = uni_Look.x > 1.5f && uni_TextureMixMode == 0;
-    int kind = int(uni_Look.y + 0.5f);
+#if defined(LOOK_KIND) && LOOK_LEVEL < 2
+    const bool look2 = false;
+#else
+    bool look2 = LOOKX > 1.5f && uni_TextureMixMode == 0;
+#endif
+#ifdef LOOK_KIND
+    const int kind = LOOK_KIND;
+#else
+    int kind = int(LOOKY + 0.5f);
+#endif
     bool own = false;                 // look 2 worked the textures in already
     vec4 texel0 = vec4(1.0f);
     vec3 albedo = vec3(1.0f);
@@ -770,7 +792,7 @@ void main()
         vec4 specular = vec4(0.0f);
 
 #if LOOK_MAX >= 1
-        bool look = uni_Look.x > 0.5f;
+        bool look = LOOKX > 0.5f;
         vec3 lookNeg = vec3(0.0f);       // the scene's negative ("shading") lights, kept apart
         vec3 lookSpec = vec3(0.0f);
         vec3 viewDir = normalize(data.ViewDir);
@@ -787,9 +809,9 @@ void main()
                 continue;
             }
             // objects: a little wrap, so the side away from the light keeps its form
-            float wrap = (uni_Look.y > 1.5f) ? 0.18f : 0.0f;
+            float wrap = (LOOKY > 1.5f) ? 0.18f : 0.0f;
             diffuse.rgb += clamp((nl + wrap) / (1.0f + wrap), 0.0f, 1.0f) * d;
-            if (uni_Look.y > 1.5f)
+            if (LOOKY > 1.5f)
             {
                 vec3 H = normalize(L + viewDir);
                 lookSpec += pow(max(dot(normal, H), 0.0f), 48.0f) * step(0.0f, nl) * d;
@@ -821,7 +843,7 @@ void main()
         {
             float value = texture(uni_ShadowTexture, data.ShadowCoord.xyz);
 #ifdef CONFIG_QUALITY_SHADOWS
-            if (uni_LookQ.z > 0.5f || uni_Look.x < 0.5f)
+            if (uni_LookQ.z > 0.5f || LOOKX < 0.5f)
             {
             value += textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2( 1, 0))
                    + textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2(-1, 0))
@@ -831,7 +853,7 @@ void main()
             }
 #endif
 #if LOOK_MAX >= 1
-            if (uni_Look.x > 0.5f && uni_LookQ.z > 0.5f)
+            if (LOOKX > 0.5f && uni_LookQ.z > 0.5f)
             {
                 // Autocolobot look: a wider, softer penumbra (4 more taps at 2 texels on the diagonals)
                 float wide = textureOffset(uni_ShadowTexture, data.ShadowCoord.xyz, ivec2( 2, 2))
@@ -868,14 +890,14 @@ void main()
             float sh = uni_ShadowTextureEnabled ? clamp((shadow - uni_ShadowColor) / max(1.0f - uni_ShadowColor, 0.001f), 0.0f, 1.0f) : 1.0f;
             vec3 shade = mix(tShadow * uni_ShadowColor, vec3(1.0f), sh);
             vec3 sum = amb + uni_DiffuseColor.rgb * lit * shade;
-            if (uni_Look.y > 1.5f)
+            if (LOOKY > 1.5f)
             {
                 // objects: a tight highlight and a sky-coloured rim at grazing angles (painted metal)
                 float fres = pow(1.0f - max(dot(normal, viewDir), 0.0f), 3.0f);
                 sum += lookSpec * 0.55f * sh * LOOK_SUN_TINT;
                 sum += fres * (0.10f + 0.22f * up) * tSky;
             }
-            else if (uni_Look.y > 0.5f)
+            else if (LOOKY > 0.5f)
             {
                 // terrain: keep slopes away from the light readable (sky light), never black
                 sum = max(sum, uni_DiffuseColor.rgb * 0.20f * hemi);
@@ -962,7 +984,7 @@ void main()
         vec4 texel = texture(uni_PrimaryTexture, data.TexCoord0);
         // Autocolobot (#741): the fixed-function texture-factor operations the engine fades particles with
         // Look 2: the effect sprites' backgrounds are not quite black, which shows as squares on dark water
-        if (uni_Look.x > 1.5f && uni_TextureMixMode != 0) texel.rgb = max(texel.rgb - 0.035f, vec3(0.0f)) * 1.036f;
+        if (LOOKX > 1.5f && uni_TextureMixMode != 0) texel.rgb = max(texel.rgb - 0.035f, vec3(0.0f)) * 1.036f;
         // (modes 3 and 4: the same two for quads drawn as one batch, each with its factor in its vertex colour)
         if (uni_TextureMixMode == 1)
             color = vec4(texel.rgb * uni_TextureFactor.rgb, color.a * texel.a);
@@ -985,7 +1007,7 @@ void main()
     {
     }
 #if LOOK_MAX >= 2
-    else if (uni_Look.x > 1.5f && kind == 3 && uni_LookQ2.x > 0.5f)
+    else if (LOOKX > 1.5f && kind == 3 && uni_LookQ2.x > 0.5f)
     {
         // Look 2, water: blended by alpha (water.cpp). Clear looking down (the ground under it carries the depth
         // colour), a mirror of the sky at grazing angles, small moving waves, the sun's glitter.
@@ -1027,7 +1049,7 @@ void main()
     }
 #endif
 #if LOOK_MAX >= 1
-    else if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 1.5f && uni_LookLvl.x < 0.5f)
+    else if (LOOKX > 0.5f && LOOKY > 0.5f && LOOKY < 1.5f && uni_LookLvl.x < 0.5f)
     {
         // (the full game: not on another planet's ground. It made Crystalium's blue ground green)
         // Autocolobot look, terrain: the stock grass is a neon green. Less saturation, a warmer hue, and broad
@@ -1041,7 +1063,7 @@ void main()
         vec3 c = mix(vec3(l), color.rgb, 0.64f) * vec3(1.10f, 0.97f, 0.76f);
         color.rgb = mix(color.rgb, c, k) * (1.0f + 0.11f * n);
     }
-    else if (uni_Look.x > 0.5f && uni_Look.y > 2.5f && uni_Look.y < 3.5f)
+    else if (LOOKX > 0.5f && LOOKY > 2.5f && LOOKY < 3.5f)
     {
         // Autocolobot look, water: the stock surface is a flat green sheet. A blue-teal body, moving ripples,
         // the sky reflected at grazing angles (Fresnel), sun glints; more opaque, so the ground under it recedes.
@@ -1059,7 +1081,7 @@ void main()
         color.rgb = mix(body, sky, clamp(fres * 0.75f, 0.0f, 1.0f)) + vec3(1.0f, 0.95f, 0.85f) * glint * 0.9f;
         color.a = clamp(color.a + 0.18f + 0.45f * fres, 0.0f, 1.0f);
     }
-    if (uni_Look.x > 0.5f && uni_Look.y > 0.5f && uni_Look.y < 3.5f && uni_FogEnabled)
+    if (LOOKX > 0.5f && LOOKY > 0.5f && LOOKY < 3.5f && uni_FogEnabled)
     {
         // Autocolobot look: aerial perspective. Distant ground, water and objects drift towards the horizon's
         // light, so the valley has depth (the stock fog only starts near the far plane).
@@ -1090,12 +1112,12 @@ void main()
         float interpolate = (data.Distance - uni_FogRange.x) / (uni_FogRange.y - uni_FogRange.x);
 
         // Look 2: the far fog is the sky's horizon colour (fs_post_sky.glsl), so the land's end melts into it
-        vec4 fogColor = (uni_Look.x > 1.5f && uni_Look.y > 0.5f && uni_Look.y < 3.5f && uni_LookLvl.x < 0.5f) ? vec4(uni_LookArena.x > 0.5f ? uni_LookArenaHor.rgb : vec3(0.78f, 0.80f, 0.90f), uni_FogColor.a) : uni_FogColor;
+        vec4 fogColor = (LOOKX > 1.5f && LOOKY > 0.5f && LOOKY < 3.5f && uni_LookLvl.x < 0.5f) ? vec4(uni_LookArena.x > 0.5f ? uni_LookArenaHor.rgb : vec3(0.78f, 0.80f, 0.90f), uni_FogColor.a) : uni_FogColor;
         color = mix(color, fogColor, clamp(interpolate, 0.0f, 1.0f));
     }
 
 #if LOOK_MAX >= 2
-    if (uni_Look.x > 1.5f && kind == 5)
+    if (LOOKX > 1.5f && kind == 5)
     {
         // Look 2, an explosion's blast (CParticle::AcDrawBlast; w = its progress): a white-hot flash with rays for
         // the first instants, then a shock ring racing outwards. Added to the scene.
@@ -1120,7 +1142,7 @@ void main()
         if (uni_LookDepthP.x > 0.0f) c *= clamp((LSceneZ() - data.Distance) * mix(0.25f, 1.2f, lying), 0.0f, 1.0f);
         color = vec4(min(c, vec3(LOOK_WHITE)), 1.0f);
     }
-    if (uni_Look.x > 1.5f && kind == 6)
+    if (LOOKX > 1.5f && kind == 6)
     {
         // Look 3, a blast's sprites (CParticle::AcDrawSmoke; all in one draw call, so what each one is rides on its
         // vertices: TexCoord1.x = its life 0..1, y = a seed 0..63 (its fraction = how thick) + 64 x the sort:
@@ -1171,7 +1193,7 @@ void main()
             color = vec4(c * a, a);
         }
     }
-    if (uni_Look.x > 1.5f && kind == 8)
+    if (LOOKX > 1.5f && kind == 8)
     {
         // Look 3, a piece thrown out of a blast (CParticle::AcDrawDebris): charred metal lit by the sun and the sky,
         // glowing while it is hot (TexCoord1.x = heat 1..0, y = its shade)
@@ -1183,7 +1205,7 @@ void main()
         c += vec3(1.0f, 0.36f, 0.07f) * heat * heat * (LOOK_WHITE > 1.5f ? 3.0f : 1.0f);
         color = vec4(min(c, vec3(LOOK_WHITE)), 1.0f);
     }
-    if (uni_Look.x > 1.5f && kind == 7)
+    if (LOOKX > 1.5f && kind == 7)
     {
         // Look 2, readability (2026-12-21): marks in a team's colour (the colour rides on the normal)
         vec3 team = normal;
@@ -1237,7 +1259,7 @@ void main()
             color = vec4(min(c, vec3(LOOK_WHITE)), 1.0f);
         }
     }
-    if (uni_Look.x > 1.5f && kind == 4 && uni_LookDepthP.x > 0.0f)
+    if (LOOKX > 1.5f && kind == 4 && uni_LookDepthP.x > 0.0f)
     {
         // Look 2, effects: fade where the sprite meets the ground or a unit (no hard line where it cuts in)
         float soft = clamp((LSceneZ() - data.Distance) * 0.30f, 0.0f, 1.0f);

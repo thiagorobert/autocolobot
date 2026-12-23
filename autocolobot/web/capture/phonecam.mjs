@@ -262,6 +262,8 @@ try {
     // (round 7) a slowed page thread is the game's own work, not the picture's: the resolution is not what goes
     const scaleLow = await ev('acweb.scale');
     check('ladder: and the resolution stays (the page, not the picture, is slow)', scaleLow >= scale0, { from: scale0, to: scaleLow, steps: JSON.parse(await ev('JSON.stringify(acweb.autoQuality.slice(-4))')) });
+    // (the readings the ladder judged by: [page-s, ms per frame, ms of it inside the page, frames, rung, the longest frame])
+    console.log('phonecam: ladder readings while slowed: ' + await ev('JSON.stringify((acweb.ladderReadings || []).slice(-26))'));
     await layout('ladder-down', { want: ['bar', 'stats'] });
     let up = low;
     const tEnd2 = Date.now() + 90000;

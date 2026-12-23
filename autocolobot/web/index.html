@@ -1685,6 +1685,11 @@
           watchFrameTime();
           if (acweb.ladderSettle) acweb.ladderSettle(2);
         } else if (statsOn) startMeter();
+        // (?bench=1 with scene=<level>: the benchmark on the first level loaded, see runBench)
+        if (params.has('bench') && acweb.levelLoads === 1) {
+          if (Module._acweb_setting) for (const k of ['msaa', 'shadows', 'shadowres', 'particles']) if (!pin[k]) Module.ccall('acweb_setting', null, ['string', 'number'], [k, cur[k]]);
+          runBench();
+        }
         return;
       }
       const t0 = performance.now();
@@ -1936,8 +1941,15 @@
       return mode === 'play' && typeof Module !== 'undefined' && !!Module._acweb_ui_at && !!Module._acweb_ui_at(0.5, 0.5);
     };
     let covered = false;
+    // acweb.ladderReadings: the last two minutes of readings as the ladder got them ([page-s, ms per frame, ms of it
+    // inside the page, frames, rung, the longest frame's ms]), for reports and tests
+    acweb.ladderReadings = [];
     function reading(r, test) {
       test = !!test;
+      if (!test) {
+        acweb.ladderReadings.push([Math.round(r.now / 100) / 10, Math.round(r.ms * 10) / 10, r.cpu === undefined ? null : Math.round(r.cpu * 10) / 10, r.frames, acweb.rung, Math.round(r.worst)]);
+        if (acweb.ladderReadings.length > 120) acweb.ladderReadings.shift();
+      }
       if (!test && mode === 'play') {
         if (!Module._acweb_playing || !Module._acweb_playing()) { slow = 0; fast = 0; settle = Math.max(settle, 1); return; }
         if (r.worst > 250 && r.worst > 0.4 * r.ms * r.frames) return;
@@ -2069,9 +2081,43 @@
   // refresh rate does not cap (on a Pixel 8a every row at 0.56 megapixels read 59.5 fps). The table stays over the
   // picture (select and copy it, or read acweb.bench); the duel then plays on at the start rung.
   acweb.benchState = params.has('bench') ? 'waiting' : 'off';
+  // The WebGL calls of a frame, counted and timed (benchprof=1; perf, 2026-12-23): every function of the context is
+  // wrapped while it is on. A phone's browser checks and forwards each call to another process, so their number is
+  // a cost of its own, apart from the pixels. summary: per frame, the draw calls, all calls, the ms inside them, the
+  // twelve most frequent and the twelve slowest by name [calls, ms], and the engine's counters (acweb_perf, ms).
+  function glProfile(on) {
+    const gl = Module.ctx;
+    if (!gl) return;
+    const proto = Object.getPrototypeOf(gl);
+    if (!on) { for (const k of glProfile.names || []) delete gl[k]; glProfile.names = null; return; }
+    const p = glProfile.cur = { frames: 0, by: {}, eng: null };
+    glProfile.names = [];
+    for (const k of Object.getOwnPropertyNames(proto)) {
+      let f = null;
+      try { f = proto[k]; } catch (e) { continue; }
+      if (typeof f !== 'function' || k === 'constructor') continue;
+      glProfile.names.push(k);
+      gl[k] = function () {
+        const c = glProfile.cur, t0 = performance.now(), r = f.apply(gl, arguments), b = c.by[k] || (c.by[k] = [0, 0]);
+        b[0]++; b[1] += performance.now() - t0;
+        return r;
+      };
+    }
+  }
+  glProfile.summary = function (p) {
+    const n = Math.max(p.frames, 1), r3 = function (v) { return Math.round(v * 1000) / 1000; };
+    let calls = 0, ms = 0, draws = 0;
+    const all = Object.keys(p.by).map(function (k) { calls += p.by[k][0]; ms += p.by[k][1]; if (/^draw(Arrays|Elements|Range)/.test(k)) draws += p.by[k][0]; return [k, r3(p.by[k][0] / n), r3(p.by[k][1] / n)]; });
+    const ENG = ['events', 'update', 'updEngine', 'updParticles', 'updGame', 'updCBot', 'render', 'rParticles', 'rParticlesUI', 'rWater', 'rTerrain', 'rObjects', 'rInterface', 'rShadowMap', 'swap', 'all'];
+    const eng = {};
+    if (p.eng) p.eng.forEach(function (v, j) { eng[ENG[j] || j] = r3(v / n / 1000); });
+    return { frames: p.frames, draws: draws / n, calls: calls / n, ms: r3(ms / n),
+             most: all.slice().sort(function (a, b) { return b[1] - a[1]; }).slice(0, 12), slowest: all.slice().sort(function (a, b) { return b[2] - a[2]; }).slice(0, 12), eng: eng };
+  };
   function runBench() {
     if (!params.has('bench') || !Module._acweb_freeze_at) return;
-    const at = num('benchat', duel ? 100.5 : 214, 0, 3000), own = acweb.speed || 2, benchMs = num('benchms', 1500, 500, 20000);   // (the battle: the fight at the vent)
+    const playBench = mode === 'play';
+    const at = num('benchat', playBench ? 4 : duel ? 100.5 : 214, 0, 3000), own = acweb.speed || 2, benchMs = num('benchms', 1500, 500, 20000);   // (the battle: the fight at the vent)
     const top = Object.assign({}, RUNGS[0]);
     const cases = RUNGS.map(function (r, i) { return ['rung ' + i, r]; });
     if (!low) {
@@ -2090,7 +2136,15 @@
       part('  no fill in the shade', { fill: 0 }); part('  tile snow', { snow: 0 }); part('  soft rock edge', { rockedge: 0 }); part('  no grass fade', { grassfade: 0 });
       part('  mesh normals', { nmap: 0 }); part('  tile grass edge', { grassmap: 0 }); part('  shore foam as before', { shore: 0 }); part('  no contact shadows', { contact: 0 }); part('  no blast smoke', { fxsmoke: 0 });
       // (the Volcano Arena's parts, round 5)
-      if (!duel) { part('  arena: r4 fit instead', { arena: 0 }); part('  arena: no fissure glow', { lava: 0 }); part('  arena: no plume / embers', { vent: 0 }); part('  arena: the duel\'s sky', { volsky: 0 }); }
+      if (!duel && !playBench) { part('  arena: r4 fit instead', { arena: 0 }); part('  arena: no fissure glow', { lava: 0 }); part('  arena: no plume / embers', { vent: 0 }); part('  arena: the duel\'s sky', { volsky: 0 }); }
+      // (perf, 2026-12-23) the frame's parts left out one at a time (the engine's look knob "skip", a measuring aid:
+      // the picture is wrong by design), from the base row and from everything off
+      {
+        const off = { msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 };
+        const SKIP = [['background', 1], ['terrain', 2], ['objects', 4], ['water', 8], ['particles', 16], ['interface', 32], ['planets/clouds/fg', 64], ['shadow pass', 128], ['world', 256], ['all but terrain', 1 + 4 + 8 + 16 + 32 + 64 + 128]];
+        for (const sk of SKIP) cases.push(['  skip ' + sk[0], Object.assign({}, b, { lk: { skip: sk[1] } })]);
+        for (const sk of SKIP) cases.push(['  off, skip ' + sk[0], Object.assign({}, b, off, { lk: { skip: sk[1] } })]);
+      }
       one('  all off', { msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 100%', { scale: 1, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 50%', { scale: 0.5, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
@@ -2101,28 +2155,38 @@
     // benchrep=<n>: the list n times over, one after the other (a phone's readings drift with its heat and its
     // governor: only rows measured in turns compare)
     { const once = cases.slice(), rep = Math.round(num('benchrep', 1, 1, 10)); for (let r = 1; r < rep; r++) for (const c of once) cases.push(c); }
-    const rows = [], start = Object.assign({}, cur);
+    const rows = [], start = Object.assign({}, cur), benchProf = params.get('benchprof') === '1';
     // a case's look knobs (lk) hold for that case only
     const knobs = {};
-    for (const c of cases) for (const k in (c[1].lk || {})) knobs[k] = lkNum(k, 1);
+    for (const c of cases) for (const k in (c[1].lk || {})) knobs[k] = lkNum(k, k === 'skip' ? 0 : 1);
     const setKnobs = function (lk) {
       for (const k in knobs) Module.ccall('acweb_look', null, ['string', 'number'], [k, lk && lk[k] !== undefined ? lk[k] : knobs[k]]);
     };
     acweb.bench = { at: at, renderer: acweb.renderer, dpr: window.devicePixelRatio || 1, preset: acweb.preset, rows: rows, done: false };
     const show = function (head) {
-      statsEl.textContent = head + '\n' + 'case                   size       fps    ms   med   p95  engine  draw\n' + rows.map(function (r) {
+      statsEl.textContent = head + '\n' + 'case                   size       fps    ms   med   p95  engine  draw' + (benchProf ? ' draws    gl' : '') + '\n' + rows.map(function (r) {
         return (r.name + '                      ').slice(0, 22) + ' ' + (r.size + '          ').slice(0, 10) + ' ' + ('      ' + r.fps.toFixed(r.fps < 1000 ? 1 : 0)).slice(-5) + ' '
           + ('     ' + r.ms.toFixed(1)).slice(-5) + ' ' + ('     ' + r.med.toFixed(1)).slice(-5) + ' ' + ('     ' + r.p95.toFixed(0)).slice(-5) + ' ' + ('     ' + r.cpu.toFixed(1)).slice(-6)
-          + ' ' + ('     ' + (r.draw == null ? '-' : r.draw.toFixed(1))).slice(-5);
+          + ' ' + ('     ' + (r.draw == null ? '-' : r.draw.toFixed(1))).slice(-5)
+          + (r.prof ? ' ' + ('     ' + r.prof.draws.toFixed(0)).slice(-5) + ' ' + ('     ' + r.prof.calls.toFixed(0)).slice(-5) : '');
       }).join('\n');
     };
     acweb.benchState = 'seeking';
-    document.getElementById('stage').classList.add('benchseek');
-    applySettings(Object.assign({}, RUNGS[RUNGS.length - 1], { scale: 0.25 }), true);   // get there fast, on any machine
-    if (Module._acweb_speed) Module._acweb_speed(8);
-    Module._acweb_freeze_at(at);
+    if (!playBench) {
+      document.getElementById('stage').classList.add('benchseek');
+      applySettings(Object.assign({}, RUNGS[RUNGS.length - 1], { scale: 0.25 }), true);   // get there fast, on any machine
+      if (Module._acweb_speed) Module._acweb_speed(8);
+      Module._acweb_freeze_at(at);
+    }
+    // The game (2026-12-23): the level given with scene=<level> is played as it is to benchat game-s (default 4) and
+    // measured there, running (its own simulation, programs and interface are part of a frame's cost; benchfreeze=1
+    // freezes it as the duel's is). benchprof=1 adds, per row, a second with every WebGL call counted and timed and
+    // the engine's own counters read (row.prof; the table's last columns: draw calls and WebGL calls per frame).
     const seek = setInterval(function () {
-      if (acweb.frozenAt == null && !acweb.result) {
+      if (playBench) {
+        if (!Module._acweb_playing || !Module._acweb_playing() || Module._acweb_gametime() < at) { statsEl.textContent = 'Benchmark: waiting for game second ' + at.toFixed(0) + ' of the level'; return; }
+        if (params.get('benchfreeze') === '1') { Module._acweb_freeze(1); acweb.frozenAt = Module._acweb_gametime(); }
+      } else if (acweb.frozenAt == null && !acweb.result) {
         statsEl.textContent = 'Benchmark: fast-forwarding the game to its first firefight\n(game second ' + Module._acweb_gametime().toFixed(0) + ' of ' + at.toFixed(0)
           + '; the picture is hidden meanwhile).\nThen it times each quality setting: about 2 minutes.';
         return;
@@ -2133,7 +2197,7 @@
       // one view for every row: a fixed camera on the fight (the director's camera glides on while the game is
       // frozen, and showed grass and river for the first rows): behind and above the bot on land nearest the hottest
       // fight, looking across it at the fight (ground, units, shots and water in one picture)
-      if (Module._acweb_fights && Module._acweb_units && Module._acweb_camera && Module._acweb_ground && params.get('benchcam') !== '0') {
+      if (!playBench && Module._acweb_fights && Module._acweb_units && Module._acweb_camera && Module._acweb_ground && params.get('benchcam') !== '0') {
         try {
           Module._acweb_fights(0, 0, 0);
           Module._acweb_units();
@@ -2194,6 +2258,24 @@
           meter.sync = false;
           row.draw = meter.syncN ? meter.syncMs / meter.syncN : null;
           delete row.skipped;
+          if (benchProf) { phase = 3; t0 = now; glProfile(true); return; }
+          rows.push(row);
+          show('benchmark: ' + (k + 1) + ' of ' + cases.length + ' ...');
+          next();
+          return;
+        }
+        if (phase === 3) {
+          const p = glProfile.cur;
+          if (now - t0 < 150) { p.frames = 0; p.by = {}; p.eng = null; return; }   // (the frames queued before the switch)
+          p.frames++;
+          if (Module._acweb_perf) {
+            const e = Module.ccall('acweb_perf', 'string', [], []).split(',').map(Number);
+            if (!p.eng) p.eng = e.map(function () { return 0; });
+            for (let j = 0; j < e.length; j++) p.eng[j] += e[j];
+          }
+          if (p.frames < 30 && now - t0 < 4000) return;
+          glProfile(false);
+          row.prof = glProfile.summary(p);
           rows.push(row);
           show('benchmark: ' + (k + 1) + ' of ' + cases.length + ' ...');
           next();

@@ -378,6 +378,51 @@ private:
     //! The world matrix / the texture mix of stage 0 as last set are not in the program's uniforms yet
     bool m_acWorldDirty = false, m_acMixDirty = false;
 
+    //! Autocolobot perf (2026-12-23): the normal program's variants. One program with the look's level and the kind
+    //! of surface as uniforms cost a phone's GPU (Mali-G610) for the branches it did not take, so the program is
+    //! compiled once per (level, kind) in use, with both as constants (fs_normal.glsl LOOK_LEVEL / LOOK_KIND). The
+    //! normal program's uniforms are kept here by name, in slots (for mode 0, m_uniforms[0] and m_lookUniforms hold
+    //! slot numbers, not locations), and a variant is brought up to date before a draw (AcVariantSync): what
+    //! changed since it was last used is sent to it. Look knob "variants" 0 = one program, level and kind read
+    //! from uni_Look as before.
+    struct AcSlot
+    {
+        std::string name;
+        unsigned char tag = 0;      // 0 = never set; 1 = int, 2 = float, 3 = vec2, 4 = vec4, 5 = mat4, 7 = two mat4
+        unsigned int version = 0;   // counts the changes of value
+        GLint i = 0;
+        GLfloat f[32] = {};
+    };
+    struct AcVariant
+    {
+        GLuint program = 0;
+        GLuint shaders[2] = { 0, 0 };
+        int level = 0, kind = 0;
+        bool linked = false;                // its link status was read and its uniforms looked up
+        std::vector<GLint> loc;             // slot -> location in this program (-1 = not in it)
+        std::vector<unsigned int> applied;  // slot -> the version this program has
+        unsigned long long epoch = 0;       // m_acSlotEpoch when it was last brought up to date
+    };
+    std::vector<AcSlot> m_acSlots;
+    std::map<std::string, int> m_acSlotIds;
+    std::map<int, std::unique_ptr<AcVariant>> m_acVariants;     // by level * 16 + kind
+    AcVariant* m_acVariant = nullptr;                           // the one in use for normal rendering
+    unsigned long long m_acSlotEpoch = 1;
+    int m_acLookSlot = -1;                                      // "uni_Look"
+    int m_acShaderMax = 2;
+    bool m_acVariantsOn = true;
+    std::string m_acDefines;                                    // the defines every variant gets
+    std::string m_acNormalSource[2];                            // vs_normal.glsl, fs_normal.glsl
+    int AcSlotId(const char* name);
+    bool AcSlotSet(int slot, unsigned char tag, const void* data, unsigned int bytes);
+    void AcVariantKey(int& level, int& kind) const;
+    AcVariant* AcVariantStart(int level, int kind);
+    bool AcVariantFinish(AcVariant& v);
+    AcVariant* AcVariantGet(int level, int kind);
+    void AcVariantWarm(int level);
+    void AcVariantSync();
+    void AcUseNormal();
+
     //! Current mode
     unsigned int m_mode = 0;
     //! Uniform locations for all modes

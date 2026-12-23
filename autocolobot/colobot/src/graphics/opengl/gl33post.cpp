@@ -168,7 +168,7 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
         }
         else
             GetLogger()->Error("Post-processing: off (shaders failed); the scene is copied to the screen as before\n");
-        if (m_mode == 0) glUseProgram(m_normalProgram);
+        if (m_mode == 0) AcUseNormal();
         else if (m_mode == 1) glUseProgram(m_interfaceProgram);
         else glUseProgram(m_shadowProgram);
     }
@@ -263,7 +263,7 @@ bool CGL33Device::PostProcess(CFramebuffer* source, const PostParams& params)
     }
     glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(vao);
-    if (m_mode == 0) glUseProgram(m_normalProgram);
+    if (m_mode == 0) AcUseNormal();
     else if (m_mode == 1) glUseProgram(m_interfaceProgram);
     else glUseProgram(m_shadowProgram);
     if (depthTest) glEnable(GL_DEPTH_TEST);
@@ -315,7 +315,7 @@ bool CGL33Device::LookSky(const LookSkyParams& params)
     if (uMode >= 0) glUniform4f(uMode, params.plain ? 1.0f : 0.0f, params.horizon[0], params.horizon[1], params.horizon[2]);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(vao);
-    if (m_mode == 0) glUseProgram(m_normalProgram);
+    if (m_mode == 0) AcUseNormal();
     else if (m_mode == 1) glUseProgram(m_interfaceProgram);
     else glUseProgram(m_shadowProgram);
     if (depthTest) glEnable(GL_DEPTH_TEST);
@@ -372,8 +372,7 @@ bool CGL33Device::LookNoise()
             if (blend) glEnable(GL_BLEND);
             if (cull) glEnable(GL_CULL_FACE);
             glDepthMask(m_acDepthMask ? GL_TRUE : GL_FALSE);
-            glUseProgram(m_normalProgram);
-            glUniform1i(glGetUniformLocation(m_normalProgram, "uni_LookNoise"), 4);
+            { const GLint unit = 4; AcSlotSet(AcSlotId("uni_LookNoise"), 1, &unit, sizeof(unit)); }
             ok = true;
             GetLogger()->Info("Look: the ground's noise as a texture (%d x %d)\n", SIZE, SIZE);
         }
@@ -385,7 +384,7 @@ bool CGL33Device::LookNoise()
         glDeleteProgram(program);
         glActiveTexture(GL_TEXTURE0);
     }
-    if (m_mode == 0) glUseProgram(m_normalProgram);
+    if (m_mode == 0) AcUseNormal();
     else if (m_mode == 1) glUseProgram(m_interfaceProgram);
     else glUseProgram(m_shadowProgram);
     return ok;
@@ -426,10 +425,7 @@ bool CGL33Device::LookGroundMap(const float* rgba, int size)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, lod);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glActiveTexture(GL_TEXTURE0);
-    glUseProgram(m_normalProgram);
-    glUniform1i(glGetUniformLocation(m_normalProgram, "uni_LookMap"), 5);
-    if (m_mode == 1) glUseProgram(m_interfaceProgram);
-    else if (m_mode == 2) glUseProgram(m_shadowProgram);
+    { const GLint unit = 5; AcSlotSet(AcSlotId("uni_LookMap"), 1, &unit, sizeof(unit)); }
     GetLogger()->Info("Look: the ground's map as a texture (%d x %d)\n", size, size);
     return true;
 }
@@ -455,13 +451,12 @@ bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& para
             p.upScene = glGetUniformLocation(p.upProgram, "uni_Scene");
             p.upDepth = glGetUniformLocation(p.upProgram, "uni_Depth");
             p.upParams = glGetUniformLocation(p.upProgram, "uni_Params");
-            glUseProgram(m_normalProgram);
-            glUniform1i(glGetUniformLocation(m_normalProgram, "uni_LookDepth"), 3);
+            { const GLint unit = 3; AcSlotSet(AcSlotId("uni_LookDepth"), 1, &unit, sizeof(unit)); }
             GetLogger()->Info("Depth pass: on (ambient occlusion, soft particles, water thickness)\n");
         }
         else
             GetLogger()->Error("Depth pass: off (shaders failed)\n");
-        if (m_mode == 0) glUseProgram(m_normalProgram);
+        if (m_mode == 0) AcUseNormal();
         else if (m_mode == 1) glUseProgram(m_interfaceProgram);
         else glUseProgram(m_shadowProgram);
     }
@@ -547,7 +542,7 @@ bool CGL33Device::LookDepthPass(CFramebuffer* scene, const LookDepthParams& para
         if (cull) glEnable(GL_CULL_FACE);
         glDepthMask(m_acDepthMask ? GL_TRUE : GL_FALSE);
         glBindVertexArray(vao);
-        if (m_mode == 0) glUseProgram(m_normalProgram);
+        if (m_mode == 0) AcUseNormal();
         else if (m_mode == 1) glUseProgram(m_interfaceProgram);
         else glUseProgram(m_shadowProgram);
         for (int i = 0; i < 2 && i < static_cast<int>(m_currentTextures.size()); i++)
