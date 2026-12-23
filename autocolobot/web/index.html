@@ -551,6 +551,20 @@
         const covered = !!Module._acweb_ui_at((k.left + k.width / 2 - c.left) / c.width, (k.top + k.height / 2 - c.top) / c.height);
         if (covered && !pad.classList.contains('covered')) release();
         pad.classList.toggle('covered', covered);
+        // the keys stand clear of a panel of the game above its bar (a code battle's start button sits over the
+        // map, under the keys' lower row): raised by rows of 46 px until nothing of the engine's is under that row
+        if (!covered) {
+          const keys = document.getElementById('padKeys'), q = keys.getBoundingClientRect(), was = parseFloat(keys.style.bottom) || 0;
+          let lift = 0;
+          if (q.width > 0) {
+            for (; lift <= 138; lift += 46) {
+              const y = (q.bottom + was - lift - 20 - c.top) / c.height;
+              if (!Module._acweb_ui_at((q.left + 26 - c.left) / c.width, y) && !Module._acweb_ui_at((q.right - 26 - c.left) / c.width, y)) break;
+            }
+            if (lift > 138) lift = 0;
+            if (lift !== was) keys.style.bottom = lift + 'px';
+          }
+        }
       }
       if (!on && !pad.classList.contains('hidden')) release();
       pad.classList.toggle('hidden', !on);
