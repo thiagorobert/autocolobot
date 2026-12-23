@@ -5165,6 +5165,74 @@ bool CRobotMain::IOIsBusy()
     return false;
 }
 
+// Autocolobot (2026-12-23): the world as a save holds it, for checking that a loaded save is the world that was saved.
+// One line per object: id, type, position (m), heading, scale, shield, energy, lock, programs (count, names, the one
+// that runs and where it stands), what it carries, its battery and its carrier; and a checksum (FNV-1a) of the lines.
+// COLOBOT_SLTRACE=1 (the page's sltrace=1) logs it when a save has been written and when one has been read
+// ("ACSL write|read objects= sum="; the web build also keeps them in Module.acwebSl); acweb_world() gives it at any
+// time. Reads only.
+static std::string AcWorldLines(unsigned int& sum, int& count)
+{
+    std::string out;
+    sum = 2166136261u;
+    count = 0;
+    CObjectManager* objMan = CObjectManager::GetInstancePointer();
+    if (objMan == nullptr) return out;
+    for (CObject* obj : objMan->GetAllObjects())
+    {
+        if (obj->GetType() == OBJECT_TOTO) continue;
+        if (obj->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(obj)->IsDying()) continue;
+        Math::Vector p = obj->GetPosition();
+        std::string line = StrUtils::Format("id=%d type=%d pos=%.2f;%.2f;%.2f dir=%.1f zoom=%.2f", obj->GetID(),
+            static_cast<int>(obj->GetType()), p.x / g_unit, p.y / g_unit, p.z / g_unit,
+            obj->GetRotationY() * Math::RAD_TO_DEG, obj->GetScaleY());
+        if (obj->Implements(ObjectInterfaceType::Shielded))
+            line += StrUtils::Format(" shield=%.3f", dynamic_cast<CShieldedObject*>(obj)->GetShield());
+        if (obj->Implements(ObjectInterfaceType::PowerContainer))
+            line += StrUtils::Format(" energy=%.3f", dynamic_cast<CPowerContainerObject*>(obj)->GetEnergyLevel());
+        line += StrUtils::Format(" lock=%d", obj->GetLock() ? 1 : 0);
+        if (obj->Implements(ObjectInterfaceType::ProgramStorage))
+        {
+            CProgramStorageObject* storage = dynamic_cast<CProgramStorageObject*>(obj);
+            line += StrUtils::Format(" progs=%d", storage->GetProgramCount());
+            for (auto& prog : storage->GetPrograms())
+                line += " [" + prog->filename + StrUtils::Format(":%d]", prog->script->GetCompile() ? 1 : 0);
+            if (obj->Implements(ObjectInterfaceType::Programmable))
+            {
+                Program* cur = dynamic_cast<CProgrammableObject*>(obj)->GetCurrentProgram();
+                int c1 = 0, c2 = 0;
+                if (cur != nullptr) cur->script->GetCursor(c1, c2);
+                line += StrUtils::Format(" run=%d at=%d-%d", storage->GetProgramIndex(cur), c1, c2);
+            }
+        }
+        if (obj->Implements(ObjectInterfaceType::Carrier) && dynamic_cast<CCarrierObject*>(obj)->GetCargo() != nullptr)
+            line += StrUtils::Format(" cargo=%d", dynamic_cast<CCarrierObject*>(obj)->GetCargo()->GetID());
+        if (obj->Implements(ObjectInterfaceType::Powered) && dynamic_cast<CPoweredObject*>(obj)->GetPower() != nullptr)
+            line += StrUtils::Format(" power=%d", dynamic_cast<CPoweredObject*>(obj)->GetPower()->GetID());
+        if (obj->Implements(ObjectInterfaceType::Transportable) && dynamic_cast<CTransportableObject*>(obj)->GetTransporter() != nullptr)
+            line += StrUtils::Format(" in=%d", dynamic_cast<CTransportableObject*>(obj)->GetTransporter()->GetID());
+        line += "\n";
+        for (unsigned char c : line) { sum ^= c; sum *= 16777619u; }
+        out += line;
+        count++;
+    }
+    return out;
+}
+
+static void AcSaveLoadTrace(const char* what)
+{
+    static const bool on = getenv("COLOBOT_SLTRACE") != nullptr && std::string(getenv("COLOBOT_SLTRACE")) == "1";
+    if (!on) return;
+    unsigned int sum = 0;
+    int count = 0;
+    std::string lines = AcWorldLines(sum, count);
+    GetLogger()->Info("ACSL %s objects=%d sum=%08x\n", what, count, sum);
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ (Module['acwebSl'] = Module['acwebSl'] || []).push({ what: UTF8ToString($0), objects: $1, sum: $2 >>> 0, lines: UTF8ToString($3) }); },
+           what, count, sum, lines.c_str());
+#endif
+}
+
 //! Writes an object into the backup file
 void CRobotMain::IOWriteObject(CLevelParserLine* line, CObject* obj, const std::string& programDir, int objRank)
 {
@@ -5345,6 +5413,7 @@ bool CRobotMain::IOWriteScene(std::string filename, std::string filecbot, std::s
     }
     CBot::CBotClass::SaveStaticState(file);
     CBot::fClose(file);
+    AcSaveLoadTrace("write");
 
     if (!emergencySave)
     {
@@ -5505,6 +5574,7 @@ CObject* CRobotMain::IOReadScene(std::string filename, std::string filecbot)
     FILE* file = CBot::fOpen((CResourceManager::GetSaveLocation() + "/" + filecbot).c_str(), "rb");
     if (file != nullptr)
     {
+        bool stacksRead = true;
         long version;
         CBot::fRead(&version, sizeof(long), 1, file);  // version of COLOBOT
         if (version == 1)
@@ -5519,15 +5589,23 @@ CObject* CRobotMain::IOReadScene(std::string filename, std::string filecbot)
                     if (IsObjectBeingTransported(obj)) continue;
                     if (obj->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(obj)->IsDying()) continue;
 
-                    if (!ReadFileStack(obj, file, objRank++)) break;
+                    if (!ReadFileStack(obj, file, objRank++))
+                    {
+                        // the file's position is unknown from here: the other stacks and the classes' static
+                        // variables are not read (the programs marked as running start from their first line)
+                        GetLogger()->Warn("Saved stacks: stopped at object %d, the rest is not restored\n", obj->GetID());
+                        stacksRead = false;
+                        break;
+                    }
                 }
             }
         }
-        CBot::CBotClass::RestoreStaticState(file);
+        if (stacksRead) CBot::CBotClass::RestoreStaticState(file);
         CBot::fClose(file);
     }
 
     m_ui->GetLoadingScreen()->SetProgress(1.0f, RT_LOADING_FINISHED);
+    AcSaveLoadTrace("read");
 
     return sel;
 }
@@ -7560,6 +7638,15 @@ EMSCRIPTEN_KEEPALIVE void acweb_objects()
     }
     out += "]";
     EM_ASM({ Module['acwebObjects'] = JSON.parse(UTF8ToString($0)); }, out.c_str());
+}
+// Sets Module.acwebWorld = {objects, sum, lines}: the world as a save holds it (AcWorldLines)
+EMSCRIPTEN_KEEPALIVE void acweb_world()
+{
+    unsigned int sum = 0;
+    int count = 0;
+    static std::string lines;
+    lines = AcWorldLines(sum, count);
+    EM_ASM({ Module['acwebWorld'] = ({ objects: $0, sum: $1 >>> 0, lines: UTF8ToString($2) }); }, count, sum, lines.c_str());
 }
 }
 #endif

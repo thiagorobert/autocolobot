@@ -22,6 +22,7 @@
 #include "CBot/CBot.h"
 
 #include "common/global.h"
+#include "common/logger.h"
 #include "common/profiler.h"
 
 #include "level/robotmain.h"
@@ -32,6 +33,7 @@
 #include "object/old_object.h"
 
 #include "object/interface/controllable_object.h"
+#include "object/interface/program_storage_object.h"
 #include "object/interface/task_executor_object.h"
 
 #include "object/motion/motion.h"
@@ -155,7 +157,14 @@ bool CProgrammableObjectImpl::ReadStack(FILE *file)
         {
             if (m_object->Implements(ObjectInterfaceType::ProgramStorage))
             {
-                assert(op < static_cast<int>(dynamic_cast<CProgramStorageObject*>(m_object)->GetProgramCount()));
+                // (a save written before the hatched insects kept their program's name says "program 1 runs" for an
+                // object without programs: the stacks from here on cannot be read, the load goes on without them)
+                int count = static_cast<int>(dynamic_cast<CProgramStorageObject*>(m_object)->GetProgramCount());
+                if (op >= count)
+                {
+                    GetLogger()->Error("Saved stack: program %d of an object with %d programs (object %d)\n", op, count, m_object->GetID());
+                    return false;
+                }
                 m_currentProgram = dynamic_cast<CProgramStorageObject*>(m_object)->GetProgram(op);
                 if ( !m_currentProgram->script->ReadStack(file) )  return false;
             }

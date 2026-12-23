@@ -22,8 +22,11 @@
 
 #include "common/make_unique.h"
 
+#include "common/resources/resourcemanager.h"
+
 #include "graphics/engine/pyro_manager.h"
 
+#include "level/parser/parser.h"
 #include "level/parser/parserline.h"
 #include "level/parser/parserparam.h"
 
@@ -194,7 +197,21 @@ bool CAutoEgg::EventProcess(const Event &event)
 
             CProgramStorageObject* programStorage = dynamic_cast<CProgramStorageObject*>(alien);
             Program* program = programStorage->AddProgram();
-            programStorage->ReadProgram(program, m_alienProgramName.c_str());
+            // The program is named as the level names it (autoString), and the hatched insect keeps that name, as an
+            // object made by produce() does: a save writes it (script1=) and a loaded insect has its program again.
+            // Without the name the save said "program 1 runs" for an insect it had written no program for, and
+            // loading it read a stack for a program that was not there (as Colobot's master does since).
+            // A save written before holds the resolved path ("ai/ant10.txt").
+            std::string name = m_alienProgramName;
+            std::string path = InjectLevelPathsForCurrentLevel(name, "ai");
+            if (!CResourceManager::Exists(path) && CResourceManager::Exists(name))
+            {
+                path = name;
+                if (name.compare(0, 3, "ai/") == 0) name = name.substr(3);
+            }
+            programStorage->ReadProgram(program, path.c_str());
+            program->readOnly = true;
+            program->filename = name;
             programmable->RunProgram(program);
         }
         Init();

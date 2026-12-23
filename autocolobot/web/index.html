@@ -40,6 +40,7 @@
                      in the status line and the result; the same seed replays the same duel on any machine);
                      battle: the same battle again (default: the engine draws one)
     dettrace=1       one ACDET line per simulation step in the console (COLOBOT_DETTRACE: the determinism check)
+    sltrace=1        the world's lines and checksum when a save is written and when one is read (COLOBOT_SLTRACE; Module.acwebSl)
     view=<m>         duel: how far the free / follow camera sees, metres (default 1300: the whole map from a corner;
                      600 on quality rungs 3-8 and without a GPU; the director's shots see 600)
     freecam=0        duel: no free / follow camera (web/accam.js; default: Tab, click a unit, gamepad, touch)
@@ -1535,6 +1536,7 @@
       // (the battle: only a seed the URL gives, ?seed=<n>: the same battle again; without it the engine draws one)
       if (acweb.seed) m.ENV.COLOBOT_SEED = String(acweb.seed);
       if (params.get('dettrace') === '1') m.ENV.COLOBOT_DETTRACE = '1';   // one ACDET line per simulation step in the log (README: COLOBOT_DETTRACE)
+      if (params.get('sltrace') === '1') m.ENV.COLOBOT_SLTRACE = '1';     // a save's world, written and read (capture/scenarios/sv.mjs)
       // The duel is watch-only: the engine drops keyboard, mouse, gamepad and touch events (accam.js flies the
       // camera through a render-only hook). ?input=1 lets them through, as before (debugging).
       if (duel && params.get('input') !== '1') m.ENV.COLOBOT_INPUT = '0';
