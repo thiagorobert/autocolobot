@@ -398,6 +398,15 @@ level, `ai/cb_*.txt`) and writes the page (mode duel) to `$BUILD_DIR/duel`. `DUE
 vs Hawk with pre-built bases) is the pack's game; `DUEL_VARIANTS` (`quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC stock-A1`; R = Rush, 12-22) are offered
 with `?variant=` (only their `data.sav` differs).
 
+- **The long map** (2026-12-23): `?map=long` plays the game asked for on the long map (`codebattle` level005: the
+  bases 170 m apart instead of 80, an open middle way, a ridge on each side, a valley behind each ridge; the north is
+  the south's mirror image), and the picker lists every game a second time as "Long map: ...". It is the variant
+  `long-<name>` (`DUEL_LONG_VARIANTS`, default: the long twin of every stock-map game; `""` = none). What the long
+  games share (the level's three files and the programs with the map's numbers, `codebattle/README.md` §4s) is one
+  file, `variants/long-base.json` (66 kB on the wire), fetched with the first long game; each game's own JSON is
+  its save (a variant file may name a `base`, which the page writes first). The pack itself is unchanged: the
+  default game and every stock-map game load the same bytes as before. Reference views:
+  `capture/shots-duel-long.json` (`capture.mjs --shots`).
 - **Seed:** `?seed=<n>` (`COLOBOT_SEED`); without it the page draws one and shows it. On the fixed step the same seed
   replays the same duel on any machine. Speed 2 by default (`?speed=`).
 - **Result:** from the referee's log lines (`CBTEAM`, `CBRESULT winner= reason=`): who won and how, "Watch another

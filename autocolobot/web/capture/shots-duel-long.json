@@ -1,0 +1,17 @@
+{
+ "about": "Reference views of the duel on the long map (long-quick-A1, seed 1001: the first flyers meet over the river at ~125-131 game-s; Blitz wins by ko-eco at 264): the whole map, a base, the middle way, the west valley, the east ridge's saddle, and the director's own view on the march and in the first fight.",
+ "seed": 1001,
+ "res": "1920x1080",
+ "query": "variant=long-quick-A1",
+ "fps": "60:100",
+ "shots": [
+  {"name": "01-map-overview", "t": 30, "cam": {"eye": [-170, 160, -250], "look": [0, 10, 0]}},
+  {"name": "02-map-top", "t": 30, "cam": {"eye": [0, 215, -3], "look": [0, 0, 0]}},
+  {"name": "03-base-blue", "t": 30, "cam": {"eye": [38, 26, -57], "look": [0, 11, -95]}},
+  {"name": "04-middle-way", "t": 60, "cam": {"eye": [4, 24, -72], "look": [0, 9, 20]}},
+  {"name": "05-west-valley", "t": 60, "cam": {"eye": [-100, 22, -128], "look": [-85, 9, 0]}},
+  {"name": "06-east-saddle", "t": 60, "cam": {"eye": [105, 26, 28], "look": [50, 12, 58]}},
+  {"name": "07-director-march", "t": 122, "cam": {"director": true}},
+  {"name": "08-director-fight", "t": 129.5, "cam": {"director": true}}
+ ]
+}

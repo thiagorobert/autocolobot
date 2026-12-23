@@ -10,6 +10,8 @@
   URL parameters (all optional):
     variant=<name>   battle variant (default: the pack's, v5-duo; the picker lists the others, whose files are
                      variants/<name>.<hash>.json, written over /save before start-up)
+    map=long         duel: the same game on the long map (the bases 170 m apart instead of 80, ridges and valleys
+                     between them; codebattle level005): the variant long-<name>. Default: the stock map
     autocam=0|1|volcano  aerial follow camera (battle; engine env COLOBOT_AUTOCAM); duel: its camera director
                      (COLOBOT_AUTOCAM=duel, level/duelcam.cpp), 0 = the referee script's camerafocus();
                      battle: autocam=duel tries the duel's director there (it stays on the queens at the vent: a try-out)
@@ -496,7 +498,7 @@
     mark('downloaded');
     progress.wasm = rawWasm; progress.data = Math.max(progress.data, rawData); updateBar();
     showLoading(auto ? 'Loading level…' : 'Starting…',
-                auto ? (duel ? '' : 'Volcano, ') + (VARIANT_LABELS[acweb.variant] || acweb.variant || '') : '', true);
+                auto ? (duel ? '' : 'Volcano, ') + (variantLabel(acweb.variant) || '') : '', true);
     requestAnimationFrame(function () { requestAnimationFrame(function () { mark('main'); Module.removeRunDependency('acweb-paint'); }); });
   }
   showLoading(mode === 'play' ? 'Loading Colobot…' : duel ? 'Loading the duel…' : 'Loading the battle…', 'Downloading…');
@@ -2362,19 +2364,24 @@
     'quick-WR': 'Skyrush (Blue) vs Rush (Red)',
     'stock-A1': 'Blitz vs Hawk, from scratch (longer)',
   };
+  // (duel) a long-map game (long-<name>, ?map=long) is labelled as its stock twin
+  function variantLabel(v) {
+    return VARIANT_LABELS[v] || (/^long-/.test(v || '') && VARIANT_LABELS[v.slice(5)] ? 'Long map: ' + VARIANT_LABELS[v.slice(5)] : v);
+  }
   (async function () {
-    const want = params.get('variant');
+    let want = params.get('variant');
     if (auto) {
       try {
         // {default, variants: [names], files: {name: url}}; without a manifest, variants/index.json.
         const index = BUILD.variants || await (await fetch('variants/index.json')).json();
         acweb.variant = index.default;
+        if (duel && params.get('map') === 'long' && !/^long-/.test(want || '')) want = 'long-' + (want || index.default);
         const names = [index.default].concat(index.variants.filter((v) => v !== index.default));
         const sel = document.getElementById('variant');
         for (const v of names) {
           const o = document.createElement('option');
           o.value = v;
-          o.textContent = VARIANT_LABELS[v] || v;
+          o.textContent = variantLabel(v);
           sel.appendChild(o);
         }
         document.getElementById('variantBox').classList.remove('hidden');
@@ -2382,12 +2389,19 @@
         sel.addEventListener('change', function () {
           const p = new URLSearchParams(location.search);
           if (sel.value === index.default) p.delete('variant'); else p.set('variant', sel.value);
+          p.delete('map');                         // a long-map game is named in full by its variant
           location.search = p.toString();
         });
         if (want && want !== index.default) {
           if (!index.variants.includes(want) || !/^[\w.-]+$/.test(want)) throw new Error('unknown variant "' + want + '" (have: ' + names.join(', ') + ')');
           const url = (index.files && index.files[want]) || ('variants/' + want + '.json');
-          variantFiles = (await (await fetch(url)).json()).files;
+          const vj = await (await fetch(url)).json();
+          variantFiles = vj.files;
+          if (vj.base && /^[\w.-]+$/.test(vj.base)) {
+            // what several variants share is one file, written first (the long map: its level and programs)
+            const burl = (index.files && index.files[vj.base]) || ('variants/' + vj.base + '.json');
+            variantFiles = Object.assign({}, (await (await fetch(burl)).json()).files, vj.files);
+          }
           acweb.variant = want;
         }
         sel.value = acweb.variant;

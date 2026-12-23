@@ -22,7 +22,10 @@ stock battle heightmap levels/battles/relief.png: 161 x 161 px, 5 CBOT m per px 
 rows from +y (north) down, height = (255 - mean(R,G,B)) / 4 (CTerrain::LoadRelief), bilinear.
 Units get the same y (the engine grounds them anyway). CBOT x,y = save x,z; save y = altitude.
 
-usage: make_saves.py [--relief <relief.png>] <out dir>
+--map long: the saves of the long map (level005, tools/make_longmap.py; saves/long-<start>-<sides>/data.sav): the same
+objects, each 45 m farther from the river (home y = +-85), at the long map's ground height, Mission rank=5.
+
+usage: make_saves.py [--map long] [--relief <relief.png>] <out dir>
 """
 import math
 import os
@@ -32,6 +35,16 @@ from PIL import Image
 
 RELIEF = '/workspace/autocolobot-runtime/install/share/games/colobot/levels/battles/relief.png'
 args = sys.argv[1:]
+MAP = 'stock'
+if args[:1] == ['--map']:
+    MAP = args[1]
+    args = args[2:]
+    assert MAP in ('stock', 'long'), MAP
+SHIFT, RANK, PREFIX = 0, 4, ''
+if MAP == 'long':
+    SHIFT, RANK, PREFIX = 45, 5, 'long-'
+    RELIEF = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'level', 'levels', 'battles', 'chapter001',
+                          'level005', 'relief.png')
 if args[:1] == ['--relief']:
     RELIEF = args[1]
     args = args[2:]
@@ -72,7 +85,7 @@ def team_objects(team, side, start, ids):
     out = []
 
     def obj(kind, x, y, extra='', a=ang, cmd='CreateObject'):
-        yy = s * y
+        yy = s * (y + SHIFT)
         out.append('%s type=%s id=%d pos=%s;%s;%s angle=0;%d;0 %s' % (
             cmd, kind, next(ids), fmt(x), fmt(terrain(x, yy)), fmt(yy), a, extra))
 
@@ -100,15 +113,15 @@ def make(start, sides):
     else:
         s1, s2 = sides[0], sides[1]
     lines = [
-        'Title text="Code battle %s %s team1 %s team2 %s"' % (start, sides, s1, s2),
+        'Title text="Code battle %s%s %s team1 %s team2 %s"' % (PREFIX, start, sides, s1, s2),
         'Version maj=0 min=1',
-        'Mission base="battles" chap=1 rank=4 gametime=0',
+        'Mission base="battles" chap=1 rank=%d gametime=0' % RANK,
         'Map zoom=2',
         'DoneResearch bits=0',
     ]
     lines += team_objects(1, s1, start, ids1)
     lines += team_objects(2, s2, start, ids2)
-    d = os.path.join(OUT, '%s-%s' % (start, sides))
+    d = os.path.join(OUT, '%s%s-%s' % (PREFIX, start, sides))
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, 'data.sav'), 'w') as f:
         f.write('\n'.join(lines) + '\n')
@@ -120,5 +133,5 @@ for start in ('stock', 'quick'):
                   'WA', 'AW', 'WB', 'BW', 'WC', 'CW', 'RW', 'WR'):
         print(make(start, sides))
 # sanity: ground heights used
-for x, y in ((0, -40), (0, 40), (0, -57.5), (0, 57.5), (-17, -55), (17, 52)):
+for x, y in ((0, -40 - SHIFT), (0, 40 + SHIFT), (0, -57.5 - SHIFT), (0, 57.5 + SHIFT), (-17, -55 - SHIFT), (17, 52 + SHIFT)):
     print('terrain(%s,%s) = %.2f' % (x, y, terrain(x, y)))

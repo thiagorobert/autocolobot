@@ -1019,6 +1019,113 @@ same game up to the ground fight at 218 s, where both first ground units now fal
 other games at seed 1001: quick-B1, CA, BC, RA, RC, BW unchanged; quick-BR `t=198.2` (was 199.2), quick-WA `t=195.2`
 (194.2), quick-WR `t=126.1` (125.1), stock-A1 Red (Hawk) by KO `t=515.6` (was Blue, 700.8).
 
+### 4s. The long map (12-23, brief-38): the bases 170 m apart, ridges and valleys between them
+
+A second level for the same battle, `level/levels/battles/chapter001/level005`, and its saves `saves/long-<start>-<sides>`
+(all 20 pairings, both starts). `tools/run_cb.sh`, `tools/duel_batch.py` and the duel page take a `long-...` variant like
+any other; the stock map's games are untouched (a stock variant installs byte for byte what it did: md5 of all 17
+installed files against the commit before; seed 1001 quick-A1 is still `winner=1 reason=ko t=384.6`).
+
+**The map** (`tools/make_longmap.py` writes relief, resource map and scene from formulas; no stock image is read; the
+stock battle planet's textures, sky and water, so the page's look applies as it is). 161 x 161 px at 5 m, water at 8 m.
+The north is the exact mirror image of the south (asserted when the file is written); east and west differ.
+- Homes at (0, +-85) (stock +-40): 170 m apart instead of 80. Every base object keeps its place relative to home
+  (`make_saves.py --map long`: +45 m from the river), so a unit's trip from its factory to the enemy's yard is ~200 m
+  instead of ~110: 45 s instead of 25 s for a wheeled shooter (4.4 m/s measured), and ~23 % of a cell instead of ~12 %.
+- Plateaus |x| <= 34, |y| 73..141, flat at 12 m with a 9-m bank all round, 2.7 m over the lowland; the power source
+  under |x| <= 30, |y| 75..135; Titanium under the Derrick at (0, +-102.5).
+- **The middle way** (|x| < ~35): open lowland and a shallow ford. Short, and in full view of the plateau's edge.
+- **Two ridges** beside it (x ~ -52 and +52, |y| 30..96, 15-17 m high): too steep to drive over, high enough to stop
+  a shot.
+- **The west valley** (x -70..-120) behind the west ridge: out of a base's west gate (|y| 104..138), down to its own
+  ford, up to the other base's west gate. About twice the middle way, out of sight of the middle way's guns.
+- **The east valley**, the same, and the east ridge has a saddle at |y| ~ 58 that a ground unit can cross: a way into
+  and out of the middle way half-way down.
+- Hills to 35-55 m around all of it. `--preview <png>` draws the map; `--plat <m>` tries another plateau height.
+
+**What the programs needed** (`install_cb.sh`, for a `long-*` variant only, in the installed copies only; `LONGFIX=0`
+= none, a control). The programs find nearly everything from their own start and the mirror across the river, so
+they carried over: in the first 60 games, with no change at all, every game ended with a result and 0 script errors.
+Rewritten, because a stock-map length is written into the program:
+1. Hawk's guard chooses its post by what it sees of the ground in front of the base; that ground was "0-16 m from the
+   map's axis" (the river). Without the change: `post=-17,85 clear=0/18` (the fallback, 12 m in front of the factory);
+   with it `clear=18/18` at the plateau's edge.
+2. "Enough cell to drive home": the guard's raid ends at 40 % instead of 30 %, the thief's heist at 40 % / 70 %
+   instead of 30 % / 60 % (90 m more to drive = ~10 %).
+3. The thief's way out of its own yard: 11 m in front of home (it was `0.72 x home.y`).
+4. The builders' thief alarm: an enemy builder within 55 m of home, as on the stock map (`EcoGuardR()` 25 -> 115:
+   the number is "the homes' distance less this").
+Each is a fixed line; `mapset` stops the install with the line's text if a program no longer has it. Why not knobs
+read at run time: a function call costs instructions, and the stock games would move.
+Not rewritten (tactics, not lengths): the guard's leash (70 m from its factory: here it ends 30 m short of the river),
+the flyers' and the units' thresholds.
+
+**Found on the way, on both maps, not changed:** `bzRecharge()` and `hkRecharge()` call the engine's `goto()` to the
+PowerStation, and `goto()` gives up when the station is across the river (trace: `task=goto ph=12` for ~0.6 s, then
+nothing). A ground unit that runs low on the enemy's side therefore stands there for good, still "live" above 10 %.
+In the page's default game (stock map, seed 1001) Blitz's last unit ends like that at 9 % on Hawk's plateau. A first
+version here made Blitz's unit turn home at 22 %: it only stopped firing two bursts sooner, so that was taken out.
+The fix is the unit's own driving (as the guard's `hkDrive` or the builders' `cb_drive.txt`): a change to the stock
+games, so not made here.
+
+**The plateau's height decides Blitz against Hawk.** On the first relief the plateaus stood 1.2 m over the lowland:
+Hawk's guard at the edge then aims at attackers that the shared aim rule (`cb_aim.txt`, "below" = 2 m under the
+muzzle) just does not count as below, shoots over them and dies in under 3 s; Hawk lost 24 of 24 games from scratch.
+Games at five heights (Blitz : Hawk; quick start 16-20 games, from scratch 8):
+
+| plateau over lowland | 1.2 m | 1.7 m | 2.2 m | **2.7 m** | 3.7 m |
+|---|---|---|---|---|---|
+| quick | 10 : 10 | 0 : 16 | 3 : 13 | **8 : 8** | 2 : 18 |
+| from scratch | 8 : 0 | 6 : 2 | 5 : 3 | **6 : 2** | - |
+
+It does not move steadily with the height (these games are near-replicas that tip as a whole), so 2.7 m is the best
+of five tries, not a tuned optimum. (These games had Blitz's unit turning home at 22 %, see above; the final table
+below is without that.) It is also the stock plateau's height over the water (2.5 m).
+
+**Balance on the final map** (`duel_batch.py`, the page's engine on Node; quick start seeds 1001-1010, from scratch
+1001-1004, every pairing on both sides; 280 games, 0 script errors, every game ended with a result, no timeout):
+
+| pairing | quick, N = 20 | by side (south / north) | from scratch, N = 8 | by side |
+|---|---|---|---|---|
+| Blitz vs Hawk | 9 / 11 | 9 / 11 | 6 / 2 | 4 / 4 |
+| Blitz vs Thieves | 5 / 14 (1 draw) | 7 / 12 | 4 / 4 | 2 / 6 |
+| Blitz vs Rush | 17 / 3 | 7 / 13 | 4 / 4 | 4 / 4 |
+| Blitz vs Skyrush | 15 / 5 | 11 / 9 | 4 / 4 | 4 / 4 |
+| Hawk vs Thieves | 20 / 0 | 10 / 10 | 2 / 6 | 6 / 2 |
+| Hawk vs Rush | 20 / 0 | 10 / 10 | 2 / 6 | 4 / 4 |
+| Hawk vs Skyrush | 15 / 5 | 11 / 9 | 2 / 6 | 4 / 4 |
+| Rush vs Thieves | 20 / 0 | 10 / 10 | 5 / 3 | 3 / 5 |
+| Skyrush vs Thieves | 20 / 0 | 10 / 10 | 5 / 3 | 3 / 5 |
+| Rush vs Skyrush | 0 / 20 | 10 / 10 | 4 / 4 | 4 / 4 |
+
+- **Sides:** quick start south 95, north 104, 1 draw; from scratch south 38, north 42. No side is favoured (the
+  stock map, same engine, quick start, 3 seeds: 30 / 30 overall but Hawk vs Rush 6 / 0 for the south and Hawk vs
+  Skyrush 0 / 6; from scratch, 44 games: south 34, north 10). What is left is the engine's order (team 1 moves first)
+  and the mirrored base (the factory is on Blue's left and on Red's right).
+- **Teams, quick start** (wins of 80): Hawk 66, Skyrush 50, Blitz 46, Rush 23, Thieves 14. On the stock map Blitz
+  beat Hawk 6 : 0 in the same seeds; here it is 9 : 11. The Thieves still beat only Blitz (the heist: 14 of 20).
+  From scratch Rush and Skyrush are Blitz (one program until the first unit), so those rows are one game three times.
+- **Length:** quick start median 158 game-s (stock map 172), longest 526; from scratch median 486, longest 727. The
+  longer trip adds ~20 s per sortie, not minutes: the build-up decides the length. 99 distinct outcomes in the 200
+  quick games (stock map: 45 in 60).
+- One draw (`ko-energy`, long-quick-AC seed 1005): both sides without a unit that can fire.
+- On the first relief identical programs mirrored each other to the step from scratch (both first units dead in the
+  same instant, again and again): 6 of 80 games ran to the 25-min limit. With the bank it did not happen in 80.
+
+**For the evolution loop** (`tools/evo/evo.py`, branch `ac/20261222-duel-evo`; checked by installing a long game from
+that branch's programs with this branch's `install_cb.sh`, level and saves over them: it plays, 0 script errors):
+- `evo.py game|install --start long-quick` (or `long-stock`) is all it takes once this branch is merged: `start` goes
+  to `install_cb.sh <start>-A1` as it is, and `assemble()` finds the builders by id as before. The level travels in the
+  save dir, so the frozen instrument (`BUILD_DIR`) needs no new data.
+- For the loop itself, `schedule()` names the starts: add pairings with `'long-quick'` there. The merge changes
+  `code_hash()` (it reads `install_cb.sh` and `level/`), so every cached game is played again: merge between runs.
+- The flank genes need the map's numbers: `bzApproach()` drives straight from the factory to `(BzFlankX, 12 m short
+  of the river)`. Here that line crosses a ridge for every `flankX` on offer. Give it a first leg through the base's
+  own gate, `(flankX, |y| = 118)` on its own side, and take `flankX` from -110..-75 or 75..110 (the valleys' floors);
+  +-60 is on a ridge, +-140 in the rim's foothills. The east saddle is at `(52, +-58)`.
+- `rechargeE` below ~0.25 cannot bring a unit home from the enemy's yard here even once the drive itself works (see
+  above: it does not, on either map).
+
 ## 5. Run recipe (for the autocolobot agent)
 
 Nothing is installed in the shared datadir. The battle lives in its own `--savedir`
@@ -1292,6 +1399,8 @@ base (N=2 per assignment).
   `ai/shared/cb_fodelay.txt` (12-11): the first-order delay (level rule 9), appended to both bases and the referee
   (`FODELAY=0|1`).
 - `level/levels/battles/chapter001/level004/{scene.txt,help/help.E.txt}`: the level.
+- (12-23) `level/levels/battles/chapter001/level005/{scene.txt,relief.png,res.png,help/help.E.txt}`: the long map (§4s),
+  written by `tools/make_longmap.py`; `saves/long-*/data.sav` by `tools/make_saves.py --map long`.
 - `saves/*/data.sav` + `tools/make_saves.py`: the saves (`<quick|stock>-<A1|B1>`; 12-12 also `-<CA|AC|CB|BC>` with the Thieves).
 - `tools/install_cb.sh`, `tools/run_cb.sh`, `tools/cbresult.py`: install, run, score.
 - `tools/factoryblock.py`: flags games where a factory stopped producing after a unit died at it (new logs: by
