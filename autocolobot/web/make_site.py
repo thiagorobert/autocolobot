@@ -89,6 +89,7 @@ def main():
             if v != index['default']:
                 vfiles[v] = hashed_copy(os.path.join(vdir, v + '.json'), a.out, 'variants')
         variants = {'default': index['default'], 'variants': index['variants'], 'files': vfiles}
+        if index.get('labels'): variants['labels'] = index['labels']   # (round 11) the evolved games' names for the picker
 
     # Sound: the mixer script, the pack (one file of Ogg Vorbis sounds, its index in the manifest) and the music.
     # The page fetches the pack once the level runs and the music when the sound is switched on, so neither is

@@ -2189,6 +2189,7 @@
         // {default, variants: [names], files: {name: url}}; without a manifest, variants/index.json.
         const index = BUILD.variants || await (await fetch('variants/index.json')).json();
         acweb.variant = index.default;
+        Object.assign(VARIANT_LABELS, index.labels || {});   // (round 11) the evolved teams' games name themselves
         const names = [index.default].concat(index.variants.filter((v) => v !== index.default));
         const sel = document.getElementById('variant');
         for (const v of names) {

@@ -242,8 +242,13 @@ build_duel_data() {
     variant_json "$tmp" "$data" "$b/variants/$v.json" "$v"
     rm -rf "$tmp"
   done
-  python3 -I -c 'import json, sys; print(json.dumps({"default": sys.argv[1], "variants": sys.argv[1:]}))' \
-    "$DUEL_VARIANT" $(for v in $DUEL_VARIANTS; do [ "$v" = "$DUEL_VARIANT" ] || echo "$v"; done) > "$b/variants/index.json"
+  python3 -I -c 'import json, os, sys
+labels = {}
+for v in sys.argv[3:]:
+    f = os.path.join(sys.argv[1], v, "game.json")
+    if os.path.isfile(f) and json.load(open(f)).get("label"): labels[v] = json.load(open(f))["label"]
+print(json.dumps({"default": sys.argv[2], "variants": sys.argv[2:], "labels": labels}))' \
+    "$ROOT/codebattle/evo/games" "$DUEL_VARIANT" $(for v in $DUEL_VARIANTS; do [ "$v" = "$DUEL_VARIANT" ] || echo "$v"; done) > "$b/variants/index.json"
   pack_data "$data" "$b"
 }
 
