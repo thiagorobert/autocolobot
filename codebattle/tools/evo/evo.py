@@ -297,6 +297,7 @@ class Evo:
     def __init__(self, state, pop=16, jobs=8):
         self.dir, self.npop, self.jobs = state, pop, jobs
         self.code = code_hash()
+        for st in ('quick', 'stock'): template(state, st)      # before the threads: they only read it
         self.cache = {}
         self.gf = os.path.join(state, 'games.jsonl')
         if os.path.exists(self.gf):
@@ -360,6 +361,7 @@ class Evo:
         with ThreadPoolExecutor(self.jobs) as ex:
             for r in ex.map(one, todo):
                 if r is None: continue
+                if r['reason'] == 'crash': print('crash', r['key'], r.get('line'), flush=True); continue   # not cached: played again
                 self.cache[r['key']] = r
                 with open(self.gf, 'a') as f: f.write(json.dumps(r) + '\n')
         return len(todo), not os.path.exists(stop)
