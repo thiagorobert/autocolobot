@@ -453,11 +453,22 @@ void CRobotMain::ChangePhase(Phase phase)
         // the reset below flushes that pause. Original: always at once.
         if (phase == PHASE_SIMUL && !m_webLevelDeferred && WebLevelLoading())
         {
-            if (m_webLevelDefer == 0 && IsPhaseWithWorld(m_phase))
-                m_pause->ActivatePause(PAUSE_ENGINE | PAUSE_OBJECT_UPDATES | PAUSE_HIDE_SHORTCUTS);
+            if (m_webLevelDefer == 0 && IsPhaseWithWorld(m_phase) && m_webLevelPause == nullptr)
+                m_webLevelPause = m_pause->ActivatePause(PAUSE_ENGINE | PAUSE_OBJECT_UPDATES | PAUSE_HIDE_SHORTCUTS);
             m_webLevelDefer = 3;
             GetLogger()->Info("Level load deferred (web: the page paints its loading overlay first)\n");
             return;
+        }
+
+        // Autocolobot web (Tour 1405): the deferral's pause is taken back here, by name. It was left to FlushPause
+        // below, which empties the list without telling the engine: the engine stayed paused with no pause in
+        // force, so after a save was loaded from the pause menu (or a level restarted from a world) no object
+        // sent its position to the renderer: the astronaut, the bots and the crates were not drawn (their
+        // shadows were) until some other pause came and went.
+        if (m_webLevelPause != nullptr)
+        {
+            m_pause->DeactivatePause(m_webLevelPause);
+            m_webLevelPause = nullptr;
         }
 
         GetLogger()->Info("Reseting world on phase change...\n");
