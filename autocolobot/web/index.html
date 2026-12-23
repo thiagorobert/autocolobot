@@ -39,7 +39,7 @@
                      battle: the same battle again (default: the engine draws one)
     dettrace=1       one ACDET line per simulation step in the console (COLOBOT_DETTRACE: the determinism check)
     view=<m>         duel: how far the free / follow camera sees, metres (default 1300: the whole map from a corner;
-                     600 on quality rungs 3-7 and without a GPU; the director's shots see 600)
+                     600 on quality rungs 3-8 and without a GPU; the director's shots see 600)
     freecam=0        duel: no free / follow camera (web/accam.js; default: Tab, click a unit, gamepad, touch)
     stay=0           duel: quit the engine at the result, as before (default: the battlefield stays, drawn on with
                      the objects stopped, so it can be flown over; engine env COLOBOT_STAY=1)
@@ -1036,7 +1036,10 @@
     rung('resolution 75%, FXAA only', 0.75, { msaa: 1 }),
     rung('75%, no ambient occlusion / depth of field, shadow map 1024', 0.75, { msaa: 1, shadowres: 1024, ao: 0, dof: 0 }),
     rung('resolution 60%, fewer particles', 0.6, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, qterrain: 2 }),
-    rung('resolution 50%, no FXAA / bloom', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, post: 1, qterrain: 2 }),
+    // (round 13: a Moto edge 2022 in the game holds 90 fps at 50 % with FXAA and bloom as without, 86.5 against 87.8;
+    // without FXAA every edge at 50 % is a staircase. So the resolution goes first, FXAA and bloom a rung later.)
+    rung('resolution 50%', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, qterrain: 2 }),
+    rung('50%, no FXAA / bloom', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, post: 1, qterrain: 2 }),
     rung('50%, the simpler look', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.5, post: 1, look: 1 }),
     rung('resolution 40%, no shadows, no post-processing', 0.4, { msaa: 1, shadows: 0, ao: 0, dof: 0, particles: 0.5, post: 0, look: 1, fxlights: 0 }),
     rung('resolution 30%', 0.3, { msaa: 1, shadows: 0, ao: 0, dof: 0, particles: 0.4, post: 0, look: 1, fxlights: 0 }),
@@ -2088,7 +2091,7 @@
       // How far the free camera sees, metres (?view=<m>). The director's shots see 600 m. From a corner of the map
       // at the ceiling, 1300 m shows all of it and costs 1290 draw calls instead of 830 (+25 % engine time per
       // frame); a machine that had to leave the phone's start rung, or has no GPU, keeps 600 m.
-      // How high it flies, metres. Where the stock sky is drawn (the simpler look, or no post-processing: rungs 5-7
+      // How high it flies, metres. Where the stock sky is drawn (the simpler look, or no post-processing: rungs 6-8
       // and no GPU) it stays under the map's rim (77 m) and the stock cloud layer (87 m): from above, that sky is a
       // flat disc of cloud in a void, and nothing lies beyond the rim.
       // (2026-12-21: those rungs now get the look's plain sky and its sea, fs_post_sky.glsl, so the ceiling is the

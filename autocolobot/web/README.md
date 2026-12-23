@@ -412,7 +412,7 @@ with `?variant=` (only their `data.sav` differs).
   shots see 600 m, and the map is 800 m square), and below the horizon the sky pass paints a sea around the map's rim
   (`fs_post_sky.glsl`: the lakes' colour, haze and fog range). On the slow quality rungs it is bounded: 600 m from
   rung 3 down and without a GPU (1300 m from a corner at the ceiling = 1290 draw calls instead of 830). The ceiling is
-  220 m on every rung since 2026-12-21: look 1 and a page without post-processing (rungs 5-7, no GPU) get the sky
+  220 m on every rung since 2026-12-21: look 1 and a page without post-processing (rungs 6-8, no GPU) get the sky
   pass's plain form (a gradient from the level's fog colour at the horizon, the sun, a flat sea; no clouds, no noise:
   no cost measured in the 6x-throttled phone window) where the level's image and cloud layer were drawn, which from
   above are a disc of cloud in a void. Only with `lk=sky:0` or `look=0` it stays under 72 m and 30 m inside the rim.
@@ -582,8 +582,10 @@ with `?variant=` (only their `data.sav` differs).
   - `quality=auto` (duel) moves along a ladder of rungs by the measured frame rate (`RUNGS` in `index.html`; one
     reading per second of frames). A rung is a full set of settings: 0 everything → 1 resolution 75 %, FXAA only (no
     MSAA) → 2 no ambient occlusion / depth of field, shadow map 1024 → 3 resolution 60 %, fewer particles drawn → 4
-    resolution 50 %, no FXAA / bloom → 5 look 1 → 6 resolution 40 %, no shadows, no post-processing, no effect
-    lights → 7 resolution 30 %. Low preset (no GPU): resolution 100 / 75 / 60 / 50 %.
+    resolution 50 % → 5 no FXAA / bloom → 6 look 1 → 7 resolution 40 %, no shadows, no post-processing, no effect
+    lights → 8 resolution 30 % (round 13: rung 4 is new, the resolution alone; until then 50 % came with FXAA and
+    bloom off, every edge a staircase, and a Moto edge 2022 in the game holds its 90 Hz at 50 % with them on:
+    86.5 fps against 87.8, two turns of 18 s each). Low preset (no GPU): resolution 100 / 75 / 60 / 50 %.
     `particles` is the share of the cosmetic particles **drawn** (`CEngine::SetParticleDraw`, 2026-12-21), not the
     engine's particle density: the density sets how many particles are made, each with draws from the game's random
     stream, so lowering it played a different duel on the same seed (seed 1001: Red by KO at 291 s instead of Blue
@@ -605,7 +607,7 @@ with `?variant=` (only their `data.sav` differs).
     fight for all rows, and has a row for each part of look 2 (look knobs `qterrain`, `qbump`, `qshadow`, `qobj`,
     `qwater`, `sky`, `marks`, `edges`, `depth`; `inval` = `glInvalidateFramebuffer` after the scene's resolve and
     before each full-screen pass: no gain measured on that phone).
-  - **The ground's noise from a texture (2026-12-21; look knob `qterrain` 2, the phone preset and desktop rungs 3-4).**
+  - **The ground's noise from a texture (2026-12-21; look knob `qterrain` 2, the phone preset and desktop rungs 3-5).**
     Look 2's ground builds its detail from ~110 hash evaluations per pixel. `fs_post_noise.glsl` draws the same noise
     once into a repeating 512 x 512 texture (no download) and the shader reads it: the same picture in kind (other
     patches), on a Mali-G610 at 0.56 megapixels 55 -> 38 ms of page + GPU work per frame. Desktop rungs 0-2 keep
