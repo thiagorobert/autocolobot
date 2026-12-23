@@ -337,8 +337,8 @@ class Evo:
             for sd in ss: out.append((x, y, start, sd, grp)); out.append((y, x, start, sd, grp))
         for i, g in enumerate(pop):
             for h in HAND: pair(g, h, 'quick', seeds, 'hand')
-            for h in ('A', 'B'): pair(g, h, 'stock', seeds[:1], 'hand')
-            for h in rng.sample(hof, min(3, len(hof))): pair(g, h, 'quick', seeds, 'hof')
+            pair(g, 'A', 'stock', seeds[:1], 'hand')
+            for h in rng.sample(hof, min(2, len(hof))): pair(g, h, 'quick', seeds, 'hof')
             for j in rng.sample([j for j in range(len(pop)) if j != i], 3):
                 pair(g, pop[j], 'quick', seeds[:1], 'peer')
         return out
@@ -451,12 +451,11 @@ class Evo:
 
 def find(state, x):
     if x in HAND: return x
+    if os.path.isfile(x): return json.load(open(x))
     s = json.load(open(os.path.join(state, 'state.json')))
     for g in s['pop'] + s['hof']:
         if str(g['id']) == str(x).replace('Evo', ''): return g
-    p = os.path.join(state, 'genomes', str(x) + '.json')
-    if os.path.exists(x): p = x
-    return json.load(open(p))
+    sys.exit('no genome ' + str(x))
 
 def main():
     a = sys.argv[1:]
