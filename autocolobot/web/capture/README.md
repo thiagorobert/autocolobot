@@ -133,6 +133,7 @@ $NODE autocolobot/web/capture/livetest.mjs --site $BUILD_DIR/live --out <dir> --
 $NODE autocolobot/web/capture/livetest.mjs --site $BUILD_DIR/live --out <dir> --mode run --at 3:-8 --mobile 915x412@2.625
 $NODE autocolobot/web/capture/livetest.mjs --site $BUILD_DIR/live --out <dir> --mode match --at 6:0
 $NODE autocolobot/web/capture/livetest.mjs --site $BUILD_DIR/live --out <dir> --mode join --at 5:40
+$NODE autocolobot/web/capture/livetest.mjs --site $BUILD_DIR/live --out <dir> --mode soak --at 1:-8 --matches 22 --rate 4
 ```
 
 The live page (`web/live/live.html`, README "The live page") in headless Chrome on the GPU. `--at <n>:<s>` opens the
@@ -142,7 +143,13 @@ joining mid-match: the same match, the same game time (five readings), both froz
 checksum over every object, the same referee line, equal to the table's. `run`: one window (a desktop's or a
 phone's) through a match, the result, the intermission and the next start, with a pick by a tap. `match`: the
 featured duel's link (`?match=<n>`). `join`: what a page opened mid-match chooses (join or wait) and how long the
-fast-forward takes. Out: pictures, `livetest.json`, `console-<window>.log`; exit 1 if a check failed.
+fast-forward takes. `soak`: one window through `--matches` matches in a row, the browser's memory read at every
+match's start and end after a forced collection (Pss of the renderer, the GPU process and the whole browser from
+`/proc`, the JS heap, DevTools' counts of documents, frames, nodes, listeners); `--rate <k>` makes the page's clock
+run k times faster (`Date.now()` replaced in every document; 1 = the real clock), each match still played to its end
+in its own frame; fails if a match was not, if an old stage's document is still alive at a start, or if the
+renderer's or the GPU process's memory grows by `--leak` MB a match (3). `run` also taps the sound cue and picks the
+next match on the result card. Out: pictures, `livetest.json`, `console-<window>.log`; exit 1 if a check failed.
 On a real phone: `phonelab.mjs --mode live --url '<lan address of the live page>?shift=<ms>'` (below) reports the
 page's choice, the fast-forward's seconds and rate, and the frame times and the lag behind the clock once it is on it.
 

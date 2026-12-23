@@ -27,6 +27,7 @@ the first build (Emscripten ports, PhysFS 3.2.0 source, Boost 1.83 headers).
 EMSDK=/path/to/emsdk BUILD_DIR=/path/outside/git autocolobot/web/build.sh   # engine, data, site, play, duel
 autocolobot/web/build.sh engine|data|site|play|duel                         # one step
 autocolobot/web/build.sh share; autocolobot/web/build.sh live              # the live page, after duel (below)
+autocolobot/web/build.sh replay                                            # the live table after an engine / codebattle change
 ```
 
 - `engine`: `embuilder build` of the Emscripten ports (once; on an empty cache parallel make jobs
@@ -714,16 +715,48 @@ viewer is the page's own files, once.
   `pre` s ("up next", the pick, the countdown; 30) + its play time + `post` s (the result on the battlefield; 20), and
   its play time is `ceil((end + tail) / speed)` s: `end` is the game time of the referee's result line, known in
   advance, `tail` (4 game-s) the engine's own end after it, `speed` the duel page's 2. Matches are numbered from 1.
-- **The table** (`live/make_schedule.py`): `play` plays the candidates headless on the page's own engine under Node (as
-  `codebattle/tools/duel_batch.py`; the quick-start games of the picker on both maps and the evolved teams' games, six
-  seeds each: 144 games, ~7 min at 4 jobs), `table` keeps the games with a winner that end between 70 and 540 game-s,
-  drops repeats, orders them (never the same pairing twice in a row, the maps mixed) and writes the table: today 96
-  matches, a cycle of 4.3 h, 51 on the river map and 45 on the long one, 17 with an evolved team, Blue 63 / Red 33.
-  Each entry keeps the variant, the seed, both teams' names and one line on how they play, `end`, the winner and the
-  referee's whole `CBRESULT` line. `check` replays a sample and compares. The table records the git trees of
-  `codebattle/` and of the engine's sources; `build.sh live` refuses a table played on other ones (`LIVE_STALE=1`: a
-  warning), because the table promises results. **After any change to the teams' programs, the level or the engine:
-  `make_schedule.py play` and `table` again.**
+- **The table** (`live/make_schedule.py`; round 22: matches worth picking a side in, a cycle of about a day).
+  `play` plays candidate games headless on the page's own engine under Node (as `codebattle/tools/duel_batch.py`): the
+  quick-start games of every pairing of the five hand-written teams, each way round, on both maps (40 games) and the
+  evolved teams' four, with the seeds asked for (`--seeds`, `--variants <regex>`; 3 at a time, nice 19). `table` then
+  chooses among them, and changes nothing about any team or rule:
+  - a *game* (two teams, each on its side, on one map) is shown only if either side can win it: the weaker side wins
+    at least 15 % of the games played (`--natural`) and at least three different ones (`--minority`). Of the 44 games, 26
+    are left out as foregone conclusions: 19 that went one way in all 12 games played (every game of Hawk against the
+    Thieves, of Skyrush against the Thieves or Rush, of Blitz against Hawk on the river map, …) and 7 whose weaker
+    side won under 15 % (4 to 15 % of 11 to 48 games);
+  - in the table the weaker side of every game wins at least 40 % of its matches (`--share`), and Blue and Red win
+    the same number over the cycle;
+  - the maps take turns, two matches in a row never have the same two teams, and a team plays twice in a row as
+    seldom as can be had (a greedy order, then swaps until nothing improves);
+  - the cycle is `--hours` long (25: not 24, so that a viewer who comes at the same hour every day sees other
+    matches). One (game, seed) may be shown twice a cycle (`--uses`), the second time at least 30 % of the cycle after
+    the first (`--gap`).
+  Today: 1,320 games played (44 games × 12 seeds, then 36 more seeds of the 22 that had gone both ways:
+  about 2 h at 3 jobs on a busy host), 1,303 with a usable result (9 draws, 8 over 540 game-s), 848 different ones. The
+  table is 564 matches of 457 different games over 18 games (11 pairings of teams and map), 25.1 h; Blue wins 282, Red
+  282; 282 on each map, 51 with an evolved team; no game's weaker side under 40 % (Blitz as Blue against Hawk on the
+  long map, and Skyrush as Blue against Hawk there: 40 %), the others 48 to 54 %; the same two teams never twice in a
+  row, the same map never; one team in two matches running 86 times of 564 (77 of them Blitz, which is in 4 of the 6
+  long-map games either side can win); 107 games are shown twice, never less than 7.4 h apart; at most three wins of
+  one colour in a row. A match lasts 38 to 270 s (mean 110), a slot 160 s.
+  `schedule.json` (version 2) is `games` (each once: variant, seed, both teams' names and one line on how they play,
+  `end`, the winner, the referee's whole `CBRESULT` line), `order` (the cycle: indices into `games`) and `stats` (what
+  was played, what was left out and why, the counts per game, team and pairing). `report` prints a table's numbers.
+  The page gets it packed (`make_live.py`): every team and game once, a match as one number, the line as a 32-bit
+  hash: 20.6 kB of the page's 62 kB (7.8 kB of 21 kB gzipped). Round 17's 96 matches took 50.6 kB (3.3 kB
+  gzipped) written out in full; this table written that way would be 298 kB (14.9 kB gzipped).
+- **After a change to the engine or `codebattle/`: `build.sh replay`** (= `make_schedule.py replay --out
+  $BUILD_DIR/sched`; `engine` and `duel` built first). It plays the table's games again on the checkout, 3 at a time,
+  and ends with one line: `replay: identical: all N games of the table end as recorded` (the table then records the
+  new trees of `codebattle/` and of the engine's sources, nothing else in it changes: commit it) or `replay: K changed,
+  of all N games (...)` with the list, exit 1. `LIVE_UPDATE=1` (`--update`) then writes the new results into the
+  table in the old order (the matches after the first changed one start at other times) and prints the new balance;
+  `play` + `table` choose anew. It is resumable: the logs of one pair of trees are kept in
+  `$BUILD_DIR/sched/<codebattle tree>-<engine tree>/`, so a run stopped by Ctrl-C or a STOP file (`$STOPF`; it says
+  `replay: NOT FINISHED`, exit 3) goes on where it was. `--n 30`: a sample. `build.sh live` refuses a table played on
+  other trees (`LIVE_STALE=1`: a warning), because the table promises results. The whole table:
+  457 games, about 40 min at 3 jobs on a busy host (11 games a minute; `LIVE_JOBS` for more).
 - **The stage.** The picture is the duel page itself (`stage.html` in the live site = `index.html` built in duel mode),
   in a frame, one frame per match: `stage.html?variant=…&seed=…&live=<UTC ms of the match's start>`. With `live=` the
   duel page hides its bar and cards and keeps its game on the clock (the block "Live" in `index.html`): before the start
@@ -742,11 +775,15 @@ viewer is the page's own files, once.
   last five results, the day's featured duel; the director's camera, with the duel page's free camera behind the bar's
   button, Tab or a double tap; one layout for a desktop, a phone upright (picture on top, panels under it) and a phone
   sideways (the picture fills the screen). No match's length is shown while it runs.
-- **Pick a side.** Before a match and in its first 30 s a tap on a team calls the winner; the result card then says
-  "You called it" or "Not this time", and a tally (called n of m, the run) is kept in `localStorage` (`aclive.v1`:
-  the last 60 picks and four counters). Nothing to win, nothing that looks like points or currency, no reward of any
-  kind, nothing sent anywhere; the page says so under the cards. (The research's note on betting: a stake or a prize,
-  even a free extra play, is what would make it a wager.)
+- **Pick a side.** A tap on a team calls the winner: for the match on screen from its countdown until 30 s into it,
+  and (round 22) for the next match already on the result card and while the screen waits for the next match (opened
+  too late into one to join it). The result card then says "You called it" or "Not this time", and a tally (called n
+  of m, the run) is kept in `localStorage` (`aclive.v1`: the last 60 picks and four counters). Nothing to win, nothing
+  that looks like points or currency, no reward of any kind, nothing sent anywhere; the page says so under the cards.
+  (The research's note on betting: a stake or a prize, even a free extra play, is what would make it a wager.)
+- **Sound** starts off: a browser plays none before a tap. The picture says so (round 22): a "Tap for sound" pill in
+  its corner for the first 12 s, then its crossed-out speaker alone, until a tap on it (or on the bar's button)
+  switches the stage's mixer on; the choice is kept for the following matches' frames and the next visit.
 - **The featured duel**: one match per UTC day, the first one of a real fight's length (150–480 game-s, at least five
   units built and four lost) that starts at or after 12:00 UTC. `?match=<n>` plays match n from its start whatever the
   clock says (the same stage on a clock of the page's own, with a banner and "Go to the live channel"); the panel has
@@ -757,20 +794,31 @@ viewer is the page's own files, once.
 - **The footer** has the GPL's "Appropriate Legal Notices": the copyright line, GPLv3 or later, that the build is
   modified (by "the autocolobot project", 2026), no warranty, the source at the build's commit, the licence's text.
 - **Build:** `build.sh duel` (the duel site), `build.sh share` (optional), `build.sh live`. The live site is the duel
-  site's files plus `index.html` (the live page with the table in it, ~88 kB raw), `live-schedule.<hash>.js` and the
-  share image: the first download is the duel page's 6.4 MB.
+  site's files plus `index.html` (the live page with the packed table in it), `live-schedule.<hash>.js`, the share
+  image, and one small file (1.9 kB) for each of the table's games the duel site does not offer: the pairings the
+  other way round (`build.sh live` makes them as `duel` makes its own and adds them to the stage's list; the duel
+  page's picker stays as it is). The first download is the duel page's 6.4 MB.
 - **Tests** (`capture/livetest.mjs`, headless Chrome on the GPU; `?shift=<ms>` puts the page's clock anywhere on the
   channel): `--mode sync` (two Chrome processes 20 s apart, both joining mid-match: the same match, the game time
   equal to 0.02 game-s, both frozen on one step with an equal checksum of every object's place and shield, the
   referee's line equal on both and to the table's), `--mode run` (a window through a match, its result, the
   intermission and the next start: the pick by a tap, the result card, the tally, the layout, the sound kept across
   frames, the console, the requests), `--mode match` (the featured link), `--mode join` (what a page opened mid-match
-  chooses). A real phone: `capture/phonelab.mjs --mode live`.
-- **Known limits.** The channel is a 4.3 h loop of the same 96 games (a longer table is only more instrument time);
-  several pairings always go one way (Hawk beats the Thieves in all 8 of their matches here), and Blue wins two in
-  three. A device clock that is wrong by a minute shows the channel a minute off (the page asks no server for the
-  time). A phone too slow to simulate at twice real time would fall behind for good; the Moto is not near that.
-  Every match is a new frame with a new engine instance: memory over many hours of watching on a phone is not measured.
+  chooses), `--mode soak` (round 22: memory over many matches, below). A real phone: `capture/phonelab.mjs --mode live`.
+- **Hours of watching** (round 22). Every match is a new frame with a new engine; `livetest.mjs --mode soak` watches
+  N matches in a row and reads the browser's memory at every match's start and end, after a forced collection (the
+  renderer's, the GPU process's and the whole browser's Pss, the JS heap, DevTools' counts of documents, frames, nodes
+  and listeners). `--rate 4` runs the page's clock four times faster (only `Date.now()` is replaced, in the page and
+  in every stage: each match still loads its own engine and plays its game to the referee's line, fast-forwarding).
+  @@SOAK@@
+- **Known limits.** The channel is a 25 h loop of 564 matches (457 different games); a longer or fresher one is only
+  more instrument time (`play` with more seeds, `table`). Of the 44 games only 18 can go either way, so the long map
+  is mostly Blitz against somebody, and the evolved teams appear in 51 matches. The table evens out what the teams
+  do not: the games on it go 21 : 79 to 48 : 52 as played (Vanguard against Blitz the most lopsided: Blitz won 10 of 47)
+  and 40 : 60 to 50 : 50 as shown, so a weaker side's wins are shown more often than they happen.
+  Results are in the page (as hashes of the referee's lines, winners in clear): harmless with nothing at stake. A device clock that is wrong by a minute shows the channel a minute off (the page asks
+  no server for the time). A phone too slow to simulate at twice real time would fall behind for good; the Moto is
+  not near that.
 
 ## Deploy (thiago.pub/autocolobot)
 

@@ -27,7 +27,7 @@
 //                its game to the end (fast-forwarding after the quick clock, as a viewer who opened late does) and
 //                is dropped for the next. Memory at every match's start and end, after a forced collection: the
 //                renderer's, the GPU process's and the whole browser's (Pss from /proc), the JS heap, the documents,
-//                frames, nodes and listeners alive (DevTools' counters), the engine's own heap. Checks: every match
+//                frames, nodes and listeners alive (DevTools' counters), the picks kept. Checks: every match
 //                ended in its own frame with the table's line; one document and one frame more than the page's own at
 //                every start (an old stage is gone); the renderer's memory at a start does not grow by more than
 //                --leak MB per match (default 3; a straight line through the starts after the third).
@@ -374,11 +374,10 @@ try {
     const sample = async (n, when) => {
       await w.cdp('HeapProfiler.collectGarbage'); await sleep(250); await w.cdp('HeapProfiler.collectGarbage');
       const m = Object.fromEntries((await w.cdp('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-      const inner = JSON.parse(await w.ev(`(function () { const f = ${FRAME}; let heap = null; try { heap = f.Module.HEAP8.length; } catch (e) { /* no engine yet */ }
-        return JSON.stringify({ frames: document.querySelectorAll('iframe').length, heap: heap, picks: Object.keys(JSON.parse(localStorage.getItem('aclive.v1') || '{"picks":{}}').picks).length }); })()`));
+      const inner = JSON.parse(await w.ev(`JSON.stringify({ frames: document.querySelectorAll('iframe').length, picks: Object.keys(JSON.parse(localStorage.getItem('aclive.v1') || '{"picks":{}}').picks).length })`));
       const p = procs();
       return { n, when, wallS: Math.round((Date.now() - T_BASE) / 100) / 10, rendererMB: p.renderer, gpuMB: p.gpu, browserMB: p.total, jsHeapMB: Math.round(m.JSHeapUsedSize / 1048576 * 10) / 10,
-        documents: m.Documents, frames: m.Frames, nodes: m.Nodes, listeners: m.JSEventListeners, iframes: inner.frames, engineHeapMB: inner.heap && Math.round(inner.heap / 1048576) };
+        documents: m.Documents, frames: m.Frames, nodes: m.Nodes, listeners: m.JSEventListeners, iframes: inner.frames, picks: inner.picks };
     };
     await w.cdp('Performance.enable');
     const samples = [], matches = [];
@@ -457,7 +456,16 @@ try {
       check('joined and caught up with the clock', Math.abs(done.lag) <= 1, done.lag);
       await shot(w, 'live');
     } else {
-      check('waits for the next match with a countdown', /next match starts in \d+:\d\d/.test(l.cardText), l.cardText);
+      const nx = sched.match(first.n + 1);
+      check('waits for the next match: its teams and a countdown on the card', new RegExp('Up next . match #' + nx.n, 'i').test(l.cardText) && /Starts in \d+:\d\d/.test(l.cardText), l.cardText);
+      // ... and its side can be picked while waiting
+      const nb = JSON.parse(await w.ev(`(function () { const b = document.querySelector('#card .nx .pickBtn.b'); if (!b || b.disabled) return 'null'; const r = b.getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })()`));
+      if (nb) await w.tap(nb[0], nb[1]);
+      await sleep(400);
+      const st = JSON.parse(await w.ev('localStorage.getItem("aclive.v1")') || '{"picks":{}}');
+      check('a tap on the next match\'s Blue card while waiting picks Blue for match #' + nx.n, !!nb && st.picks[nx.n] && st.picks[nx.n].side === 1, st.picks);
+      await layout(w, 'waiting, the next match picked');
+      await shot(w, 'waiting-picked');
     }
     console.log(JSON.stringify(report.join));
   }

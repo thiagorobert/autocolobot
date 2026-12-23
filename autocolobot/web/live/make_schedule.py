@@ -259,8 +259,7 @@ def select(a, by, quota, rnd):
     matches. A game is used at most --uses times a cycle. The slots are spread evenly over the variants of a map
     (those with few wins of their weaker side get fewer), and Blue's and Red's wins are evened out over the whole.
     """
-    picked, full = [], True
-    blue_total = 0
+    full, plan = True, []
     for mp in ('stock', 'long'):
         vs = sorted(v for v in by if by[v]['map'] == mp)
         cap = {}
@@ -277,21 +276,31 @@ def select(a, by, quota, rnd):
             v = min(open_, key=lambda v: (n[v], -cap[v], v))
             n[v] += 1
             left -= 1
-        for v in sorted(vs, key=lambda v: (n[v] % 2, v)):
-            if not n[v]:
-                continue
-            nb, nr = len(by[v][1]) * a.uses, len(by[v][2]) * a.uses
-            lo = max(n[v] - nr, -(-n[v] * a.share // 1))
-            hi = min(nb, n[v] - -(-n[v] * a.share // 1))
-            want = n[v] / 2
-            # an odd count: the extra win goes to the side the whole table has fewer of so far
-            b = int(want) if n[v] % 2 == 0 else (int(want) + (1 if blue_total * 2 <= len(picked) else 0))
-            b = int(max(lo, min(hi, b)))
-            blue_total += b
-            for side, k in ((1, b), (2, n[v] - b)):
-                pool = list(by[v][side])
-                rnd.shuffle(pool)
-                picked += [pool[i % len(pool)] for i in range(k)]
+        for v in vs:
+            if n[v]:
+                nb, nr = len(by[v][1]) * a.uses, len(by[v][2]) * a.uses
+                weak = int(-(-n[v] * a.share // 1))
+                lo, hi = max(n[v] - nr, weak), min(nb, n[v] - weak)
+                plan.append([v, n[v], lo, hi, max(lo, min(hi, n[v] // 2))])
+    # Blue's wins: half of every game's matches where its games allow, then one more here and there (the games with
+    # the most matches first) until Blue and Red have the same number over the whole cycle.
+    total = sum(p[1] for p in plan)
+    for sign in (1, -1):
+        for p in sorted(plan, key=lambda p: (-p[1], p[0])):
+            if (total // 2 - sum(q[4] for q in plan)) * sign <= 0:
+                break
+            if p[2] <= p[4] + sign <= p[3] and abs(p[4] + sign - p[1] / 2) <= 1:
+                p[4] += sign
+    for sign in (1, -1):                           # (still off: any game with room)
+        for p in sorted(plan, key=lambda p: (-p[1], p[0])):
+            while (total // 2 - sum(q[4] for q in plan)) * sign > 0 and p[2] <= p[4] + sign <= p[3]:
+                p[4] += sign
+    picked = []
+    for v, n_v, lo, hi, b in plan:
+        for side, k in ((1, b), (2, n_v - b)):
+            pool = list(by[v][side])
+            rnd.shuffle(pool)
+            picked += [pool[i % len(pool)] for i in range(k)]
     return picked, full
 
 
@@ -309,6 +318,7 @@ def arrange(a, picked, rnd):
         left = {}
         for g in picked:
             left[g['variant']] = left.get(g['variant'], 0) + 1
+        total = dict(left)
         order, at, bad = [], {}, {'same teams': 0, 'same map': 0, 'a team twice in a row': 0, 'a game again too soon': 0}
         for i in range(n):
             mp = 'stock' if i % 2 == 0 else 'long'
@@ -318,12 +328,14 @@ def arrange(a, picked, rnd):
 
             def cost(g):
                 c = r.random()
-                c -= 6.0 * left[g['variant']] / len(pool[mp])          # the variants run out together, not one at the end
+                # every game spread over the whole cycle: the one most behind its even pace comes first
+                c -= 30.0 * (left[g['variant']] / total[g['variant']] - (1 - i / n))
                 if key(g) in at and i - at[key(g)] < gap:
                     c += 1000
                 if last is not None:
                     c += 2000 * (pair(g) == pair(last)) + 40 * bool(pair(g) & pair(last))
                     c += 4 * sum(1 for o in order[-3:] if o['variant'] == g['variant'])
+                    c += 2 * sum(1 for o in order[-9:-3] if o['variant'] == g['variant'])
                     c += 3 * sum(1 for o in order[-2:] if pair(o) == pair(g))
                     w = [o['winner'] for o in order[-3:]]
                     c += 3 * (len(w) == 3 and w[0] == w[1] == w[2] == g['winner'])     # no long runs of one colour
@@ -351,7 +363,73 @@ def arrange(a, picked, rnd):
             best = (score, order, bad)
         if score == (0, 0, 0, 0):
             break
-    return best[1], best[2]
+    return improve(a, best[1], random.Random(rnd.random()))
+
+
+def badness(order, gap):
+    """What an order has of the things it should not have (the cycle repeats: the last match is followed by the first)."""
+    n = len(order)
+    nx = lambda i, k=1: order[(i + k) % n]
+    bad = {'same teams': sum(pair(g) == pair(nx(i)) for i, g in enumerate(order)),
+           'same map': sum(g['map'] == nx(i)['map'] for i, g in enumerate(order)),
+           'a team twice in a row': sum(bool(pair(g) & pair(nx(i))) and pair(g) != pair(nx(i)) for i, g in enumerate(order)),
+           'a game again too soon': 0}
+    at = {}
+    for i, g in enumerate(order):
+        at.setdefault((g['variant'], g['seed']), []).append(i)
+    for ps in at.values():
+        for x in range(len(ps)):
+            d = (ps[(x + 1) % len(ps)] - ps[x]) % n
+            bad['a game again too soon'] += len(ps) > 1 and 0 < d < gap
+    return bad
+
+
+def improve(a, order, rnd):
+    """Swap two matches of the same map wherever that makes the order better, until nothing does: the greedy order
+    only ever looked back. -> (order, badness)."""
+    order = list(order)
+    n = len(order)
+    gap = int(n * a.gap)
+    key = lambda g: (g['variant'], g['seed'])
+    where = {}
+    for i, g in enumerate(order):
+        where.setdefault(key(g), set()).add(i)
+
+    def term(k):                                   # what the matches k .. k+3 cost together (k is the anchor)
+        g, g1, g2, g3 = (order[(k + d) % n] for d in range(4))
+        c = 1000 * (pair(g) == pair(g1)) + 300 * (g['map'] == g1['map']) + 40 * bool(pair(g) & pair(g1))
+        c += 3 * (pair(g) == pair(g2)) + 2 * (g['variant'] == g2['variant'])
+        return c + (g['winner'] == g1['winner'] == g2['winner'] == g3['winner'])
+
+    def near(i):                                   # a game's other showing too close to position i
+        return sum(1000 for j in where[key(order[i])] if j != i and min((i - j) % n, (j - i) % n) < gap)
+
+    def cost(i, j):
+        return sum(term(k % n) for k in {(x - d) % n for x in (i, j) for d in range(4)}) + near(i) + near(j)
+
+    def swap(i, j):
+        gi, gj = order[i], order[j]
+        where[key(gi)].discard(i)
+        where[key(gj)].discard(j)
+        order[i], order[j] = gj, gi
+        where[key(gj)].add(i)
+        where[key(gi)].add(j)
+    idle = 0
+    for step in range(400 * n):
+        i = rnd.randrange(n)
+        j = rnd.randrange(n)
+        if i == j or order[i]['map'] != order[j]['map']:
+            continue
+        before = cost(i, j)
+        swap(i, j)
+        if cost(i, j) < before:
+            idle = 0
+        else:
+            swap(i, j)
+            idle += 1
+            if idle > 60 * n:
+                break
+    return order, badness(order, gap)
 
 
 def cmd_table(a):
@@ -371,8 +449,13 @@ def cmd_table(a):
         natural.setdefault(g['variant'], [0, 0])[g['winner'] - 1] += 1
     # A game either side can win: both outcomes among its distinct games (--minority of each at least), and the weaker
     # side winning --natural of the games played. The rest are foregone conclusions, or would be all cherry-picking.
+    why_out = {}
     for v in sorted(by):
-        if min(len(by[v][1]), len(by[v][2])) < a.minority or min(natural[v]) < a.natural * sum(natural[v]):
+        if min(natural[v]) < a.natural * sum(natural[v]):
+            why_out[v] = 'one-sided'
+        elif min(len(by[v][1]), len(by[v][2])) < a.minority:
+            why_out[v] = 'too few different games won by the weaker side'
+        if v in why_out:
             out[v] = by.pop(v)
     # as many matches per map as make the cycle --hours long (or as the games worth showing allow)
     quota, picked, full = 0, [], True
@@ -412,7 +495,8 @@ def cmd_table(a):
         x[(g['blue'] if g['winner'] == 1 else g['red'])['name']] += 1
     stats = {
         'played': played, 'usable': len(games), 'skipped': skipped, 'distinct': len(uniq),
-        'left out': {v: {'blue wins': natural[v][0], 'red wins': natural[v][1]} for v in sorted(out)},
+        'left out': {v: {'blue wins': natural[v][0], 'red wins': natural[v][1], 'why': why_out[v],
+                         'different games': [len(out[v][1]), len(out[v][2])]} for v in sorted(out)},
         'matches': len(order), 'games': len(used), 'hours': round(secs / 3600, 2), 'blue wins': wins[1], 'red wins': wins[2],
         'not had': bad, 'variants': per, 'teams': teams, 'pairings': pairs,
     }
@@ -433,7 +517,10 @@ def cmd_table(a):
     }
     write(a.json, doc)
     print('%d games played, %d with a usable result (%s), %d distinct' % (played, len(games), ', '.join('%d %s' % (n, k) for k, n in skipped.items()), len(uniq)))
-    print('left out, one side wins (nearly) always: %s' % ', '.join('%s %d:%d' % (v, natural[v][0], natural[v][1]) for v in sorted(out)))
+    print('left out, one side wins (nearly) always (Blue:Red of the games played): %s' % ', '.join(
+        '%s %d:%d' % (v, natural[v][0], natural[v][1]) for v in sorted(out) if why_out[v] == 'one-sided'))
+    print('left out, the weaker side\'s wins are fewer than %d different games: %s' % (a.minority, ', '.join(
+        '%s %d:%d (%d and %d different)' % (v, natural[v][0], natural[v][1], len(out[v][1]), len(out[v][2])) for v in sorted(out) if why_out[v] != 'one-sided') or 'none'))
     report(a, doc)
     if not full:
         print('NOTE: the cycle is shorter than --hours %g: the games worth showing ran out (play more seeds)' % a.hours)
@@ -518,8 +605,8 @@ def cmd_replay(a):
         return
     turned = [g for g, f in changed if f['winner'] != g['winner']]
     hit = sum(1 for g in order if any(g is c for c, _ in changed))
-    print('replay: %d changed: of %s, %d end differently now (%d with another winner, %d no longer usable); %d of the cycle\'s %d matches show one of them' % (
-        len(changed), what, len(changed), len(turned), len(lost), hit, len(order)))
+    print('replay: %d changed, of %s (%d with another winner, %d no longer usable); %d of the cycle\'s %d matches show one of them' % (
+        len(changed), what, len(turned), len(lost), hit, len(order)))
     for g, f in changed:
         print('  %s seed %d: %s at %.1f game-s -> %s' % (g['variant'], g['seed'], 'Blue' if g['winner'] == 1 else 'Red', g['end'],
                                                        'no usable result' if g in lost else '%s at %.1f game-s' % ('Blue' if f['winner'] == 1 else 'Red', f['end'])))
