@@ -659,6 +659,7 @@ int object::bzArmedMine()
 {
   object[] f = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
   int n = 0;
+  if (energyCell != null) n = 1;                 // radarall() never returns ourselves
   for (int i = 0; i < sizeof(f); i = i + 1)
   {
     if (f[i] == null) continue;

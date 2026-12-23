@@ -25,8 +25,10 @@ GROUND = ['WheeledShooter', 'TrackedShooter', 'LeggedShooter']
 # ---------------------------------------------------------------- genome
 # (name, kind, lo, hi | choices): f float, i int, c choice
 BASE = [('rush', 'i', 0, 1), ('station_after', 'i', 0, 3), ('air', 'i', 0, 1), ('flee', 'i', 0, 1),
-        ('towers', 'c', [0, 0, 0, 1, 2]), ('tower_after', 'i', 0, 2), ('tower_lat', 'f', -20, 20),
-        ('tower_back', 'f', -28, 8)]
+        # towers: off (always 0). This engine's DefenseTower aims at an enemy team's objects, but its ray only hurts
+        # aliens and target bots (CParticle::SearchObjectRay), so a tower costs a Titanium and a cell and hits nothing;
+        # and a slot on a slope made the builder retry for good. The hooks stay for the day the rule changes.
+        ('towers', 'c', [0]), ('tower_after', 'c', [1]), ('tower_lat', 'c', [0]), ('tower_back', 'c', [-10])]
 ROLE = {
     'attack': [('chassis', 'c', GROUND), ('grabberW', 'f', 0.5, 14), ('wArmedFar', 'f', 0.3, 5), ('wFactory', 'f', 0.3, 6),
                ('wPower', 'f', 0.3, 6), ('wConverter', 'f', 0.3, 6), ('wBuilding', 'f', 0.3, 3), ('wTower', 'f', 0.3, 6),
@@ -74,7 +76,7 @@ def seeded(kind):
     elif kind == 'hawk':
         g['plan'] = [1, 2, 1, 1]; g['loop'] = 2
     elif kind == 'turtle':
-        g['towers'] = 1; g['tower_after'] = 0; g['plan'] = [2, 0, 0]; g['loop'] = 1; g['types'][0].update(rallyN=3)
+        g['plan'] = [2, 0, 0]; g['loop'] = 1; g['types'][0].update(rallyN=3, rallyWait=120)
     elif kind == 'flank':
         g['types'][0].update(flankX=100, flankY=70, grabberW=10.0)
     return g
