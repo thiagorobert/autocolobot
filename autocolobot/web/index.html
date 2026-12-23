@@ -553,7 +553,8 @@
         pad.classList.toggle('covered', covered);
         // the keys stand clear of a panel of the game above its bar (a code battle's start button sits over the
         // map, under the keys' lower row): raised by rows of 46 px until nothing of the engine's is under that row
-        if (!covered) {
+        // (the game page only: the duel and the battle have no such panel, and their pages do nothing new here)
+        if (!covered && mode === 'play') {
           const keys = document.getElementById('padKeys'), q = keys.getBoundingClientRect(), was = parseFloat(keys.style.bottom) || 0;
           let lift = 0;
           if (q.width > 0) {
