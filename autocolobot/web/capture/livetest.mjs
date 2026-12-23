@@ -19,6 +19,8 @@
 //                next match's stage is another frame and goes live on time; nothing unknown on the console.
 // --mode join    one window opened mid-match with the page's own rule (?catchup= default): reports what it chose
 //                (join or wait), the estimate, and, joined, the fast-forward's time and rate.
+// --mode match   the featured duel's link, ?match=<n> (n from --at): that match from its start whatever the clock says,
+//                with the "not the live channel" banner, to its result (the table's line) and the buttons after it.
 // Out: NN-<name>.png, livetest.json, console-<w>.log. Exit 1 if a check failed.
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -30,7 +32,7 @@ import { createRequire } from 'node:module';
 
 const args = {};
 for (let i = 2; i < process.argv.length; i++) { const k = process.argv[i].replace(/^--/, ''); args[k] = process.argv[++i]; }
-if (!args.site || !args.out || !['sync', 'run', 'join'].includes(args.mode)) { console.error('usage: livetest.mjs --site <dir> --out <dir> --mode sync|run|join [options] (see the header)'); process.exit(2); }
+if (!args.site || !args.out || !['sync', 'run', 'join', 'match'].includes(args.mode)) { console.error('usage: livetest.mjs --site <dir> --out <dir> --mode sync|run|join [options] (see the header)'); process.exit(2); }
 const site = path.resolve(args.site), out = path.resolve(args.out);
 fs.mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -174,7 +176,7 @@ const unknownConsole = (w) => w.console.filter((l) => !KNOWN.some((k) => k.test(
 const at = /^(\d+):(-?[\d.]+)$/.exec(args.at || (args.mode === 'run' ? '6:-8' : '5:30'));
 const first = sched.match(Number(at[1]));
 const shift = Math.round(first.start + Number(at[2]) * 1000 - Date.now());
-const query = (extra) => base + '?shift=' + shift + (extra ? '&' + extra : '') + (args.query ? '&' + args.query : '');
+const query = (extra) => base + (args.mode === 'match' ? '?match=' + first.n : '?shift=' + shift) + (extra ? '&' + extra : '') + (args.query ? '&' + args.query : '');
 report.match = { n: first.n, variant: first.game.variant, seed: first.game.seed, end: first.game.end, line: first.game.line };
 console.log('livetest ' + args.mode + ': match #' + first.n + ' ' + first.game.variant + ' seed ' + first.game.seed + ' (ends at ' + first.game.end + ' game-s), window ' + report.window);
 
@@ -269,6 +271,12 @@ try {
     await w.until((r) => r.gameT > Math.min(first.game.end * 0.6, 70), 'the middle of the match');
     l = await layout(w, 'mid-match');
     check('no card over the picture during the match', !l.card, l.cardText);
+    // the sound switch (the bar's button works the stage's mixer; the choice is kept for the next matches' frames)
+    const sb = JSON.parse(await w.ev(`(function () { const b = document.getElementById('bSound').getBoundingClientRect(); return JSON.stringify([b.left + b.width / 2, b.top + b.height / 2]); })()`));
+    await w.tap(sb[0], sb[1]);
+    await sleep(1200);
+    report.sound = { afterTap: (await w.read()).sound, button: await w.ev('document.getElementById("bSound").textContent') };
+    check('the Sound button switches the stage\'s sound on', report.sound.afterTap === 'on' && /on/.test(report.sound.button), report.sound);
     report.midBug = l.bugText;
     await shot(w, 'play-mid');
     const res = await w.until((r) => r.result && r.line, 'the result');
@@ -291,6 +299,8 @@ try {
     await shot(w, 'intermission');
     const go = await w.until((r) => r.n === nx.n && r.stage === 'live' && r.gameT > 12, 'the next match running', 90);
     check('the next match starts on the clock (within 1 game-s)', Math.abs(go.lag) <= 1 && go.seeks === 0, { lag: go.lag, seeks: go.seeks });
+    report.sound.nextMatch = go.sound;
+    check('the sound stays on in the next match\'s frame, without another tap', go.sound === 'on', go.sound);
     l = await layout(w, 'in the next match');
     report.end = { rung: go.rung, size: go.size, next: l.next, feat: l.feat, legal: l.legal, src: l.src };
     await shot(w, 'next-match');
@@ -304,6 +314,22 @@ try {
     check('console clean', u.length === 0, u.slice(0, 5));
     const foreign = requests.filter((p) => !fs.existsSync(path.join(site, path.normalize(p))) && !/favicon/.test(p));
     check('only the page\'s own files were asked for', foreign.length === 0, foreign.slice(0, 5));
+  } else if (args.mode === 'match') {
+    const w = await openWindow('w', query(''));
+    const r0 = await w.until((r) => r.n === first.n && r.stage === 'hold', 'the stage loaded and holding before the start', 120);
+    check('the link opens that match before its start', r0.phase === 'pre' && r0.n === first.n, { n: r0.n, phase: r0.phase });
+    let l = await layout(w, 'before the match');
+    const banner = await w.ev('document.getElementById("banner").classList.contains("hidden") ? "" : document.getElementById("banner").innerText');
+    check('the banner says it is not the live channel', /match #\d+.*not the live channel/s.test(banner), banner.replace(/\s+/g, ' '));
+    await shot(w, 'match-pre');
+    const res = await w.until((r) => r.result && r.line, 'the result');
+    check('the result is the table\'s (the instrument\'s) line', res.line === first.game.line && res.mismatch === false, res.line.slice(0, 70));
+    await sleep(22000);
+    l = await layout(w, 'after the match');
+    check('after it: "Watch it again" and "Go to the live channel", no next match', /Watch it again/.test(l.cardText) && /Go to the live channel/.test(l.cardText) && (await w.read()).n === first.n, l.cardText);
+    await shot(w, 'match-over');
+    const u = unknownConsole(w);
+    check('console clean', u.length === 0, u.slice(0, 5));
   } else {
     const w = await openWindow('w', query(''));
     const r = await w.until((x) => x.n === first.n && (x.waiting || x.stage), 'the page\'s choice', 60);

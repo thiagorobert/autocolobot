@@ -26,6 +26,9 @@
 #           index.html, in $BUILD_DIR/live. The matches are live/schedule.json (live/make_schedule.py plays them);
 #           LIVE_SHARE = the image for link previews (live/make_share.py; default $BUILD_DIR/share/share.jpg if there),
 #           LIVE_BASE_URL its address' prefix, LIVE_STALE=1 = build with a table played on other programs.
+#   share   the live page's image for link previews, $BUILD_DIR/share/share.jpg: one frame of the duel site rendered
+#           now (capture/capture.mjs: headless Chrome on the GPU, CHROME / EMSDK_NODE as there) with the page's name
+#           on it (live/make_share.py; Pillow). Run duel first, live after.
 #   all     engine, data, sound, site, play, duel (not live: its table is played first).
 #
 # Env:
@@ -381,6 +384,16 @@ build_live() {
     --trees "codebattle=$(git -C "$ROOT" rev-parse HEAD:codebattle),engine=$(git -C "$ROOT" rev-parse HEAD:autocolobot/colobot/src)" "${dirty[@]}"
 }
 
+# The live page's share image: a reference frame of the duel site + the name (make_share.py).
+build_share() {
+  local s=$BUILD_DIR/share node=${EMSDK_NODE:-$(command -v node)}
+  echo "== share image: $s"
+  rm -rf "$s"; mkdir -p "$s"
+  "${NICE[@]}" "$node" "$HERE/capture/capture.mjs" --site "$BUILD_DIR/duel" --out "$s/frame" --shots "$HERE/capture/shots-live-share.json" \
+    --res 1200x630 --fps off > "$s/capture.log" 2>&1 || { tail -5 "$s/capture.log"; exit 1; }
+  python3 -I "$HERE/live/make_share.py" --frame "$s/frame/05-firefight.png" --font "$DATA_SRC/fonts/dvu_sans_bold.ttf" --out "$s/share.jpg"
+}
+
 case $STEP in
   engine) build_engine ;;
   sound) build_sound ;;
@@ -388,7 +401,8 @@ case $STEP in
   site) build_site battle ;;
   play) build_play_data; build_site play ;;
   duel) build_duel_data; build_site duel ;;
+  share) build_share ;;
   live) build_live ;;
   all) build_engine; build_data; build_sound; build_site battle; build_play_data; build_site play; build_duel_data; build_site duel ;;
-  *) echo "usage: $0 [engine|data|sound|site|play|duel|live|all]" >&2; exit 2 ;;
+  *) echo "usage: $0 [engine|data|sound|site|play|duel|share|live|all]" >&2; exit 2 ;;
 esac

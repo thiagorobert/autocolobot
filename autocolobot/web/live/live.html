@@ -67,7 +67,7 @@
   #bug .stats b { color: #fff; font-weight: 600; }
   #bug .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3px 12px; background: rgba(255, 255, 255, 0.07); min-width: 64px; }
   #clock { font-weight: 700; font-size: 16px; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.1; }
-  #clockSub { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.6px; }
+  #clockSub { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.6px; white-space: nowrap; }
 
   #card { position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%); width: min(520px, calc(100% - 24px)); max-height: calc(100% - 70px); overflow: auto;
           padding: 14px 18px 16px; border-radius: 10px; background: rgba(10, 13, 18, 0.96); border: 1px solid rgba(255, 255, 255, 0.14); text-align: center; }
@@ -141,6 +141,7 @@
     #banner { margin: 8px 10px 0; }
     #top { height: 36px; padding: 0 10px; gap: 8px; }
     #bFs { display: none; }
+    #matchNo { display: none; }
     #bug { top: 6px; font-size: 12px; }
     #bug .team { flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 8px; }
     #bug .team.r { flex-direction: column; align-items: flex-end; }
