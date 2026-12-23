@@ -1309,6 +1309,20 @@ extern "C" EMSCRIPTEN_KEEPALIVE void acweb_resize(int w, int h)
         CApplication::GetInstancePointer()->WebResize(w, h);
 }
 
+// Autocolobot web (perf, 2026-12-23): the last frame's own counters (CProfiler, the stock F12 statistics' numbers), in
+// microseconds, in the enum's order: events, update (all, engine, particles, game, CBot), render (all, particles in
+// the world, in the interface, water, terrain, objects, interface, shadow map), swap, the whole frame. Read only:
+// the page's ?bench=1&benchprof=1 puts them beside its counts of WebGL calls.
+extern "C" EMSCRIPTEN_KEEPALIVE const char* acweb_perf();
+extern "C" EMSCRIPTEN_KEEPALIVE const char* acweb_perf()
+{
+    static char buf[PCNT_MAX * 12 + 4];
+    int n = 0;
+    for (int i = 0; i < PCNT_MAX; i++)
+        n += snprintf(buf + n, sizeof(buf) - n, "%s%lld", i ? "," : "", CProfiler::GetPerformanceCounterTime(static_cast<PerformanceCounter>(i)) / 1000);
+    return buf;
+}
+
 void CApplication::WebFrame(void* app)
 {
     CApplication* self = static_cast<CApplication*>(app);

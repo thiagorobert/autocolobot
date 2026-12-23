@@ -45,6 +45,14 @@ uniform vec4 uni_GlobalAmbient;
 uniform int uni_LightCount;
 uniform LightParams uni_Light[4];
 uniform vec4 uni_Look;      // x = look level, y = kind of surface (1 terrain, 2 object): see fs_normal.glsl
+// (perf, 2026-12-23) the program's variants: the level and the kind as constants (see fs_normal.glsl)
+#ifdef LOOK_KIND
+#define LOOKX float(LOOK_LEVEL)
+#define LOOKY float(LOOK_KIND)
+#else
+#define LOOKX uni_Look.x
+#define LOOKY uni_Look.y
+#endif
 #endif
 
 layout(location = 0) in vec4 in_VertexCoord;
@@ -86,8 +94,8 @@ void main()
 #ifdef LOOK_LITE
     vec4 ambient = vec4(0.0f), diffuse = vec4(0.0f);
     vec3 neg = vec3(0.0f);          // the scene's negative ("shading") lights, kept apart for the look
-    bool look = uni_Look.x > 0.5f;
-    float wrap = (look && uni_Look.y > 1.5f) ? 0.18f : 0.0f;     // look, objects: the side away from the light keeps its form
+    bool look = LOOKX > 0.5f;
+    float wrap = (look && LOOKY > 1.5f) ? 0.18f : 0.0f;     // look, objects: the side away from the light keeps its form
     for (int i = 0; i < 4; i++)
     {
         if (i >= uni_LightCount) break;
@@ -106,7 +114,7 @@ void main()
         vec3 hemi = mix(vec3(0.80f, 0.74f, 0.56f), vec3(0.86f, 0.98f, 1.22f), up);
         vec3 sum = uni_AmbientColor.rgb * (ambient.rgb + uni_GlobalAmbient.rgb) * hemi
                  + uni_DiffuseColor.rgb * max(diffuse.rgb + 0.45f * neg, vec3(0.0f)) * vec3(1.10f, 1.00f, 0.86f);
-        if (uni_Look.y > 0.5f && uni_Look.y < 1.5f) sum = max(sum, uni_DiffuseColor.rgb * 0.20f * hemi);
+        if (LOOKY > 0.5f && LOOKY < 1.5f) sum = max(sum, uni_DiffuseColor.rgb * 0.20f * hemi);
         data.LightColor = vec4(sum, 1.0f);
     }
 #else

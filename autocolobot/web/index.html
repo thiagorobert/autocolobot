@@ -1688,6 +1688,11 @@
           watchFrameTime();
           if (acweb.ladderSettle) acweb.ladderSettle(2);
         } else if (statsOn) startMeter();
+        // (?bench=1 with scene=<level>: the benchmark on the first level loaded, see runBench)
+        if (params.has('bench') && acweb.levelLoads === 1) {
+          if (Module._acweb_setting) for (const k of ['msaa', 'shadows', 'shadowres', 'particles']) if (!pin[k]) Module.ccall('acweb_setting', null, ['string', 'number'], [k, cur[k]]);
+          runBench();
+        }
         return;
       }
       const t0 = performance.now();
@@ -1821,18 +1826,20 @@
   function startMeter() {
     if (meter.started) return;
     meter.started = true;
-    let last = performance.now(), n = 0, sum = 0, worst = 0;
+    let last = performance.now(), n = 0, sum = 0, worst = 0, dts = [], cpus = [], cpuAt = 0;
     (function tick(now) {
       requestAnimationFrame(tick);
       const dt = now - last;
       last = now;
       for (const f of meter.frameListeners) f(dt);
       // a hidden or paused page, or a gap of seconds (the tab was away): not a reading
-      if (acweb.paused || document.hidden || dt > 3000) { n = 0; sum = 0; worst = 0; meter.cpu = 0; return; }
-      n++; sum += dt; worst = Math.max(worst, dt);
+      if (acweb.paused || document.hidden || dt > 3000) { n = 0; sum = 0; worst = 0; meter.cpu = 0; dts = []; cpus = []; cpuAt = 0; return; }
+      // (each frame's own time and the page's share of it, for the ladder: steady(), below. meter.cpu so far is the
+      // callbacks since the last frame's start: the same stretch as dt)
+      n++; sum += dt; worst = Math.max(worst, dt); dts.push(dt); cpus.push(meter.cpu - cpuAt); cpuAt = meter.cpu;
       if (sum < 1000 || n < 3) return;
-      const r = { ms: sum / n, worst: worst, frames: n, cpu: meter.cpu / n, now: now };
-      n = 0; sum = 0; worst = 0; meter.cpu = 0;
+      const r = { ms: sum / n, worst: worst, frames: n, cpu: meter.cpu / n, now: now, dts: dts, cpus: cpus };
+      n = 0; sum = 0; worst = 0; meter.cpu = 0; dts = []; cpus = []; cpuAt = 0;
       for (const f of meter.listeners) f(r);
     })(last);
   }
@@ -1854,6 +1861,18 @@
   // the battle moves nothing (its simulation at speed 4 is what takes a phone's frame); the duel and the game still
   // go down, but to the next rung that changes something besides the resolution, and the resolution stays as it is
   // (fewer pixels buy nothing there; no shadows, no ambient occlusion and fewer particles are fewer draws, which do).
+  // A reading is its steady frames (2026-12-23): a frame or two over three times the reading's median (a stall: a
+  // program's first use, a resize, the browser's own work) is left out of the rate and of the page's share. A
+  // desktop Chrome under the phone's test met [8 frames of 25 ms + one of 817 ms] right as the page was slowed: "113
+  // ms, 13 % inside the page", far too slow, two rungs and the resolution, although the page was what was slow.
+  // At most one frame in eight is left out (the longest), and frames that are all slow are read as they are. A
+  // reading that one long frame makes up 40 % of (over 250 ms) is not read at all, on every page.
+  // The band where neither rule moves (2026-12-23; 18.5 to 25 ms, 40 to 54 fps): a 90 Hz phone that misses every
+  // other refresh shows 22.2 ms, 45 fps, for as long as the scene stays as it is (a Moto edge 2022: the duel for
+  // 100 s of 110, the live page for a whole run at readings around 21.6 ms). Six of the last eight readings there
+  // or slower (not the page's own work), on a rung the page did not climb to: one rung down as a probe. It is kept where the next
+  // reading is at least a fifth faster (the rung above is then left alone for ten minutes, as a step up that did
+  // not hold); else it is taken back at once and that rung is not probed again in this page load.
   acweb.autoQuality = [];
   acweb.auto = gfx && !params.has('rung') && !params.has('bench') && params.get('auto') !== '0'
     && (askedQuality === 'auto' || askedQuality === 'phone') && (!fixedRes || params.get('auto') === '1');
@@ -1875,7 +1894,27 @@
     const retryAt = RUNGS.map(function () { return 0; }), left = RUNGS.map(function () { return 0; });
     // (the battle: its first five seconds on a phone are the shaders' first use, frames of 100 to 300 ms: not read)
     let settle = (!duel && mode !== 'play') ? 6 : 1, slow = 0, fast = 0, check = null, trial = 0, sag = 0, sags = [];
-    let cpuHeld = false;
+    let cpuHeld = false, probe = null, nears = [];
+    const noProbe = RUNGS.map(function () { return false; });
+    // steady(r): the reading without its stalls (see above): { ms, cpu, out } (out = frames left out)
+    const steady = function (r) {
+      const d = r.dts, c = r.cpus;
+      if (!d || d.length < 4) return { ms: r.ms, cpu: r.cpu, out: 0 };
+      const med = d.slice().sort(function (a, b) { return a - b; })[Math.floor((d.length - 1) / 2)];
+      let n = 0, sum = 0, cpu = 0;
+      // (the longest frames first: at most one frame in eight is left out)
+      const order = d.map(function (x, k) { return k; }).sort(function (a, b) { return d[b] - d[a]; });
+      const drop = {};
+      for (let k = 0; k < Math.max(1, Math.floor(d.length / 8)); k++) if (d[order[k]] > 3 * med && d[order[k]] > 50) drop[order[k]] = true;
+      for (let k = 0; k < d.length; k++) if (!drop[k]) { n++; sum += d[k]; if (c) cpu += c[k]; }
+      const out = d.length - n;
+      if (!out) return { ms: r.ms, cpu: r.cpu, out: 0 };
+      return { ms: sum / n, cpu: c ? cpu / n : r.cpu, out: out };
+    };
+    const pageBound = function (ms, cpu) { return cpu !== undefined && cpu > 0.7 * ms; };
+    const nearBand = function (ms, cpu) {
+      return ms >= upMs && ms <= downMs && !pageBound(ms, cpu) && nears.filter(function (x) { return x > 0; }).length >= 6;
+    };
     const climbed = RUNGS.map(function () { return false; });
     const upFailed = RUNGS.map(function () { return 0; });     // how many times a step up to the rung did not hold its trial
     // A rung the page climbed to and had to leave during its trial with a reading far too slow (over twice the frame
@@ -1922,10 +1961,22 @@
       acweb.ladderStore.set(JSON.stringify({ v: BAR_V, sig: barSig, bars: bars }));
     }
     const others = function (r) { return JSON.stringify(Object.assign({}, r, { name: 0, scale: 0 })); };
-    // acweb.ladderFeed(ms, now[, cpu]): a made-up reading, for tests; the real ones are ignored from then on
-    // (cpu = the ms of it inside the page; left out, the reading is taken as the picture's)
+    // acweb.ladderFeed(ms, now[, cpu[, frames]]): a made-up reading, for tests; the real ones are ignored from then on
+    // (cpu = the ms of it inside the page; left out, the reading is taken as the picture's. frames = [[ms, ms inside
+    // the page]...]: the reading's frames one by one, ms and cpu are then worked out from them)
     let fed = false;
-    acweb.ladderFeed = function (ms, now, cpu) { fed = true; reading({ ms: ms, now: now, cpu: cpu }, true); return acweb.rung; };
+    acweb.ladderFeed = function (ms, now, cpu, frames) {
+      fed = true;
+      const r = { ms: ms, now: now, cpu: cpu };
+      if (frames && frames.length) {
+        r.dts = frames.map(function (f) { return f[0]; }); r.cpus = frames.map(function (f) { return f[1] || 0; });
+        r.frames = frames.length;
+        r.ms = r.dts.reduce(function (a, b) { return a + b; }, 0) / r.frames; r.cpu = r.cpus.reduce(function (a, b) { return a + b; }, 0) / r.frames;
+        r.worst = Math.max.apply(null, r.dts);
+      }
+      reading(r, true);
+      return acweb.rung;
+    };
     meter.listeners.push(function (r) { if (!fed) reading(r, false); });
     // the game: a level's load is one long frame and the menus draw in no time. Only a level on screen is measured,
     // and not the readings around a load or with one long frame in them (a model read from the pack, a save)
@@ -1939,12 +1990,23 @@
       return mode === 'play' && typeof Module !== 'undefined' && !!Module._acweb_ui_at && !!Module._acweb_ui_at(0.5, 0.5);
     };
     let covered = false;
+    // acweb.ladderReadings: the last two minutes of readings as the ladder got them ([page-s, ms per frame, ms of it
+    // inside the page, frames, rung, the longest frame's ms]), for reports and tests
+    acweb.ladderReadings = [];
     function reading(r, test) {
       test = !!test;
+      if (!test) {
+        acweb.ladderReadings.push([Math.round(r.now / 100) / 10, Math.round(r.ms * 10) / 10, r.cpu === undefined ? null : Math.round(r.cpu * 10) / 10, r.frames, acweb.rung, Math.round(r.worst)]);
+        if (acweb.ladderReadings.length > 120) acweb.ladderReadings.shift();
+      }
       if (!test && mode === 'play') {
         if (!Module._acweb_playing || !Module._acweb_playing()) { slow = 0; fast = 0; settle = Math.max(settle, 1); return; }
-        if (r.worst > 250 && r.worst > 0.4 * r.ms * r.frames) return;
       }
+      // one long frame that is over 40 % of the reading (a model read from the pack, a save; a program's first use,
+      // the browser's own work): not a rate, the reading is not read. (The game's rule since round 9; all pages
+      // since 2026-12-23: the duel's reading as its page was slowed held frames from before, one stall of 0.7 s
+      // and the first slow frames, and read "122 ms, 28 % inside the page".) Frames that are all long are read.
+      if (r.worst > 250 && r.frames && r.worst > 0.4 * r.ms * r.frames) return;
       if (mode === 'play' && acweb.uiCovers()) {
         if (!covered) {
           covered = true;
@@ -1961,7 +2023,8 @@
       // (the live stage: not while it waits for its start or fast-forwards to the clock at a fraction of the resolution)
       if (!test && acweb.live && acweb.live.state !== 'live' && acweb.live.state !== 'over') { slow = 0; fast = 0; settle = Math.max(settle, 2); return; }
       if (settle > 0) { settle--; return; }     // the reading after a change has the change itself in it (a resize)
-      const ms = r.ms;
+      const st = steady(r), ms = st.ms;
+      r = { ms: ms, cpu: st.cpu, now: r.now };
       // The battle runs at speed 4: on a phone the simulation takes the frame, not the picture (a Moto edge 2022:
       // 37 ms of 39 inside the page with the stock look too; the ladder went down to 30 % resolution and gained
       // nothing). A slow reading with over 70 % of it inside the page is not the picture's: no step down for it.
@@ -1975,6 +2038,19 @@
         }
         slow = 0; fast = 0;
         return;
+      }
+      if (probe) {
+        const p = probe;
+        probe = null;
+        if (ms > p.ms * 0.8 && acweb.rung === p.to) {
+          noProbe[p.from] = true;
+          goToRung(p.from, 'the probe gained too little', ms);
+          if (!pin.scale && acweb.scale !== p.scale) applySettings({ scale: p.scale }, false);
+          retryAt[p.from] = p.retry; left[p.from] = p.left; upFailed[p.from] = p.upFailed;
+          settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0; nears = [];
+          return;
+        }
+        addLog('auto quality: ' + ms.toFixed(1) + ' ms per frame after ' + p.ms.toFixed(1) + ': the probe holds');
       }
       if (check) {
         const c = check;
@@ -1991,6 +2067,8 @@
       }
       if (ms > downMs) { slow++; fast = 0; } else if (ms < upMs) { fast++; slow = 0; } else { slow = 0; fast = 0; }
       const far = ms > 2 * downMs, i = acweb.rung;
+      nears.push(ms >= upMs && !pageBound(ms, r.cpu) ? ms : 0);
+      if (nears.length > 8) nears.shift();
       // a rung climbed to must hold what let the page climb: not three readings in a row under it, and not three of
       // the last ten (a Pixel 8a sat on rung 0 dipping to 41 fps every few seconds, never three seconds in a row)
       sag = climbed[i] && ms >= upMs ? sag + 1 : 0;
@@ -2010,7 +2088,7 @@
         }
         left[i]++;
         goToRung(i + 1, failed ? 'the step up did not hold' : 'did not hold', ms);
-        settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0;
+        settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0; nears = [];
         return;
       }
       if ((slow >= 2 || far) && i < RUNGS.length - 1) {
@@ -2036,11 +2114,20 @@
         const before = { ms: ms, scale: acweb.scale };
         goToRung(to, cpuBound ? 'slow inside the page: resolution kept' : far ? 'far too slow' : 'slow', ms, cpuBound);
         check = scaleOnly && acweb.scale < before.scale ? before : null;
-        settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0;
+        settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0; nears = [];
+      } else if (!low && i < RUNGS.length - 1 && !noProbe[i] && !climbed[i] && nearBand(ms, r.cpu)) {
+        // (neither fast nor slow, six readings of the last eight: one rung down, kept only if it pays; what it has to
+        // beat is the mean of those readings)
+        const band = nears.filter(function (x) { return x > 0; });
+        probe = { from: i, to: i + 1, ms: band.reduce(function (a, b) { return a + b; }, 0) / band.length, scale: acweb.scale, retry: retryAt[i], left: left[i], upFailed: upFailed[i] };
+        retryAt[i] = r.now + 600000 * Math.pow(6, Math.min(upFailed[i], 2));
+        upFailed[i]++;
+        goToRung(i + 1, 'neither fast nor slow: a probe', ms);
+        settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0; nears = [];
       } else if (fast >= 5 && i > 0 && r.now >= retryAt[i - 1] && !barred[i - 1]) {
         goToRung(i - 1, 'headroom', ms);
         climbed[i - 1] = true;
-        settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 3;
+        settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 3; nears = [];
       }
     }
   }
@@ -2072,9 +2159,43 @@
   // refresh rate does not cap (on a Pixel 8a every row at 0.56 megapixels read 59.5 fps). The table stays over the
   // picture (select and copy it, or read acweb.bench); the duel then plays on at the start rung.
   acweb.benchState = params.has('bench') ? 'waiting' : 'off';
+  // The WebGL calls of a frame, counted and timed (benchprof=1; perf, 2026-12-23): every function of the context is
+  // wrapped while it is on. A phone's browser checks and forwards each call to another process, so their number is
+  // a cost of its own, apart from the pixels. summary: per frame, the draw calls, all calls, the ms inside them, the
+  // twelve most frequent and the twelve slowest by name [calls, ms], and the engine's counters (acweb_perf, ms).
+  function glProfile(on) {
+    const gl = Module.ctx;
+    if (!gl) return;
+    const proto = Object.getPrototypeOf(gl);
+    if (!on) { for (const k of glProfile.names || []) delete gl[k]; glProfile.names = null; return; }
+    const p = glProfile.cur = { frames: 0, by: {}, eng: null };
+    glProfile.names = [];
+    for (const k of Object.getOwnPropertyNames(proto)) {
+      let f = null;
+      try { f = proto[k]; } catch (e) { continue; }
+      if (typeof f !== 'function' || k === 'constructor') continue;
+      glProfile.names.push(k);
+      gl[k] = function () {
+        const c = glProfile.cur, t0 = performance.now(), r = f.apply(gl, arguments), b = c.by[k] || (c.by[k] = [0, 0]);
+        b[0]++; b[1] += performance.now() - t0;
+        return r;
+      };
+    }
+  }
+  glProfile.summary = function (p) {
+    const n = Math.max(p.frames, 1), r3 = function (v) { return Math.round(v * 1000) / 1000; };
+    let calls = 0, ms = 0, draws = 0;
+    const all = Object.keys(p.by).map(function (k) { calls += p.by[k][0]; ms += p.by[k][1]; if (/^draw(Arrays|Elements|Range)/.test(k)) draws += p.by[k][0]; return [k, r3(p.by[k][0] / n), r3(p.by[k][1] / n)]; });
+    const ENG = ['events', 'update', 'updEngine', 'updParticles', 'updGame', 'updCBot', 'render', 'rParticles', 'rParticlesUI', 'rWater', 'rTerrain', 'rObjects', 'rInterface', 'rShadowMap', 'swap', 'all'];
+    const eng = {};
+    if (p.eng) p.eng.forEach(function (v, j) { eng[ENG[j] || j] = r3(v / n / 1000); });
+    return { frames: p.frames, draws: draws / n, calls: calls / n, ms: r3(ms / n),
+             most: all.slice().sort(function (a, b) { return b[1] - a[1]; }).slice(0, 12), slowest: all.slice().sort(function (a, b) { return b[2] - a[2]; }).slice(0, 12), eng: eng };
+  };
   function runBench() {
     if (!params.has('bench') || !Module._acweb_freeze_at) return;
-    const at = num('benchat', duel ? 100.5 : 214, 0, 3000), own = acweb.speed || 2, benchMs = num('benchms', 1500, 500, 20000);   // (the battle: the fight at the vent)
+    const playBench = mode === 'play';
+    const at = num('benchat', playBench ? 4 : duel ? 100.5 : 214, 0, 3000), own = acweb.speed || 2, benchMs = num('benchms', 1500, 500, 20000);   // (the battle: the fight at the vent)
     const top = Object.assign({}, RUNGS[0]);
     const cases = RUNGS.map(function (r, i) { return ['rung ' + i, r]; });
     if (!low) {
@@ -2093,7 +2214,15 @@
       part('  no fill in the shade', { fill: 0 }); part('  tile snow', { snow: 0 }); part('  soft rock edge', { rockedge: 0 }); part('  no grass fade', { grassfade: 0 });
       part('  mesh normals', { nmap: 0 }); part('  tile grass edge', { grassmap: 0 }); part('  shore foam as before', { shore: 0 }); part('  no contact shadows', { contact: 0 }); part('  no blast smoke', { fxsmoke: 0 });
       // (the Volcano Arena's parts, round 5)
-      if (!duel) { part('  arena: r4 fit instead', { arena: 0 }); part('  arena: no fissure glow', { lava: 0 }); part('  arena: no plume / embers', { vent: 0 }); part('  arena: the duel\'s sky', { volsky: 0 }); }
+      if (!duel && !playBench) { part('  arena: r4 fit instead', { arena: 0 }); part('  arena: no fissure glow', { lava: 0 }); part('  arena: no plume / embers', { vent: 0 }); part('  arena: the duel\'s sky', { volsky: 0 }); }
+      // (perf, 2026-12-23) the frame's parts left out one at a time (the engine's look knob "skip", a measuring aid:
+      // the picture is wrong by design), from the base row and from everything off
+      {
+        const off = { msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 };
+        const SKIP = [['background', 1], ['terrain', 2], ['objects', 4], ['water', 8], ['particles', 16], ['interface', 32], ['planets/clouds/fg', 64], ['shadow pass', 128], ['world', 256], ['all but terrain', 1 + 4 + 8 + 16 + 32 + 64 + 128]];
+        for (const sk of SKIP) cases.push(['  skip ' + sk[0], Object.assign({}, b, { lk: { skip: sk[1] } })]);
+        for (const sk of SKIP) cases.push(['  off, skip ' + sk[0], Object.assign({}, b, off, { lk: { skip: sk[1] } })]);
+      }
       one('  all off', { msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 100%', { scale: 1, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
       one('  all off, 50%', { scale: 0.5, msaa: 1, shadows: 0, ao: 0, dof: 0, fxlights: 0, post: 0, look: 1 });
@@ -2104,28 +2233,38 @@
     // benchrep=<n>: the list n times over, one after the other (a phone's readings drift with its heat and its
     // governor: only rows measured in turns compare)
     { const once = cases.slice(), rep = Math.round(num('benchrep', 1, 1, 10)); for (let r = 1; r < rep; r++) for (const c of once) cases.push(c); }
-    const rows = [], start = Object.assign({}, cur);
+    const rows = [], start = Object.assign({}, cur), benchProf = params.get('benchprof') === '1';
     // a case's look knobs (lk) hold for that case only
     const knobs = {};
-    for (const c of cases) for (const k in (c[1].lk || {})) knobs[k] = lkNum(k, 1);
+    for (const c of cases) for (const k in (c[1].lk || {})) knobs[k] = lkNum(k, k === 'skip' ? 0 : 1);
     const setKnobs = function (lk) {
       for (const k in knobs) Module.ccall('acweb_look', null, ['string', 'number'], [k, lk && lk[k] !== undefined ? lk[k] : knobs[k]]);
     };
     acweb.bench = { at: at, renderer: acweb.renderer, dpr: window.devicePixelRatio || 1, preset: acweb.preset, rows: rows, done: false };
     const show = function (head) {
-      statsEl.textContent = head + '\n' + 'case                   size       fps    ms   med   p95  engine  draw\n' + rows.map(function (r) {
+      statsEl.textContent = head + '\n' + 'case                   size       fps    ms   med   p95  engine  draw' + (benchProf ? ' draws    gl' : '') + '\n' + rows.map(function (r) {
         return (r.name + '                      ').slice(0, 22) + ' ' + (r.size + '          ').slice(0, 10) + ' ' + ('      ' + r.fps.toFixed(r.fps < 1000 ? 1 : 0)).slice(-5) + ' '
           + ('     ' + r.ms.toFixed(1)).slice(-5) + ' ' + ('     ' + r.med.toFixed(1)).slice(-5) + ' ' + ('     ' + r.p95.toFixed(0)).slice(-5) + ' ' + ('     ' + r.cpu.toFixed(1)).slice(-6)
-          + ' ' + ('     ' + (r.draw == null ? '-' : r.draw.toFixed(1))).slice(-5);
+          + ' ' + ('     ' + (r.draw == null ? '-' : r.draw.toFixed(1))).slice(-5)
+          + (r.prof ? ' ' + ('     ' + r.prof.draws.toFixed(0)).slice(-5) + ' ' + ('     ' + r.prof.calls.toFixed(0)).slice(-5) : '');
       }).join('\n');
     };
     acweb.benchState = 'seeking';
-    document.getElementById('stage').classList.add('benchseek');
-    applySettings(Object.assign({}, RUNGS[RUNGS.length - 1], { scale: 0.25 }), true);   // get there fast, on any machine
-    if (Module._acweb_speed) Module._acweb_speed(8);
-    Module._acweb_freeze_at(at);
+    if (!playBench) {
+      document.getElementById('stage').classList.add('benchseek');
+      applySettings(Object.assign({}, RUNGS[RUNGS.length - 1], { scale: 0.25 }), true);   // get there fast, on any machine
+      if (Module._acweb_speed) Module._acweb_speed(8);
+      Module._acweb_freeze_at(at);
+    }
+    // The game (2026-12-23): the level given with scene=<level> is played as it is to benchat game-s (default 4) and
+    // measured there, running (its own simulation, programs and interface are part of a frame's cost; benchfreeze=1
+    // freezes it as the duel's is). benchprof=1 adds, per row, a second with every WebGL call counted and timed and
+    // the engine's own counters read (row.prof; the table's last columns: draw calls and WebGL calls per frame).
     const seek = setInterval(function () {
-      if (acweb.frozenAt == null && !acweb.result) {
+      if (playBench) {
+        if (!Module._acweb_playing || !Module._acweb_playing() || Module._acweb_gametime() < at) { statsEl.textContent = 'Benchmark: waiting for game second ' + at.toFixed(0) + ' of the level'; return; }
+        if (params.get('benchfreeze') === '1') { Module._acweb_freeze(1); acweb.frozenAt = Module._acweb_gametime(); }
+      } else if (acweb.frozenAt == null && !acweb.result) {
         statsEl.textContent = 'Benchmark: fast-forwarding the game to its first firefight\n(game second ' + Module._acweb_gametime().toFixed(0) + ' of ' + at.toFixed(0)
           + '; the picture is hidden meanwhile).\nThen it times each quality setting: about 2 minutes.';
         return;
@@ -2136,7 +2275,7 @@
       // one view for every row: a fixed camera on the fight (the director's camera glides on while the game is
       // frozen, and showed grass and river for the first rows): behind and above the bot on land nearest the hottest
       // fight, looking across it at the fight (ground, units, shots and water in one picture)
-      if (Module._acweb_fights && Module._acweb_units && Module._acweb_camera && Module._acweb_ground && params.get('benchcam') !== '0') {
+      if (!playBench && Module._acweb_fights && Module._acweb_units && Module._acweb_camera && Module._acweb_ground && params.get('benchcam') !== '0') {
         try {
           Module._acweb_fights(0, 0, 0);
           Module._acweb_units();
@@ -2197,6 +2336,24 @@
           meter.sync = false;
           row.draw = meter.syncN ? meter.syncMs / meter.syncN : null;
           delete row.skipped;
+          if (benchProf) { phase = 3; t0 = now; glProfile(true); return; }
+          rows.push(row);
+          show('benchmark: ' + (k + 1) + ' of ' + cases.length + ' ...');
+          next();
+          return;
+        }
+        if (phase === 3) {
+          const p = glProfile.cur;
+          if (now - t0 < 150) { p.frames = 0; p.by = {}; p.eng = null; return; }   // (the frames queued before the switch)
+          p.frames++;
+          if (Module._acweb_perf) {
+            const e = Module.ccall('acweb_perf', 'string', [], []).split(',').map(Number);
+            if (!p.eng) p.eng = e.map(function () { return 0; });
+            for (let j = 0; j < e.length; j++) p.eng[j] += e[j];
+          }
+          if (p.frames < 30 && now - t0 < 4000) return;
+          glProfile(false);
+          row.prof = glProfile.summary(p);
           rows.push(row);
           show('benchmark: ' + (k + 1) + ' of ' + cases.length + ' ...');
           next();

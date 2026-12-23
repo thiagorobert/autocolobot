@@ -321,39 +321,61 @@ bool CGL33Device::Create()
 
     // Autocolobot (2026-12-21): the look code the program is compiled with (look knobs "shadermax", default 2 = all
     // of it, and "lite" = lit per vertex, no shadow map code): a software renderer pays for every branch, taken or not.
-    char defines[96];
-    snprintf(defines, sizeof(defines), "#define LOOK_MAX %d\n%s", static_cast<int>(LookGet("shadermax", 2.0f)),
-             LookGet("lite", 0.0f) > 0.5f ? "#define LOOK_LITE 1\n" : "");
-    GetLogger()->Info("Normal shader: look code up to level %d%s\n", static_cast<int>(LookGet("shadermax", 2.0f)),
-                      LookGet("lite", 0.0f) > 0.5f ? ", lite (lit per vertex, no shadow map)" : "");
-    strcpy(filename, "shaders/gl33/vs_normal.glsl");
-    shaders[0] = LoadShader(GL_VERTEX_SHADER, filename, defines);
-    if (shaders[0] == 0)
+    // (2026-12-23) The normal program is compiled as variants, one per look level and kind of surface in use
+    // (AcVariantGet; knob "variants" 0 = one program for all, as before).
     {
-        m_errorMessage = GetLastShaderError();
-        GetLogger()->Error("Cound not create vertex shader from file '%s'\n", filename);
-        return false;
+        char defines[96];
+        m_acShaderMax = static_cast<int>(LookGet("shadermax", 2.0f));
+        snprintf(defines, sizeof(defines), "#define LOOK_MAX %d\n%s", m_acShaderMax,
+                 LookGet("lite", 0.0f) > 0.5f ? "#define LOOK_LITE 1\n" : "");
+        m_acDefines = defines;
+        m_acVariantsOn = LookGet("variants", 1.0f) > 0.5f;
+        GetLogger()->Info("Normal shader: look code up to level %d%s%s\n", m_acShaderMax,
+                          LookGet("lite", 0.0f) > 0.5f ? ", lite (lit per vertex, no shadow map)" : "",
+                          m_acVariantsOn ? ", one program per level and kind of surface" : ", one program");
+        const char* const names[2] = { "shaders/gl33/vs_normal.glsl", "shaders/gl33/fs_normal.glsl" };
+        for (int k = 0; k < 2; k++)
+        {
+            m_acNormalSource[k].clear();
+            PHYSFS_file* file = PHYSFS_openRead(names[k]);
+            if (file != nullptr)
+            {
+                const PHYSFS_sint64 fileLength = PHYSFS_fileLength(file);
+                m_acNormalSource[k].resize(static_cast<size_t>(fileLength > 0 ? fileLength : 0));
+                const PHYSFS_sint64 length = fileLength > 0 ? PHYSFS_read(file, &m_acNormalSource[k][0], 1, static_cast<PHYSFS_uint32>(fileLength)) : 0;
+                m_acNormalSource[k].resize(static_cast<size_t>(length > 0 ? length : 0));
+                PHYSFS_close(file);
+            }
+            if (m_acNormalSource[k].empty())
+            {
+                m_errorMessage = std::string("Missing file \"") + names[k] + "\"";
+                GetLogger()->Error("Cound not create %s shader from file '%s'\n", k == 0 ? "vertex" : "fragment", names[k]);
+                return false;
+            }
+        }
+        m_acSlots.clear();
+        m_acSlotIds.clear();
+        m_acVariants.clear();
+        m_acVariant = nullptr;
+        m_acSlotEpoch = 1;
+        m_lookUniforms.clear();
+        m_acLookSlot = AcSlotId("uni_Look");
+        {
+            const GLfloat look[4] = { LookGet("look", 0.0f), 0.0f, 0.0f, 0.0f };
+            AcSlotSet(m_acLookSlot, 4, look, sizeof(look));
+        }
+        int level = 0, kind = 0;
+        AcVariantKey(level, kind);
+        AcVariantWarm(level);       // every kind of the start level, before the first frame
+        m_acVariant = AcVariantGet(level, kind);
+        if (m_acVariant == nullptr)
+        {
+            m_errorMessage = GetLastShaderError();
+            GetLogger()->Error("Cound not link shader program for normal rendering\n");
+            return false;
+        }
+        m_normalProgram = m_acVariant->program;
     }
-
-    strcpy(filename, "shaders/gl33/fs_normal.glsl");
-    shaders[1] = LoadShader(GL_FRAGMENT_SHADER, filename, defines);
-    if (shaders[1] == 0)
-    {
-        m_errorMessage = GetLastShaderError();
-        GetLogger()->Error("Cound not create fragment shader from file '%s'\n", filename);
-        return false;
-    }
-
-    m_normalProgram = LinkProgram(2, shaders);
-    if (m_normalProgram == 0)
-    {
-        m_errorMessage = GetLastShaderError();
-        GetLogger()->Error("Cound not link shader program for normal rendering\n");
-        return false;
-    }
-
-    glDeleteShader(shaders[0]);
-    glDeleteShader(shaders[1]);
 
     // Create program for interface rendering
     strcpy(filename, "shaders/gl33/vs_interface.glsl");
@@ -417,43 +439,43 @@ bool CGL33Device::Create()
 
     // Obtain uniform locations
     // Obtain uniform locations for normal program
-    glUseProgram(m_normalProgram);
+    // (2026-12-23: slot numbers, see AcSlot; the values go to a variant when it draws)
 
     {
         UniformLocations &uni = m_uniforms[0];
 
-        uni.projectionMatrix = glGetUniformLocation(m_normalProgram, "uni_ProjectionMatrix");
-        uni.viewMatrix = glGetUniformLocation(m_normalProgram, "uni_ViewMatrix");
-        uni.modelMatrix = glGetUniformLocation(m_normalProgram, "uni_ModelNormal[0]");
-        uni.normalMatrix = glGetUniformLocation(m_normalProgram, "uni_ModelNormal[1]");
-        uni.shadowMatrix = glGetUniformLocation(m_normalProgram, "uni_ShadowMatrix");
+        uni.projectionMatrix = AcSlotId("uni_ProjectionMatrix");
+        uni.viewMatrix = AcSlotId("uni_ViewMatrix");
+        uni.modelMatrix = AcSlotId("uni_ModelNormal[0]");
+        uni.normalMatrix = AcSlotId("uni_ModelNormal[1]");
+        uni.shadowMatrix = AcSlotId("uni_ShadowMatrix");
 
-        uni.primaryTexture = glGetUniformLocation(m_normalProgram, "uni_PrimaryTexture");
-        uni.secondaryTexture = glGetUniformLocation(m_normalProgram, "uni_SecondaryTexture");
-        uni.shadowTexture = glGetUniformLocation(m_normalProgram, "uni_ShadowTexture");
+        uni.primaryTexture = AcSlotId("uni_PrimaryTexture");
+        uni.secondaryTexture = AcSlotId("uni_SecondaryTexture");
+        uni.shadowTexture = AcSlotId("uni_ShadowTexture");
 
-        uni.textureEnabled[0] = glGetUniformLocation(m_normalProgram, "uni_PrimaryTextureEnabled");
-        uni.textureEnabled[1] = glGetUniformLocation(m_normalProgram, "uni_SecondaryTextureEnabled");
-        uni.textureEnabled[2] = glGetUniformLocation(m_normalProgram, "uni_ShadowTextureEnabled");
+        uni.textureEnabled[0] = AcSlotId("uni_PrimaryTextureEnabled");
+        uni.textureEnabled[1] = AcSlotId("uni_SecondaryTextureEnabled");
+        uni.textureEnabled[2] = AcSlotId("uni_ShadowTextureEnabled");
 
-        uni.fogEnabled = glGetUniformLocation(m_normalProgram, "uni_FogEnabled");
-        uni.fogRange = glGetUniformLocation(m_normalProgram, "uni_FogRange");
-        uni.fogColor = glGetUniformLocation(m_normalProgram, "uni_FogColor");
+        uni.fogEnabled = AcSlotId("uni_FogEnabled");
+        uni.fogRange = AcSlotId("uni_FogRange");
+        uni.fogColor = AcSlotId("uni_FogColor");
 
-        uni.alphaTestEnabled = glGetUniformLocation(m_normalProgram, "uni_AlphaTestEnabled");
-        uni.alphaReference = glGetUniformLocation(m_normalProgram, "uni_AlphaReference");
+        uni.alphaTestEnabled = AcSlotId("uni_AlphaTestEnabled");
+        uni.alphaReference = AcSlotId("uni_AlphaReference");
 
-        uni.shadowColor = glGetUniformLocation(m_normalProgram, "uni_ShadowColor");
+        uni.shadowColor = AcSlotId("uni_ShadowColor");
 
-        uni.textureMixMode = glGetUniformLocation(m_normalProgram, "uni_TextureMixMode");
-        uni.textureFactor = glGetUniformLocation(m_normalProgram, "uni_TextureFactor");
-        uni.globalAmbient = glGetUniformLocation(m_normalProgram, "uni_GlobalAmbient");
+        uni.textureMixMode = AcSlotId("uni_TextureMixMode");
+        uni.textureFactor = AcSlotId("uni_TextureFactor");
+        uni.globalAmbient = AcSlotId("uni_GlobalAmbient");
 
-        uni.lightCount = glGetUniformLocation(m_normalProgram, "uni_LightCount");
+        uni.lightCount = AcSlotId("uni_LightCount");
 
-        uni.ambientColor = glGetUniformLocation(m_normalProgram, "uni_AmbientColor");
-        uni.diffuseColor = glGetUniformLocation(m_normalProgram, "uni_DiffuseColor");
-        uni.specularColor = glGetUniformLocation(m_normalProgram, "uni_SpecularColor");
+        uni.ambientColor = AcSlotId("uni_AmbientColor");
+        uni.diffuseColor = AcSlotId("uni_DiffuseColor");
+        uni.specularColor = AcSlotId("uni_SpecularColor");
 
         GLchar name[64];
         for (int i = 0; i < m_capabilities.maxLights; i++)
@@ -461,60 +483,67 @@ bool CGL33Device::Create()
             LightLocations &light = uni.lights[i];
 
             sprintf(name, "uni_Light[%d].Enabled", i);
-            light.enabled = glGetUniformLocation(m_normalProgram, name);
+            light.enabled = AcSlotId(name);
 
             sprintf(name, "uni_Light[%d].Position", i);
-            light.position = glGetUniformLocation(m_normalProgram, name);
+            light.position = AcSlotId(name);
 
             sprintf(name, "uni_Light[%d].Ambient", i);
-            light.ambient = glGetUniformLocation(m_normalProgram, name);
+            light.ambient = AcSlotId(name);
 
             sprintf(name, "uni_Light[%d].Diffuse", i);
-            light.diffuse = glGetUniformLocation(m_normalProgram, name);
+            light.diffuse = AcSlotId(name);
 
             sprintf(name, "uni_Light[%d].Specular", i);
-            light.specular = glGetUniformLocation(m_normalProgram, name);
+            light.specular = AcSlotId(name);
 
             sprintf(name, "uni_Light[%d].Attenuation", i);
-            light.attenuation = glGetUniformLocation(m_normalProgram, name);
+            light.attenuation = AcSlotId(name);
         }
 
         // Set default uniform values
         Math::Matrix matrix;
         matrix.LoadIdentity();
+        auto setI = [&](int slot, GLint v) { AcSlotSet(slot, 1, &v, sizeof(v)); };
+        auto setF = [&](int slot, GLfloat v) { AcSlotSet(slot, 2, &v, sizeof(v)); };
+        auto set4 = [&](int slot, GLfloat x, GLfloat y, GLfloat z, GLfloat w) { const GLfloat v[4] = { x, y, z, w }; AcSlotSet(slot, 4, v, sizeof(v)); };
 
-        glUniformMatrix4fv(uni.projectionMatrix, 1, GL_FALSE, matrix.Array());
-        glUniformMatrix4fv(uni.viewMatrix, 1, GL_FALSE, matrix.Array());
-        glUniformMatrix4fv(uni.modelMatrix, 1, GL_FALSE, matrix.Array());
-        glUniformMatrix4fv(uni.normalMatrix, 1, GL_FALSE, matrix.Array());
-        glUniformMatrix4fv(uni.shadowMatrix, 1, GL_FALSE, matrix.Array());
+        AcSlotSet(uni.projectionMatrix, 5, matrix.Array(), 16 * sizeof(GLfloat));
+        AcSlotSet(uni.viewMatrix, 5, matrix.Array(), 16 * sizeof(GLfloat));
+        {
+            GLfloat both[32];
+            memcpy(both, matrix.Array(), 16 * sizeof(GLfloat));
+            memcpy(both + 16, matrix.Array(), 16 * sizeof(GLfloat));
+            AcSlotSet(uni.modelMatrix, 7, both, sizeof(both));
+        }
+        AcSlotSet(uni.shadowMatrix, 5, matrix.Array(), 16 * sizeof(GLfloat));
 
-        glUniform1i(uni.primaryTexture, 0);
-        glUniform1i(uni.secondaryTexture, 1);
-        glUniform1i(uni.shadowTexture, 2);
+        setI(uni.primaryTexture, 0);
+        setI(uni.secondaryTexture, 1);
+        setI(uni.shadowTexture, 2);
 
-        glUniform1i(uni.textureEnabled[0], 0);
-        glUniform1i(uni.textureEnabled[1], 0);
-        glUniform1i(uni.textureEnabled[2], 0);
+        setI(uni.textureEnabled[0], 0);
+        setI(uni.textureEnabled[1], 0);
+        setI(uni.textureEnabled[2], 0);
 
-        glUniform4f(uni.ambientColor, 0.4f, 0.4f, 0.4f, 1.0f);
-        glUniform4f(uni.diffuseColor, 0.8f, 0.8f, 0.8f, 1.0f);
-        glUniform4f(uni.specularColor, 0.3f, 0.3f, 0.3f, 1.0f);
+        set4(uni.ambientColor, 0.4f, 0.4f, 0.4f, 1.0f);
+        set4(uni.diffuseColor, 0.8f, 0.8f, 0.8f, 1.0f);
+        set4(uni.specularColor, 0.3f, 0.3f, 0.3f, 1.0f);
 
-        glUniform1i(uni.fogEnabled, 0);
-        glUniform2f(uni.fogRange, 100.0f, 200.0f);
-        glUniform4f(uni.fogColor, 0.8f, 0.8f, 0.8f, 1.0f);
+        setI(uni.fogEnabled, 0);
+        { const GLfloat v[2] = { 100.0f, 200.0f }; AcSlotSet(uni.fogRange, 3, v, sizeof(v)); }
+        set4(uni.fogColor, 0.8f, 0.8f, 0.8f, 1.0f);
 
-        glUniform1f(uni.shadowColor, 0.5f);
+        setF(uni.shadowColor, 0.5f);
 
-        glUniform1i(uni.textureMixMode, 0);
-        glUniform4f(uni.textureFactor, 1.0f, 1.0f, 1.0f, 1.0f);
-        glUniform4fv(uni.globalAmbient, 1, m_globalAmbient.Array());
+        setI(uni.textureMixMode, 0);
+        set4(uni.textureFactor, 1.0f, 1.0f, 1.0f, 1.0f);
+        AcSlotSet(uni.globalAmbient, 4, m_globalAmbient.Array(), 4 * sizeof(GLfloat));
 
-        glUniform1i(uni.alphaTestEnabled, 0);
-        glUniform1f(uni.alphaReference, 0.5f);
+        setI(uni.alphaTestEnabled, 0);
+        setF(uni.alphaReference, 0.5f);
 
-        glUniform1i(uni.lightCount, 0);
+        setI(uni.lightCount, 0);
     }
 
     // Obtain uniform locations for interface program
@@ -601,7 +630,14 @@ void CGL33Device::Destroy()
 {
     // delete shader program
     glUseProgram(0);
-    glDeleteProgram(m_normalProgram);
+    for (auto& v : m_acVariants)
+    {
+        if (v.second->program != 0) glDeleteProgram(v.second->program);
+        for (GLuint sh : v.second->shaders) if (sh != 0) glDeleteShader(sh);
+    }
+    m_acVariants.clear();
+    m_acVariant = nullptr;
+    m_normalProgram = 0;
     glDeleteProgram(m_interfaceProgram);
     glDeleteProgram(m_shadowProgram);
 
@@ -687,8 +723,8 @@ void CGL33Device::SetRenderMode(RenderMode mode)
     switch (mode)
     {
     case RENDER_MODE_NORMAL:
-        glUseProgram(m_normalProgram);
         m_mode = 0;
+        AcUseNormal();
         break;
     case RENDER_MODE_INTERFACE:
         glUseProgram(m_interfaceProgram);
@@ -1126,6 +1162,7 @@ void CGL33Device::AcBeforeDraw()
     if (!m_acBatch.empty()) AcBatchFlush();
     if (m_updateLights) UpdateLights();
     AcApplyDeferred();
+    if (m_mode == 0) AcVariantSync();
 }
 
 // Autocolobot perf (round 3, phones): the batch. Particles, shot tracers, smoke and blast sprites were one draw
@@ -1207,6 +1244,7 @@ void CGL33Device::AcBatchFlush()
     BindVAO(m_acBatchVao);
     BindVBO(m_acBatchVbo);
     glBufferData(GL_ARRAY_BUFFER, m_acBatchOut.size() * sizeof(AcBatchVertex), m_acBatchOut.data(), GL_STREAM_DRAW);
+    if (m_mode == 0) AcVariantSync();
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(m_acBatchOut.size()));
 }
 
@@ -1337,35 +1375,41 @@ bool CGL33Device::AcUniformChanged(int mode, GLint location, const void* data, u
 
 void CGL33Device::AcUniform1i(GLint location, GLint value)
 {
+    if (m_mode == 0) { AcSlotSet(location, 1, &value, sizeof(value)); return; }
     if (AcUniformChanged(m_mode, location, &value, sizeof(value), 1)) glUniform1i(location, value);
 }
 
 void CGL33Device::AcUniform1f(GLint location, GLfloat value)
 {
+    if (m_mode == 0) { AcSlotSet(location, 2, &value, sizeof(value)); return; }
     if (AcUniformChanged(m_mode, location, &value, sizeof(value), 2)) glUniform1f(location, value);
 }
 
 void CGL33Device::AcUniform2f(GLint location, GLfloat x, GLfloat y)
 {
     const GLfloat v[2] = { x, y };
+    if (m_mode == 0) { AcSlotSet(location, 3, v, sizeof(v)); return; }
     if (AcUniformChanged(m_mode, location, v, sizeof(v), 3)) glUniform2f(location, x, y);
 }
 
 void CGL33Device::AcUniform4f(GLint location, GLfloat x, GLfloat y, GLfloat z, GLfloat w)
 {
     const GLfloat v[4] = { x, y, z, w };
+    if (m_mode == 0) { AcSlotSet(location, 4, v, sizeof(v)); return; }
     if (AcUniformChanged(m_mode, location, v, sizeof(v), 4)) glUniform4f(location, x, y, z, w);
 }
 
 void CGL33Device::AcUniform4fv(GLint location, GLsizei count, const GLfloat* value)
 {
     assert(count == 1);
+    if (m_mode == 0) { AcSlotSet(location, 4, value, 4 * sizeof(GLfloat)); return; }
     if (AcUniformChanged(m_mode, location, value, 4 * sizeof(GLfloat), 4)) glUniform4fv(location, count, value);
 }
 
 void CGL33Device::AcUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat* value)
 {
     assert(count == 1);
+    if (m_mode == 0) { assert(!transpose); AcSlotSet(location, 5, value, 16 * sizeof(GLfloat)); return; }
     if (AcUniformChanged(m_mode, location, value, 16 * sizeof(GLfloat), transpose ? 6 : 5))
         glUniformMatrix4fv(location, count, transpose, value);
 }
@@ -1375,6 +1419,14 @@ void CGL33Device::AcUniformMatrix4fv(GLint location, GLsizei count, GLboolean tr
 void CGL33Device::AcWorldUniforms(const Math::Matrix& model, const Math::Matrix& normal)
 {
     Math::Matrix m = model, n = normal;
+    if (m_mode == 0)
+    {
+        GLfloat both[32];
+        memcpy(both, m.Array(), 16 * sizeof(GLfloat));
+        memcpy(both + 16, n.Array(), 16 * sizeof(GLfloat));
+        AcSlotSet(m_uni->modelMatrix, 7, both, sizeof(both));
+        return;
+    }
     if (m_uni->normalMatrix < 0)
     {
         AcUniformMatrix4fv(m_uni->modelMatrix, 1, GL_FALSE, m.Array());
@@ -1916,16 +1968,223 @@ void CGL33Device::SetShadowColor(float value)
 
 void CGL33Device::SetLookParam(const char* name, float x, float y, float z, float w)
 {
+    // (2026-12-23: a slot of the normal program's uniforms, in whatever mode: the variant that draws next gets it)
     auto it = m_lookUniforms.find(name);
     if (it == m_lookUniforms.end())
-        it = m_lookUniforms.emplace(name, glGetUniformLocation(m_normalProgram, name)).first;
-    if (it->second < 0) return;
+        it = m_lookUniforms.emplace(name, AcSlotId(name)).first;
     const float v[4] = { x, y, z, w };
-    if (!AcUniformChanged(0, it->second, v, sizeof(v), 4)) return;
-    if (m_mode != 0) glUseProgram(m_normalProgram);
-    glUniform4f(it->second, x, y, z, w);
-    if (m_mode == 1) glUseProgram(m_interfaceProgram);
-    else if (m_mode == 2) glUseProgram(m_shadowProgram);
+    AcSlotSet(it->second, 4, v, sizeof(v));
+}
+
+// ---- Autocolobot perf (2026-12-23): the normal program's variants and its uniforms' slots (gl33device.h) ----
+
+int CGL33Device::AcSlotId(const char* name)
+{
+    auto it = m_acSlotIds.find(name);
+    if (it != m_acSlotIds.end()) return it->second;
+    const int id = static_cast<int>(m_acSlots.size());
+    m_acSlots.emplace_back();
+    m_acSlots.back().name = name;
+    m_acSlotIds.emplace(name, id);
+    return id;
+}
+
+// A new value for a uniform of the normal program: true when it differs from the one held
+bool CGL33Device::AcSlotSet(int slot, unsigned char tag, const void* data, unsigned int bytes)
+{
+    if (slot < 0 || slot >= static_cast<int>(m_acSlots.size())) return false;
+    {
+        const AcSlot& u = m_acSlots[slot];
+        if (u.tag == tag && memcmp(tag == 1 ? static_cast<const void*>(&u.i) : static_cast<const void*>(u.f), data, bytes) == 0) return false;
+    }
+    if (!m_acBatch.empty()) AcBatchFlush();     // the quads held back were meant for the old value
+    AcSlot& u = m_acSlots[slot];
+    u.tag = tag;
+    memcpy(tag == 1 ? static_cast<void*>(&u.i) : static_cast<void*>(u.f), data, bytes);
+    u.version++;
+    m_acSlotEpoch++;
+    return true;
+}
+
+// The variant the value of uni_Look asks for. Level 0 reads no kind (the stock shading), so it is one program.
+// (kind: bit 16 = drawn with the alpha test, the only programs that can discard a pixel)
+void CGL33Device::AcVariantKey(int& level, int& kind) const
+{
+    level = 0;
+    kind = 0;
+    if (!m_acVariantsOn || m_acLookSlot < 0) return;
+    const AcSlot& look = m_acSlots[m_acLookSlot];
+    level = look.f[0] > 1.5f ? 2 : look.f[0] > 0.5f ? 1 : 0;
+    if (level > 0) kind = std::min(std::max(static_cast<int>(look.f[1] + 0.5f), 0), 15);
+    const int alpha = m_uniforms[0].alphaTestEnabled;
+    if (alpha >= 0 && alpha < static_cast<int>(m_acSlots.size()) && m_acSlots[alpha].i != 0) kind |= 16;
+}
+
+// Compiles and links a variant without waiting for the result (a browser builds programs in another process:
+// several can be on their way at once); AcVariantFinish reads it.
+CGL33Device::AcVariant* CGL33Device::AcVariantStart(int level, int kind)
+{
+    const int key = level * 32 + kind;
+    auto it = m_acVariants.find(key);
+    if (it != m_acVariants.end()) return it->second.get();
+    std::unique_ptr<AcVariant> v(new AcVariant());
+    v->level = level;
+    v->kind = kind;
+    std::string defines = m_acDefines;
+    if (m_acVariantsOn)
+    {
+        char buf[128];
+        snprintf(buf, sizeof(buf), "#define LOOK_LEVEL %d\n#define LOOK_KIND %d\n#define LOOK_ALPHATEST %d\n", level, kind & 15, (kind & 16) ? 1 : 0);
+        defines += buf;
+    }
+    v->program = glCreateProgram();
+    for (int k = 0; k < 2; k++)
+    {
+        const std::string& source = m_acNormalSource[k];
+        v->shaders[k] = glCreateShader(k == 0 ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER);
+        // the defines go after the #version line (which must stay the first directive)
+        const size_t version = source.find("#version");
+        const size_t versionEnd = version == std::string::npos ? std::string::npos : source.find('\n', version);
+        if (versionEnd != std::string::npos)
+        {
+            const GLchar* parts[] = { source.c_str(), defines.c_str(), source.c_str() + versionEnd + 1 };
+            const GLint lengths[] = { static_cast<GLint>(versionEnd + 1), static_cast<GLint>(defines.size()),
+                                      static_cast<GLint>(source.size() - versionEnd - 1) };
+            glShaderSource(v->shaders[k], 3, parts, lengths);
+        }
+        else
+        {
+            const GLchar* parts[] = { defines.c_str(), source.c_str() };
+            glShaderSource(v->shaders[k], 2, parts, nullptr);
+        }
+        glCompileShader(v->shaders[k]);
+        glAttachShader(v->program, v->shaders[k]);
+    }
+    glLinkProgram(v->program);
+    AcVariant* out = v.get();
+    m_acVariants[key] = std::move(v);
+    return out;
+}
+
+bool CGL33Device::AcVariantFinish(AcVariant& v)
+{
+    if (v.linked) return v.program != 0;
+    v.linked = true;
+    GLint status = GL_FALSE;
+    glGetProgramiv(v.program, GL_LINK_STATUS, &status);
+    if (status != GL_TRUE)
+    {
+        for (int k = 0; k < 2; k++)
+        {
+            GLint ok = GL_FALSE, len = 0;
+            glGetShaderiv(v.shaders[k], GL_COMPILE_STATUS, &ok);
+            if (ok == GL_TRUE) continue;
+            glGetShaderiv(v.shaders[k], GL_INFO_LOG_LENGTH, &len);
+            std::vector<GLchar> message(static_cast<size_t>(len) + 1);
+            glGetShaderInfoLog(v.shaders[k], len + 1, nullptr, message.data());
+            GetLogger()->Error("Normal shader, level %d kind %d: %s shader compilation error\n%s\n", v.level, v.kind, k == 0 ? "vertex" : "fragment", message.data());
+        }
+        GLint len = 0;
+        glGetProgramiv(v.program, GL_INFO_LOG_LENGTH, &len);
+        std::vector<GLchar> message(static_cast<size_t>(len) + 1);
+        glGetProgramInfoLog(v.program, len + 1, nullptr, message.data());
+        GetLogger()->Error("Normal shader, level %d kind %d: linking error\n%s\n", v.level, v.kind, message.data());
+        glDeleteProgram(v.program);
+        v.program = 0;
+    }
+    for (int k = 0; k < 2; k++)
+    {
+        if (v.program != 0) glDetachShader(v.program, v.shaders[k]);
+        glDeleteShader(v.shaders[k]);
+        v.shaders[k] = 0;
+    }
+    return v.program != 0;
+}
+
+// The variant for a level and a kind, made now if it is not there. One that failed (it should not: the same
+// source with two more defines) leaves the device with the variant it has.
+CGL33Device::AcVariant* CGL33Device::AcVariantGet(int level, int kind)
+{
+    AcVariant* v = AcVariantStart(level, kind);
+    if (!v->linked)
+    {
+        const bool first = m_acVariants.size() == 1;
+        if (!first) GetLogger()->Info("Normal shader: a program made in mid-game (look level %d, kind %d%s)\n", level, kind & 15, (kind & 16) ? ", alpha test" : "");
+        // a level met for the first time in the middle of a game (the quality ladder's step to the simpler look):
+        // all its kinds now, in one go, rather than one long frame per kind as each is first drawn
+        if (!first && m_acVariantsOn) AcVariantWarm(level);
+        AcVariantFinish(*v);
+    }
+    return v->program != 0 ? v : nullptr;
+}
+
+// Every kind a level draws with (fs_normal.glsl: 0 other, 1 terrain, 2 objects, 3 water, 4 effects; look 2 also
+// 5 team marks, 6 hit marks, 7 streaks, 8 smoke), started together and then read.
+void CGL33Device::AcVariantWarm(int level)
+{
+    if (!m_acVariantsOn) return;
+    // (with the alpha test: what is not a kind of its own (the interface's models, plants drawn as "other") and objects)
+    // and the two the duel and the battle used to make in mid-match (kinds 6 and 8)
+    static const int LIST[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 16 + 0, 16 + 2, 16 + 6, 16 + 8 };
+    const int kinds = level >= 2 ? 9 : level == 1 ? 5 : 1;
+    std::vector<AcVariant*> made;
+    for (int kind : LIST)
+    {
+        if ((kind & 15) >= kinds) continue;
+        if (m_acVariants.find(level * 32 + kind) == m_acVariants.end()) made.push_back(AcVariantStart(level, kind));
+    }
+    for (AcVariant* v : made) AcVariantFinish(*v);
+    if (!made.empty()) GetLogger()->Info("Normal shader: %d programs for look level %d\n", static_cast<int>(made.size()), level);
+}
+
+void CGL33Device::AcUseNormal()
+{
+    if (m_acVariant != nullptr) glUseProgram(m_acVariant->program);
+}
+
+// Before a draw in normal mode: the variant uni_Look asks for is put in use and gets every uniform that changed
+// since it last drew.
+void CGL33Device::AcVariantSync()
+{
+    int level = 0, kind = 0;
+    AcVariantKey(level, kind);
+    if (m_acVariant == nullptr || m_acVariant->level != level || m_acVariant->kind != kind)
+    {
+        AcVariant* v = AcVariantGet(level, kind);
+        if (v != nullptr && v != m_acVariant)
+        {
+            m_acVariant = v;
+            m_normalProgram = v->program;
+        }
+        glUseProgram(m_acVariant->program);     // (also after a program made just now: making one leaves it unbound)
+    }
+    AcVariant& v = *m_acVariant;
+    if (v.epoch == m_acSlotEpoch) return;
+    v.epoch = m_acSlotEpoch;
+    const size_t count = m_acSlots.size();
+    while (v.loc.size() < count)
+    {
+        v.loc.push_back(glGetUniformLocation(v.program, m_acSlots[v.loc.size()].name.c_str()));
+        v.applied.push_back(0);
+    }
+    for (size_t k = 0; k < count; k++)
+    {
+        const AcSlot& u = m_acSlots[k];
+        if (v.applied[k] == u.version) continue;
+        v.applied[k] = u.version;
+        const GLint loc = v.loc[k];
+        if (loc < 0) continue;
+        switch (u.tag)
+        {
+            case 1: glUniform1i(loc, u.i); break;
+            case 2: glUniform1f(loc, u.f[0]); break;
+            case 3: glUniform2f(loc, u.f[0], u.f[1]); break;
+            case 4: glUniform4f(loc, u.f[0], u.f[1], u.f[2], u.f[3]); break;
+            case 5: glUniformMatrix4fv(loc, 1, GL_FALSE, u.f); break;
+            case 7: glUniformMatrix4fv(loc, 2, GL_FALSE, u.f); break;
+            default: break;
+        }
+    }
 }
 
 void CGL33Device::SetFillMode(FillMode mode)

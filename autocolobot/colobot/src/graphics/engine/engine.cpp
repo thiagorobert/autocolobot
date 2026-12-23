@@ -3340,15 +3340,23 @@ void CEngine::Render()
     }
     else
     {
+        // Autocolobot perf (2026-12-23): look knob "skip", a measuring aid (the page's ?bench=1 rows "skip: ..."):
+        // the sum of the parts not drawn. 1 background, 2 terrain, 4 objects, 8 water, 16 particles of the world,
+        // 32 interface, 64 planets / clouds / lightning / foreground, 128 the shadow map's pass, 256 the whole world.
+        const int acSkip = static_cast<int>(LookGet("skip", 0.0f));
+
         // Render shadow map
-        if (m_drawWorld && m_shadowMapping)
+        if (m_drawWorld && m_shadowMapping && !(acSkip & 128))
             RenderShadowMap();
 
         UseMSAA(true);
 
-        DrawBackground();                // draws the background
+        if (!(acSkip & 1))
+            DrawBackground();                // draws the background
+        else
+            m_lookSkyDrawn = false;
 
-        if (m_drawWorld)
+        if (m_drawWorld && !(acSkip & 256))
             Draw3DScene();
 
         UseMSAA(false);
@@ -3363,7 +3371,8 @@ void CEngine::Render()
     }
 
     CProfiler::StartPerformanceCounter(PCNT_RENDER_INTERFACE);
-    DrawInterface();
+    if (!(static_cast<int>(LookGet("skip", 0.0f)) & 32))
+        DrawInterface();
     CProfiler::StopPerformanceCounter(PCNT_RENDER_INTERFACE);
 
     // End the scene
@@ -3385,8 +3394,9 @@ void CEngine::Draw3DScene()
 
     UpdateGroundSpotTextures();
 
-    if (!m_lookSkyDrawn) DrawPlanet();  // draws the planets (Autocolobot look 2: they read as dark discs on its sky)
-    if (!m_lookSkyDrawn) m_cloud->Draw();  // draws the clouds (Autocolobot look 2: its sky has its own)
+    const int acSkip = static_cast<int>(LookGet("skip", 0.0f));   // (a measuring aid: see Render)
+    if (!m_lookSkyDrawn && !(acSkip & 64)) DrawPlanet();  // draws the planets (Autocolobot look 2: they read as dark discs on its sky)
+    if (!m_lookSkyDrawn && !(acSkip & 64)) m_cloud->Draw();  // draws the clouds (Autocolobot look 2: its sky has its own)
 
     // Display the objects
 
@@ -3548,7 +3558,7 @@ void CEngine::Draw3DScene()
         if (m_objects[objRank].type != ENG_OBJTYPE_TERRAIN)
             continue;
 
-        if (! m_objects[objRank].drawWorld)
+        if (! m_objects[objRank].drawWorld || (acSkip & 2))
             continue;
 
         const int acBlock = m_objects[objRank].acBlock;
@@ -3624,7 +3634,7 @@ void CEngine::Draw3DScene()
         if (m_objects[objRank].type == ENG_OBJTYPE_TERRAIN)
             continue;
 
-        if (! m_objects[objRank].drawWorld)
+        if (! m_objects[objRank].drawWorld || (acSkip & 4))
             continue;
 
         m_device->SetTransform(TRANSFORM_WORLD, m_objects[objRank].transform);
@@ -3788,7 +3798,7 @@ void CEngine::Draw3DScene()
     // Autocolobot look: the water surface is kind 3 (ripples, sky reflection, sun glints; z = the time they move on)
     // (the full game: another planet's water or lava is drawn as stock, kind 0)
     m_device->SetLookParam("uni_Look", lookLevel, lookFit.water ? 3.0f : 0.0f, lookTime, 0.0f);
-    m_water->DrawSurf(); // draws water surface
+    if (!(acSkip & 8)) m_water->DrawSurf(); // draws water surface
     m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
     CProfiler::StopPerformanceCounter(PCNT_RENDER_WATER);
 
@@ -3816,7 +3826,7 @@ void CEngine::Draw3DScene()
     if (lookLevel > 1.5f && lookDepthOk && (LookGet("marks", 1.0f) > 0.5f || LookGet("contact", 1.0f) > 0.01f)) m_particle->AcDrawMarks();
     m_device->SetLookParam("uni_Look", lookLevel, 4.0f, lookTime, 0.0f);   // Autocolobot look 2: kind 4 = effects (soft where they meet the world)
     m_device->AcBatchBegin();   // Autocolobot perf: the particles' quads are drawn together (gl33device.cpp: the batch)
-    m_particle->DrawParticle(SH_WORLD); // draws the particles of the 3D world
+    if (!(acSkip & 16)) m_particle->DrawParticle(SH_WORLD); // draws the particles of the 3D world
     if (lookLevel > 1.5f && LookGet("fxsmoke", 1.0f) > 0.5f) m_particle->AcDrawSmoke();   // Autocolobot look 2: smoke where units blew up
     m_device->AcBatchEnd();
     m_device->SetLookParam("uni_Look", lookLevel, 0.0f, 0.0f, 0.0f);
@@ -3824,11 +3834,11 @@ void CEngine::Draw3DScene()
 
     m_device->SetRenderState(RENDER_STATE_LIGHTING, true);
 
-    m_lightning->Draw();                     // draws lightning
+    if (!(acSkip & 64)) m_lightning->Draw();                     // draws lightning
 
-    DrawForegroundImage();   // draws the foreground
+    if (!(acSkip & 64)) DrawForegroundImage();   // draws the foreground
 
-    if (! m_overFront) DrawOverColor();      // draws the foreground color
+    if (! m_overFront && !(acSkip & 64)) DrawOverColor();      // draws the foreground color
 }
 
 void CEngine::Capture3DScene()

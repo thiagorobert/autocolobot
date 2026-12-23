@@ -182,6 +182,21 @@ The page:
     is the page, the preset and the rungs' names, so another ladder drops it; delete the key to forget). A desktop
     stores nothing (its window changes size). The same test covers it; run it once more with
     `--query "auto=1&quality=phone"` for the stored part (the test uses its own store, never the real one).
+    Round 21 (2026-12-23), all three pages, two rules for how a reading is read (test:
+    `capture/ladder-reading.js`, run like `ladder-rule.js` on a fresh page load). **A reading is its steady
+    frames:** a frame over three times the reading's median (and over 50 ms; at most one frame in eight) is a
+    stall, not the rate, and is left out of the frame time and of the page's share; a reading that one frame
+    over 250 ms makes up 40 % of is not read at all (the game's rule since round 9, now on all pages). Before, the reading right
+    after a sudden slowdown could be "8 frames of 25 ms + one of 817 ms = 113 ms, 13 % inside the page": far too
+    slow, two rungs and the resolution, although the page was what was slow (`phonecam.mjs` sideways failed
+    about 1 run in 4 on it). `acweb.ladderFeed(ms, now, cpu, frames)` takes the frames one by one for tests;
+    `acweb.ladderReadings` keeps the last 120 readings as measured. **The band where neither rule moves**
+    (18.5 to 25 ms: a 90 Hz phone missing every other refresh shows 22.2 ms, 45 fps; a Moto edge 2022 sat there
+    for 100 s of the duel's first 110): six of the last eight readings there or slower, not the page's own work,
+    on a rung the page did not climb to, and the page goes one rung down as a probe. Where
+    the next reading is at least a fifth faster it stays (the rung above is left alone for ten minutes, then an
+    hour: the step up's own rule); else it is taken back at once and that rung is not probed again in the page
+    load. Not under the low preset (its aim is 30 fps).
     Round 6 (2026-12-22): the glow is no longer all over the cone's top. Six lava channels leave the vent and
     run down the fall line, hot at the top, crusting over and going dark on the way, with thin dim cracks
     between them (knob `flows`: their reach, 1 = as designed, 0 = cracks only; `lava` still scales all glow).
@@ -626,6 +641,23 @@ with `?variant=` (only their `data.sav` differs).
     rung in use; a setting the URL gives is left alone; `quality=high|low`, `rung=<n>`, `auto=0` and `res=` switch
     the ladder off. Shadows, shadow map size, MSAA and the share of particles drawn change at run time through
     `acweb_setting(name, value)` (`robotmain.cpp`), the look knobs through `acweb_look`.
+  - **One program per look level and kind of surface (round 21, 2026-12-23).** The normal shader
+    (`fs_normal.glsl`) used to be one program for every look level and every kind of surface (ground, object,
+    water, arena...), picked per draw by the uniform `uni_Look`. A Mali-G610 pays for the branches not taken: a
+    Moto edge 2022 drew `missions101` at 31-33 ms with every setting off, where the program compiled without look
+    2 took 19 ms. Now the same source is compiled once per (level, kind, alpha test on or off) with those as
+    constants (`LOOK_LEVEL`, `LOOK_KIND`, `LOOK_ALPHATEST`; `CGL33Device::AcVariantGet`): 11 programs for look 2
+    at start-up (compiled side by side, about 0.4 s more load on the phone), others on first use (logged). The
+    uniforms live in one table and are sent to a program when it is next used (`AcVariantSync`). The programs
+    without alpha test have no `discard`, so a tiled GPU can drop hidden pixels before shading them (the duel's
+    wide opening view at rung 2: 15 -> 23 fps). Same picture (reference views: at most 1 level in a few dozen
+    pixels). Rung 2 in `missions101` on the Moto: 42 -> 89 fps (the display's cap). `lk=variants:0` = one
+    program, as before. (Drawing the terrain near to far on top of this measured no gain and was left out.)
+  - **The game's bench (round 21).** `play/?bench=1&scene=<level>` plays the level to `benchat` game-s (default
+    4), freezes it and times the rungs and single settings like the duel's bench. `benchprof=1` adds draw calls,
+    WebGL calls and the engine's own counters per row (`acweb_perf`); the rows `skip <part>` leave a part of the
+    frame out (`lk=skip:<mask>`: 1 background, 2 terrain, 4 objects, 8 water, 16 particles, 32 interface, 64
+    planets / clouds / foreground, 128 shadow pass, 256 the whole world): what a part costs on the machine at hand.
   - **Frame pacing (2026-12-21, phone preset; `pace=0|1`).** Measured on a Mali-G610 phone: where the GPU is the
     limit, the browser lets the page queue frames and then blocks it, so 30 frames a second came 11, 11, 11, 56 ms
     apart and read as hitches (51 frames over 100 ms in 40 s). The page puts a fence after every frame and starts no
