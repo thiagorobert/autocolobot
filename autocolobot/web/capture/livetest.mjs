@@ -197,10 +197,12 @@ report.match = { n: first.n, variant: first.game.variant, seed: first.game.seed,
 console.log('livetest ' + args.mode + ': match #' + first.n + ' ' + first.game.variant + ' seed ' + first.game.seed + ' (ends at ' + first.game.end + ' game-s), window ' + report.window);
 
 // the page's elements inside the picture, and whether two of them overlap
-const LAYOUT = `(function () { const r = function (id) { const e = document.getElementById(id); if (!e || e.classList.contains('hidden')) return null; const b = e.getBoundingClientRect();
+const LAYOUT = `(function () { const r = function (id) { const e = document.getElementById(id); if (!e || e.classList.contains('hidden') || e.classList.contains('docked')) return null; const b = e.getBoundingClientRect();
     return b.width ? [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)] : null; };
   return JSON.stringify({ screen: r('screen'), bug: r('bug'), card: r('card'), pickBar: r('pickBar'), top: r('top'), sndCue: r('sndCue'), ticker: r('ticker'),
-    cueText: (function () { const c = document.getElementById('sndCue'); return c.classList.contains('small') ? '(icon)' : c.innerText.trim(); })(), view: [innerWidth, innerHeight], scrollW: document.documentElement.scrollWidth,
+    cueText: (function () { const c = document.getElementById('sndCue'); return c.classList.contains('small') ? '(icon)' : c.innerText.trim(); })(),
+    barCue: (function () { const b = document.getElementById('bSound'), i = b.querySelector('svg').getBoundingClientRect(), t = document.getElementById('top').getBoundingClientRect(), r = b.getBoundingClientRect();
+      return b.classList.contains('cue') && i.width > 0 && r.right <= t.right + 1 && r.left >= 0; })(), soundOff: /off/.test(document.getElementById('bSound').textContent), view: [innerWidth, innerHeight], scrollW: document.documentElement.scrollWidth,
     clock: document.getElementById('clock').textContent, sub: document.getElementById('clockSub').textContent, cardText: (document.getElementById('card').innerText || '').replace(/\\s+/g, ' ').slice(0, 300),
     tally: document.getElementById('tally').innerText, results: document.getElementById('results').innerText.replace(/\\s+/g, ' ').slice(0, 300), next: document.getElementById('next').innerText.replace(/\\s+/g, ' '),
     feat: document.getElementById('featBody').innerText.replace(/\\s+/g, ' ').slice(0, 200), bugText: document.getElementById('bug').innerText.replace(/\\s+/g, ' '), legal: document.getElementById('legal').innerText.replace(/\\s+/g, ' ').slice(0, 400),
@@ -214,6 +216,8 @@ async function layout(w, when) {
   if (l.pickBar) check(when + ': the pick bar is inside the picture', inside(l.pickBar, l.screen), l.pickBar);
   if (l.sndCue) check(when + ': the sound cue is inside the picture, clear of the score strip, the card and the pick bar',
     inside(l.sndCue, l.screen) && apart(l.sndCue, l.bug) && apart(l.sndCue, l.card) && apart(l.sndCue, l.pickBar), { cue: l.sndCue, card: l.card, pickBar: l.pickBar });
+  // while the sound is off there is always a cue: in the picture, or (where a card reaches its corner) on the bar's button
+  if (l.soundOff && !args.query) check(when + ': the sound cue is shown, in the picture or on the bar\'s button', !!l.sndCue !== l.barCue, { inPicture: !!l.sndCue, onBar: l.barCue });
   check(when + ': nothing wider than the window', l.scrollW <= l.view[0] + 1, l.scrollW + ' of ' + l.view[0]);
   return l;
 }
@@ -274,10 +278,10 @@ try {
     report.start = { preset: r0.preset, rung: r0.rung, size: r0.size, renderer: r0.renderer, times: r0.times };
     check('opened in the intermission: the stage waits for the start', r0.phase === 'pre' && r0.gameT < 0.5, { phase: r0.phase, gameT: r0.gameT });
     let l = await layout(w, 'before the match');
-    check('the sound is off at the start and the picture says so: "Tap for sound"', !!l.sndCue && /Tap for sound/.test(l.cueText) && /off/.test(await w.ev('document.getElementById("bSound").textContent')), l.cueText);
+    check('the sound is off at the start and the page says so: "Tap for sound" in the picture, or its sign on the bar\'s button', l.soundOff && ((!!l.sndCue && /Tap for sound/.test(l.cueText)) || l.barCue), { cue: l.cueText, onBar: l.barCue });
     await shot(w, 'pre');
     // pick Blue on the card
-    const btn = JSON.parse(await w.ev(`(function () { const b = document.querySelector('#card .pickBtn.b').getBoundingClientRect(); return JSON.stringify([b.left + b.width / 2, b.top + b.height / 2]); })()`));
+    const btn = JSON.parse(await w.ev(`(function () { const b = document.querySelector('#card .pickBtn.b, #teams .pickBtn.b').getBoundingClientRect(); return JSON.stringify([b.left + b.width / 2, b.top + b.height / 2]); })()`));
     await w.tap(btn[0], btn[1]);
     await sleep(400);
     const picked = JSON.parse(await w.ev('localStorage.getItem("aclive.v1")'));

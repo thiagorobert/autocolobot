@@ -116,6 +116,12 @@
   #sndCue svg { width: 18px; height: 18px; flex: none; }
   #sndCue.small { padding: 6px 8px; opacity: 0.8; }
   #sndCue.small span { display: none; }
+  /* A tall card on a small upright screen reaches the cue's corner: the cue then moves into the bar's sound button. */
+  #sndCue.docked { visibility: hidden; }
+  #bSound svg { display: none; width: 15px; height: 15px; vertical-align: -2px; margin-right: 4px; }
+  #bSound.cue { border-color: #fff; color: #fff; animation: cue 1.6s infinite; }
+  #bSound.cue svg { display: inline-block; }
+  @keyframes cue { 50% { border-color: #6b7a90; } }
 
   #side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; }
@@ -162,6 +168,7 @@
     #bug .stats { font-size: 11px; }
     #card { top: 56%; padding: 10px 12px 12px; }
     #card h2 { font-size: 21px; }
+    #card .nx .pickBtn .s { display: none; }
     .pickBtn .n { font-size: 15px; }
   }
   /* A phone held sideways: the picture is the whole screen, the bar a thin strip, the panels a scroll away. */
@@ -191,7 +198,7 @@
   <span id="onair">LIVE</span>
   <span id="matchNo"></span>
   <span class="sp"></span>
-  <button id="bSound" title="Sound on / off">Sound: off</button>
+  <button id="bSound" title="Sound on / off"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" d="M16 9.5l5 5m0-5l-5 5"/></svg><span id="bSoundText">Sound: off</span></button>
   <button id="bCam" title="Fly the camera yourself, or give it back to the director (in the picture: Tab, or a double tap)">Camera: auto</button>
   <button id="bFs" title="Fullscreen">Fullscreen</button>
 </header>
@@ -407,7 +414,7 @@
     put('matchNo', 'Match #' + m.n + ' &middot; ' + esc(g.blue.name) + ' vs ' + esc(g.red.name));
     document.title = (only ? '' : cur.phase === 'play' ? '\u25cf ' : '') + g.blue.name + ' vs ' + g.red.name + ' \u00b7 autocolobot live';
     const sndOn = !!(a && a.sound && a.sound.enabled), sndNone = !!(a && a.sound && /^(none|unsupported|error)$/.test(a.sound.state));
-    $('bSound').textContent = sndOn ? 'Sound: on' : 'Sound: off';
+    $('bSoundText').textContent = sndOn ? 'Sound: on' : 'Sound: off';
     // the cue in the picture while the sound is off: spelled out for the first seconds, then only its icon
     if (!sndOn && !sndNone && !cueAt) cueAt = Date.now();
     show('sndCue', !sndOn && !sndNone);
@@ -467,6 +474,14 @@
     }
     put('card', card);
     show('card', !!card);
+    // the cue never sits on a card: where a card reaches its corner, the bar's button carries it
+    let docked = false;
+    if (card && !sndOn && !sndNone) {
+      const c = $('card').getBoundingClientRect(), q = $('sndCue').getBoundingClientRect();
+      docked = q.width > 0 && !(c.right + 4 <= q.left || q.right <= c.left || c.bottom + 4 <= q.top || q.bottom <= c.top);
+    }
+    $('sndCue').classList.toggle('docked', docked);
+    $('bSound').classList.toggle('cue', docked);
     // a stage that is still loading, or holding before its start, is behind the backdrop only while there is a card
     show('backdrop', !S.joined || !(a && a.levelLoaded));
 
