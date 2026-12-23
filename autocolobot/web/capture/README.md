@@ -19,6 +19,9 @@ python3 autocolobot/web/capture/compare.py <before dir> <after dir> <out dir> [-
   degrees from "behind it, facing its nearest enemy", `dist`, `pitch`, `lift`, `toEnemy`), or `director: true`
   (the page's own camera). Same seed + the fixed step = the same game state at every freeze, on any machine;
   particles are visual-only and may differ a little between runs.
+- **The long map:** `--shots shots-duel-long.json` (seed 1001, `variant=long-quick-A1`): the whole map from the
+  south-west and from above, a base, the middle way, the west valley, the east ridge's saddle, and the director's
+  view on the march and in the first fight.
 - **fps:** `--fps A:B` (default `60:100` game-s: the march and the first firefight) at 1920x1080 with the frame
   rate uncapped: median and 5th percentile (`p5Fps`, from the 95th-percentile frame time), frames frozen for a
   shot left out. `cpuMedianMs` = time inside the frame callback (simulation steps + draw calls). The game runs

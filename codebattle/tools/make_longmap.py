@@ -8,7 +8,8 @@ the river (y -> -y), so neither side is favoured; it does not mirror in x (the t
   y = +-85          the builders' start ("home"); the stock map has +-40. Everything of a base keeps its place
                     relative to home (tools/make_saves.py --map long), so the bases are 170 m apart instead of 80
                     and a unit's trip from its factory to the enemy's yard is ~200 m instead of ~110.
-  plateau           |x| <= 34, |y| 73..141, flat at 10.5 m (as stock); its power source is |x| <= 30, |y| 75..135
+  plateau           |x| <= 34, |y| 73..141, flat at 12 m, 2.7 m over the lowland (a bank all round, as the stock
+                    plateaus have toward the river: the defender shoots down); power source |x| <= 30, |y| 75..135
   Titanium          under the Derrick at (0, +-102.5)
   the middle way    |x| < ~35 between the plateaus: open lowland at ~9.3 m and a shallow ford. Short, and in full
                     view of the enemy's plateau.
@@ -20,7 +21,7 @@ the river (y -> -y), so neither side is favoured; it does not mirror in x (the t
                     a way in and out of the middle way half-way down
   the rim           hills to 35-50 m around all of it
 
-usage: make_longmap.py [--preview <png>] <level005 dir>     (also needs the stock level_common.txt and level004's
+usage: make_longmap.py [--plat <m>] [--preview <png>] <level005 dir>     (also needs the stock level_common.txt and level004's
        scene.txt, found relative to this file, for scene.txt)
 """
 import math
@@ -35,7 +36,8 @@ STEP = 5.0
 HALF = (N - 1) * STEP / 2
 WATER = 8.0
 SHIFT = 45.0                # every base object sits this much farther from the river than on the stock map
-PLAT = 10.5
+PLAT = 12.0                 # the plateaus stand 2.7 m over the lowland (stock: 10.5 = 2.5 m over the water, 3-7 m
+                            # over the river bed). Chosen by games at 10.5, 11, 11.5, 12 and 13 m: codebattle/README.md 4s
 
 
 def sm(a, b, t):
@@ -101,10 +103,10 @@ def height(x, y):
         bed = lerp(bed, 6.6, ford)
         t = sm(8, 26, yy)
         h = lerp(bed, h, t)
-    # the plateau: exactly flat, blended into the ground around it over 7 m
+    # the plateau: exactly flat, a bank of 9 m down to the ground around it
     dx = max(ax - 34, 0.0)
     dy = max(73 - yy, yy - 141, 0.0)
-    pm = 1 - sm(0, 7, math.hypot(dx, dy))
+    pm = 1 - sm(0, 9, math.hypot(dx, dy))
     h = lerp(h, PLAT, pm)
     return min(max(h, 0.0), 63.75)
 
@@ -187,9 +189,9 @@ def preview(rows, path):
             h = rows[j][i]
             if h < WATER:
                 c = (40, 90 + int(h * 10), 200)
-            elif h < 10.4:
-                c = (90, 170, 80)
             elif h < 10.6:
+                c = (90, 170, 80)
+            elif abs(h - PLAT) < 0.1:
                 c = (190, 200, 120)
             else:
                 v = min(int((h - 10) * 5), 150)
@@ -208,6 +210,9 @@ def preview(rows, path):
 if __name__ == '__main__':
     args = sys.argv[1:]
     prev = None
+    if args[:1] == ['--plat']:              # try another plateau height (m); the committed level is PLAT's
+        PLAT = float(args[1])
+        args = args[2:]
     if args[:1] == ['--preview']:
         prev = args[1]
         args = args[2:]

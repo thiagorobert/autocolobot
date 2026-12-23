@@ -18,6 +18,9 @@
 #           its data (data-manifest-duel.txt + what codebattle/tools/install_cb.sh installs) packed into
 #           $BUILD_DIR/pack-duel, and the page (mode duel) in $BUILD_DIR/duel. DUEL_VARIANT (default quick-A1) is
 #           the pack's game, DUEL_VARIANTS (default "quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC quick-WA quick-BW quick-WR stock-A1") the ?variant= ones.
+#           DUEL_LONG_VARIANTS (default: the long-map twin of every one of those, long-<name>; "" = none) are the
+#           same games on the long map (codebattle level005, ?map=long): what they share (the level, the programs
+#           with the map's numbers) is one file, variants/long-base.json, and each one's own JSON only its save.
 #   all     engine, data, sound, site, play, duel.
 #
 # Env:
@@ -45,6 +48,7 @@ VARIANT=${VARIANT:-v5-duo}
 VARIANTS=${VARIANTS-v5-dry-ants v5-aim2 v5-pace}
 DUEL_VARIANT=${DUEL_VARIANT:-quick-A1}
 DUEL_VARIANTS=${DUEL_VARIANTS-quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC quick-WA quick-BW quick-WR stock-A1}
+DUEL_LONG_VARIANTS=${DUEL_LONG_VARIANTS-$(for v in $DUEL_VARIANT $DUEL_VARIANTS; do printf 'long-%s ' "$v"; done)}
 JOBS=${JOBS:-4}
 BUILD_TYPE=${BUILD_TYPE:-Release}
 STEP=${1:-all}
@@ -109,21 +113,30 @@ stage_variant() {
   [ "$v" = base ] || overlay_variant "$v" "$dst"
 }
 
-# variant_json <dir> <staged data> <out.json> <name>: {"variant", "files": {path: content}} with the files of <dir>
-# that differ from the staged data (latin-1 text: one char per byte).
+# variant_json <dir> <staged data> <out.json> <name> [<base.json>]: {"variant", "files": {path: content}} with the
+# files of <dir> that differ from the staged data (latin-1 text: one char per byte). With <base.json> (another
+# variant file, which the page writes first): only what differs from the staged data with the base's files over it,
+# and "base": its name.
 variant_json() {
-  python3 -I - "$1" "$2" "$3" "$4" <<'PY'
+  python3 -I - "$1" "$2" "$3" "$4" "${5:-}" <<'PY'
 import json, os, sys
-src, data, out, name = sys.argv[1:5]
+src, data, out, name, basef = sys.argv[1:6]
+base = json.load(open(basef)) if basef else None
 files = {}
 for root, _, names in os.walk(src):
     for n in names:
         rel = os.path.relpath(os.path.join(root, n), src)
         new = open(os.path.join(src, rel), 'rb').read()
         old_path = os.path.join(data, rel)
-        if not os.path.exists(old_path) or open(old_path, 'rb').read() != new:
+        if base and rel in base['files']:
+            if base['files'][rel].encode('latin-1') != new:
+                files[rel] = new.decode('latin-1')
+        elif not os.path.exists(old_path) or open(old_path, 'rb').read() != new:
             files[rel] = new.decode('latin-1')
-json.dump({'variant': name, 'files': files}, open(out, 'w'), sort_keys=True)
+doc = {'variant': name, 'files': files}
+if base:
+    doc['base'] = base['variant']
+json.dump(doc, open(out, 'w'), sort_keys=True)
 print('   variant %s: %d files differ from the pack (%s)' % (name, len(files), ', '.join(sorted(files))))
 PY
 }
@@ -235,8 +248,24 @@ build_duel_data() {
     variant_json "$tmp" "$data" "$b/variants/$v.json" "$v"
     rm -rf "$tmp"
   done
-  python3 -I -c 'import json, sys; print(json.dumps({"default": sys.argv[1], "variants": sys.argv[1:]}))' \
-    "$DUEL_VARIANT" $(for v in $DUEL_VARIANTS; do [ "$v" = "$DUEL_VARIANT" ] || echo "$v"; done) > "$b/variants/index.json"
+  # The long map's games: long-base.json = what the first of them installs less its save (the level and the
+  # programs with the map's numbers are the same for all of them), then each one's own file against that.
+  local lb=
+  for v in $DUEL_LONG_VARIANTS; do
+    tmp=$(mktemp -d)
+    install_duel "$v" "$tmp"
+    if [ -z "$lb" ]; then
+      lb=$b/variants/long-base.json
+      mv "$tmp/savegame" "$tmp.save"
+      variant_json "$tmp" "$data" "$lb" long-base
+      mv "$tmp.save" "$tmp/savegame"
+    fi
+    variant_json "$tmp" "$data" "$b/variants/$v.json" "$v" "$lb"
+    rm -rf "$tmp"
+  done
+  python3 -I -c 'import json, sys; n = sys.argv.index("--"); print(json.dumps(dict({"default": sys.argv[1], "variants": sys.argv[1:n]}, **({"bases": sys.argv[n + 1:]} if sys.argv[n + 1:] else {}))))' \
+    "$DUEL_VARIANT" $(for v in $DUEL_VARIANTS; do [ "$v" = "$DUEL_VARIANT" ] || echo "$v"; done) $DUEL_LONG_VARIANTS \
+    -- ${lb:+long-base} > "$b/variants/index.json"
   pack_data "$data" "$b"
 }
 
