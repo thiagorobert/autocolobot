@@ -14,7 +14,11 @@
    "include": [
     "levels/",
     "LICENSE"
-   ]
+   ],
+   "checked": "works: headless desktop 12 of 12, phone-size window 12 of 12, the Moto 12 of 12 (2026-12-22)",
+   "fetched": "2026-12-22 (mods/Alludo_1.4.2.zip, in the repository before this work)",
+   "sha256": "d7a7087f55e5f2aff6ad75d2da540c7c168332878416ae33a2cd071bc33bd290",
+   "download": "https://github.com/colobot/alludo/releases (Alludo_1.4.2.zip)"
   },
   {
    "id": "colobot-logic",
@@ -25,7 +29,9 @@
    "source": "https://github.com/badernageral/colobot-logic",
    "format": "replacement missions (missions/chapterNNN), brought in as custom chapters",
    "bundle": true,
-   "root": "mods/packs/colobot-logic"
+   "root": "mods/packs/colobot-logic",
+   "checked": "works with warnings: 30 of 30 levels start (headless desktop 12 of 12 checks; phone-size window, 4 levels); instructions in English; every level names a second ground texture the game never had (dirty05.png: logged, nothing visible missing); the chapters' music is left out",
+   "fetched": "2026-12-22, git commit 9aad3fd"
   },
   {
    "id": "gold-self-complete",
@@ -36,7 +42,9 @@
    "source": "https://github.com/tomangelo2/gold-self-complete",
    "format": "mod directory (levels/missions/chapter001), brought in as a custom chapter",
    "bundle": true,
-   "root": "mods/packs/gold-self-complete"
+   "root": "mods/packs/gold-self-complete",
+   "checked": "works: 3 of 3 levels start (headless desktop 12 of 12 checks, phone-size window 12 of 12); left alone for 150 s, level 1 ends \"mission accomplished\", levels 2 and 3 have the astronaut and bots at work and had not ended",
+   "fetched": "2026-12-22, git commit dc6ad6a"
   },
   {
    "id": "true-levels",
@@ -250,7 +258,7 @@
    "bundle": false,
    "status": "found, not bundled: licence unknown",
    "about": "Five locations made as an introduction for a school's open day (Polish); no licence file.",
-   "loads": "not tried in a browser (cloned to /workspace/autocolobot-levels-src/github/Erfik8_Colobot_my_Level)"
+   "loads": "broken as published (local test, not served): the 5 levels start, but they name relief49.png and res16.png in textures/ while the repository keeps them at its root, so the ground is flat and wrong: three missions fail at once, in two the bots are destroyed. Would work with the two files put in place."
   },
   {
    "id": "aliens",
@@ -264,6 +272,157 @@
    "status": "found, not bundled: licence unknown",
    "about": "One level, Aliens; no licence file. The same author's kurg/ColobotLevels is GPL-3.0 but holds no level files (two one-byte placeholders).",
    "loads": "not tried: not downloaded (no licence to redistribute)"
+  },
+  {
+   "id": "oldschool-esmk",
+   "title": "ESMK (OldSchool levels for CG)",
+   "author": "adiblol (colobot.cba.pl); ported to Gold by DavivaD; English by kevinvr",
+   "format": "Gold levels/custom/esmk (7 levels), a port of an original-Colobot user level",
+   "size": "one zip of five sets, 81.5 MB, of which 73 MB is music (.ogg); this set without music: 3.4 MB",
+   "about": "Seven missions from the Polish Colobot portal, 2015-10 port. Polish texts are not UTF-8 (shown with broken letters).",
+   "loads": "yes, with warnings (local test, not served): all 7 start; 5 open on a \"Level loading warning\" box (deprecated pos=/dist= defaults) that the player dismisses",
+   "source": "https://web.archive.org/web/2021/https://colobot.info/forum/showthread.php?tid=676",
+   "download": "https://www.dropbox.com/s/3xqnc8tsfpkjt6s/oldschool.zip?dl=1",
+   "sha256": "ad106599ef2882c45fde9f6a06309f2b08e0ca317e54313b256dfb897d85df23",
+   "fetched": "2026-12-22",
+   "licence": "none stated",
+   "bundle": false,
+   "status": "found, not bundled: licence unknown"
+  },
+  {
+   "id": "oldschool-elysium",
+   "title": "Elysium (OldSchool levels for CG)",
+   "author": "unknown (from colobot.com); ported to Gold by DavivaD",
+   "format": "Gold levels/custom/elysium (2 levels)",
+   "size": "one zip of five sets, 81.5 MB, of which 73 MB is music (.ogg); this set without music: 0.4 MB",
+   "about": "Two missions on a planet Elysium, one at night.",
+   "loads": "yes (local test, not served): both start, terrain and objects as expected",
+   "source": "https://web.archive.org/web/2021/https://colobot.info/forum/showthread.php?tid=676",
+   "download": "https://www.dropbox.com/s/3xqnc8tsfpkjt6s/oldschool.zip?dl=1",
+   "sha256": "ad106599ef2882c45fde9f6a06309f2b08e0ca317e54313b256dfb897d85df23",
+   "fetched": "2026-12-22",
+   "licence": "none stated",
+   "bundle": false,
+   "status": "found, not bundled: licence unknown"
+  },
+  {
+   "id": "oldschool-jinx",
+   "title": "Jinx (OldSchool levels for CG)",
+   "author": "Hans Martin Hansen (Denmark; Epsitec's user-levels page); ported to Gold by DavivaD",
+   "format": "Gold levels/custom/jinx (6 levels)",
+   "size": "one zip of five sets, 81.5 MB, of which 73 MB is music (.ogg); this set without music: 0.1 MB",
+   "about": "Six missions on a planet Jinx: Rebuilding, ...and rebuilding, Now watch it, The tides are in, Prepare for departure, The chase.",
+   "loads": "yes, with warnings (local test, not served): all 6 start; two name a resource map that is not in the zip (textures/res04.png: no underground resources there); one opens on the deprecation box",
+   "source": "https://web.archive.org/web/2021/https://colobot.info/forum/showthread.php?tid=676",
+   "download": "https://www.dropbox.com/s/3xqnc8tsfpkjt6s/oldschool.zip?dl=1",
+   "sha256": "ad106599ef2882c45fde9f6a06309f2b08e0ca317e54313b256dfb897d85df23",
+   "fetched": "2026-12-22",
+   "licence": "none stated",
+   "bundle": false,
+   "status": "found, not bundled: licence unknown"
+  },
+  {
+   "id": "oldschool-asteroid",
+   "title": "Asteroid: Forced landing (OldSchool levels for CG)",
+   "author": "Jonathan Picard (Epsitec's user-levels page); ported to Gold by DavivaD",
+   "format": "Gold levels/custom/asteroid (1 level)",
+   "size": "one zip of five sets, 81.5 MB, of which 73 MB is music (.ogg); this set without music: 0.1 MB",
+   "about": "One mission; English and French.",
+   "loads": "yes (local test, not served): starts, 146 objects",
+   "source": "https://web.archive.org/web/2021/https://colobot.info/forum/showthread.php?tid=676",
+   "download": "https://www.dropbox.com/s/3xqnc8tsfpkjt6s/oldschool.zip?dl=1",
+   "sha256": "ad106599ef2882c45fde9f6a06309f2b08e0ca317e54313b256dfb897d85df23",
+   "fetched": "2026-12-22",
+   "licence": "none stated",
+   "bundle": false,
+   "status": "found, not bundled: licence unknown"
+  },
+  {
+   "id": "oldschool-klands",
+   "title": "KLands (OldSchool levels for CG)",
+   "author": "Kevin van Rensburg (kevinvr.tripod.com); ported to Gold by DavivaD",
+   "format": "Gold levels/custom/klands (6 levels)",
+   "size": "one zip of five sets, 81.5 MB, of which 73 MB is music (.ogg); this set without music: 1.5 MB",
+   "about": "Six missions.",
+   "loads": "yes, with warnings (local test, not served): all 6 start; one names a relief map that is not in the zip (textures/relief60.png)",
+   "source": "https://web.archive.org/web/2021/https://colobot.info/forum/showthread.php?tid=676",
+   "download": "https://www.dropbox.com/s/3xqnc8tsfpkjt6s/oldschool.zip?dl=1",
+   "sha256": "ad106599ef2882c45fde9f6a06309f2b08e0ca317e54313b256dfb897d85df23",
+   "fetched": "2026-12-22",
+   "licence": "none stated",
+   "bundle": false,
+   "status": "found, not bundled: licence unknown"
+  },
+  {
+   "id": "sample01-gold",
+   "title": "Epsitec's official user level (Alert, Mc Gywer), Gold port",
+   "author": "EPSITEC (2001-2004, the sample of its level-making manual); ported to Gold 0.1.4 by DavivaD",
+   "source": "https://web.archive.org/web/2021/https://colobot.info/forum/showthread.php?tid=676",
+   "download": "https://www.dropbox.com/s/5fize11yigathct/sample01_%28GOLD-0.1.4%29.7z?dl=1",
+   "sha256": "29e34a122b8f3081bae3832a6639482b0ef57bdb561c35ea265aaca1b4c71472",
+   "fetched": "2026-12-22",
+   "format": "Gold levels/custom/chapter001 (2 levels)",
+   "size": "1.6 MB (.7z), 1.8 MB unpacked",
+   "licence": "none stated (the game is GPL-3.0 since 2012; this free download was not part of that release)",
+   "bundle": false,
+   "status": "found, not bundled: licence unknown",
+   "about": "Two missions made by the game's authors as the example for user levels.",
+   "loads": "yes (local test, not served): both start, own sky, ground and relief shown"
+  },
+  {
+   "id": "diversity2016",
+   "title": "Diversity 2016 (contest tasks)",
+   "author": "the Colobot team (TerranovaTeam), for the Diversity 2016 contest",
+   "source": "https://colobot.info/files/releases/diversity/colobot-diversity2016-levels.zip",
+   "download": "https://colobot.info/files/releases/diversity/colobot-diversity2016-levels.zip",
+   "sha256": "cc2d2052ce565fa78f30e250cf3e488d491f6de825a281d280f285fcbf48119e",
+   "fetched": "2026-12-22",
+   "format": "Gold mod zip (levels/custom/Diversity2016, 2 levels; also replaces two object textures)",
+   "size": "564 kB",
+   "licence": "none stated (no licence file; carries the contest's logo)",
+   "bundle": false,
+   "status": "found, not bundled: licence unknown",
+   "about": "Two programming tasks in Polish (a maze; collecting with a winged grabber), with a mission timer. Still served by colobot.info.",
+   "loads": "yes (local test of the levels alone, not served): both start"
+  },
+  {
+   "id": "epsitec-userlevels",
+   "title": "Epsitec's user-levels page (originals)",
+   "author": "Jonathan Picard (Asteroid), Hans Martin Hansen (Jinx), Jacinthe (Flying Drill), EPSITEC (sample01)",
+   "source": "https://web.archive.org/web/20040928201139/http://www.ceebot.com/colobot/forum-level-e.php",
+   "format": "old original-Colobot format (user/<name>/), four zips",
+   "size": "54 kB, 56 kB, 3 kB, 1.8 MB",
+   "licence": "none stated (\"without any warranty\"; \"download levels for free\")",
+   "bundle": false,
+   "status": "found, not bundled: licence unknown",
+   "about": "The game's own page for exchanging user levels (2004). Asteroid, Jinx and the sample exist as Gold ports (above); Flying Drill (2 missions) does not. The zips are in the web archive (epsitec.ch/download/colobot/).",
+   "loads": "no: original Colobot format (not downloaded; three of the four have Gold ports that load)"
+  },
+  {
+   "id": "ppc-downloads",
+   "title": "Polski Portal Colobota: user levels",
+   "author": "various (colobot.cba.pl, 2008-2012, the Polish community that became TerranovaTeam)",
+   "source": "https://web.archive.org/web/2021/http://colobot.cba.pl/downloads_category2.html?cat_id=2",
+   "format": "old original-Colobot format",
+   "size": "1.8 MB, 56 kB, 195 kB, 43 kB",
+   "licence": "none stated (the page's licence field is empty for each)",
+   "bundle": false,
+   "status": "found, not bundled: licence unknown",
+   "about": "Four downloads: Epsitec's two, Hansen's six, \"Two missions on Elysium\" and extra missions for the demo (from freewebs.com/colobot). Its forum had more as attachments (the archive holds some, unnamed). ESMK came from here.",
+   "loads": "no: original Colobot format (not downloaded; Elysium and ESMK have Gold ports that load)"
+  },
+  {
+   "id": "code-battle-league",
+   "title": "Code Battle League",
+   "author": "DavivaD",
+   "source": "https://web.archive.org/web/2021/https://colobot.info/forum/showthread.php?tid=698",
+   "format": "Gold code battle levels (Google Drive)",
+   "size": "unknown",
+   "licence": "none stated",
+   "bundle": false,
+   "status": "found, not bundled: licence unknown",
+   "about": "A league of code battles; 2015-11. Two Google Drive links.",
+   "loads": "not tried: not downloaded (Google Drive needs a browser)"
   }
  ],
  "searched": {
@@ -274,7 +433,12 @@
    "ModDB (colobot-gold-edition addons and mods): refused the plain fetch (HTTP 403), not read",
    "Epsitec: epsitec.ch/colobot answers 404, ceebot.com failed its TLS handshake; no level pages found",
    "TerranovaTeam: no GitHub account of that name (its work is the colobot organisation); gitlab.com/colobot/returbot answers 404",
-   "this PC (/workspace, the home directory, ~/.local/share/colobot): only Alludo"
-  ]
+   "this PC (/workspace, the home directory, ~/.local/share/colobot): only Alludo",
+   "second pass, 2026-12-22: page 2 of the archived Gold Workshop forum (served this time: threads 676 OldSchool levels, 698 Code Battle League, 884 a shader mod, 886 files for map makers)",
+   "second pass: Epsitec's own user-levels page (ceebot.com/colobot/forum-level-e.php, 2004 snapshot) and its four zips in the archive",
+   "second pass: the Polish portal colobot.cba.pl (downloads, 2021 snapshot) and colobot.info/files (one level zip found by the archive index: Diversity 2016, still served)",
+   "still not read: ModDB (403, and the archive index answered 503 for it), GitHub Discussions of colobot/colobot (the issue search found no level sets), Google Drive and MediaFire links (need a browser)"
+  ],
+  "local_test": "Sets without a licence were downloaded only to this PC (/workspace/autocolobot-levels-src/) and started in a headless browser from its own storage (capture/scenarios/lvlocal.mjs): nothing was built or served."
  }
 }
