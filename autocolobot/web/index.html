@@ -25,7 +25,7 @@
                      play: the engine fits it to the level, see lk=fit; no depth of field)
     post=0|1|2       post-processing: 0 off (the low preset), 1 grade + vignette, 2 + FXAA and bloom (the default)
     lk=name:value,.. look knobs (graphics/engine/look.h): bloom, bloomthreshold, fxaa, contrast, saturation, vignette, splittone;
-                     look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke, fxdebris, fill, snow, bumpw, rockedge, grassfade, snowform, nmap, grassmap, grassedge, groundmap, horizon, waterz, shore, contact, scorch (0 = off);
+                     look 2: sky, depth, ao, aoradius, dof, dofradius, fxlights, fxsmoke, fxdebris, fill, snow, bumpw, rockedge, grassfade, snowform, nmap, grassmap, grassedge, groundmap, horizon, skyfoot, foggrade, fogh, fogfloor, waterz, shore, contact, scorch (0 = off);
                      fit (which levels get look 2's own ground, sky and lake: default by the level's ground, i.e. the code
                      battle's planet; 1 = every level, 0 = none: the level's own tiles, sky, fog and water under look 2's light);
                      arena (the battle's Volcano Arena drawn as a volcano, by rules from where a point lies: default by the
@@ -41,7 +41,7 @@
                      battle: the same battle again (default: the engine draws one)
     dettrace=1       one ACDET line per simulation step in the console (COLOBOT_DETTRACE: the determinism check)
     view=<m>         duel: how far the free / follow camera sees, metres (default 1300: the whole map from a corner;
-                     600 on quality rungs 3-7 and without a GPU; the director's shots see 600)
+                     600 on quality rungs 3-8 and without a GPU; the director's shots see 600)
     freecam=0        duel: no free / follow camera (web/accam.js; default: Tab, click a unit, gamepad, touch)
     stay=0           duel: quit the engine at the result, as before (default: the battlefield stays, drawn on with
                      the objects stopped, so it can be flown over; engine env COLOBOT_STAY=1)
@@ -1204,7 +1204,10 @@
     rung('resolution 75%, FXAA only', 0.75, { msaa: 1 }),
     rung('75%, no ambient occlusion / depth of field, shadow map 1024', 0.75, { msaa: 1, shadowres: 1024, ao: 0, dof: 0 }),
     rung('resolution 60%, fewer particles', 0.6, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, qterrain: 2 }),
-    rung('resolution 50%, no FXAA / bloom', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, post: 1, qterrain: 2 }),
+    // (round 13: a Moto edge 2022 in the game holds 90 fps at 50 % with FXAA and bloom as without, 86.5 against 87.8;
+    // without FXAA every edge at 50 % is a staircase. So the resolution goes first, FXAA and bloom a rung later.)
+    rung('resolution 50%', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, qterrain: 2 }),
+    rung('50%, no FXAA / bloom', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.6, post: 1, qterrain: 2 }),
     rung('50%, the simpler look', 0.5, { msaa: 1, shadowres: 1024, ao: 0, dof: 0, particles: 0.5, post: 1, look: 1 }),
     rung('resolution 40%, no shadows, no post-processing', 0.4, { msaa: 1, shadows: 0, ao: 0, dof: 0, particles: 0.5, post: 0, look: 1, fxlights: 0 }),
     rung('resolution 30%', 0.3, { msaa: 1, shadows: 0, ao: 0, dof: 0, particles: 0.4, post: 0, look: 1, fxlights: 0 }),
@@ -1811,9 +1814,10 @@
   // under 18.5 ms (54 fps: a 60 Hz display shows 16.7 ms whatever headroom the GPU has, so going up is a trial).
   // The trial (2026-12-21; a Pixel 8a climbed to rung 0, fell from 60 to 39-46 fps and stayed there, as 40-54 fps
   // moved nothing): a rung the page climbed to has to hold those 54 fps. One of the first three readings under it
-  // and the step is taken back at once, and not tried again for ten minutes; later, three readings in a row under
+  // and the step is taken back at once, and not tried again for ten minutes (longer each time, below); later, three readings in a row under
   // it. A rung at or below the start rung keeps the 40 fps rule (a slow machine is not chased down the ladder).
   // A rung the machine had to leave is tried again only after 20 s, then 60 s, then 3 min: no see-sawing.
+  // A step up that did not hold its trial is tried again after ten minutes, then an hour, then six hours.
   // A rung climbed to and left during its trial with a reading far too slow is not tried again (barred, below).
   // A step down that only lowered the resolution and gained under 5 %: pixels are not what is slow (a slow CPU, or
   // a software renderer bound by the scene's geometry): the resolution goes back and stays, the other rungs still apply.
@@ -1844,6 +1848,7 @@
     let settle = (!duel && mode !== 'play') ? 6 : 1, slow = 0, fast = 0, check = null, trial = 0, sag = 0, sags = [];
     let cpuHeld = false;
     const climbed = RUNGS.map(function () { return false; });
+    const upFailed = RUNGS.map(function () { return 0; });     // how many times a step up to the rung did not hold its trial
     // A rung the page climbed to and had to leave during its trial with a reading far too slow (over twice the frame
     // budget, right after five readings in a row at 54 fps a rung lower) is too heavy for this machine: it is not tried again in this page load. (A Moto
     // edge 2022 in a quiet level of the game: up to rung 0, 2 s at under 20 fps, down two rungs, again after 20 s,
@@ -1964,7 +1969,14 @@
       const inTrial = trial > 0, failed = inTrial && sag > 0;
       if (trial > 0) trial--;
       if (climbed[i] && (failed || sag >= 3 || often) && !far && slow < 2 && i < RUNGS.length - 1) {
-        retryAt[i] = r.now + (failed ? 600000 : 60000 * Math.pow(3, Math.min(left[i], 3)));
+        // (a step up that did not hold its trial: ten minutes, then an hour, then six. Until 2026-12-23 it was ten
+        // minutes every time: a Moto edge 2022 on a quiet level, 11 ms on rung 4 and 25 on rung 3, tried rung 3
+        // every ten minutes for as long as the page was open, two seconds of slow frames and two resizes each time)
+        retryAt[i] = r.now + (failed ? 600000 * Math.pow(6, Math.min(upFailed[i], 2)) : 60000 * Math.pow(3, Math.min(left[i], 3)));
+        if (failed) {
+          upFailed[i]++;
+          addLog('auto quality: rung ' + i + ' did not hold its step up (' + upFailed[i] + (upFailed[i] > 1 ? ' times' : ' time') + '): not tried for ' + Math.round((retryAt[i] - r.now) / 60000) + ' min');
+        }
         left[i]++;
         goToRung(i + 1, failed ? 'the step up did not hold' : 'did not hold', ms);
         settle = 1; slow = 0; fast = 0; sag = 0; sags = []; trial = 0;
@@ -2261,7 +2273,7 @@
       // How far the free camera sees, metres (?view=<m>). The director's shots see 600 m. From a corner of the map
       // at the ceiling, 1300 m shows all of it and costs 1290 draw calls instead of 830 (+25 % engine time per
       // frame); a machine that had to leave the phone's start rung, or has no GPU, keeps 600 m.
-      // How high it flies, metres. Where the stock sky is drawn (the simpler look, or no post-processing: rungs 5-7
+      // How high it flies, metres. Where the stock sky is drawn (the simpler look, or no post-processing: rungs 6-8
       // and no GPU) it stays under the map's rim (77 m) and the stock cloud layer (87 m): from above, that sky is a
       // flat disc of cloud in a void, and nothing lies beyond the rim.
       // (2026-12-21: those rungs now get the look's plain sky and its sea, fs_post_sky.glsl, so the ceiling is the

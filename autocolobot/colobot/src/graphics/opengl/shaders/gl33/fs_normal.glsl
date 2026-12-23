@@ -100,6 +100,7 @@ uniform vec4 uni_LookQ3;    // x = the bump's height in parts (knob bumpw; see L
 // tile there is grass (blurred), a = the smooth height
 // (look 6, 2026-12-21) x = the water's own depth per pixel (knob waterz), y = the shore's foam as a line (knob shore)
 uniform vec4 uni_LookQ4;    // z = the scorch mark as burnt ground (knob scorch)
+uniform vec4 uni_LookFogH;  // the land's haze by height (knob foggrade): x = how much (0 = by distance alone), y = the valley's floor (world units), z = 1 / the haze's height, w = the far floor's haze against what distance alone gives
 uniform sampler2D uni_LookMap;
 uniform vec4 uni_LookMapP;  // x = 1 / the map's side (0 = no map), y = its normals are used (knob nmap), z = its grass (knob grassmap), w = the grass's edge without specks (knob grassedge)
 
@@ -1062,7 +1063,22 @@ void main()
     {
         // Autocolobot look: aerial perspective. Distant ground, water and objects drift towards the horizon's
         // light, so the valley has depth (the stock fog only starts near the far plane).
-        float haze = 1.0f - exp(-data.Distance * 0.00042f);
+        float hazeD = data.Distance * 0.00042f;
+        if (uni_LookFogH.x > 0.0f)
+        {
+            // By height (2026-12-23, knob foggrade; 0 = as before): the haze lies in the valley. Its density falls
+            // with the height over the valley's floor (y = the floor, z = 1 / the height at which it is 1/e); the
+            // mean along the line of sight, against the mean of a look at the floor from the same eye: a ridge or
+            // a summit stands clear of it from any height. Far off the floor's haze is deeper than it was (w, from
+            // 60 m to 350 m away), so the valley has distance in it; near the camera it is what it was.
+            float a = max((data.WorldPos.y - uni_LookFogH.y) * uni_LookFogH.z, 0.0f);
+            float b = max((data.WorldPos.y + data.ViewDir.y - uni_LookFogH.y) * uni_LookFogH.z, 0.0f);
+            float ea = exp(-a), eb = exp(-b);
+            float m = abs(b - a) > 0.01f ? (ea - eb) / (b - a) : ea;
+            float m0 = b > 0.01f ? (1.0f - eb) / b : 1.0f;
+            hazeD *= mix(1.0f, mix(1.0f, uni_LookFogH.w, smoothstep(240.0f, 1400.0f, data.Distance)) * m / m0, uni_LookFogH.x);
+        }
+        float haze = 1.0f - exp(-hazeD);
         // (the full game: the level's own horizon, and none where its air has no fog colour)
         if (uni_LookLvl.x > 0.5f) color.rgb = mix(color.rgb, uni_LookLvlFog.rgb, haze * 0.55f * uni_LookLvl.y);
         else

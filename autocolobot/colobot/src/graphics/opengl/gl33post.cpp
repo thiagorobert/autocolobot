@@ -308,7 +308,7 @@ bool CGL33Device::LookSky(const LookSkyParams& params)
     glUseProgram(program);
     glUniform4f(uRight, params.right[0], params.right[1], params.right[2], params.farSea);
     glUniform4f(uUp, params.up[0], params.up[1], params.up[2], params.volcano);
-    glUniform4f(uFwd, params.fwd[0], params.fwd[1], params.fwd[2], 0.0f);
+    glUniform4f(uFwd, params.fwd[0], params.fwd[1], params.fwd[2], params.skyFoot);
     glUniform4f(uSun, params.sun[0], params.sun[1], params.sun[2], params.time);
     if (uEye >= 0) glUniform4f(uEye, params.eye[0], params.eye[1], params.eye[2], params.water);
     if (uFog >= 0) glUniform4f(uFog, params.fogStart, params.fogEnd, params.hdrMax, params.dither ? 1.0f : 0.0f);

@@ -3479,6 +3479,10 @@ void CEngine::Draw3DScene()
         m_device->SetLookParam("uni_LookMapP", lookFit.ground ? std::fabs(inv) : 0.0f, LookGet("nmap", 1.0f), inv > 0.0f ? LookGet("grassmap", 1.0f) : 0.0f, LookGet("grassedge", 1.0f));
     }
     m_device->SetLookParam("uni_LookQ4", LookGet("waterz", 1.0f), LookGet("shore", 1.0f), LookGet("scorch", 1.0f), 0.0f);
+    // (the land's haze by height, knob foggrade: the floor is the water's level, the ground's zero where there is
+    // none; the haze is 1/e of the floor's at 50 m over it (knob fogh, metres); far off, the floor's haze is twice
+    // what distance alone gave (knob fogfloor))
+    m_device->SetLookParam("uni_LookFogH", std::min(std::max(LookGet("foggrade", 1.0f), 0.0f), 1.0f), std::max(m_water->GetLevel(), 0.0f), 0.25f / std::max(LookGet("fogh", 50.0f), 5.0f), LookGet("fogfloor", 2.0f));
     m_device->SetLookParam("uni_LookQ2", lookFit.water ? LookGet("qwater", 1.0f) : 0.0f, m_terrain->AcRimHalf(), LookGet("fill", 1.0f), LookGet("snow", 1.0f));
     // (the full game: under another planet's water or lava nothing takes the lake's tint and caustics)
     m_device->SetLookParam("uni_LookEnv", m_water->GetLevel(), m_water->GetLevel() > 0.01f && lookFit.water ? 1.0f : 0.0f, m_lookHdr != 0 ? 16.0f : 1.0f, m_lookHdr == 1 ? 1.0f : 0.0f);
@@ -5215,6 +5219,7 @@ void CEngine::DrawBackground()
                 const float k = std::min(std::max((m_eyePt.y - m_water->GetLevel() - 240.0f) / 480.0f, 0.0f), 1.0f);
                 sp.farSea = k * k * (3.0f - 2.0f * k) * std::min(std::max(LookGet("horizon", 1.0f), 0.0f), 1.0f);
             }
+            sp.skyFoot = std::min(std::max(LookGet("skyfoot", 1.0f), 0.0f), 1.0f);
             sp.plain = !(LookGet("look", 0.0f) > 1.5f && LookGet("post", 0.0f) > 0.5f);
             if (m_terrain->AcArena()) sp.volcano = std::min(std::max(LookGet("volsky", 0.7f), 0.0f), 1.0f);
             if (sp.plain)
