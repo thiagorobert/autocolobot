@@ -1,0 +1,78 @@
+# Mission 2.3 "Flying Drill #2": the winged grabber flies through the sixteen rings, each along the ring's own axis,
+# lands now and then to let the reactor cool, and comes back to the ship.
+# The same course as mission 2.2 (there the player sees it from outside, here from the cockpit).
+# limit=400
+@unit WingedGrabber 1
+// one moment of flying towards a point in the air: steer to it, climb or sink to its height
+void object::Steer(point p)
+{
+	float a = direction(p);
+	float t = a / 30;
+	if (t > 1) t = 1;
+	if (t < -1) t = -1;
+	// slowly when the point is not ahead yet, or near and not at its height yet
+	float speed = 1;
+	float dz = p.z - position.z;
+	if (abs(a) > 20 || (distance2d(position, p) < 15 && abs(dz) > 1.5)) speed = 0.15;
+	motor(speed - t, speed + t);
+	jet(dz / 2);
+	wait(0.02);
+}
+
+// down to the ground until the reactor is cold again
+void object::Cool()
+{
+	motor(0, 0);
+	jet(-1);
+	while (temperature > 0.02) wait(0.2);
+}
+
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	int n = 0;
+	point last = position;                    // (the middle of the ring we have just flown through)
+	float top = position.z;
+	object ring = radar(Target2);
+	while (ring != null)
+	{
+		if (temperature > 0.7) Cool();
+		// the ring stands across its own direction. Its axis: from 14 m before its middle, on our side, to 8 m beyond
+		float axis = ring.orientation + 90;
+		float ux = cos(axis);
+		float uy = sin(axis);
+		// (which side of the ring are we on? the axis must point from us to it)
+		if ((ring.position.x - position.x) * ux + (ring.position.y - position.y) * uy < 0)
+		{
+			ux = -ux;
+			uy = -uy;
+		}
+		point from = ring.position;
+		from.x -= ux * 14;
+		from.y -= uy * 14;
+		// to the start of the axis
+		while (distance2d(position, from) > 4) Steer(from);
+		// along it and through: always steer to the point of the axis 8 m ahead of where we are
+		float along = 0;
+		while (along < 22)
+		{
+			along = (position.x - from.x) * ux + (position.y - from.y) * uy;
+			point aim = from;
+			aim.x += ux * (along + 8);
+			aim.y += uy * (along + 8);
+			Steer(aim);
+		}
+		n++;
+		message("auto: ring " + n + " t " + abstime() + " energy " + energyCell.energyLevel + " shield " + shieldLevel);
+		ring = radar(Target2);
+	}
+	// from the air goto() takes the ship's hull for an obstacle: land 18 m beside it and drive aboard
+	motor(0, 0);
+	jet(0);
+	point p;
+	p.x = ship.position.x + 18;
+	p.y = ship.position.y;
+	goto(p);
+	p.x = ship.position.x + 5;
+	goto(p);
+}
