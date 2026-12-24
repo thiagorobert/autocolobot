@@ -82,6 +82,44 @@ int BzSlopeLogN() { return 12; }    // CBSLOPE lines per unit
 int BzBank() { return 1; }          // 1 = both rules; 0 = as before (BANK=0|1 at install; SMART=0 switches it off too)
 float BzBankNose() { return 6; }    // deg
 float BzBankSkip() { return 5; }    // game-s
+// Over the bank first (12-23, round 30, the human on round 28's game: "two shooters at once are stuck at the river bank,
+// slipping back; they shoot better while they slip, but they don't get over it"). The bank's upper step is where the
+// enemy's buildings come into range, so the unit stopped on it, and every turn there let it slide (turn() stops the
+// motors). In round 28's 200 games 24 of 171 wheeled attempts at the far bank ended on the flat ground above it. Now a
+// unit whose target is not an armed robot with a cell does not stop on sloping ground while level, higher
+// ground lies ahead (within 24 m, BzOverShort() m or more short of the target): it drives on, steering without a
+// stop, until it stands there. The same, at any target, when the bank cuts its line of fire (before: a search for a
+// spot with a clear line, mostly on the slope; the first target is often the enemy's unit waiting in its factory).
+// It gives up when it is being hit (its shield falls by BzOverHit()), after BzOverMax() s or 2 s without progress;
+// then it fights from where it is for BzOverRest() s.
+int BzOver() { return 1; }          // 1 = the rule; 0 = as before (OVER=0|1 at install; SMART=0 switches it off too)
+float BzOverShort() { return 8; }   // m
+float BzOverHit() { return 0.03; }  // of a full shield
+float BzOverMax() { return 12; }    // game-s
+float BzOverRest() { return 15; }   // game-s
+// Where to cross (round 30, the human: "a team that keeps wheels must be smart enough to cross where wheels can climb").
+// Far from its target (more than BzRouteFar() m) the unit reads the ground with topo() along the straight line to it
+// and along parallel lines BzRouteStep() m apart, up to BzRouteMax() m to either side. On each it counts the metres
+// that rise more steeply than its own chassis can stand on (BzStopDeg(): the engine slides a stopped unit from there)
+// (under water the slide is half as strong) and a step of more than 50 deg, up or down, as a wall. A line costs its sideways distance x BzRouteSideW() + those
+// metres x BzRouteBadW() + BzRouteGunW() for each armed enemy robot within 45 m of where it comes out on top. A
+// line that beats the straight one by BzRouteGain() is driven: to its start, along it past the last steep metre,
+// then on as before. An armed enemy robot within 30 m ends the detour.
+int BzRoute() { return 1; }           // 1 = on; 0 = straight at the target as before (ROUTE=0|1 at install; SMART=0: off)
+float BzRouteFar() { return 50; }     // m
+float BzRouteMax() { return 48; }     // m to either side
+float BzRouteStep() { return 8; }     // m
+float BzRouteSideW() { return 1.5; }  // the way grows by about this x the sideways distance
+float BzRouteBadW() { return 4; }     // m of way one metre too steep to stand on is worth
+float BzRouteGunW() { return 20; }    // m of way one enemy gun at the far end is worth
+float BzRouteGain() { return 12; }    // m
+float BzStopDeg(int cat)
+{
+  if (cat == WheeledShooter) return 6.3;
+  if (cat == TrackedShooter) return 15.5;
+  if (cat == LeggedShooter) return 29;
+  return 90;
+}
 
 extern void object::CB_A_Shooter()
 {
@@ -120,6 +158,13 @@ extern void object::CB_A_Shooter()
   int slopeId = -1;                              // target of the current run of spot drives
   int slopeRun = 0;
   int nbank = 0;                                 // (round 28) flyers left alone from nose down on a bank
+  int routeStage = 0;                            // (round 30) 1 = to the chosen line's start, 2 = along it, 0 = no detour
+  int routeId = -1;                              // the target the route was last worked out for
+  float routeNext = 0;
+  float routeUntil = 0;
+  float rw[];                                    // the two waypoints (x, y, x, y), filled by bzRoutePlan
+  for (int i = 0; i < 4; i = i + 1) rw[i] = 0;
+  float overRest = 0;                            // (round 30) no climb over the bank before this time
   bool homing = false;                           // (round 28) on a trip to our PowerStation, until the cell is at 60 %
 
   while (true)
@@ -179,6 +224,26 @@ extern void object::CB_A_Shooter()
     int tc = t.category;
     float d = distance2d(position, tp);
 
+    if (BzRoute() == 1 and !bzIsFlyer(tc))
+    {   // (round 30) where to cross
+      if (routeStage > 0)
+      {
+        if (abstime() > routeUntil or bzGunNear(position, 30) > 0) routeStage = 0;
+        else
+        {
+          point w = position;
+          w.x = rw[routeStage * 2 - 2];
+          w.y = rw[routeStage * 2 - 1];
+          if (distance2d(position, w) < 4) { routeStage = routeStage + 1; if (routeStage > 2) routeStage = 0; continue; }
+          bzDrive(w); drove = true; continue;
+        }
+      }
+      else if (d > BzRouteFar() and (t.id != routeId or abstime() > routeNext))
+      {
+        routeId = t.id; routeNext = abstime() + 30;
+        if (bzRoutePlan(tp, d, rw) == 1) { routeStage = 1; routeUntil = abstime() + 60; continue; }
+      }
+    }
     if (bzIsFlyer(tc))
     {
       float dz = (tp.z + 0.5) - (position.z + BzGunH());
@@ -200,6 +265,18 @@ extern void object::CB_A_Shooter()
       if (bzIsBuilding(tc)) range = 40;
       else if (BzOpenRange() and bzIsArmed(tc)) range = orRange(t, range, bzAimUp(tc));   // (12-10) cb_range.txt
       if (d > range) { bzDrive(tp); drove = true; continue; }
+      bool live = bzIsArmed(tc);                 // an armed robot with its cell in: that one is fought at once
+      if (live) { if (t.energyCell == null) live = false; }
+      if (BzOver() == 1 and !live and abstime() > overRest)
+      {   // (round 30) over the bank first
+        float og = bzOverGoal(tp, d, 0.07);
+        if (og > 0)
+        {
+          if (bzGetOver(t, og) == 0) overRest = abstime() + BzOverRest();
+          drove = true;
+          continue;
+        }
+      }
     }
     bzStop();                                    // (round 28) motor(0, 0) before
     int tid = t.id;
@@ -240,6 +317,10 @@ extern void object::CB_A_Shooter()
       {   // fallback: three blocked tries on this target -> leave it alone for a while
         skipId = tid; skipUntil = abstime() + LofSkip(); lofRun = 0; nskip = nskip + 1;
         message("CBLOF id=" + id + " skip target=" + tid + " for=" + LofSkip());
+      }
+      else if (BzOver() == 1 and abstime() > overRest and t != null and bzOverGoal(tp, d, -1) > 0)
+      {   // (round 30) the bank cuts the line: up onto the level ground above it
+        if (bzGetOver(t, bzOverGoal(tp, d, -1)) == 0) overRest = abstime() + BzOverRest();
       }
       else
       {
@@ -287,11 +368,16 @@ extern void object::CB_A_Shooter()
 // (round 28) stop to fire: on a slope, nose up, with the motors holding against the engine's slide (see BzBank above)
 float object::bzHoldK()
 {
-  if (BzBank() == 0 or category != WheeledShooter) return 0;
+  if (BzBank() == 0) return 0;
   if (pitch <= 0) return 0;
+  // (round 30) per chassis (motionvehicle.cpp): terrain force x 0.9 and the forward speed at motor 1, world units/s.
+  // Wheels 50 and 20 (slides from 6.3 deg), tracks 20 and 15 (from 15.5 deg), legs 10 and 15 (from 29 deg)
   float f = 45;
-  if (position.z < -0.5) f = 22.5;
-  float s = (tan(pitch) * f - 5) / 20;           // forward motor 1 = 20 units/s
+  float adv = 20;
+  if (category == TrackedShooter) { f = 18; adv = 15; }
+  if (category == LeggedShooter) { f = 9; adv = 15; }
+  if (position.z < -0.5) f = f / 2;
+  float s = (tan(pitch) * f - 5) / adv;
   if (s <= 0) return 0;
   if (s > 1) s = 1;
   return s;
@@ -301,6 +387,163 @@ void object::bzStop()
 {
   float k = bzHoldK();
   motor(k, k);
+}
+
+// (round 30) armed enemy robots within r m of p
+int object::bzGunNear(point p, float r)
+{
+  int cats[];
+  cats[0] = WheeledShooter; cats[1] = TrackedShooter; cats[2] = LeggedShooter; cats[3] = WingedShooter;
+  object[] e = radarall(cats, 0, 360, 0, 1000, 1, FilterEnemy);
+  int n = 0;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    if (e[i] == null) continue;
+    if (distance2d(e[i].position, p) < r) n = n + 1;
+  }
+  return n;
+}
+
+// (round 30) the line from a toward (ux, uy), len m long, in 2-m steps: o[0] = metres rising more steeply than lim deg
+// (under water: twice its tangent; a step of more than 50 deg either way counts as 10 m), o[1] = where the last of them ends (m from a)
+void bzRouteLine(point a, float ux, float uy, float len, float lim, float[] o)
+{
+  o[0] = 0; o[1] = 0;
+  float lim2 = atan(2 * tan(lim));
+  point q = a;
+  float h = topo(a);
+  for (float s = 2; s <= len; s = s + 2)
+  {
+    q.x = a.x + ux * s;
+    q.y = a.y + uy * s;
+    float h2 = topo(q);
+    float g = atan((h2 - h) / 2);
+    float l = lim;
+    if (h2 < -0.5) l = lim2;                     // under water the engine's slide is half as strong
+    if (abs(g) > 50) { o[0] = o[0] + 10; o[1] = s; }
+    else if (g > l) { o[0] = o[0] + 2; o[1] = s; }
+    h = h2;
+  }
+}
+
+// (round 30) where to cross on the way to tp, d m away (see BzRoute above). 1 = a detour: w[0..1] the start of the
+// chosen line, w[2..3] the point on it 6 m past its last steep metre; 0 = straight on
+int object::bzRoutePlan(point tp, float d, float[] w)
+{
+  float len = d - 16;
+  if (len < 20) return 0;
+  float ux = (tp.x - position.x) / d;
+  float uy = (tp.y - position.y) / d;
+  float lim = BzStopDeg(category);
+  float o[];
+  o[0] = 0; o[1] = 0;
+  bzRouteLine(position, ux, uy, len, lim, o);
+  float bad0 = o[0];
+  if (bad0 == 0) return 0;
+  point e0 = position;
+  e0.x = position.x + ux * (o[1] + 6);
+  e0.y = position.y + uy * (o[1] + 6);
+  float c0 = bad0 * BzRouteBadW() + bzGunNear(e0, 45) * BzRouteGunW();
+  float best = c0;
+  int found = 0;
+  for (float off = BzRouteStep(); off <= BzRouteMax(); off = off + BzRouteStep())
+  {
+    for (int sg = -1; sg <= 1; sg = sg + 2)
+    {
+      point a = position;
+      a.x = position.x - uy * off * sg;
+      a.y = position.y + ux * off * sg;
+      bzRouteLine(position, -uy * sg, ux * sg, off, lim, o);    // the way to the line's start
+      float c = o[0] * BzRouteBadW() + off * BzRouteSideW();
+      if (c >= best) continue;
+      bzRouteLine(a, ux, uy, len, lim, o);
+      c = c + o[0] * BzRouteBadW();
+      if (c >= best) continue;
+      point e = a;
+      e.x = a.x + ux * (o[1] + 6);
+      e.y = a.y + uy * (o[1] + 6);
+      c = c + bzGunNear(e, 45) * BzRouteGunW();
+      if (c >= best) continue;
+      best = c; found = 1;
+      w[0] = a.x; w[1] = a.y; w[2] = e.x; w[3] = e.y;
+    }
+  }
+  if (found == 0 or c0 - best < BzRouteGain()) return 0;
+  message("CBROUTE id=" + id + " team=" + team + " cat=" + category + " straight=" + round(c0) + " bad=" + round(bad0) + " best=" + round(best)
+          + " via=" + round(w[0]) + "," + round(w[1]) + " to=" + round(w[2]) + "," + round(w[3]));
+  return 1;
+}
+
+// (round 30) the terrain's rise (m per m) toward (ux, uy), s m ahead of us
+float object::bzRise(float ux, float uy, float s)
+{
+  point a = position;
+  a.x = position.x + ux * (s + 1.5);
+  a.y = position.y + uy * (s + 1.5);
+  point b = position;
+  b.x = position.x + ux * (s - 1.5);
+  b.y = position.y + uy * (s - 1.5);
+  return (topo(a) - topo(b)) / 3;
+}
+
+// (round 30) metres to drive toward tp (d m away) to stand on level ground higher than here; 0 = there is none within
+// 24 m and BzOverShort() m short of the target, or (rise0 >= 0) the ground here slopes by less than rise0
+float object::bzOverGoal(point tp, float d, float rise0)
+{
+  if (d < BzOverShort() + 2) return 0;
+  float ux = (tp.x - position.x) / d;
+  float uy = (tp.y - position.y) / d;
+  if (rise0 >= 0)
+  {   // the steepest way up from here, not only the way to the target: a target along the bank is a climb too
+    float ra = bzRise(ux, uy, 0);
+    float rb = bzRise(-uy, ux, 0);
+    if (sqrt(ra * ra + rb * rb) < rise0) return 0;
+  }
+  float h0 = topo(position);
+  for (float s = 2; s <= 24 and s <= d - BzOverShort(); s = s + 2)
+  {
+    point q = position;
+    q.x = position.x + ux * s;
+    q.y = position.y + uy * s;
+    if (topo(q) < h0 + 0.4) continue;
+    if (abs(bzRise(ux, uy, s)) < 0.05 and abs(bzRise(ux, uy, s + 2)) < 0.05) return s + 2;
+  }
+  return 0;
+}
+
+// (round 30) drive s m toward t without a stop (a turn in place stops the motors, and on the bank that is a slide).
+// 1 = there; 0 = given up (BzOverMax() s, no progress for 2 s, we are being hit, t gone)
+int object::bzGetOver(object t, float s)
+{
+  point p0 = position;
+  point pl = position;
+  float t0 = abstime();
+  float tl = t0 + 2;
+  int n = 0;
+  float sh0 = shieldLevel;
+  while (abstime() - t0 < BzOverMax())
+  {
+    if (t == null) return 0;
+    if (distance2d(position, p0) >= s) return 1;
+    if (shieldLevel < sh0 - BzOverHit()) return 0;
+    if (abstime() > tl)
+    {
+      if (distance2d(position, pl) < 0.5) return 0;
+      pl = position;
+      tl = abstime() + 2;
+    }
+    point tp = lofAround(t.position);
+    float dir = direction(tp);
+    float l = 1;
+    float r = 1;
+    if (dir > 0) l = 1 - dir / 45; else r = 1 + dir / 45;
+    if (l < -1) l = -1;
+    if (r < -1) r = -1;
+    motor(l, r);
+    wait(0.3);
+    n = n + 1;
+  }
+  return 0;
 }
 
 float rf1(float x) { return round(x * 10) / 10; }

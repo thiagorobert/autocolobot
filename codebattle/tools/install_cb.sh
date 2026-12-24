@@ -14,7 +14,7 @@
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
 #   (12-23) long-<start>-<sides> = the same game on the long map (level005; LONGFIX=0 = without the map's numbers, below)
-#   [DRIVE=0|1] [ECO=0|1] [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [BANK=0|1] [HOME_=0|1] [HEIST=0|1] [THTARGET=1|2]
+#   [DRIVE=0|1] [ECO=0|1] [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [BANK=0|1] [HOME_=0|1] [UNITCAT=<category>] [OVER=0|1] [ROUTE=0|1] [HEIST=0|1] [THTARGET=1|2]
 #   install_cb.sh <stock|quick>-<A1|B1|CA|AC|CB|BC|RA|AR|RB|BR|RC|CR|WA|AW|WB|BW|WC|CW|RW|WR>
 #   (A1/B1 = Blitz vs Hawk with Blitz / Hawk as team 1; 12-12: XY = team 1 strategy X vs team 2 strategy Y, C = Thieves)
 #   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's;
@@ -55,6 +55,25 @@ case "$SLOPE" in ''|0|1) ;; *) echo "SLOPE must be 0 or 1" >&2; exit 1;; esac
 # on a slope and leaves a flyer alone while it stands nose down; 0 = as before); unset = the file's
 case "${BANK:-}" in ''|0|1) ;; *) echo "BANK must be 0 or 1" >&2; exit 1;; esac
 [ -n "${BANK:-}" ] && sed -i "s/^int BzBank() { return [01]; } /int BzBank() { return $BANK; } /" "$SAVEDIR/ai/cb_a_shooter.txt"
+# (12-23, round 30) UNITCAT=WheeledShooter|TrackedShooter|LeggedShooter: the chassis of the attack units Blitz, the
+# Thieves, Rush and Skyrush build (BzUnitCat(), ThUnitCat()). Unset = the files' (WheeledShooter; cb_a_base.txt says why).
+# UNITCAT_A, UNITCAT_C, UNITCAT_R, UNITCAT_W set one team's. Rush's first unit is RUSHCAT (TrackedShooter), Skyrush's a
+# WingedShooter.
+for v in "${UNITCAT:-}" "${UNITCAT_A:-}" "${UNITCAT_C:-}" "${UNITCAT_R:-}" "${UNITCAT_W:-}"; do
+  case "$v" in ''|WheeledShooter|TrackedShooter|LeggedShooter) ;; *) echo "UNITCAT* must be WheeledShooter, TrackedShooter or LeggedShooter" >&2; exit 1;; esac
+done
+UCA=${UNITCAT_A:-${UNITCAT:-}}; UCC=${UNITCAT_C:-${UNITCAT:-}}
+[ -n "$UCA" ] && sed -i "s/^int BzUnitCat() { return [A-Za-z]*; }/int BzUnitCat() { return $UCA; }/" "$SAVEDIR/ai/cb_a_base.txt"
+[ -n "$UCC" ] && sed -i "s/^int ThUnitCat() { return [A-Za-z]*; }/int ThUnitCat() { return $UCC; }/" "$SAVEDIR/ai/cb_c_base.txt"
+# (12-23, round 30) OVER=0|1: the same unit drives on over the river bank before it stops to fire (BzOver(); 0 = before)
+case "${OVER:-}" in ''|0|1) ;; *) echo "OVER must be 0 or 1" >&2; exit 1;; esac
+[ -n "${OVER:-}" ] && sed -i "s/^int BzOver() { return [01]; } /int BzOver() { return $OVER; } /" "$SAVEDIR/ai/cb_a_shooter.txt"
+# ROUTE=0|1: the same unit chooses where to cross by the ground (BzRoute(); 0 = straight at its target, before).
+# ROUTEBADW=<n>, ROUTEMAX=<m>: BzRouteBadW(), BzRouteMax()
+case "${ROUTE:-}" in ''|0|1) ;; *) echo "ROUTE must be 0 or 1" >&2; exit 1;; esac
+[ -n "${ROUTE:-}" ] && sed -i "s/^int BzRoute() { return [01]; } /int BzRoute() { return $ROUTE; } /" "$SAVEDIR/ai/cb_a_shooter.txt"
+[ -n "${ROUTEBADW:-}" ] && sed -i "s/^float BzRouteBadW() { return [0-9.]*; } /float BzRouteBadW() { return $ROUTEBADW; } /" "$SAVEDIR/ai/cb_a_shooter.txt"
+[ -n "${ROUTEMAX:-}" ] && sed -i "s/^float BzRouteMax() { return [0-9.]*; } /float BzRouteMax() { return $ROUTEMAX; } /" "$SAVEDIR/ai/cb_a_shooter.txt"
 # HOME_=0|1 (HOME is the shell's): the same unit when the engine's goto() refuses the way to its PowerStation (BzHome(): 1 = it drives there itself)
 case "${HOME_:-}" in ''|0|1) ;; *) echo "HOME_ must be 0 or 1" >&2; exit 1;; esac
 [ -n "${HOME_:-}" ] && sed -i "s/^int BzHome() { return [01]; } /int BzHome() { return $HOME_; } /" "$SAVEDIR/ai/cb_a_shooter.txt"
@@ -118,6 +137,8 @@ if [ -n "${SMART:-}" ]; then
            -e "s/^int LofDoor() { return 1; }/int LofDoor() { return 0; }/" \
            -e "s/^int BzBank() { return 1; } /int BzBank() { return 0; } /" \
            -e "s/^int BzHome() { return 1; } /int BzHome() { return 0; } /" \
+           -e "s/^int BzOver() { return 1; } /int BzOver() { return 0; } /" \
+           -e "s/^int BzRoute() { return 1; } /int BzRoute() { return 0; } /" \
            -e "s/^int EcoRuin2() { return 1; } /int EcoRuin2() { return 0; } /" "$SAVEDIR"/ai/cb_*.txt
   fi
 fi
@@ -246,6 +267,10 @@ sed -e 's/"CBR unit /"CBW unit /g' -e 's/CBUNIT side=R /CBUNIT side=W /' -e 's/C
   "$SAVEDIR/ai/cb_r_shooter.txt" > "$SAVEDIR/ai/cb_w_shooter.txt"
 sed -e 's/"CBR flyer /"CBW flyer /g' -e 's/CBUNIT side=R /CBUNIT side=W /' -e 's/CB_R_Flyer/CB_W_Flyer/' \
   "$SAVEDIR/ai/cb_r_flyer.txt" > "$SAVEDIR/ai/cb_w_flyer.txt"
+# (round 30) Rush and Skyrush were written from Blitz's installed base: their own chassis, if asked for
+for tw in r:"${UNITCAT_R:-${UNITCAT:-}}" w:"${UNITCAT_W:-${UNITCAT:-}}"; do
+  [ -n "${tw#*:}" ] && sed -i "s/^int BzUnitCat() { return [A-Za-z]*; }/int BzUnitCat() { return ${tw#*:}; }/" "$SAVEDIR/ai/cb_${tw%%:*}_base.txt"
+done
 [ -n "${RUSHCAT:-}" ] && sed -i "s/^int BzRushCat() { return TrackedShooter; }/int BzRushCat() { return $RUSHCAT; }/" "$SAVEDIR/ai/cb_r_base.txt"
 cp -r "$HERE/level/levels/battles/chapter001/level004/." "$LV/"
 if [ "$MAP" = long ]; then
