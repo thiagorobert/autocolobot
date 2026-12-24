@@ -270,11 +270,16 @@ extern void object::CB_A_Shooter()
 // (round 28) stop to fire: on a slope, nose up, with the motors holding against the engine's slide (see BzBank above)
 float object::bzHoldK()
 {
-  if (BzBank() == 0 or category != WheeledShooter) return 0;
+  if (BzBank() == 0) return 0;
   if (pitch <= 0) return 0;
+  // (round 30) per chassis (motionvehicle.cpp): terrain force x 0.9 and the forward speed at motor 1, world units/s.
+  // Wheels 50 and 20 (slides from 6.3 deg), tracks 20 and 15 (from 15.5 deg), legs 10 and 15 (from 29 deg)
   float f = 45;
-  if (position.z < -0.5) f = 22.5;
-  float s = (tan(pitch) * f - 5) / 20;           // forward motor 1 = 20 units/s
+  float adv = 20;
+  if (category == TrackedShooter) { f = 18; adv = 15; }
+  if (category == LeggedShooter) { f = 9; adv = 15; }
+  if (position.z < -0.5) f = f / 2;
+  float s = (tan(pitch) * f - 5) / adv;
   if (s <= 0) return 0;
   if (s > 1) s = 1;
   return s;
