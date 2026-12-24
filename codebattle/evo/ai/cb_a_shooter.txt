@@ -695,11 +695,59 @@ void object::bzSidestepFrom(point q)
   motor(0, 0);
 }
 
+// (12-23, round 28) The engine's goto() gives up on a long way home: from the enemy's yard, 95 m and a river from
+// our PowerStation, it returns 211 ("too complicated") at once. Its result was not read: the unit waited 15 s for a
+// charge, asked again, and so on, with a cell just under the 11 % a burst needs. It stood for 236 s in the enemy's
+// yard until it was shot (comeback game, seed 4242, unit 2015). Now, when goto() refuses from more than BzHomeNear()
+// m away, the unit drives toward the station itself (the steering of the attack, bzDrive) and asks goto() again from
+// near; when goto() refuses there too, it drives onto the station. BzHome() 0 = as before. Log: "CBA unit <id> home ...".
+int BzHome() { return 1; }          // HOME_=0|1 at install; SMART=0 switches it off too
+float BzHomeNear() { return 22; }   // m
+float BzHomeTime() { return 60; }   // game-s: the longest drive home in one go
+
+// 1 = within near m of the station (or it is gone), 0 = timed out on the way
+int object::bzHomeDrive(object st, float near, float tmax)
+{
+  float tq = abstime() + tmax;
+  point last = position;
+  float tmove = abstime() + 3;
+  while (abstime() < tq)
+  {
+    if (st == null) { motor(0, 0); return 1; }
+    if (energyCell == null) { motor(0, 0); return 1; }
+    point sp = st.position;
+    if (distance2d(position, sp) < near) { motor(0, 0); return 1; }
+    if (abstime() > tmove)
+    {   // stuck (bank, rock, building): back up, turn, carry on
+      if (distance2d(position, last) < 1.5) { motor(-1, -1); wait(1); turn(60 + rand() * 60); }
+      last = position;
+      tmove = abstime() + 3;
+    }
+    if (near < 5)
+    {   // the last metres onto the station: straight at it
+      float dir = direction(sp);
+      if (abs(dir) > 30) { motor(0, 0); turn(dir); }
+      motor(0.6, 0.6);
+      wait(0.2);
+    }
+    else bzDrive(sp);
+  }
+  motor(0, 0);
+  return 0;
+}
+
 int object::bzRecharge()
 {
   object st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
   if (st == null) return 0;
-  goto(st.position);
+  int ge = goto(st.position);
+  if (ge != 0 and BzHome() == 1)
+  {
+    float hd = distance2d(position, st.position);
+    message("CBA unit " + id + " team=" + team + " home goto=" + ge + " d=" + round(hd) + " e=" + round(energyCell.energyLevel * 100));
+    if (hd > BzHomeNear()) { bzHomeDrive(st, BzHomeNear() - 4, BzHomeTime()); return 1; }   // then goto() again, from near
+    if (ge != 212 and hd > 1.5) bzHomeDrive(st, 1.5, 12);   // 212 = the station is taken: wait below
+  }
   float tq = abstime() + 15;
   while (abstime() < tq)
   {
