@@ -1,0 +1,32 @@
+# Code battle 2.1 "Shooting battle - vs static target": the winged shooter flies up to the target robot across the
+# river, hovers 25 m from it and shoots until it is gone.
+# limit=300
+@unit WingedShooter 1
+extern void object::Auto()
+{
+	while (true)
+	{
+		object item = radar(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+		if (item == null) { motor(0, 0); wait(0.5); continue; }
+		float d = distance2d(position, item.position);
+		float a = direction(item.position);
+		// height: 8 m above the ground (never lower than 8 m above the water)
+		float ground = topo(position);
+		if (ground < 0) ground = 0;
+		jet((ground + 8 - position.z) / 4);
+		// turn towards it; forward until 25 m away
+		float speed = 0;
+		if (d > 25) speed = 1;
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		motor(speed - t, speed + t);
+		if (d < 40 && abs(a) < 10)
+		{
+			// aim the cannon down at it and shoot
+			aim(atan((item.position.z - position.z) / d), 0);
+			fire(0.1);
+		}
+		else wait(0.05);
+	}
+}
