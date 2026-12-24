@@ -3,6 +3,17 @@
 # ship; the astronaut builds; the subber drives into the lake, brings the box to the ship; the astronaut takes off.
 # limit=700
 @unit Me 1
+// (for the messages) a building's name
+string object::What(int building)
+{
+	if (building == ResearchCenter) return "research centre";
+	if (building == BotFactory) return "bot factory";
+	if (building == PowerStation) return "power station";
+	if (building == PowerPlant) return "power cell factory";
+	if (building == Converter) return "converter";
+	return "building";
+}
+
 // builds from the cube the grabber has put down on open ground (not the ship's, not the one in the converter)
 void object::Put(int building)
 {
@@ -30,7 +41,7 @@ void object::Put(int building)
 	goto(near);
 	turn(direction(c));
 	build(building);
-	message("auto: built " + building + " t " + abstime());
+	message("Auto: the " + What(building) + " is built.");
 }
 
 extern void object::Auto()
@@ -152,7 +163,7 @@ extern void object::Auto()
 	object box = radar(BlackBox);
 	goto(box.position);
 	grab();
-	message("auto: box in the claw t " + abstime());
+	message("Auto: the black box is in the claw.");
 	object ship = radar(SpaceShip);
 	point deck;
 	deck.x = ship.position.x + 5;

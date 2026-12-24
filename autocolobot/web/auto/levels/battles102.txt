@@ -42,6 +42,17 @@ void object::Cube()
 	grab();
 }
 
+// (for the messages) a building's name
+string object::What(int building)
+{
+	if (building == ResearchCenter) return "research centre";
+	if (building == BotFactory) return "bot factory";
+	if (building == PowerStation) return "power station";
+	if (building == PowerPlant) return "power cell factory";
+	if (building == Converter) return "converter";
+	return "building";
+}
+
 // a building from a new cube, on the nearest flat place
 void object::Raise(int building)
 {
@@ -49,7 +60,7 @@ void object::Raise(int building)
 	goto(flatspace(position, 10, 10, 40, 8));
 	drop();
 	build(building);
-	message("auto: built " + building + " t " + abstime());
+	message("Auto: the " + What(building) + " is built.");
 }
 
 // a power cell in the claw: a cube through the power plant
@@ -99,7 +110,7 @@ extern void object::Auto()
 	Cell();
 	Feed(centre);
 	centre.research(ResearchShooter);
-	message("auto: both researches ordered t " + abstime());
+	message("Auto: both researches are ordered, wings and cannons.");
 
 	for (int n = 0; n < 4; n++)
 	{
@@ -134,7 +145,7 @@ extern void object::Auto()
 		}
 		errmode(1);
 		Step(-4);
-		message("auto: shooter " + (n + 1) + " t " + abstime());
+		message("Auto: winged shooter " + (n + 1) + " is ready.");
 	}
 }
 @unit WingedShooter 1

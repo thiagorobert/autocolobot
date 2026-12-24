@@ -33,7 +33,7 @@ extern void object::Auto()
 		}
 		wait(2);
 	}
-	message("auto: the box lies at " + box.position.x + " " + box.position.y + " t " + abstime());
+	message("Auto: the rogue robot has put the black box down. Fetching it.");
 	goto(box.position);
 	while (temperature > 0.05) wait(0.5);
 	grab();

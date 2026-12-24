@@ -94,7 +94,7 @@ extern void object::Auto()
 		if (bot == null || (ring != null && distance2d(position, ring.position) < distance2d(position, bot.position))) Through(ring);
 		else Shoot(bot);
 		n++;
-		message("auto: " + n + " of 20 t " + abstime() + " energy " + energyCell.energyLevel + " temperature " + temperature);
+		message("Auto: " + n + " of 20 rings and targets done.");
 	}
 	// down beside the course's end, clear of the ship
 	motor(0, 0);

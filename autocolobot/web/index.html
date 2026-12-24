@@ -634,7 +634,7 @@
       pad.classList.toggle('hidden', !on);
     }, 400);
     window.addEventListener('blur', release);
-    acweb.pad = { key: key, held: held, release: release };
+    acweb.pad = { key: key, held: held, release: release, hide: function () { release(); pad.classList.add('hidden'); } };
   })();
 
   // The game under a finger (play mode on a phone; ?touch=1 / ?touch=0 force it). Nothing here runs for a mouse and
@@ -1483,6 +1483,10 @@
         level = Module.ccall('acweb_level', 'string', [], []);
         st = Module._acweb_auto_state();
       }
+      // (int17) the level is won: nothing is left to stop. The engine tells the win a moment before it leaves the level,
+      // and the button read "Stop Auto" over the take-off film until the next tick; A.over holds it down until then.
+      if (A.over && !level) A.over = false;
+      if (A.over) { level = '';  st = 0; }
       A.level = level;  A.on = !!(st & 1);  A.used = !!(st & 2);  A.watch = !!(st & 4);   // (watch: a code battle Auto started)
       A.shown = !!level && A.levels.indexOf(level) >= 0;
       for (const b of [btn, tbtn]) {
@@ -1494,7 +1498,7 @@
     A.press = function () {
       tick();
       if (!A.shown) return Promise.resolve(false);
-      if (A.watch) { showHint('A code battle runs on its programs alone: once started it can only be watched.', 5000); return Promise.resolve(false); }
+      if (A.watch) { showHint('A started code battle can only be watched.', 5000); return Promise.resolve(false); }
       if (A.on) {
         Module.ccall('acweb_auto', 'number', ['string'], ['']);
         showHint('Auto stopped. The controls are yours.', 4000);
@@ -1506,7 +1510,7 @@
         tick();
         if (A.level !== level || A.on || !A.specs[level]) return false;
         const ok = !!Module.ccall('acweb_auto', 'number', ['string'], [A.specs[level]]);
-        showHint(!ok ? 'Auto could not start on this level.' : /^battles/.test(level) ? 'Auto has loaded its programs and started the battle. A started battle can only be watched.' : 'Auto is playing this level. Press it again to take over.', 6000);
+        showHint(!ok ? 'Auto could not start on this level.' : /^battles/.test(level) ? 'Auto started the battle. It can only be watched now.' : 'Auto is playing this level. Press it again to take over.', 6000);
         tick();
         return ok;
       }, function (e) { showHint('Auto: could not fetch the programs (' + e.message + ')', 6000); return false; });
@@ -1517,6 +1521,8 @@
       if (A.watched.indexOf(level) < 0) A.watched.push(level);
       try { localStorage.setItem('acweb.autoWatched', JSON.stringify(A.watched)); } catch (e) { /* no storage: this visit only */ }
       showHint('Won by Auto: not marked as passed. The next mission is open.', 9000);
+      A.over = true;  tick();                       // the button goes at once ...
+      if (acweb.pad && acweb.pad.hide) acweb.pad.hide();   // ... and so does the touch pad (its own tick follows the engine)
     };
     // A level that can no longer be won (round 36). Exercise 4.3 and challenge 2.1: the stock crazy bot's own program
     // stops on a goto error about once in twelve games, and the bot then stands on its last cross for good. While Auto

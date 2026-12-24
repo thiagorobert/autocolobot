@@ -33,9 +33,9 @@ void object::Put(int building, float angle)
 extern void object::Auto()
 {
 	Put(ResearchCenter, 310);
-	message("auto: research centre built");
+	message("Auto: the research centre is built.");
 	Put(BotFactory, 250);
-	message("auto: bot factory built");
+	message("Auto: the bot factory is built.");
 
 	// out of the robots' way: north of the ship, then on board on foot (goto() refuses the deck for the astronaut)
 	object ship = radar(SpaceShip);
@@ -82,7 +82,7 @@ extern void object::Auto()
 	goto(centre.position);
 	drop();
 	centre.research(ResearchWinged);
-	message("auto: research ordered");
+	message("Auto: the research for wings is ordered.");
 
 	// 2. a titanium cube into the factory; out of its doors again
 	object factory = null;
@@ -101,7 +101,7 @@ extern void object::Auto()
 	// 3. as soon as the research is done: a winged grabber
 	while (!researched(ResearchWinged)) wait(1);
 	factory.factory(WingedGrabber);
-	message("auto: winged grabber ordered");
+	message("Auto: a winged grabber is ordered.");
 
 	// 4. meanwhile a power cell for it; it goes in at the back, so come up from behind
 	cell = search(PowerCell, ship.position);
@@ -129,7 +129,7 @@ extern void object::Auto()
 	}
 	errmode(1);
 	move(-3);
-	message("auto: winged grabber has its cell");
+	message("Auto: the winged grabber has its power cell.");
 
 	// 5. aboard, on the east side (the ore comes in from the west)
 	point deck;
@@ -168,6 +168,6 @@ extern void object::Auto()
 		turn(direction(ship.position));
 		drop();
 		move(-2);
-		message("auto: ore " + (trip + 1) + " aboard, energy " + energyCell.energyLevel);
+		message("Auto: titanium ore " + (trip + 1) + " of 4 is aboard.");
 	}
 }

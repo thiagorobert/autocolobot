@@ -29,6 +29,17 @@ void object::To(float x, float y, float height)
 	while (altitude > 0.1) wait(0.1);
 }
 
+// (for the messages) a building's name
+string object::What(int building)
+{
+	if (building == ResearchCenter) return "research centre";
+	if (building == BotFactory) return "bot factory";
+	if (building == PowerStation) return "power station";
+	if (building == PowerPlant) return "power cell factory";
+	if (building == Converter) return "converter";
+	return "building";
+}
+
 // builds from the cube the winged grabber has put down at that place
 void object::Put(int building, float x, float y)
 {
@@ -48,7 +59,7 @@ void object::Put(int building, float x, float y)
 	To(c.x + (position.x - c.x) * 7.5 / d, c.y + (position.y - c.y) * 7.5 / d, 5);
 	turn(direction(c));
 	build(building);
-	message("auto: built " + building + " t " + abstime());
+	message("Auto: the " + What(building) + " is built.");
 }
 
 extern void object::Auto()
@@ -63,12 +74,12 @@ extern void object::Auto()
 	turn(direction(cube.position));
 	move(distance2d(position, cube.position) - 7.5);
 	build(PowerStation);
-	message("auto: built the power station t " + abstime());
+	message("Auto: the power station is built.");
 	To(-70, -52, 5);                          // (out of the robots' way)
 
 	// when the last ant is dead: back aboard (up the ship's mound by jetpack) and take off
 	while (radar(AlienAnt) != null) wait(2);
-	message("auto: no ant left t " + abstime());
+	message("Auto: no ant is left. Back to the ship.");
 	To(-40, -30, 5);
 	To(-9, -9, 13);                          // (the south-west corner of the deck is free)
 	object ship = radar(SpaceShip);
@@ -139,7 +150,7 @@ extern void object::Auto()
 	object ship = radar(SpaceShip);
 	Carry(24, -32);
 	Carry(8, -36);
-	message("auto: two cubes out t " + abstime());
+	message("Auto: two titanium cubes are out of the ship.");
 
 	// a cube into the factory as soon as it stands
 	object cube = search(Titanium, ship.position);
@@ -154,7 +165,7 @@ extern void object::Auto()
 	Fly(factory.position);
 	drop();
 	move(-6);
-	message("auto: cube in the factory t " + abstime());
+	message("Auto: a titanium cube is in the bot factory.");
 
 	// a research wants a full cell: one of the old camp's cells, filled at the power station the astronaut builds there
 	object station = null;
@@ -168,7 +179,7 @@ extern void object::Auto()
 	goto(centre.position);
 	drop();
 	centre.research(ResearchShooter);
-	message("auto: research ordered t " + abstime());
+	message("Auto: the research for cannons is ordered.");
 
 	// the next one for the shooter
 	Charged(station, -89, -32);          // (the third cell lies against a wreck: no place to land)
@@ -201,7 +212,7 @@ extern void object::Auto()
 	errmode(1);
 	move(-4);
 	goto(beside);                             // (out of the shooter's way: it backs out of the factory)
-	message("auto: the shooter has its cell t " + abstime());
+	message("Auto: the winged shooter has its power cell.");
 }
 @unit WingedShooter 1
 extern void object::Auto()
@@ -222,7 +233,7 @@ extern void object::Auto()
 		if (abstime() - said > 20)
 		{
 			said = abstime();
-			message("auto: shooter t " + abstime() + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " ants " + sizeof(radarall(AlienAnt)));
+			message("Auto: the shooter is hunting, ants left: " + sizeof(radarall(AlienAnt)) + ".");
 		}
 		// the reactor lasts 30 s in the air: down to cool it, out of the ants' reach (they shoot 40 m); when it is
 		// nearly out, down at once

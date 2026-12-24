@@ -63,7 +63,7 @@ extern void object::Auto()
 			Steer(aim);
 		}
 		n++;
-		message("auto: ring " + n + " t " + abstime() + " energy " + energyCell.energyLevel + " shield " + shieldLevel);
+		message("Auto: through ring " + n + ".");
 		ring = radar(Target2);
 	}
 	// from the air goto() takes the ship's hull for an obstacle: land 18 m beside it and drive aboard

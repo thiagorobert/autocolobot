@@ -69,5 +69,5 @@ extern void object::Auto()
 	To(171, 184);
 	motor(0, 0);
 	jet(-1);
-	message("auto: at the device, t " + abstime());
+	message("Auto: landed beside the device.");
 }
