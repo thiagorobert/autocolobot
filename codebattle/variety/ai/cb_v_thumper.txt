@@ -1,0 +1,210 @@
+// cb_v_thumper.txt - round 31 sample: the Thumper as a siege engine (programs only, stock engine and rules).
+//
+// What the engine gives this unit (measured in round 31, README section 4w):
+//   - thump() shakes the ground 2.25 m ahead of it. A BotFactory, Converter, PowerStation, PowerPlant or RepairCenter
+//     whose centre is within 3.75 m of that point takes 0.2 of its shield times the level's damage (x10): it is gone
+//     in one thump. Robots, the Derrick, ResearchCenters and towers feel nothing;
+//   - a thump costs 45 % of a cell and takes about 5 s, standing still; so a cell is two buildings;
+//   - the body is the big tracked one: 2.5 m/s, shield as every robot, no gun.
+//   - a PowerStation charges whatever robot stands on it, whichever team built it.
+// So the program is: drive to the enemy's BotFactory, stand before it, thump; then its Converter, PowerPlant and
+// RepairCenter; with less than a thump left, recharge at the nearest PowerStation, the enemy's own if it is nearer
+// (which is why that one is flattened last).
+// Log: "CBUNIT side=V ...", "CBV thumper <id> ..." every 30 s and for each thump.
+
+float VtThumpE() { return 0.47; }   // cell level a thump needs (engine: 0.45)
+float VtReach() { return 6.0; }     // m from the building's centre: nearer than this a thump lands
+
+extern void object::CB_V_Thumper()
+{
+  errmode(0);
+  ipf(7000);
+  vtLeave();
+  message("CBUNIT side=V team=" + team + " id=" + id + " cat=" + category);
+  float tlog = abstime() + 30;
+  int nth = 0; int nrazed = 0;
+  int skip = -1; float skipT = 0; int fails = 0; int failId = -1;
+  point last = position;
+  float tcheck = abstime() + 4;
+  while (true)
+  {
+    if (abstime() > tlog)
+    {
+      float e = 0; if (energyCell != null) e = energyCell.energyLevel;
+      message("CBV thumper " + id + " team=" + team + " t=" + round(abstime()) + " at=" + round(position.x) + "," + round(position.y)
+              + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100) + " thumps=" + nth + " razed=" + nrazed);
+      tlog = abstime() + 30;
+    }
+    if (energyCell == null) { motor(0, 0); wait(0.5); continue; }
+    if (energyCell.energyLevel < VtThumpE())
+    {
+      if (radar(PowerStation, 0, 360, 0, 1000) != null) vtHome();
+      else { motor(0, 0); wait(2); }
+      continue;
+    }
+    if (abstime() > skipT) skip = -1;
+    object b = vtTarget(skip);
+    if (b == null) { motor(0, 0); wait(1); continue; }
+    int bid = b.id; int bc = b.category;
+    point bp = b.position;
+    float d = distance2d(position, bp);
+    if (d > 9)
+    {
+      vtDrive(bp, bid);
+      if (abstime() > tcheck)
+      {
+        if (distance2d(position, last) < 1.0) { motor(-1, -1); wait(1.2); turn(50 + rand() * 80); }
+        last = position; tcheck = abstime() + 4;
+      }
+      continue;
+    }
+    // the last metres: straight at its centre, slowly, until the thump reaches it or it stops us
+    motor(0, 0);
+    float dir = direction(bp);
+    if (abs(dir) > 4) turn(dir);
+    float t0 = abstime();
+    point pl = position;
+    while (abstime() - t0 < 6)
+    {
+      d = distance2d(position, bp);
+      if (d <= VtReach() - 0.7) break;
+      dir = direction(bp);
+      motor(0.5 - dir / 60, 0.5 + dir / 60);
+      wait(0.2);
+    }
+    motor(0, 0);
+    wait(0.4);
+    d = distance2d(position, bp);
+    dir = direction(bp);
+    if (d <= VtReach() and abs(dir) < 25)
+    {
+      // none of our own buildings in the blow
+      int r = thump();
+      nth = nth + 1;
+      bool gone = (radar(bc, 0, 360, 0, 8, 1, FilterEnemy) == null);
+      if (b != null) { if (b.id == bid) gone = false; }
+      if (r == 0 and b == null) gone = true;
+      if (gone) nrazed = nrazed + 1;
+      float e = 0; if (energyCell != null) e = energyCell.energyLevel;
+      message("CBV thumper " + id + " team=" + team + " thump cat=" + bc + " d=" + d + " r=" + r + " gone=" + gone + " e=" + round(e * 100) + " t=" + round(abstime()));
+      if (!gone) { if (failId != bid) { failId = bid; fails = 0; } fails = fails + 1; }
+    }
+    else
+    {
+      if (failId != bid) { failId = bid; fails = 0; }
+      fails = fails + 1;
+      // could not get near enough from here: back off and come in from the side
+      motor(-1, -1); wait(1.5); turn(60 + rand() * 60); motor(1, 1); wait(2.5); motor(0, 0);
+    }
+    if (fails >= 3) { skip = bid; skipT = abstime() + 45; fails = 0; }
+    tcheck = abstime() + 4; last = position;
+  }
+}
+
+float vtWeight(int c)
+{
+  if (c == BotFactory) return 6.0;
+  if (c == Converter) return 3.0;
+  if (c == PowerPlant) return 2.0;
+  if (c == RepairCenter) return 1.0;
+  if (c == PowerStation) return 0.3;              // last: we recharge on it
+  return 0;
+}
+
+object object::vtTarget(int skip)
+{
+  int cats[];
+  cats[0] = BotFactory; cats[1] = Converter; cats[2] = PowerStation; cats[3] = PowerPlant; cats[4] = RepairCenter;
+  object[] e = radarall(cats, 0, 360, 0, 1000, 1, FilterEnemy);
+  object best = null;
+  float bs = 0;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    if (o.id == skip) continue;
+    float d = distance2d(position, o.position);
+    float s = vtWeight(o.category) / (d + 25);
+    if (s > bs) { bs = s; best = o; }
+  }
+  return best;
+}
+
+// one 0.6-s step toward tp, steering round what stands close ahead (not round the building we are going to)
+void object::vtDrive(point tp, int goalId)
+{
+  int obs[];
+  obs[0] = BotFactory; obs[1] = PowerStation; obs[2] = Converter; obs[3] = RepairCenter; obs[4] = ResearchCenter;
+  obs[5] = PowerPlant; obs[6] = Derrick; obs[7] = WheeledShooter; obs[8] = TrackedShooter; obs[9] = LeggedShooter;
+  obs[10] = WheeledGrabber; obs[11] = PhazerShooter; obs[12] = Thumper; obs[13] = TitaniumOre; obs[14] = Titanium;
+  obs[15] = PowerCell; obs[16] = DefenseTower;
+  object ob = radar(obs, 0, 90, 0, 10);
+  if (ob != null)
+  {
+    if (ob.id != goalId)
+    {
+      if (direction(ob.position) > 0) motor(1, 0.1); else motor(0.1, 1);
+      wait(0.6);
+      return;
+    }
+  }
+  float dir = direction(tp);
+  if (abs(dir) > 60) { motor(0, 0); turn(dir); dir = direction(tp); }
+  float l = 1; float r = 1;
+  if (dir > 0) l = 1 - dir / 45; else r = 1 + dir / 45;
+  if (l < -1) l = -1;
+  if (r < -1) r = -1;
+  motor(l, r);
+  wait(0.6);
+}
+
+void object::vtHome()
+{
+  float tq = abstime() + 180;
+  point last = position;
+  float tmove = abstime() + 4;
+  message("CBV thumper " + id + " team=" + team + " recharge e=" + round(energyCell.energyLevel * 100) + " t=" + round(abstime()));
+  bool first = true;
+  while (abstime() < tq)
+  {
+    object st = radar(PowerStation, 0, 360, 0, 1000);   // the nearest one, ours or theirs
+    if (st == null) { motor(0, 0); return; }
+    if (energyCell == null) { motor(0, 0); return; }
+    point sp = st.position;
+    float d = distance2d(position, sp);
+    if (first) { first = false; message("CBV thumper " + id + " team=" + team + " to station team=" + st.team + " d=" + round(d)); }
+    if (d < 1.5) break;
+    if (d < 12)
+    {
+      motor(0, 0);
+      if (goto(sp) == 0) break;
+      float dir = direction(sp);
+      if (abs(dir) > 20) turn(dir);
+      motor(0.6, 0.6); wait(0.5);
+    }
+    else vtDrive(sp, st.id);
+    if (abstime() > tmove)
+    {
+      if (distance2d(position, last) < 1.0) { motor(-1, -1); wait(1.2); turn(50 + rand() * 80); }
+      last = position; tmove = abstime() + 4;
+    }
+  }
+  motor(0, 0);
+  tq = abstime() + 20;
+  while (abstime() < tq)
+  {
+    if (energyCell == null) return;
+    if (energyCell.energyLevel > 0.95) return;
+    if (radar(PowerStation, 0, 360, 0, 4) == null) return;   // it was shot from under us
+    wait(0.5);
+  }
+}
+
+void object::vtLeave()
+{
+  while (energyCell == null) wait(0.5);
+  float tq = abstime() + 12;
+  while (radar(Any, 180, 45, 0, 6) != null and abstime() < tq) wait(0.25);
+  move(-9);
+  turn(180);
+}

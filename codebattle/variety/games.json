@@ -1,0 +1,9 @@
+{
+ "mortar-hawk":   {"label": "Variety r31: Mortars (Blue, Phazers) vs Hawk (Red, flyers)", "start": "quick", "seed": 1001,
+                   "t1": {"name": "mortar", "plan": ["mortar"], "rush": 1, "air": 0}, "t2": "B"},
+ "quake-blitz":   {"label": "Variety r31: Quake (Blue, a Thumper with escorts) vs Blitz (Red)", "start": "quick", "seed": 1001,
+                   "t1": {"name": "quake", "plan": ["escort", "thumper"], "rush": 1, "air": 0}, "t2": "A"},
+ "mortar-duel":   {"label": "Variety r31: a Phazer duel, Mortars on both sides", "start": "quick", "seed": 1002,
+                   "t1": {"name": "mortar", "plan": ["mortar"], "rush": 1, "air": 0},
+                   "t2": {"name": "mortar", "plan": ["mortar"], "rush": 1, "air": 0}}
+}
