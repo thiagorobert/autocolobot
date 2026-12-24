@@ -2,6 +2,9 @@
 // The headless solve-and-check runner of "Auto" (round 33): plays a level on the Node build of the engine with the
 // level's ready-made programs (auto/levels/<level>.txt) and prints won / time. Fixed step and seed: the same result
 // on every run (--runs N plays it N times and says whether they agree).
+// A level is not won when Auto did what the player could not (round 35): the engine reports a program that asked
+// for lift before the winged research (`ACAUTO refused=fly`, held down) and a unit off the ground without it
+// (`ACAUTO foul=airborne`); either one makes the level a FOUL here, whatever the end of the game.
 //   node solve.mjs --engine <build>/engine/colobot-node.js --data <build>/stage-play/data [--out <dir>]
 //                  [--runs 2] [--seed 1] [--seeds 12] [--limit <game-s>] [--spec <file>] [--keep-log] <level>... | --all
 // --seeds N plays the level once on each of the seeds 1..N and prints won / tried: a level whose units or enemies
@@ -54,8 +57,9 @@ for (const level of opt.levels) {
     const log = (r.stdout || '') + (r.stderr || '');
     writeFileSync(join(dir, 'game.log'), log);
     const m = /ACAUTO result=(\w+) t=([\d.]+)/.exec(log);
-    const errors = log.split('\n').filter(l => /script error|ACAUTO error/.test(l));
-    results.push({ result: m ? m[1] : 'crash', t: m ? +m[2] : -1, errors: errors.length, wall: (Date.now() - t0) / 1000,
+    const errors = log.split('\n').filter(l => /script error|ACAUTO error|ACAUTO foul|ACAUTO refused/.test(l));
+    const foul = /ACAUTO (foul|refused)=/.test(log);
+    results.push({ result: foul ? 'foul' : m ? m[1] : 'crash', t: m ? +m[2] : -1, errors: errors.length, wall: (Date.now() - t0) / 1000,
                    binds: (log.match(/ACAUTO bind/g) || []).length, first: errors[0] });
   }
   if (opt.seeds) {
