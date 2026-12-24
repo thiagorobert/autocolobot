@@ -855,6 +855,13 @@ void CPhysics::MotorUpdate(float aTime, float rTime)
         SetMotor(false);
     }
 
+    // Autocolobot "Auto": a program Auto handed out cannot lift a unit the player could not lift (no winged research).
+    // Asked only when a program wants up; false for nobody else (CRobotMain::AcAutoMayFly).
+    if ( motorSpeed.y > 0.0f && !CRobotMain::GetInstancePointer()->AcAutoMayFly(m_object) )
+    {
+        motorSpeed.y = -1.0f;  // (what the player's dead up key gives: COldObject::EventProcess)
+    }
+
     if ( m_object->Implements(ObjectInterfaceType::Flying) && !m_bLand && motorSpeed.y > 0.0f )
     {
         pos = m_object->GetPosition();

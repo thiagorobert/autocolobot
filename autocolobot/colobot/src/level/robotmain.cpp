@@ -7190,6 +7190,8 @@ bool CRobotMain::AcAutoStart(const std::string& spec)
     // close it: Auto closes it, as the player would.
     if (m_displayInfo != nullptr) StopDisplayInfo();
     m_acAutoRules = rules;
+    m_acAutoRefused.clear();
+    m_acAutoAir.clear();
     m_acAuto = true;
     m_acAutoUsed = true;
     GetLogger()->Info("ACAUTO start level=%s units=%d t=%.2f\n", AcLevelName().c_str(), static_cast<int>(rules.size()), m_gameTime - m_acGameTime0);
@@ -7197,6 +7199,23 @@ bool CRobotMain::AcAutoStart(const std::string& spec)
 }
 
 // Each step: a unit Auto waits for has appeared (the start's own, or one a factory finished): it gets its program.
+// Autocolobot "Auto" (round 35): Auto lives with what the player has in the level. The player's up key does nothing
+// until the winged research is done (COldObject::EventProcess: "axeZ = -1"; mission 1.1 is about finding the jetpack);
+// CBOT's goto() and jet() never ask. So a unit that runs a program Auto handed out may not lift off before that:
+// the physics hold it down and goto() walks or drives. Players' and teams' own programs are not touched.
+bool CRobotMain::AcAutoMayFly(CObject* obj, bool report)
+{
+    if (!m_acAuto || obj == nullptr || !obj->Implements(ObjectInterfaceType::Programmable)) return true;
+    Program* program = dynamic_cast<CProgrammableObject*>(obj)->GetCurrentProgram();
+    if (program == nullptr || !program->acAuto) return true;
+    if (IsResearchDone(RESEARCH_FLY, obj->GetTeam())) return true;
+    // (report: the program itself asked for lift with jet(); a goto() that would have flown just walks, silently)
+    if (report && m_acAutoRefused.insert(obj->GetID()).second)
+        GetLogger()->Info("ACAUTO refused=fly id=%d type=%d t=%.2f (no winged research: the player cannot fly here)\n",
+                          obj->GetID(), static_cast<int>(obj->GetType()), m_gameTime - m_acGameTime0);
+    return false;
+}
+
 void CRobotMain::AcAutoFrame()
 {
     if (!m_acAuto) return;
@@ -7243,6 +7262,25 @@ void CRobotMain::AcAutoFrame()
         rule.id = found->GetID();
         if (COldObject* old = dynamic_cast<COldObject*>(found)) old->AcRefreshInterface();
         GetLogger()->Info("ACAUTO bind type=%d n=%d id=%d t=%.2f\n", static_cast<int>(rule.type), rule.nth, rule.id, m_gameTime - m_acGameTime0);
+    }
+    // The check on the result, whatever let it happen: a unit Auto drives that is off the ground for more than two
+    // seconds while the player could not fly it (no winged research) is a foul; the runner fails the level on it.
+    for (AcAutoRule& rule : m_acAutoRules)
+    {
+        if (rule.id == -1) continue;
+        CObject* obj = m_objMan->GetObjectById(rule.id);
+        if (obj == nullptr || !obj->Implements(ObjectInterfaceType::Flying) || !obj->Implements(ObjectInterfaceType::Movable)) continue;
+        CPhysics* physics = dynamic_cast<CMovableObject*>(obj)->GetPhysics();
+        bool air = physics != nullptr && !physics->GetLand() && !physics->GetSwim() && !IsResearchDone(RESEARCH_FLY, obj->GetTeam());
+        if (!air) { m_acAutoAir.erase(rule.id); continue; }
+        auto it = m_acAutoAir.find(rule.id);
+        if (it == m_acAutoAir.end()) m_acAutoAir[rule.id] = m_gameTime;
+        else if (it->second >= 0.0f && m_gameTime - it->second > 2.0f)
+        {
+            GetLogger()->Info("ACAUTO foul=airborne id=%d type=%d t=%.2f (off the ground for 2 s without the winged research)\n",
+                              rule.id, static_cast<int>(obj->GetType()), m_gameTime - m_acGameTime0);
+            it->second = -1.0f;   // (once per flight)
+        }
     }
     if (m_acAutoRunner && m_acAutoLimit > 0.0f && m_gameTime - m_acGameTime0 > m_acAutoLimit) AcAutoResult("timeout");
 }
