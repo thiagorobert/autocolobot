@@ -1,0 +1,60 @@
+{
+ "name": "evo-phazer",
+ "label": "Mortar (only Phazers) vs Blitz",
+ "start": "quick",
+ "seed": 2718,
+ "rules": [],
+ "fly": [
+  2.0,
+  2.0
+ ],
+ "a": {
+  "rush": 1,
+  "station_after": 3,
+  "air": 0,
+  "flee": 0,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "mortar",
+    "range": 45.45,
+    "homeE": 0.29
+   },
+   {
+    "role": "mortar",
+    "range": 40.12,
+    "homeE": 0.08
+   },
+   {
+    "role": "mortar",
+    "range": 47.55,
+    "homeE": 0.31
+   }
+  ],
+  "plan": [
+   0,
+   1,
+   2
+  ],
+  "loop": 0,
+  "fleeR": 55.32,
+  "fleeStay": 85.93,
+  "fleeMax": 35.7,
+  "fleeLat": -12.91,
+  "fleeBack": 30.1,
+  "fleeMode": 1,
+  "fleeArm": 1,
+  "id": 26,
+  "name": "Mortar",
+  "parents": [
+   17
+  ],
+  "born": 2
+ },
+ "b": "A",
+ "a_words": "first unit before the PowerPlant; then repeat [phazer(fires from 45 m, home below 29 %) + phazer(fires from 40 m, home below 8 %) + phazer(fires from 48 m, home below 31 %)]; station after 3; no air answer; builder never flees",
+ "b_words": "Blitz (hand-written)"
+}
