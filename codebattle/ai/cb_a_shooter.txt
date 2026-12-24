@@ -103,6 +103,7 @@ extern void object::CB_A_Shooter()
   int slopeId = -1;                              // target of the current run of spot drives
   int slopeRun = 0;
   int nbank = 0;                                 // (round 28) flyers left alone from nose down on a bank
+  bool homing = false;                           // (round 28) on a trip to our PowerStation, until the cell is at 60 %
 
   while (true)
   {
@@ -130,7 +131,18 @@ extern void object::CB_A_Shooter()
       tcheck = abstime() + 4;
     }
     if (energyCell == null) { motor(0, 0); wait(1); continue; }
-    if (energyCell.energyLevel < bzHomeNeed(0.12)) { if (bzRecharge() == 1) continue; }   // (round 28) 0.12 before
+    if (homing or energyCell.energyLevel < bzHomeNeed(0.12))   // (round 28) energyLevel < 0.12 before
+    {
+      // a trip home, once begun, is finished: the level to go home at falls as the station comes nearer, and a unit
+      // 16 m from its station turned back toward the enemy, then home again 12 s later (seen by the video review)
+      int rr = bzRecharge();
+      homing = false;
+      if (rr == 1)
+      {
+        if (BzHome() == 1 and energyCell != null) { if (energyCell.energyLevel < 0.6) homing = true; }
+        continue;
+      }
+    }
     if (energyCell.energyLevel < BzFireE())
     {   // no station to go to (or it is gone): never spin on an empty gun, wait for one to appear
       if (!holding) message("CBA unit " + id + " team=" + team + " noenergy e=" + round(energyCell.energyLevel * 100));
@@ -754,6 +766,12 @@ int object::bzHomeDrive(object st, float near, float tmax)
       bots[0] = WheeledShooter; bots[1] = TrackedShooter; bots[2] = LeggedShooter; bots[3] = WheeledGrabber;
       bots[4] = TrackedGrabber; bots[5] = LeggedGrabber;
       object ob = radar(bots, 0, 100, 0, 10);
+      if (ob == null)
+      {   // ... or a loose item in the way (a lump of ore before the enemy's Derrick: the unit pushed it for 4 s)
+        int its[];
+        its[0] = TitaniumOre; its[1] = Titanium; its[2] = PowerCell; its[3] = UraniumOre; its[4] = Wreck;
+        ob = radar(its, 0, 80, 0, 5);
+      }
       if (ob != null)
       {
         if (direction(ob.position) > 0) motor(1, 0.1); else motor(0.1, 1);   // it is on the left: to the right
