@@ -31,10 +31,15 @@
 float ThZoneR() { return 45; }                     // our resources lie within this radius of home
 string ThUnitProg() { return "ai/cb_c_shooter.txt"; }
 // (12-23, round 30, the human: "the wheeled shooters are useless, they can't get over the river bank ... the teams should
-// build tracked shooters") The unit's chassis. A stopped WheeledShooter slides on any slope over 6.3 deg, a TrackedShooter
-// from 15.5, a LeggedShooter from 29 (the bank's upper step is 10-20 deg). UNITCAT=<category> at install; without its
-// research the team builds a WheeledShooter as before.
-int ThUnitCat() { return TrackedShooter; }
+// build tracked shooters") The unit's chassis, a switch. A stopped WheeledShooter slides on any slope over 6.3 deg, a
+// TrackedShooter from 15.5, a LeggedShooter from 29 (the bank's upper step is 10-20 deg); wheels do 5 m/s, tracks and
+// legs 3.75. 200 games each, with the unit's new crossing rules (cb_a_shooter.txt, BzOver): on wheels 133 of 147
+// attempts at the far bank get over it, on tracks 206 of 223; but with every team on tracks Hawk wins 70 of 80 games
+// (20-0 against Blitz and against the Thieves; on wheels 51 of 80), and legs play as tracks do. A mix (Blitz and
+// the Thieves wheels, Rush tracks, Skyrush legs) gave Hawk 56 and four games without a winner. So wheels stay, now that
+// they get over the bank. UNITCAT=<category> at install = every team's chassis; UNITCAT_A / _C / _R / _W = one team's.
+// Without its research a team builds a WheeledShooter. README 4w.
+int ThUnitCat() { return WheeledShooter; }
 bool ThFlee() { return true; }                     // after the heist the grabber flees from armed enemies (cb_flee.txt)
 
 // ---------------------------------------------------------------- the heist's knobs
