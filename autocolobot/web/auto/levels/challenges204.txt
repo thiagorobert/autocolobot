@@ -1,26 +1,103 @@
-# Challenge 2.4 "Radar and traps 1": steer at the nearest cross with motor(); when the radar sees a mine within
-# 5 m ahead, steer halfway between the cross and the way straight away from the mine.
-# limit=600
+# Challenge 2.4 "Radar and traps 1": crosses among mines. The bot draws itself a map of squares of 1.25 m, crosses
+# out every square closer than 2.4 m to a mine (a mine goes off at 2 m), floods the map from where it stands
+# until the flood reaches a blue cross, and drives back along the flood's trail. Again for the next cross.
+# limit=900
 @unit PracticeBot 1
 extern void object::Auto()
 {
+	ipf(1000);  // let the bot think faster
+	int W = 21;  // the field: 21 x 21 squares, from x=7.5, y=-90
+	bool free[];
+	for (int c = 0; c < W * W; c++) free[c] = true;
+	object[] mines = radarall(Mine);
+	for (int m = 0; m < sizeof(mines); m++)
+	{
+		int mc = Square(mines[m].position);
+		for (int dx = -2; dx <= 2; dx++)
+		{
+			for (int dy = -2; dy <= 2; dy++)
+			{
+				int c = mc + dx + W * dy;
+				if (mc % W + dx < 0 || mc % W + dx >= W || c < 0 || c >= W * W) continue;
+				if (distance2d(Centre(c), mines[m].position) < 2.4) free[c] = false;
+			}
+		}
+	}
+
 	while (true)
 	{
-		object cross = radar(WayPoint);
-		if (cross == null) break;
-		float dir = direction(cross.position);
-		object mine = radar(Mine, 0, 180, 0, 5);
-		if (mine != null)
+		object[] crosses = radarall(WayPoint);
+		if (sizeof(crosses) == 0) break;
+		int wanted[];  // which cross lies in this square (-1: none)
+		int from[];    // the square the flood came from (-1: not reached yet)
+		for (int c = 0; c < W * W; c++) { wanted[c] = -1; from[c] = -1; }
+		for (int k = 0; k < sizeof(crosses); k++) wanted[Square(crosses[k].position)] = k;
+
+		// the flood: square after square, nearest first
+		int queue[], head = 0, tail = 0;
+		int start = Square(position), found = -1;
+		from[start] = start;
+		queue[tail++] = start;
+		while (head < tail && found < 0)
 		{
-			float away = direction(mine.position) + 180;
-			if (away > 180) away = away - 360;
-			dir = (dir + away) / 2;
+			int c = queue[head++];
+			if (wanted[c] >= 0) { found = c; break; }
+			for (int side = 0; side < 4; side++)
+			{
+				int n = c + 1;
+				if (side == 1) n = c - 1;
+				if (side == 2) n = c + W;
+				if (side == 3) n = c - W;
+				if (n < 0 || n >= W * W) continue;
+				int row = c / W, nrow = n / W;
+				if (side < 2 && nrow != row) continue;  // not round the edge of the map
+				if (!free[n] || from[n] >= 0) continue;
+				from[n] = c;
+				queue[tail++] = n;
+			}
 		}
-		if (dir > 90) dir = 90;
-		if (dir < -90) dir = -90;
-		if (dir > 0) motor(1 - dir / 45, 1);
-		else motor(1, 1 + dir / 45);
-		wait(0.05);
+		if (found < 0) break;  // no way to any cross
+
+		// the trail back from the cross to the bot, then drive it, stopping only where it bends
+		int path[], n = 0;
+		for (int c = found; c != start; c = from[c]) path[n++] = c;
+		path[n] = start;
+		for (int k = n - 1; k >= 0; k--)
+		{
+			if (k > 0 && path[k - 1] - path[k] == path[k] - path[k + 1]) continue;
+			Drive(Centre(path[k]));
+		}
+		Drive(crosses[wanted[found]].position);
 	}
-	motor(0, 0);
+}
+
+void object::Drive(point p)
+{
+	turn(direction(p));
+	move(distance2d(position, p));
+}
+
+// the square a place lies in
+int object::Square(point p)
+{
+	int W = 21;
+	int i = round((p.x - 7.5) / 1.25);
+	int j = round((p.y + 90) / 1.25);
+	if (i < 0) i = 0;
+	if (i >= W) i = W - 1;
+	if (j < 0) j = 0;
+	if (j >= W) j = W - 1;
+	return i + W * j;
+}
+
+// the middle of a square
+point object::Centre(int c)
+{
+	int W = 21;
+	int i = c % W, j = c / W;  // whole numbers: the row is the division without its remainder
+	point p;
+	p.x = 7.5 + 1.25 * i;
+	p.y = -90 + 1.25 * j;
+	p.z = position.z;
+	return p;
 }

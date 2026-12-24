@@ -1,0 +1,26 @@
+# Challenge 2.4 "Radar and traps 1": steer at the nearest cross with motor(); when the radar sees a mine within
+# 5 m ahead, steer halfway between the cross and the way straight away from the mine.
+# limit=600
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	while (true)
+	{
+		object cross = radar(WayPoint);
+		if (cross == null) break;
+		float dir = direction(cross.position);
+		object mine = radar(Mine, 0, 180, 0, 5);
+		if (mine != null)
+		{
+			float away = direction(mine.position) + 180;
+			if (away > 180) away = away - 360;
+			dir = (dir + away) / 2;
+		}
+		if (dir > 90) dir = 90;
+		if (dir < -90) dir = -90;
+		if (dir > 0) motor(1 - dir / 45, 1);
+		else motor(1, 1 + dir / 45);
+		wait(0.05);
+	}
+	motor(0, 0);
+}
