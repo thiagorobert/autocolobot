@@ -333,6 +333,7 @@ bool CInterface::AcView(CControl* control, float* v)
         if (k * (pos.y + dim.y) + v[3] > 1.0f) v[3] = 1.0f - k * (pos.y + dim.y);
         return true;
     }
+    if (id == EVENT_AC_CHEATLIST || id == EVENT_AC_CHEATCLOSE) return false;   // the list of cheat codes and its button stay together
     if (m_acScale == 1.0f && m_acScaleX == 1.0f) return false;
     int ax, ay;   // what it holds on to: -1 the left or bottom edge, 0 the middle, 1 the right or top edge
     if (id == EVENT_WINDOW0) { ax = -1; ay = -1; }        // the object's bar

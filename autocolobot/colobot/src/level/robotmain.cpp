@@ -854,6 +854,10 @@ bool CRobotMain::ProcessEvent(Event &event)
         }
     }
 
+    // Autocolobot: the list of cheat codes, while it is open. Before the menus' own handling: Esc in the main menu
+    // is "quit", and a click must not reach a menu button under the list.
+    if (m_acCheatList && !AcCheatListEvent(event)) return false;
+
     if (!m_ui->EventProcess(event)) return false;
     if (m_phase == PHASE_SIMUL)
     {
@@ -965,8 +969,13 @@ bool CRobotMain::ProcessEvent(Event &event)
         m_camera->SetScriptCameraAnimate(m_viewpoints[event.type - EVENT_VIEWPOINT0].eye, m_viewpoints[event.type - EVENT_VIEWPOINT0].look);
     }
 
-    // Autocolobot: the list of cheat codes, while it is open
-    if (m_acCheatList && !AcCheatListEvent(event)) return false;
+    // Autocolobot: the key that opens the console also arrives as a typed character (seen in the browser: the console
+    // then held "`list" and answered "Unknown command"). No cheat code has one: dropped while the console is open.
+    if (event.type == EVENT_TEXT_INPUT && m_cmdEdit)
+    {
+        const std::string& typed = event.GetData<TextInputData>()->text;
+        if (typed == "`" || typed == "~") return false;
+    }
 
     // Management of the console.
     if (event.type == EVENT_KEY_DOWN)
@@ -1029,6 +1038,10 @@ bool CRobotMain::ProcessEvent(Event &event)
         Ui::CEdit* pe = static_cast<Ui::CEdit*>(m_interface->SearchControl(EVENT_CMD));
         if (pe == nullptr) return false;
         cmd = pe->GetText(50);
+        // Autocolobot: without the console key's own character and stray blanks (see above), and in the log
+        while (!cmd.empty() && (cmd.front() == '`' || cmd.front() == '~' || cmd.front() == ' ')) cmd.erase(cmd.begin());
+        while (!cmd.empty() && (cmd.back() == '`' || cmd.back() == '~' || cmd.back() == ' ')) cmd.pop_back();
+        GetLogger()->Info("Console: '%s'\n", cmd.c_str());
         pe->SetText("");
         pe->ClearState(Ui::STATE_VISIBLE);
         m_interface->SetFocus(nullptr);
@@ -1499,7 +1512,7 @@ void CRobotMain::AcCheatListOpen()
     pl->SetTabs(0, dim.x*0.23f);
     pl->SetTabs(1, dim.x*0.74f);
     pl->SetTotal(AC_CHEAT_COUNT+1);
-    pl->SetItemName(0, "CHEAT CODES\tEsc or Close shuts this list. A click on a line puts its code in the console.");
+    pl->SetItemName(0, "CHEAT CODES\tEsc closes. A click on a line puts its code in the console.");
     for (int i = 0; i < AC_CHEAT_COUNT; i++)
     {
         const AcCheat& c = AC_CHEATS[i];
@@ -1510,7 +1523,7 @@ void CRobotMain::AcCheatListOpen()
     pl->ShowSelect(false);
 
     Math::Point bdim;
-    bdim.x = 0.12f;  bdim.y = 0.05f;
+    bdim.x = 0.16f;  bdim.y = 0.065f;
     pos.x = pos.x + dim.x - bdim.x;
     pos.y = pos.y + dim.y + 0.005f;
     Ui::CButton* pb = m_interface->CreateButton(pos, bdim, -1, EVENT_AC_CHEATCLOSE);
@@ -1566,6 +1579,14 @@ bool CRobotMain::AcCheatListEvent(const Event& event)
             pl->ShowSelect(false);
         }
         return false;   // (no key reaches the game or the menu under the list)
+    }
+    if (event.type == EVENT_MOUSE_BUTTON_DOWN || event.type == EVENT_MOUSE_BUTTON_UP || event.type == EVENT_MOUSE_WHEEL)
+    {
+        // the list and its button only: nothing under them is clicked
+        pl->EventProcess(event);
+        Ui::CControl* pb = m_interface->SearchControl(EVENT_AC_CHEATCLOSE);
+        if (pb != nullptr) pb->EventProcess(event);
+        return false;
     }
     return true;
 }
