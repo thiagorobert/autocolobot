@@ -5,6 +5,7 @@
 //
 //   node phonecam.mjs --site <built duel dir> --out <dir> [--mobile 412x915@2.625] [--seed 1001] [--query 'stats=1']
 //                     [--no-ladder] [--no-end] [--chrome <binary>] [--angle gl-egl]
+//                     [--end-by 400]   game-s by which the duel must have ended (seed 1001 ended at 390 until round 26)
 //
 // Checks: the page starts on the phone preset and rung; the bar, the stats box, the hint, the camera's chip and
 // controls panel and the result card lie inside the window and do not cover each other (at the start, with the free
@@ -377,7 +378,7 @@ try {
   if (!args['no-end']) {
     await doubleTap(cx, cy + 60);
     await ev('Module._acweb_speed(8), 1');
-    await waitFor('!!acweb.result || Module._acweb_gametime() > 400', 'the result', 400);
+    await waitFor('!!acweb.result || Module._acweb_gametime() > ' + Number(args['end-by'] || 400), 'the result', Number(args['end-by'] || 400));
     const res = JSON.parse(await ev('JSON.stringify({ result: acweb.result, duel: acweb.duel, t: Module._acweb_gametime(), stayed: acweb.stayed })'));
     check('the duel ends with a result and the battlefield stays', !!res.result && res.stayed === true, res);
     await sleep(600); await frames(4);
