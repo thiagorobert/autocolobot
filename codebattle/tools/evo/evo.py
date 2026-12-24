@@ -81,7 +81,7 @@ def nv(d, kind, name): return d.get(name, NEWDEF[kind][name])               # a 
 #            rules/ai/cb_b_flyer.txt, written by install_cb.sh); the flyer's reserve becomes a gene (homeE0)
 RULES = set(); FLY = [2.0, 2.0]                                 # the rules of this process; flycost's build and drain factors
 KNOWN_RULES = ('outboth', 'towers', 'flycost')
-TOWER_GENES = [('towers', 'c', [0, 0, 1, 2]), ('tower_after', 'c', [0, 1, 2]), ('tower_lat', 'c', [-24, -12, 0, 12, 24]), ('tower_back', 'c', [-16, -10, 8])]
+TOWER_GENES = [('towers', 'c', [0, 0, 1, 2]), ('tower_after', 'c', [0, 1, 2]), ('tower_lat', 'c', [-24, -12, 0, 12, 24]), ('tower_back', 'c', [-10, 0, 8])]
 def set_rules(rules, fly=None):
     RULES.clear(); RULES.update(r for r in rules if r)
     bad = RULES - set(KNOWN_RULES)
@@ -146,7 +146,7 @@ def seeded(kind):
     elif kind == 'fort-wheels':
         g.update(towers=2, tower_after=0, tower_lat=12, tower_back=8)
     elif kind == 'crossing':                                       # one tower toward the river, where the enemy comes up the bank
-        g.update(towers=1, tower_after=0, tower_lat=0, tower_back=-16)
+        g.update(towers=1, tower_after=0, tower_lat=0, tower_back=-10)   # -16 is on the bank's slope: the build fails (err 126)
     return g
 
 def ghash(g):
@@ -443,7 +443,7 @@ def summarize(text):
             if mm and mm.group(4) in '12' and len(r['kills']) < 80:
                 r['kills'].append([round(float(mm.group(1)), 1)] + [int(mm.group(i)) for i in (3, 4, 6, 7)] + [round(float(mm.group(8)))])
             continue
-        mm = re.search(r'CBUNIT side=\w+ team=\d id=(\d+) cat=(\w+)', line)
+        mm = re.search(r'CBUNIT .*team=\d id=(\d+) cat=(\w+)', line)
         if mm: cat[mm.group(1)] = mm.group(2)
         mm = re.search(r'CBRESPAWN t=[\d.]+ team=(\d)', line)
         if mm and mm.group(1) in '12': r['respawn'][int(mm.group(1))] += 1
