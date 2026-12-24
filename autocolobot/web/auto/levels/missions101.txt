@@ -1,11 +1,20 @@
-# Mission 1.1 "Leaving Earth": the astronaut walks to the survival kit. The level gives the player no robot.
-# limit=120
+# Mission 1.1 "Leaving Earth": the astronaut walks to the survival kit (no jetpack in this level, so on foot:
+# turn and move only). The level gives the player no robot.
+# limit=180
 @unit Me 1
+void object::Walk(float x, float y)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	turn(direction(p));
+	move(distance2d(position, p));
+}
+
 extern void object::Auto()
 {
 	// the survival kit: CBOT has no name for it (no radar(Bag)), so its place on the map
-	point kit;
-	kit.x = -52.8;
-	kit.y = 38.0;
-	goto(kit);
+	Walk(-115.0, 100.0);  // south first, clear of the factory and the robot beside the start
+	Walk(-52.0, 52.0);    // across the field to a point north of the kit, clear of the tree beside it
+	Walk(-52.8, 38.5);    // then south onto the kit
 }
