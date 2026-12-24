@@ -1,0 +1,318 @@
+# Mission 3.3 "On the Offensive": research cannons, build a winged shooter, shoot the seven giant ants.
+# The astronaut builds a research centre and a bot factory south of the ship and a power station at the old camp
+# in the west (the blue flag: the only ground with energy). The winged grabber carries the cubes, fills two of the
+# camp's old cells at the station: one for the research (it wants a full one), one for the shooter. The shooter flies at the nearest ant, shoots from 25 m, cools on the ground, recharges at the
+# station. When the last ant is dead the astronaut goes back aboard and takes off.
+# limit=1500
+@unit Me 1
+// to a place, that high above the water: flies where the ground is lower, walks where it is higher; lands there
+void object::To(float x, float y, float height)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	while (distance2d(position, p) > 3)
+	{
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 20) speed = 0.15;
+		if (distance2d(position, p) < 8) speed = speed / 3;
+		motor(speed - t, speed + t);
+		jet((height - position.z) / 2);
+		wait(0.02);
+	}
+	motor(0, 0);
+	jet(-1);
+	while (altitude > 0.1) wait(0.1);
+}
+
+// builds from the cube the winged grabber has put down at that place
+void object::Put(int building, float x, float y)
+{
+	point site;
+	site.x = x;
+	site.y = y;
+	object cube = null;
+	while (true)
+	{
+		cube = search(Titanium, site);
+		object bot = radar(WingedGrabber);
+		if (cube != null && distance2d(cube.position, site) < 6 && distance2d(bot.position, cube.position) > 12) break;
+		wait(1);
+	}
+	point c = cube.position;
+	float d = distance2d(position, c);
+	To(c.x + (position.x - c.x) * 7.5 / d, c.y + (position.y - c.y) * 7.5 / d, 5);
+	turn(direction(c));
+	build(building);
+	message("auto: built " + building + " t " + abstime());
+}
+
+extern void object::Auto()
+{
+	To(16, -22, 5);                            // (down from the ship's mound, out of the grabbers' way)
+	Put(ResearchCenter, 24, -32);
+	Put(BotFactory, 8, -36);
+	// the camp in the west: a cube lies there, on ground with energy
+	To(-40, -30, 5);
+	To(-70, -36, 5);
+	object cube = radar(Titanium, 0, 360, 0, 30);
+	turn(direction(cube.position));
+	move(distance2d(position, cube.position) - 7.5);
+	build(PowerStation);
+	message("auto: built the power station t " + abstime());
+	To(-70, -52, 5);                          // (out of the robots' way)
+
+	// when the last ant is dead: back aboard (up the ship's mound by jetpack) and take off
+	while (radar(AlienAnt) != null) wait(2);
+	message("auto: no ant left t " + abstime());
+	To(-40, -30, 5);
+	To(-9, -9, 13);                          // (the south-west corner of the deck is free)
+	object ship = radar(SpaceShip);
+	turn(direction(ship.position));
+	move(distance2d(position, ship.position) - 4);
+	errmode(0);
+	while (ship.takeoff() != 0) wait(2);
+}
+@unit WingedGrabber 1
+// by road off the ship's mound (from the air goto() takes the ship's hull for an obstacle), then by air
+void object::Fly(point p)
+{
+	object ship = radar(SpaceShip);
+	if (distance2d(position, ship.position) < 15)
+	{
+		point gate;
+		gate.x = 2;
+		gate.y = -17;
+		goto(gate);
+	}
+	goto(p);
+}
+
+// back onto the mound: land at its south end, drive the rest
+void object::Home(point p)
+{
+	point gate;
+	gate.x = 2;
+	gate.y = -17;
+	goto(gate);
+	goto(p);
+}
+
+// a full cell in the claw: the camp's cell at that place, onto the power station until it is full
+void object::Charged(object station, float x, float y)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	object cell = search(PowerCell, p);
+	// (down on the open ground north of the camp first, then by road: landing among the camp's things gets stuck)
+	point open;
+	open.x = -90;
+	open.y = -22;
+	goto(open);
+	goto(cell.position);
+	grab();
+	goto(station.position);
+	while (cell.energyLevel < 1 || energyCell.energyLevel < 1) wait(0.5);
+}
+
+void object::Carry(float x, float y)
+{
+	object ship = radar(SpaceShip);
+	object cube = search(Titanium, ship.position);
+	Home(cube.position);
+	grab();
+	point site;
+	site.x = x;
+	site.y = y;
+	Fly(site);
+	drop();
+	move(-3);
+}
+
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	Carry(24, -32);
+	Carry(8, -36);
+	message("auto: two cubes out t " + abstime());
+
+	// a cube into the factory as soon as it stands
+	object cube = search(Titanium, ship.position);
+	Home(cube.position);
+	grab();
+	object factory = null;
+	while (factory == null)
+	{
+		wait(1);
+		factory = radar(BotFactory);
+	}
+	Fly(factory.position);
+	drop();
+	move(-6);
+	message("auto: cube in the factory t " + abstime());
+
+	// a research wants a full cell: one of the old camp's cells, filled at the power station the astronaut builds there
+	object station = null;
+	while (station == null)
+	{
+		wait(1);
+		station = radar(PowerStation);
+	}
+	object centre = radar(ResearchCenter);
+	Charged(station, -87, -34);
+	goto(centre.position);
+	drop();
+	centre.research(ResearchShooter);
+	message("auto: research ordered t " + abstime());
+
+	// the next one for the shooter
+	Charged(station, -89, -32);          // (the third cell lies against a wreck: no place to land)
+	point beside;
+	beside.x = factory.position.x - 14;
+	beside.y = factory.position.y;
+	goto(beside);
+	while (!researched(ResearchShooter)) wait(1);
+	factory.factory(WingedShooter);
+	object shooter = null;
+	while (shooter == null)
+	{
+		wait(1);
+		shooter = radar(WingedShooter);
+	}
+	wait(3);
+	point behind;
+	behind.x = shooter.position.x - cos(shooter.orientation) * 5;
+	behind.y = shooter.position.y - sin(shooter.orientation) * 5;
+	goto(behind);
+	turn(direction(shooter.position));
+	errmode(0);
+	int tries = 0;
+	while (drop() != 0 && tries < 20)
+	{
+		turn(direction(shooter.position));
+		move(0.5);
+		tries++;
+	}
+	errmode(1);
+	move(-4);
+	goto(beside);                             // (out of the shooter's way: it backs out of the factory)
+	message("auto: the shooter has its cell t " + abstime());
+}
+@unit WingedShooter 1
+extern void object::Auto()
+{
+	while (energyCell == null) wait(0.5);    // (the grabber brings it)
+	while (radar(WingedGrabber, 180, 120, 0, 9) != null) wait(0.5);    // (and goes away)
+	errmode(0);
+	move(-8);                                // (out of the factory, tail first)
+	float said = 0;
+	float mark = 0;
+	float higher = 0;
+	point markPos = position;
+	while (true)
+	{
+		object item = radar(AlienAnt);
+		if (item == null) { motor(0, 0); jet(-1); wait(0.5); continue; }
+		float d = distance2d(position, item.position);
+		if (abstime() - said > 20)
+		{
+			said = abstime();
+			message("auto: shooter t " + abstime() + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " ants " + sizeof(radarall(AlienAnt)));
+		}
+		// the reactor lasts 30 s in the air: down to cool it, out of the ants' reach (they shoot 40 m); when it is
+		// nearly out, down at once
+		if (topo(position) > 1 && ((temperature > 0.3 && d > 70) || (temperature > 0.6 && d > 50) || temperature > 0.85))
+		{
+			motor(0, 0);
+			jet(-1);
+			while (temperature > 0.02) wait(0.5);
+			continue;
+		}
+		// the cannon and the flight empty the cell: back to the power station in time
+		if (energyCell.energyLevel < 0.35 && temperature < 0.3)
+		{
+			object station = radar(PowerStation);
+			if (station != null)
+			{
+				// (down on the open ground north of the camp first, then by road onto the station)
+				point open;
+				open.x = -90;
+				open.y = -22;
+				goto(open);
+				goto(station.position);
+				if (distance2d(position, station.position) < 4)
+				{
+					while (energyCell.energyLevel < 0.95 || temperature > 0.02) wait(0.5);
+				}
+				continue;
+			}
+		}
+		// too hot or too empty to fight: back towards the base (dry ground all the way); else at the ant, up to 25 m
+		bool away = temperature > 0.6 || energyCell.energyLevel < 0.35;
+		float a = direction(item.position);
+		float speed = 0;
+		if (d > 25) speed = 1;
+		if (away)
+		{
+			point base;
+			base.x = 10;
+			base.y = -45;
+			a = direction(base);
+			speed = 1;
+		}
+		// the two gravity plants among the ants (south-east and north): nothing flies within 25 m of one, so never
+		// closer than 32 m
+		point plant;
+		plant.x = 99;
+		plant.y = -39;
+		if (position.y > 100)
+		{
+			plant.x = -63;
+			plant.y = 245;
+		}
+		if (distance2d(position, plant) < 32)
+		{
+			a = direction(plant) + 180;
+			if (a > 180) a = a - 360;
+			speed = 1;
+			away = true;
+		}
+		else if (distance2d(position, plant) < 36 && speed == 1 && !away) speed = 0;
+		// stuck against a giant stalk: back out of it, upwards, for two seconds
+		if (abstime() - mark > 2)
+		{
+			if (speed == 1 && distance2d(position, markPos) < 2) higher = abstime() + 2;
+			mark = abstime();
+			markPos = position;
+		}
+		if (abstime() < higher)
+		{
+			motor(-1, -0.6);
+			jet(1);
+			wait(0.05);
+			continue;
+		}
+		// height above the ground (or the water): 16 m on the way, over the stalks; 10 m to shoot
+		float ground = topo(position);
+		if (ground < 0) ground = 0;
+		float height = ground + 16;
+		if (d < 45 && !away) height = ground + 10;
+		jet((height - position.z) / 4);
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		motor(speed - t, speed + t);
+		if (!away && d < 38 && abs(a) < 8)
+		{
+			// aim the cannon at it (down, and the last degrees sideways) and shoot
+			aim(atan((item.position.z - position.z) / d), -a);
+			fire(0.1);
+		}
+		else wait(0.05);
+	}
+}
