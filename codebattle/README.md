@@ -1422,3 +1422,52 @@ Blitz's own values the programs do the same but run a few more instructions, and
 stock picker game (Thieves vs Blitz, seed 1002: 418.5 s for 419.5 s). A change to Blitz's stock programs has to be
 carried into `evo/ai/` by hand (`diff codebattle/ai/cb_a_base.txt codebattle/evo/ai/cb_a_base.txt` shows the hooks
 alone). The evolved games have no long-map twin (`DUEL_EVO_VARIANTS` in `web/build.sh`).
+
+## 4u. Round 26 (12-23, brief-49): robots that look dumb; the detector `tools/dumb.py`
+
+The human watched two of r18's trial games and saw a builder push against its own new tower for 95 s and a thief stand
+beside a free cell without taking it. Both were bugs in the stock programs (the shared files are the same in every tree).
+
+- **`tools/dumb.py <logs or dirs> [--list]`** reads the unit trace (`duel_batch.py --trace`) and lists robots that push
+  without moving for more than 3 s, repeat the same failed way (3 pushes at one spot), drive forward and back without
+  getting anywhere (armed units), stay beside or follow an enemy robot for more than 20 s without firing or using the
+  arm, or stand for more than 30 s (listed apart: mostly units waiting for a cell). A cause = kind, whose robot,
+  against what (the ACHIT partner), how it drove. The trace has robots only, no items.
+- **The builder's drive (`ai/shared/cb_drive.txt`, `DrSmart()` 1; `SMART=0` at install = before).** The drive dropped
+  every circle the goal lies in ("we are going to that building") and every circle the builder stood in when it set
+  off. In the fortress game the point in front of the Derrick lay 2.4 m from a tower built beside it, inside the tower's
+  3.1-m circle: the tower was no obstacle, the builder drove into it, `goto()` took over and pushed. Now such a circle
+  shrinks instead (`drRad`: to just inside the goal; to the body plus our radius for one we stood in). A stuck drive
+  backs off and takes the other side, the second time 1.2 m wider, before it gives up (not beside its goal, where no
+  way round helps). The side round an obstacle is the one whose tangent leg is free of other circles
+  (`drLegFree`). A DefenseTower has a docking rule (3.125 m in front, the engine's hot point): driving at its centre
+  from any side made `drop()` fail with error 106 when the slot faced away.
+- **The thief (`ai/cb_c_base.txt`, `ThLoose()` 2; `THLOOSE=0|1|2`).** During the heist a loose charged enemy cell
+  within 15 m is taken (`thTakeNear`, the shared drive, which stops in front of an item; the tailgate's steering ran
+  over the cell and pushed it along) and carried home, unless the builder is within 9 m with its back open. 80 quick
+  games per mode (eight pairings, seeds 1001-1010): Thieves 16 wins with the old rule, 28 with the new one, all of the
+  gain against Blitz (9 -> 19 of 20). Modes 1 and 2 played the same 80 games.
+- **A blocked factory door (`ai/cb_a_shooter.txt` and its `evo/ai/` copy, `BzDoorClear()` 1).** A builder robbed while
+  it serves a new unit stays in the door mouth for good. Inside the factory a unit cannot step aside (a wall after
+  0.5 m; tried and dropped), so there is no way round: the unit now shoots its dead builder away (4 bursts), waits for
+  the wreck to go (about 23 s) and drives straight out (`lofDoorWay` in `cb_lof.txt`). Before, it rammed the builder
+  until it was shot in the door (up to 110 s). CBOT trap: a robot that burns is no longer on the radar but its object
+  reference is not null yet; find it again by id with `radarall` instead of reading the old reference.
+- **Factory ruins (`cb_lof.txt` `lofBuildingR`).** The ground shooters did not know type 606 (RuinBotFactory) as an
+  obstacle; a unit from a factory rebuilt beside the ruin drove into it again and again.
+- **A goal inside a factory's or a ruin's circle (`cb_drive.txt`).** The stuck drive's three tries were three more
+  pushes at the same wall there (builders against a ruin: 5 episodes in 200 games before round 26, 16 with the new
+  drive). That case hands over to `goto()` at once, as it always did.
+- **A friend in the line of fire (`cb_a_shooter.txt` `bzSidestepFrom`, `BzSideAway()` 1).** The step aside was always
+  to the right. A Blitz unit with its own Converter 3 m right of the line stepped into the Converter 60 times in 90 s
+  and never fired at an enemy 16 m away. The step now goes away from the friend nearest to the line, and further
+  beside a building. Blitz, Rush and Skyrush share this file.
+- Logs: `CBDR ... stuck try=` (with `DRLOG=1`), `CBC ... heist take loose id= got= d=`, `CBA unit <id> door blocked by=` /
+  `door cleared of= bursts=`.
+- Not fixed, the largest cause left: an armed unit on the steep river bank stops to fire, slides 1.5 m back down while
+  its motors are off and climbs again (dither); and a unit backing uphill from a flyer (push, touching nothing).
+
+These fixes change game results on purpose: int15's reference lines (`ref-quick.txt`, the long map's, the four evolved
+games' times, the live table) do not hold on this branch. New lines, same format, beside the build's logs (not in git, as
+the old ones): `/workspace/autocolobot-gfx-build/dumb26/ref/` (`ref-quick-r26.txt`, `ref-long-r26.txt`, `ref-evo-r26.txt`).
+The live table is not re-recorded.
