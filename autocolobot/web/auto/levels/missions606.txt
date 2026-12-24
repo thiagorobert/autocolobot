@@ -1,0 +1,132 @@
+# Mission 6.6 "Time for a sharp exit": seven ants walk round the ship; kill them all and take off.
+# The astronaut stays on the deck: these ants do not shoot at him. The winged orga shooter cannot fight seven at
+# once, so it leaves the ring: it lands 95 m north of the ship and shoots from the ground whatever ant is within
+# its 40 m, backing off in the air when the ant comes nearer than 33 m (an ant's shot scatters: the further, the
+# safer). When no ant is in reach it cools down and flies up to 38 m from the nearest one. At the end it flies
+# back to its place on the deck; the astronaut gives the dead ants time to burn out, then takes off.
+# limit=900
+@unit Me 1
+extern void object::Auto()
+{
+	while (radar(AlienAnt) != null) wait(1);
+	message("auto: no ant left t " + abstime());
+	wait(15);                                // (let the dead ants burn out before the ship moves)
+	object ship = radar(SpaceShip);
+	object bot = radar(WingedOrgaShooter);
+	point was = position;
+	while (distance(bot.position, was) > 0.05 || distance2d(bot.position, ship.position) > 6)
+	{
+		was = bot.position;                    // (aboard and standing still)
+		wait(1);
+	}
+	errmode(0);
+	int e = ship.takeoff();
+	while (e != 0)
+	{
+		message("auto: take-off refused " + e + " t " + abstime());
+		wait(3);
+		e = ship.takeoff();
+	}
+}
+@unit WingedOrgaShooter 1
+// fly to within `near` metres of a place, low, and land
+void object::Hop(point p, float near)
+{
+	float start = abstime();
+	while (distance2d(position, p) > near && abstime() - start < 40)
+	{
+		float a = direction(p);
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (distance2d(position, p) < near + 10) speed = 0.3;
+		if (abs(a) > 60) speed = 0;
+		motor(speed - t, speed + t);
+		float ground = topo(position);
+		if (ground < 0) ground = 0;
+		jet((ground + 6 - position.z) / 3);
+		wait(0.05);
+	}
+	motor(0, 0);
+	jet(-1);
+}
+
+extern void object::Auto()
+{
+	errmode(0);
+	point home = position;
+	object ship = radar(SpaceShip);
+	point c = ship.position;
+	point north;
+	north.x = c.x;
+	north.y = c.y + 95;
+	Hop(north, 4);
+	float said = 0;
+	while (true)
+	{
+		object ant = radar(AlienAnt);
+		if (ant == null) break;
+		float d = distance2d(position, ant.position);
+		if (abstime() - said > 15)
+		{
+			said = abstime();
+			message("auto: shooter t " + abstime() + " shield " + shieldLevel + " heat " + temperature + " ants " + sizeof(radarall(AlienAnt)) + " nearest " + d);
+		}
+		if (d > 40)
+		{
+			// nothing in reach: cool down first, then up to the nearest ant
+			motor(0, 0);
+			jet(-1);
+			if (temperature > 0.1) { wait(0.3); continue; }
+			Hop(ant.position, 38);
+			continue;
+		}
+		// in reach: keep the cannon on it; an ant walks up to its target, so back off in the air when it gets close
+		float a = direction(ant.position);
+		float t = a / 20;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 0;
+		if (d < 33 && temperature < 0.8) speed = -1;
+		motor(speed - t, speed + t);
+		if (speed < 0)
+		{
+			float ground = topo(position);
+			if (ground < 0) ground = 0;
+			jet((ground + 4 - position.z) / 2);
+		}
+		else jet(-1);
+		if (abs(a) < 6)
+		{
+			aim(atan((ant.position.z - position.z) / d), -a);
+			fire(0.1);
+		}
+		else wait(0.05);
+	}
+	message("auto: shooter home t " + abstime() + " shield " + shieldLevel);
+	motor(0, 0);
+	jet(-1);
+	while (temperature > 0.1) wait(0.5);
+	// goto() is refused a place on the deck: fly to its own place there, slowly at the end, and land
+	Hop(home, 14);
+	while (true)
+	{
+		float d = distance2d(position, home);
+		if (d < 1 && altitude < 0.2) break;
+		float a = direction(home);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = d / 12;
+		if (speed > 0.5) speed = 0.5;
+		if (abs(a) > 15) speed = 0;
+		if (d < 1) { speed = 0; t = 0; }
+		motor(speed - t, speed + t);
+		if (d < 1) jet(-0.5);
+		else jet((home.z + 3 - position.z) / 2);
+		wait(0.05);
+	}
+	motor(0, 0);
+	message("auto: shooter landed t " + abstime() + " at " + position.x + " " + position.y);
+}
