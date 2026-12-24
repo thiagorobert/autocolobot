@@ -3,7 +3,8 @@
 // Strategy A = rush. Make the cheapest, fastest armed unit as early as possible and send each one
 // at the enemy the moment it is powered; the units go for the enemy GRABBER first (one grabber is
 // the whole enemy economy) and then for the BotFactory.
-//   unit      : WheeledShooter (5 m/s; needs only ResearchShooter - the cheapest armed bot)
+//   unit      : TrackedShooter since round 30 (BzUnitCat(); 3.75 m/s, holds on the river bank). Until then a
+//               WheeledShooter (5 m/s; needs only ResearchShooter - the cheapest armed bot)
 //   build     : Converter -> BotFactory -> PowerPlant -> [ResearchCenter + ResearchShooter if needed]
 //               -> shooter #1 -> PowerStation -> shooters forever; anything destroyed is rebuilt
 //   each unit : 1 Titanium (body) + 1 Titanium (its PowerCell, PowerPlant) = 2 TitaniumOre
@@ -32,6 +33,11 @@ bool BzFlee() { return true; }                     // (12-10, brief-06 lever 1) 
 // first unit is a BzRushCat() and gets that cell (powered ~40 s into the game instead of ~85). After that it plays
 // as Blitz. Without a loose cell (the stock start) it has nothing to rush with and opens as Blitz does.
 int BzRush() { return 0; }
+// (12-23, round 30, the human: "the wheeled shooters are useless, they can't get over the river bank ... the teams should
+// build tracked shooters") The unit's chassis. A stopped WheeledShooter slides on any slope over 6.3 deg, a TrackedShooter
+// from 15.5, a LeggedShooter from 29 (the bank's upper step is 10-20 deg). UNITCAT=<category> at install; without its
+// research the team builds a WheeledShooter as before.
+int BzUnitCat() { return TrackedShooter; }
 int BzRushCat() { return TrackedShooter; }
 string BzAirProg() { return "ai/cb_b_flyer.txt"; }      // (12-22, round 5) our flyer against an enemy flyer: Hawk's program
 string BzFlyerProg() { return "ai/cb_r_flyer.txt"; }   // (12-22, round 5) the rush unit's program when it is a WingedShooter
@@ -97,7 +103,7 @@ extern void object::CB_A_Base()
     bzFleeHome(home);
     if (EcoOn() == 1)                            // (12-22, round 5) a thief about: cb_eco.txt's answer
     {
-      int gcat = WheeledShooter;
+      int gcat = bzUnitCat();
       if (BzRush() == 1 and made == 0) gcat = BzRushCat();
       string gprog = BzUnitProg();
       if (gcat == WingedShooter) gprog = BzFlyerProg();
@@ -171,7 +177,7 @@ extern void object::CB_A_Base()
     }
     if (EcoOn() == 1)                            // (12-22) shared cb_eco.txt: one job per pass, no waiting at a machine
     {
-      int ucat = WheeledShooter;
+      int ucat = bzUnitCat();
       est[2] = EcoCellLead();
       string uprog = BzUnitProg();
       if (rush) { ucat = BzRushCat(); est[2] = 0; }   // Rush: fetch the cell right after the order
@@ -181,9 +187,17 @@ extern void object::CB_A_Base()
       if (ecProduce(ucat, uprog, home, fo, est, "CBA") == 1) made = made + 1;
       continue;
     }
-    if (bzProduce(WheeledShooter, home, fo) == 1) made = made + 1;
+    if (bzProduce(bzUnitCat(), home, fo) == 1) made = made + 1;
     wait(0.1);
   }
+}
+
+int object::bzUnitCat()
+{
+  int c = BzUnitCat();
+  if (c == TrackedShooter and !researched(ResearchTracked)) c = WheeledShooter;
+  if (c == LeggedShooter and !researched(ResearchLegged)) c = WheeledShooter;
+  return c;
 }
 
 // the grabber's flee rule (12-10): Hawk's, from the shared block ai/shared/cb_flee.txt (appended by install_cb.sh)

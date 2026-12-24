@@ -30,6 +30,11 @@
 
 float ThZoneR() { return 45; }                     // our resources lie within this radius of home
 string ThUnitProg() { return "ai/cb_c_shooter.txt"; }
+// (12-23, round 30, the human: "the wheeled shooters are useless, they can't get over the river bank ... the teams should
+// build tracked shooters") The unit's chassis. A stopped WheeledShooter slides on any slope over 6.3 deg, a TrackedShooter
+// from 15.5, a LeggedShooter from 29 (the bank's upper step is 10-20 deg). UNITCAT=<category> at install; without its
+// research the team builds a WheeledShooter as before.
+int ThUnitCat() { return TrackedShooter; }
 bool ThFlee() { return true; }                     // after the heist the grabber flees from armed enemies (cb_flee.txt)
 
 // ---------------------------------------------------------------- the heist's knobs
@@ -152,12 +157,20 @@ extern void object::CB_C_Base()
     {
       est[2] = EcoCellLead();
       if (rush) est[2] = 0;
-      if (ecProduce(WheeledShooter, ThUnitProg(), home, fo, est, "CBC") == 1) made = made + 1;
+      if (ecProduce(thUnitCat(), ThUnitProg(), home, fo, est, "CBC") == 1) made = made + 1;
       continue;
     }
-    if (thProduce(WheeledShooter, home, fo) == 1) made = made + 1;
+    if (thProduce(thUnitCat(), home, fo) == 1) made = made + 1;
     wait(0.1);
   }
+}
+
+int object::thUnitCat()
+{
+  int c = ThUnitCat();
+  if (c == TrackedShooter and !researched(ResearchTracked)) c = WheeledShooter;
+  if (c == LeggedShooter and !researched(ResearchLegged)) c = WheeledShooter;
+  return c;
 }
 
 // ================================================================ the heist
