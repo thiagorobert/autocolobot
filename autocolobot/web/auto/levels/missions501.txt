@@ -1,0 +1,494 @@
+# Mission 5.1: uranium ore on the summit of the main mountain, nine ants on its slopes.
+# The astronaut cannot carry the ore (it is radioactive), so the old camp's robots do the work:
+# - the astronaut goes to the grabber and to the winged shooter (they answer only once somebody has been
+#   to them), builds a power station from the camp's one cube, and waits aboard;
+# - the grabber fills its own cell and the camp's empty one, and puts that one into the winged shooter;
+# - the shooter hovers 50 to 62 m from each ant (they see 40 m, its shots fly 100 m) and shoots it,
+#   coming down to cool its reactor and home to the station when the cell is half empty;
+# - the grabber takes the shooter's cell back as a spare, drives up the mountain's road (540 m, one cell
+#   lasts for about 700 m), changes cells on the summit, brings the ore down and onto the deck; take-off.
+# limit=1500
+@unit Me 1
+extern void object::Auto()
+{
+	// off the deck on foot, to the ship's south side
+	object ship = radar(SpaceShip);
+	point beside;
+	beside.x = ship.position.x;
+	beside.y = ship.position.y - 13;
+	turn(direction(beside));
+	move(distance2d(position, beside));
+	// the old camp's robots answer only once somebody has been to them: first to the grabber
+	point t;
+	t.x = -148;
+	t.y = -8;
+	Go(t, 2);
+	while (radar(WheeledGrabber) == null) wait(0.5);
+	message("auto: found the grabber t " + abstime());
+	// the grabber brings the cube out of the ruined factory; stand 7.5 m from it and build the power station
+	point site;
+	site.x = -163;
+	site.y = 2;
+	object cube = null;
+	while (true)
+	{
+		object bot = radar(WheeledGrabber);
+		if (bot.load == null && distance2d(bot.position, site) < 25)
+		{
+			cube = search(Titanium, site);
+			if (cube != null)
+			{
+				if (distance2d(cube.position, site) < 6 && distance2d(bot.position, cube.position) > 7) break;
+			}
+		}
+		wait(1);
+	}
+	t = cube.position;
+	t.y = t.y + 7.5;
+	Go(t, 1);
+	while (altitude > 0.05) wait(0.2);
+	turn(direction(cube.position));
+	errmode(0);
+	int b = build(PowerStation);
+	message("auto: build " + b + " t " + abstime());
+	errmode(1);
+	// and to the winged shooter, to find it too
+	t.x = -150;
+	t.y = -36;
+	Go(t, 2);
+	while (radar(WingedShooter) == null) wait(0.5);
+	message("auto: found the shooter t " + abstime());
+	Go(beside, 1.5);
+	turn(direction(ship.position));
+	move(distance2d(position, ship.position) - 4);
+	message("auto: me aboard t " + abstime());
+	// wait for the ore on the deck and the grabber well away from the doors, then take off
+	while (true)
+	{
+		object ore = radar(UraniumOre);
+		object bot = radar(WheeledGrabber);
+		if (ore != null && bot != null)
+		{
+			if (distance2d(ore.position, ship.position) < 7 && distance2d(bot.position, ship.position) > 22) break;
+		}
+		wait(1);
+	}
+	message("auto: the ore is aboard t " + abstime());
+	errmode(0);
+	int e = ship.takeoff();
+	while (e != 0)
+	{
+		message("auto: take-off refused " + e + " t " + abstime());
+		wait(3);
+		e = ship.takeoff();
+	}
+}
+
+// to a place and down
+void object::Go(point t, float near)
+{
+	while (distance2d(position, t) > near || altitude > 0.2) Step(t, near);
+	motor(0, 0);
+}
+
+// a tenth of a second towards a place: on foot when it is near, else low in the air; down to cool when hot
+void object::Step(point t, float near)
+{
+	float d = distance2d(position, t);
+	bool fly = false;
+	if (altitude > 0.5) fly = (temperature < 0.85 && d > 2);        // (in the air: stay up until there or hot)
+	else fly = (temperature < 0.3 && d > 5);                        // (on the ground: up only when cool)
+	if (d < near || (!fly && altitude > 0.5))
+	{
+		motor(0, 0);
+		jet(-1);
+		wait(0.1);
+		return;
+	}
+	// steer at the place, slowly when it is near or far off the nose
+	float a = direction(t);
+	float turn = a / 30;
+	if (turn > 1) turn = 1;
+	if (turn < -1) turn = -1;
+	float speed = 1;
+	if (abs(a) > 40) speed = 0.1;
+	if (d < 6) speed = 0.4;
+	motor(speed - turn, speed + turn);
+	if (fly) jet((topo(position) + 4 - position.z) / 2);
+	else jet(-1);
+	wait(0.1);
+}
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	errmode(0);
+	// (it starts when the astronaut has come to it)
+	while (distance2d(position, radar(Me).position) > 12) wait(0.5);
+	// the cube out of the ruined factory onto open ground, for the astronaut to build on
+	object cube = radar(Titanium);
+	int e0 = 0;
+	int g0 = 1;
+	for (int side = 0; side < 4 && g0 != 0; side++)
+	{
+		point from;
+		from.x = cube.position.x + 8 * cos(side * 90 + 45);
+		from.y = cube.position.y + 8 * sin(side * 90 + 45);
+		e0 = goto(from);
+		turn(direction(cube.position));
+		float d0 = distance2d(position, cube.position);
+		move(d0 - 2.5);
+		turn(direction(cube.position));
+		g0 = grab();
+		if (g0 != 0) move(-4);
+	}
+	point site;
+	site.x = -163;
+	site.y = 2;
+	move(-6);                                // (out of the ruin first: goto() does not start inside it)
+	int e1 = goto(site);
+	int g1 = drop();
+	message("auto: cube goto " + e0 + " grab " + g0 + " goto " + e1 + " drop " + g1 + " t " + abstime() + " cell " + energyCell.energyLevel);
+	move(-10);
+	// onto the power station as soon as it stands: a full cell
+	while (radar(PowerStation) == null) wait(1);
+	wait(3);
+	object station = radar(PowerStation);
+	int e = goto(station.position);
+	message("auto: grabber on the station " + e + " t " + abstime() + " cell " + energyCell.energyLevel + " d " + distance2d(position, station.position));
+	while (energyCell.energyLevel < 0.98) wait(1);
+	message("auto: grabber full t " + abstime());
+	// the camp's empty cell: fetch it, fill it on the station, put it into the winged shooter
+	object cell = radar(PowerCell);
+	e = goto(cell.position);
+	int g = grab();
+	message("auto: cell goto " + e + " grab " + g + " t " + abstime());
+	e = goto(station.position);
+	while (load != null && load.energyLevel < 0.98) wait(1);
+	message("auto: cell full t " + abstime() + " " + e);
+	point at;
+	at.x = -147;
+	at.y = -29;
+	object bot = search(WingedShooter, at);
+	while (bot == null || distance2d(bot.position, at) > 3)
+	{
+		wait(1);
+		bot = search(WingedShooter, at);
+	}
+	e = goto(BackOf(bot, 5));
+	turn(direction(bot.position));
+	g = drop();
+	message("auto: behind goto " + e + " drop " + g + " t " + abstime() + " d " + distance2d(position, bot.position));
+	move(-4);
+	// wait until the shooter has cleared the mountain, then a full cell again
+	while (radar(AlienAnt) != null) wait(2);
+	// the shooter comes down beside the station: take its cell out again, as a spare for the long climb
+	// (it parks 13 m north of the station; wait until it has stood there for three seconds)
+	point park;
+	park.x = station.position.x;
+	park.y = station.position.y + 13;
+	int still = 0;
+	while (still < 3)
+	{
+		if (bot.altitude == 0 && distance2d(bot.position, park) < 4) still++;
+		else still = 0;
+		wait(1);
+	}
+	g = 1;
+	while (g != 0)
+	{
+		e = goto(BackOf(bot, 5));
+		turn(direction(bot.position));
+		g = grab();
+		message("auto: spare cell goto " + e + " grab " + g + " t " + abstime());
+		move(-3);
+	}
+	park.y = station.position.y - 10;         // (onto the station from the south: its mast stands on the north side)
+	goto(park);
+	e = goto(station.position);
+	while (energyCell.energyLevel < 0.98 || load.energyLevel < 0.98) wait(1);
+	message("auto: grabber leaves for the summit t " + abstime() + " goto " + e);
+	// up the mountain by its road, the long way round by the north and east
+	// (places found on a height map: ground no steeper than 2 in 5, 4.5 m clear of every plant)
+	float wx[];
+	float wy[];
+	wx[0] = -145;  wy[0] = 22.5;
+	wx[1] = -137.5;  wy[1] = 32.5;
+	wx[2] = -137.5;  wy[2] = 82.5;
+	wx[3] = -135;  wy[3] = 85;
+	wx[4] = -122.5;  wy[4] = 82.5;
+	wx[5] = -112.5;  wy[5] = 92.5;
+	wx[6] = -112.5;  wy[6] = 117.5;
+	wx[7] = -102.5;  wy[7] = 127.5;
+	wx[8] = -97.5;  wy[8] = 142.5;
+	wx[9] = -67.5;  wy[9] = 170;
+	wx[10] = -57.5;  wy[10] = 170;
+	wx[11] = -55;  wy[11] = 172.5;
+	wx[12] = -47.5;  wy[12] = 172.5;
+	wx[13] = -42.5;  wy[13] = 167.5;
+	wx[14] = -30;  wy[14] = 165;
+	wx[15] = -22.5;  wy[15] = 157.5;
+	wx[16] = -12.5;  wy[16] = 157.5;
+	wx[17] = -2.5;  wy[17] = 147.5;
+	wx[18] = 25;  wy[18] = 147.5;
+	wx[19] = 42.5;  wy[19] = 130;
+	wx[20] = 42.5;  wy[20] = 127.5;
+	wx[21] = 50;  wy[21] = 117.5;
+	wx[22] = 50;  wy[22] = 105;
+	wx[23] = 45;  wy[23] = 100;
+	wx[24] = 30;  wy[24] = 100;
+	wx[25] = 27.5;  wy[25] = 97.5;
+	wx[26] = 20;  wy[26] = 97.5;
+	wx[27] = 7.5;  wy[27] = 85;
+	wx[28] = 7.5;  wy[28] = 70;
+	wx[29] = 2.5;  wy[29] = 65;
+	wx[30] = 2.5;  wy[30] = 60;
+	wx[31] = -17.5;  wy[31] = 40;
+	wx[32] = -20;  wy[32] = 40;
+	wx[33] = -30;  wy[33] = 52.5;
+	wx[34] = -30;  wy[34] = 57.5;
+	wx[35] = -37.5;  wy[35] = 67.5;
+	wx[36] = -42.5;  wy[36] = 72.5;
+	wx[37] = -42.5;  wy[37] = 80;
+	wx[38] = -45;  wy[38] = 82.5;
+	wx[39] = -45;  wy[39] = 85;
+	wx[40] = -42.5;  wy[40] = 87.5;
+	wx[41] = -25;  wy[41] = 87.5;
+	wx[42] = -22.5;  wy[42] = 90;
+	wx[43] = -22.5;  wy[43] = 90;
+	for (int i = 0; i < 44; i++) Drive(wx[i], wy[i]);
+	message("auto: grabber on the summit t " + abstime() + " cell " + energyCell.energyLevel);
+	// the fresh cell in: mine out and behind me, the spare from the ground in front into its place
+	g = drop();
+	int g2 = grab(EnergyCell);
+	int g3 = drop(Behind);
+	int g4 = grab();
+	int g5 = drop(EnergyCell);
+	message("auto: cells changed " + g + " " + g2 + " " + g3 + " " + g4 + " " + g5 + " cell " + energyCell.energyLevel);
+	object ore = radar(UraniumOre);
+	turn(direction(ore.position));
+	move(distance2d(position, ore.position) - 2.5);
+	turn(direction(ore.position));
+	g = grab();
+	message("auto: ore grab " + g + " t " + abstime() + " cell " + energyCell.energyLevel);
+	// the same way down, then onto the deck, put the ore down, and away from the ship's doors
+	for (int i = 43; i >= 0; i--) Drive(wx[i], wy[i]);
+	message("auto: grabber down t " + abstime() + " cell " + energyCell.energyLevel);
+	object ship = radar(SpaceShip);
+	point deck;
+	deck.x = ship.position.x + 5;
+	deck.y = ship.position.y;
+	e = goto(deck);
+	turn(direction(ship.position));
+	g = drop();
+	message("auto: deck goto " + e + " drop " + g + " t " + abstime() + " cell " + energyCell.energyLevel);
+	move(-3);
+	deck.x = ship.position.x + 10;
+	deck.y = ship.position.y - 30;
+	goto(deck);
+}
+
+// the place that far behind a robot
+point object::BackOf(object bot, float far)
+{
+	point p;
+	p.x = bot.position.x - far * cos(bot.orientation);
+	p.y = bot.position.y - far * sin(bot.orientation);
+	p.z = bot.position.z;
+	return p;
+}
+
+// drive to a place
+void object::Drive(float x, float y)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	float said = abstime();
+	point was = position;
+	float since = abstime();
+	while (distance2d(position, p) > 2)
+	{
+		// held up by something for 4 seconds: back a little, and on
+		if (distance2d(position, was) > 1.5)
+		{
+			was = position;
+			since = abstime();
+		}
+		if (abstime() - since > 4)
+		{
+			message("auto: grabber held up t " + abstime() + " at " + position.x + " " + position.y + " to " + x + " " + y);
+			motor(-1, -0.4);
+			wait(1.5);
+			since = abstime();
+		}
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0;
+		motor(speed - t, speed + t);
+		wait(0.05);
+		if (abstime() - said > 30)
+		{
+			said = abstime();
+			message("auto: grabber t " + abstime() + " at " + position.x + " " + position.y + " to " + x + " " + y + " cell " + energyCell.energyLevel + " shield " + shieldLevel);
+		}
+	}
+	motor(0, 0);
+}
+@unit WingedShooter 2
+extern void object::Auto()
+{
+	// wait for the cell, let the grabber step back
+	while (energyCell == null) wait(1);
+	wait(5);
+	errmode(0);
+	object station = radar(PowerStation);
+	float said = 0;
+	int shots = 0;
+	bool cool = false;
+	while (true)
+	{
+		object ant = radar(AlienAnt);
+		if (ant == null) break;
+		float d = distance2d(position, ant.position);
+		if (abstime() - said > 20)
+		{
+			said = abstime();
+			message("auto: shooter t " + abstime() + " at " + position.x + " " + position.y + " alt " + altitude + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " heat " + temperature + " ants " + sizeof(radarall(AlienAnt)) + " nearest " + d + " shots " + shots);
+		}
+		// low on energy: home to the power station
+		if (energyCell.energyLevel < 0.5)
+		{
+			Recharge(station);
+			continue;
+		}
+		// the reactor: down to cool it, more than 55 m from every ant
+		if (temperature > 0.7) cool = true;
+		if (temperature < 0.05) cool = false;
+		point away;
+		away.x = position.x + (position.x - ant.position.x) * 20 / d;
+		away.y = position.y + (position.y - ant.position.y) * 20 / d;
+		if (cool)
+		{
+			if (d < 55 && temperature < 0.95) Fly(away, topo(position) + 5, 1);
+			else
+			{
+				motor(0, 0);
+				jet(-1);
+				wait(0.1);
+			}
+			continue;
+		}
+		// hover 50 to 62 m from the nearest ant, a little above it: out of its sight (40 m), within my reach (100 m)
+		float height = ant.position.z + 8;
+		if (height < topo(position) + 4) height = topo(position) + 4;
+		if (d > 62)
+		{
+			float speed = (d - 58) / 15;
+			if (speed > 1) speed = 1;
+			Fly(ant.position, height, speed);
+			continue;
+		}
+		if (d < 50)
+		{
+			Fly(away, height, 1);
+			continue;
+		}
+		if (abs(position.z - height) > 3)
+		{
+			motor(0, 0);
+			jet((height - position.z) / 2);
+			wait(0.1);
+			continue;
+		}
+		// shoot: aim where it will be when the shot gets there (50 m/s), the body's lean taken out
+		motor(0, 0);
+		jet(0);
+		turn(direction(ant.position));
+		point a = ant.position;
+		wait(0.2);
+		point b = ant.position;
+		float t = d / 50 + 0.3;
+		point target;
+		target.x = b.x + (b.x - a.x) * 5 * t;
+		target.y = b.y + (b.y - a.y) * 5 * t;
+		target.z = b.z;
+		turn(direction(target));
+		aim(atan((b.z - position.z - 1) / d) - pitch);
+		fire(0.4);
+		shots++;
+		int before = sizeof(radarall(AlienAnt));
+		wait(0.3);
+		if (sizeof(radarall(AlienAnt)) < before) message("auto: ant down t " + abstime() + " d " + d + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " shots " + shots);
+	}
+	message("auto: shooter done t " + abstime() + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " shots " + shots);
+	// all ants gone: down north of the station
+	point park;
+	park.x = station.position.x;
+	park.y = station.position.y + 13;         // (to recharge it lands south of the station, to park north of it)
+	Land(park);
+	park.y = park.y + 20;
+	turn(direction(park));                  // (my back to the station: the grabber comes for my cell)
+}
+
+// a tenth of a second towards a place at that height
+void object::Fly(point p, float height, float speed)
+{
+	float a = direction(p);
+	float t = a / 40;
+	if (t > 1) t = 1;
+	if (t < -1) t = -1;
+	if (abs(a) > 50) speed = 0;
+	motor(speed - t, speed + t);
+	float up = (height - position.z) / 2;
+	if (up < -0.25) up = -0.25;             // (down gently: the ground comes up fast here)
+	jet(up);
+	wait(0.1);
+}
+
+// home to the power station: land beside it, roll onto it, wait for a full cell
+void object::Recharge(object station)
+{
+	point beside;
+	beside.x = station.position.x;
+	beside.y = station.position.y - 12;
+	message("auto: shooter goes to recharge t " + abstime() + " cell " + energyCell.energyLevel + " shield " + shieldLevel);
+	Land(beside);
+	int e = goto(station.position);
+	while (energyCell.energyLevel < 0.97) wait(1);
+	message("auto: shooter full t " + abstime() + " goto " + e);
+}
+
+// fly to a place, slower at the end, and come down gently
+void object::Land(point p)
+{
+	while (distance2d(position, p) > 3)
+	{
+		// the reactor hot on the way: down where I am, and wait until it is cool
+		if (temperature > 0.6 && distance2d(position, p) > 40)
+		{
+			motor(0, 0);
+			while (temperature > 0.05)
+			{
+				jet(-0.25);
+				wait(0.1);
+			}
+			message("auto: shooter cooled on the way t " + abstime() + " at " + position.x + " " + position.y + " cell " + energyCell.energyLevel + " shield " + shieldLevel);
+		}
+		float speed = distance2d(position, p) / 25;
+		if (speed > 1) speed = 1;
+		if (speed < 0.15) speed = 0.15;
+		float height = topo(position) + 16;             // (high: over the old camp's ruins)
+		if (distance2d(position, p) < 15) height = topo(position) + 6;
+		Fly(p, height, speed);
+	}
+	motor(0, 0);
+	while (altitude > 0.2)
+	{
+		jet(-0.3);
+		wait(0.1);
+	}
+	jet(0);
+}
