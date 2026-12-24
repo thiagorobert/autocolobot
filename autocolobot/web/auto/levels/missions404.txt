@@ -1,0 +1,53 @@
+# Mission 4.4 "The Lost Valley": the black box lies behind the derelict ship in the valley, among giant ants that go
+# for shooters but not for a winged grabber. It flies there, lets its reactor cool, takes the box and brings it to
+# the ship; the astronaut takes off.
+# limit=500
+@unit Me 1
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	while (true)
+	{
+		object box = radar(BlackBox);
+		object bot = radar(WingedGrabber);
+		if (box != null && distance2d(box.position, ship.position) < 7 && distance2d(bot.position, ship.position) > 20) break;
+		wait(1);
+	}
+	errmode(0);
+	while (ship.takeoff() != 0) wait(2);
+}
+@unit WingedGrabber 1
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	object box = radar(BlackBox);
+	// lands 10 m from it on the side away from the ruined camp (goto() can't settle between the two), rolls up to it
+	point beside;
+	beside.x = box.position.x - 8;
+	beside.y = box.position.y + 6;
+	goto(beside);
+	turn(direction(box.position));
+	move(distance2d(position, box.position) - 3);
+	while (temperature > 0.05) wait(0.5);
+	grab();
+	// land 18 m west of the ship (from the air goto() takes the ship's hull for an obstacle), drive on to the deck
+	point land;
+	land.x = ship.position.x - 18;
+	land.y = ship.position.y;
+	goto(land);
+	land.x = ship.position.x - 6;
+	goto(land);
+	turn(direction(ship.position));
+	drop();
+	// away again by air, 40 m: the ship's doors don't close with a robot 8 to 18 m away
+	move(-3);
+	turn(180);
+	while (distance2d(position, ship.position) < 40)
+	{
+		motor(1, 1);
+		jet(5 - altitude);
+		wait(0.05);
+	}
+	motor(0, 0);
+	jet(-1);
+}
