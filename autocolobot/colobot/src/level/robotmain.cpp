@@ -7192,6 +7192,8 @@ bool CRobotMain::AcAutoStart(const std::string& spec)
     // close it: Auto closes it, as the player would.
     if (m_displayInfo != nullptr) StopDisplayInfo();
     m_acAutoRules = rules;
+    // the player's team: the selected unit's (a code battle's teams are 1 and 2; elsewhere everything is team 0)
+    { CObject* sel = GetSelect();  m_acAutoTeam = sel != nullptr ? sel->GetTeam() : 0; }
     m_acAutoRefused.clear();
     m_acAutoAir.clear();
     m_acAuto = true;
@@ -7228,6 +7230,11 @@ void CRobotMain::AcAutoFrame()
     // controls are locked then, but programs would run. Auto's units get theirs when the player could act.
     // (The film's lock is set by the ship's first update, so the level's first steps don't count either.)
     if (m_movieLock || m_acAutoSteps < 3) return;
+    // A unit that is gone (shot, in a battle) frees its program for the next unit of the type that has none.
+    for (AcAutoRule& rule : m_acAutoRules)
+    {
+        if (rule.id != -1 && m_objMan->GetObjectById(rule.id) == nullptr) { rule.id = -1;  rule.again = true; }
+    }
     for (AcAutoRule& rule : m_acAutoRules)
     {
         if (rule.id != -1 || rule.failed) continue;
@@ -7239,8 +7246,15 @@ void CRobotMain::AcAutoFrame()
             if (!obj->Implements(ObjectInterfaceType::Programmable) || !obj->Implements(ObjectInterfaceType::ProgramStorage)) continue;
             // what the player has: the units they can select (the scenery's own robots are not)
             if (!obj->Implements(ObjectInterfaceType::Controllable) || !dynamic_cast<CControllableObject*>(obj)->GetSelectable()) continue;
+            if (obj->GetTeam() != m_acAutoTeam) continue;   // (a code battle: not the other team's robots)
             if (obj->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(obj)->IsDying()) continue;
-            if (++n == rule.nth) found = obj;
+            if (rule.again)   // (the first one no other program of Auto's drives)
+            {
+                bool taken = false;
+                for (AcAutoRule& other : m_acAutoRules) if (other.id == obj->GetID()) taken = true;
+                if (!taken) found = obj;
+            }
+            else if (++n == rule.nth) found = obj;
         }
         if (found == nullptr || found->GetLock()) continue;   // (locked: still in the factory)
         CProgramStorageObject* storage = dynamic_cast<CProgramStorageObject*>(found);
