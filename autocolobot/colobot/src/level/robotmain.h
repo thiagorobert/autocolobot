@@ -709,7 +709,7 @@ public:
     //! out while the level's winged research is not done: the player's own up key is dead then)
     bool AcAutoMayFly(CObject* obj, bool report = true);
     //! 1 = Auto is driving, 2 = Auto drove at some time in this game of the level
-    int AcAutoState() const { return (m_acAuto ? 1 : 0) | (m_acAutoUsed ? 2 : 0); }
+    int AcAutoState() const { return (m_acAuto ? 1 : 0) | (m_acAutoUsed ? 2 : 0) | (m_acAuto && m_acAutoBattle ? 4 : 0); }   // (4: a code battle Auto started: it can only be watched)
     //! "missions101" while a level is played, "" otherwise
     std::string AcLevelName() const;
     //! A level won by Auto ("watched"): opens the next mission as a passed one does, without the tick
@@ -735,6 +735,7 @@ protected:
     void            AcAutoFrame();
     std::map<int, float> m_acAutoAir;              // runner check: since when a unit that may not fly has been off the ground
     std::set<int>   m_acAutoRefused;               // units whose Auto program asked to fly and was refused (logged once each)
+    bool            m_acAutoBattle = false;        // Auto pressed this code battle's Start (once): no Stop Auto after that
     void            AcAutoResult(const char* result);
     ActivePause*    m_acStayPause = nullptr;
     float           m_acShotPauseAt = -1.0f;       // freeze when the game time reaches this (< 0 = no)

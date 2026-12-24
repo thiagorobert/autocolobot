@@ -661,6 +661,7 @@ void CRobotMain::ChangePhase(Phase phase)
         m_map->ShowMap(false);
 
         m_acAutoUsed = false;  // Autocolobot "Auto" (a save made after Auto drove says so: IOReadScene)
+        m_acAutoBattle = false;
         m_acAutoSteps = 0;
         try
         {
@@ -7162,6 +7163,7 @@ void CRobotMain::AcAutoResult(const char* result)
 bool CRobotMain::AcAutoStart(const std::string& spec)
 {
     if (m_phase != PHASE_SIMUL) return false;
+    if (m_acAutoBattle) return false;   // (a code battle Auto started is only watched: AcAutoStop)
     if (m_acAuto) AcAutoStop();
     std::vector<AcAutoRule> rules;
     std::istringstream in(spec);
@@ -7266,6 +7268,19 @@ void CRobotMain::AcAutoFrame()
         if (COldObject* old = dynamic_cast<COldObject*>(found)) old->AcRefreshInterface();
         GetLogger()->Info("ACAUTO bind type=%d n=%d id=%d t=%.2f\n", static_cast<int>(rule.type), rule.nth, rule.id, m_gameTime - m_acGameTime0);
     }
+    // A code battle waits, paused, for its Start button: the player loads their programs, presses it, and from then
+    // on can only watch. Auto does the same: once a unit has its program, the player's click, once (round 35).
+    if (GetMissionType() == MISSION_CODE_BATTLE && m_codeBattleInit && !m_codeBattleStarted && m_userPause != nullptr && !m_acAutoBattle)
+    {
+        bool bound = false;
+        for (AcAutoRule& rule : m_acAutoRules) if (rule.id != -1) bound = true;
+        if (bound)
+        {
+            m_acAutoBattle = true;
+            m_eventQueue->AddEvent(Event(EVENT_CODE_BATTLE_START));
+            GetLogger()->Info("ACAUTO battle start\n");
+        }
+    }
     // The check on the result, whatever let it happen: an astronaut Auto drives that is off the ground for more than two
     // seconds while the player could not fly it (no winged research) is a foul; the runner fails the level on it.
     for (AcAutoRule& rule : m_acAutoRules)
@@ -7291,6 +7306,8 @@ void CRobotMain::AcAutoFrame()
 void CRobotMain::AcAutoStop()
 {
     if (!m_acAuto) return;
+    // (a code battle Auto started: the player can only watch, as after their own Start; the programs stay)
+    if (m_acAutoBattle && GetMissionType() == MISSION_CODE_BATTLE && m_phase == PHASE_SIMUL) return;
     for (AcAutoRule& rule : m_acAutoRules)
     {
         if (rule.id == -1) continue;
