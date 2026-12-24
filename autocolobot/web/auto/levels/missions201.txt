@@ -1,0 +1,173 @@
+# Mission 2.1 "Titanium ore": build a research centre and a bot factory, research wings, make a winged grabber,
+# fly four chunks of titanium ore from the craters to the ship. The level is won as soon as the four chunks and both
+# grabbers are aboard (no take-off needed).
+# Three programs: the astronaut builds and goes aboard, the wheeled grabber does the errands at the base and goes aboard, the winged
+# grabber (once the factory has made it) fetches the ore.
+# limit=900
+@unit Me 1
+// builds from the cube the wheeled grabber has put down at that side of the ship
+void object::Put(int building, float angle)
+{
+	object ship = radar(SpaceShip);
+	point place;
+	place.x = ship.position.x + cos(angle) * 26;
+	place.y = ship.position.y + sin(angle) * 26;
+	object cube = null;
+	object bot = radar(WheeledGrabber);
+	while (cube == null || distance2d(cube.position, place) > 6 || distance2d(bot.position, cube.position) < 10)
+	{
+		wait(1);
+		cube = search(Titanium, place);
+	}
+	// stop 7 m short of the cube: goto() finds no way to a place closer to it, and build() wants 6 to 9 m
+	point c = cube.position;
+	float d = distance2d(position, c);
+	point stop;
+	stop.x = c.x + (position.x - c.x) * 7 / d;
+	stop.y = c.y + (position.y - c.y) * 7 / d;
+	goto(stop);
+	turn(direction(c));
+	build(building);
+}
+
+extern void object::Auto()
+{
+	Put(ResearchCenter, 310);
+	message("auto: research centre built");
+	Put(BotFactory, 250);
+	message("auto: bot factory built");
+
+	// out of the robots' way: north of the ship, then on board on foot (goto() refuses the deck for the astronaut)
+	object ship = radar(SpaceShip);
+	point beside;
+	beside.x = ship.position.x;
+	beside.y = ship.position.y + 13;
+	goto(beside);
+	turn(direction(ship.position));
+	move(distance2d(position, ship.position) - 4.5);
+}
+@unit WheeledGrabber 1
+void object::Carry(float angle)
+{
+	object ship = radar(SpaceShip);
+	object cube = search(Titanium, ship.position);
+	goto(cube.position);
+	grab();
+	point place;
+	place.x = ship.position.x + cos(angle) * 26;
+	place.y = ship.position.y + sin(angle) * 26;
+	goto(place);
+	drop();
+	move(-3);
+}
+
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+
+	// 0. two cubes down from the ship's pad to the flat ground, 26 m away: the astronaut builds there
+	Carry(310);
+	Carry(250);
+
+	// 1. a power cell for the research centre, then the research
+	object centre = null;
+	while (centre == null)
+	{
+		wait(1);
+		centre = radar(ResearchCenter);
+	}
+	object cell = search(PowerCell, ship.position);
+	goto(cell.position);
+	grab();
+	goto(centre.position);
+	drop();
+	centre.research(ResearchWinged);
+	message("auto: research ordered");
+
+	// 2. a titanium cube into the factory; out of its doors again
+	object factory = null;
+	while (factory == null)
+	{
+		wait(1);
+		factory = radar(BotFactory);
+	}
+	object cube = search(Titanium, ship.position);
+	goto(cube.position);
+	grab();
+	goto(factory.position);
+	drop();
+	move(-6);
+
+	// 3. as soon as the research is done: a winged grabber
+	while (!researched(ResearchWinged)) wait(1);
+	factory.factory(WingedGrabber);
+	message("auto: winged grabber ordered");
+
+	// 4. meanwhile a power cell for it; it goes in at the back, so come up from behind
+	cell = search(PowerCell, ship.position);
+	goto(cell.position);
+	grab();
+	object bot = null;
+	while (bot == null)
+	{
+		wait(1);
+		bot = radar(WingedGrabber);
+	}
+	wait(3);
+	point behind;
+	behind.x = bot.position.x - cos(bot.orientation) * 5;
+	behind.y = bot.position.y - sin(bot.orientation) * 5;
+	goto(behind);
+	turn(direction(bot.position));
+	errmode(0);
+	int tries = 0;
+	while (drop() != 0 && tries < 20)
+	{
+		turn(direction(bot.position));
+		move(0.5);
+		tries++;
+	}
+	errmode(1);
+	move(-3);
+	message("auto: winged grabber has its cell");
+
+	// 5. aboard, on the east side (the ore comes in from the west)
+	point deck;
+	deck.x = ship.position.x + 5;
+	deck.y = ship.position.y;
+	goto(deck);
+}
+@unit WingedGrabber 1
+extern void object::Auto()
+{
+	while (energyCell == null) wait(0.5);     // (the wheeled grabber brings it)
+	wait(4);                                  // (and backs away)
+	object ship = radar(SpaceShip);
+	for (int trip = 0; trip < 4; trip++)
+	{
+		// the nearest chunk that is not aboard yet
+		object[] all = radarall(TitaniumOre);
+		object ore = null;
+		for (int i = 0; i < sizeof(all); i++)
+		{
+			if (distance2d(all[i].position, ship.position) < 10) continue;
+			if (ore == null || distance2d(position, all[i].position) < distance2d(position, ore.position)) ore = all[i];
+		}
+		goto(ore.position);
+		grab();
+		// land 18 m west of the ship (from the air goto() takes the ship's hull for an obstacle and refuses the deck),
+		// drive up to 7 m from its middle, each time a little further round, and put the chunk down towards it
+		float a = 180 + trip * 25;
+		point land;
+		land.x = ship.position.x + cos(a) * 18;
+		land.y = ship.position.y + sin(a) * 18;
+		goto(land);
+		land.x = ship.position.x + cos(a) * 7;
+		land.y = ship.position.y + sin(a) * 7;
+		goto(land);
+		turn(direction(ship.position));
+		drop();
+		move(-2);
+		message("auto: ore " + (trip + 1) + " aboard, energy " + energyCell.energyLevel);
+	}
+}
