@@ -898,6 +898,11 @@ the player's. A third press starts Auto again from wherever things stand.
   level with either line `FOUL`. Stock already holds every program to the rest: jetpack heat and time (physics),
   `build()`, `research()`, `factory()` (what the level enables), and Auto binds only units the player can select.
   Players' and teams' own programs are untouched (battle trace equal).
+- **Code battles.** A battle waits, paused, for its Start button; the player loads programs, presses it and can
+  then only watch. Auto does the same: it binds its programs while the battle waits and posts the Start click once
+  (`ACAUTO battle start`). After that Stop Auto does nothing and the button reads **Auto plays**
+  (`acweb_auto_state()` bit 4). Auto hands programs only to the team of the unit selected when it starts (a battle's
+  blue team), and when a unit is destroyed its program passes to the next unit of that type that has none.
 - **Engine** (`CRobotMain::AcAutoStart` / `AcAutoStop` / `AcAutoFrame`, `level/robotmain.cpp`; web exports
   `acweb_auto(spec)`, `acweb_auto_state()`, `acweb_level()`): a program is added to the unit's list as read-only
   with the name `auto` and run; the player's own program on that unit is stopped, not changed. Units get their

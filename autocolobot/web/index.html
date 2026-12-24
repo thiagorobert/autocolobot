@@ -1501,7 +1501,7 @@
         tick();
         if (A.level !== level || A.on || !A.specs[level]) return false;
         const ok = !!Module.ccall('acweb_auto', 'number', ['string'], [A.specs[level]]);
-        showHint(ok ? 'Auto is playing this level. Press it again to take over.' : 'Auto could not start on this level.', 6000);
+        showHint(!ok ? 'Auto could not start on this level.' : /^battles/.test(level) ? 'Auto has loaded its programs and started the battle. A started battle can only be watched.' : 'Auto is playing this level. Press it again to take over.', 6000);
         tick();
         return ok;
       }, function (e) { showHint('Auto: could not fetch the programs (' + e.message + ')', 6000); return false; });
