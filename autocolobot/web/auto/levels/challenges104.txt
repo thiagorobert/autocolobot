@@ -1,0 +1,15 @@
+# Challenge 1.4 "Labyrinth 3": the practice bot finds its way through a labyrinth it does not know (squares of 5 m,
+# no forks, no dead ends) to the goal.
+# limit=240
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	object goal = radar(GoalArea);
+	while (distance2d(position, goal.position) > 1)
+	{
+		// a wall within 5 m ahead? then to the side that is open
+		if (radar(Barrier, 0, 45, 0, 5) == null) move(5);
+		else if (radar(Barrier, 90, 45, 0, 5) == null) turn(90);
+		else turn(-90);
+	}
+}

@@ -7185,6 +7185,9 @@ bool CRobotMain::AcAutoStart(const std::string& spec)
         else if (!rules.empty()) rules.back().source += line + "\n";
     }
     if (rules.empty()) return false;
+    // A level that opens with its instructions on the SatCom (Instructions immediat=1) waits for the player to
+    // close it: Auto closes it, as the player would.
+    if (m_displayInfo != nullptr) StopDisplayInfo();
     m_acAutoRules = rules;
     m_acAuto = true;
     m_acAutoUsed = true;
