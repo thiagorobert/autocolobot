@@ -888,6 +888,16 @@ the player's. A third press starts Auto again from wherever things stand.
   astronaut may build (1.2), and take-off needs the astronaut on the deck (1.3). So `Me` gets a program too. It does
   what the player does with the keys and the buildings' buttons: walk, build, order research, a robot, the take-off.
   The stock game has no editor for the astronaut; the engine runs CBOT on it all the same.
+- **The rule: could a player in this level do it, by keys or by a program they may write?** Auto does nothing
+  else. A winged robot flying by `goto()` passes (exercise 5.4 and challenge 3.2 teach just that: a player's
+  program flies there without the winged research); the astronaut flying in mission 1.1 does not (no jetpack yet,
+  and the astronaut has keys alone, whose up key is dead until the winged research: `COldObject::EventProcess`).
+  The engine holds Auto's programs to it where CBOT would not (`CRobotMain::AcAutoMayFly`, 2026-12-24): on the
+  astronaut `jet()` is held down (log `ACAUTO refused=fly`) and `goto()` walks until the winged research is done;
+  an astronaut Auto drives that is off the ground 2 s without it logs `ACAUTO foul=airborne`. The runner calls a
+  level with either line `FOUL`. Stock already holds every program to the rest: jetpack heat and time (physics),
+  `build()`, `research()`, `factory()` (what the level enables), and Auto binds only units the player can select.
+  Players' and teams' own programs are untouched (battle trace equal).
 - **Engine** (`CRobotMain::AcAutoStart` / `AcAutoStop` / `AcAutoFrame`, `level/robotmain.cpp`; web exports
   `acweb_auto(spec)`, `acweb_auto_state()`, `acweb_level()`): a program is added to the unit's list as read-only
   with the name `auto` and run; the player's own program on that unit is stopped, not changed. Units get their
