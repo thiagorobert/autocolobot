@@ -878,6 +878,17 @@ buttons under a finger). A press hands each of the player's units a CBOT program
 then reads **Stop Auto**, and a second press stops the units and takes the programs away again: the controls are
 the player's. A third press starts Auto again from wherever things stand.
 
+**Show code** (int17, beside the Auto button; **Code** under a finger) opens a panel over the game with every program
+Auto has for the level: the file's head comment, then one heading per unit and its program as written, comments kept.
+It is the page's own (no engine part) and the only way to read the astronaut's program, who has no program list in the
+game. Esc, Close or a press beside the panel closes it; the game plays on behind it and gets no key meanwhile.
+Scenario `capture/scenarios/autocode.mjs`. A robot's program can also be read in the game: Auto's program is the
+selected one in the robot's program list while Auto drives it, so the edit button shows what runs (`autoedit.mjs`).
+
+**The console's `list`** (or `help`; int17): every cheat code with a line on what it does, in groups, in a scrollable
+list over the game or the menus. One table, `AC_CHEATS` in `level/robotmain.cpp`, is its source;
+`capture/cheatlist-check.py` fails when `ExecuteCmd` takes a code the table lacks. Scenario `cheatlist.mjs`.
+
 - **The programs** are `auto/levels/<level>.txt` (`missions101`, the name `?scene=` and `--runscene` take): comment
   lines, then one block per unit, `@unit <ObjectType> <n>` (the n-th unit of that type the player can select, in the
   order they were made) followed by that unit's CBOT program. A unit that does not exist yet (a robot the factory

@@ -1580,9 +1580,9 @@ bool CRobotMain::AcCheatListEvent(const Event& event)
         }
         return false;   // (no key reaches the game or the menu under the list)
     }
-    if (event.type == EVENT_MOUSE_BUTTON_DOWN || event.type == EVENT_MOUSE_BUTTON_UP || event.type == EVENT_MOUSE_WHEEL)
+    if (event.type == EVENT_MOUSE_BUTTON_DOWN || event.type == EVENT_MOUSE_BUTTON_UP || event.type == EVENT_MOUSE_WHEEL || event.type == EVENT_MOUSE_MOVE)
     {
-        // the list and its button only: nothing under them is clicked
+        // the list and its button only: nothing under them is clicked, or lit and named under the mouse
         pl->EventProcess(event);
         Ui::CControl* pb = m_interface->SearchControl(EVENT_AC_CHEATCLOSE);
         if (pb != nullptr) pb->EventProcess(event);

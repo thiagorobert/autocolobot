@@ -238,10 +238,22 @@
   #tbar button.off { opacity: 0.55; }
   /* over one of the game's windows (the program editor's own buttons are in that corner): the third button alone, top middle */
   #tbar.covered { right: auto; left: 72%; transform: translateX(-50%); opacity: 0.6; }
-  #tbar.covered #tPad, #tbar.covered #tSnd, #tbar.covered #tAuto { display: none; }
+  #tbar.covered #tPad, #tbar.covered #tSnd, #tbar.covered #tAuto, #tbar.covered #tAutoCode { display: none; }
   /* "Auto" (round 33): only on a level that has a ready-made program */
   #tbar #tAuto { display: none; width: auto; padding: 0 12px; }
   #tbar #tAuto.shown { display: block; }
+  #tbar #tAutoCode { display: none; width: auto; padding: 0 10px; }
+  #tbar #tAutoCode.shown { display: block; }
+  /* "Show code" (int17): Auto's programs of the level, to read. Over the game, which plays on behind it. */
+  #autoCodeBox { position: absolute; left: 4%; right: 4%; top: calc(8px + var(--ovTop, 0px)); bottom: 8px; display: none; flex-direction: column; z-index: 30;
+    background: rgba(16, 20, 28, 0.96); border: 1px solid #567; border-radius: 6px; color: #dde; }
+  #autoCodeBox.shown { display: flex; }
+  #autoCodeBox .head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid #345; font-size: 14px; }
+  #autoCodeBox .head button { padding: 5px 16px; font-size: 14px; }
+  #autoCodeBox .body { flex: 1; overflow: auto; padding: 4px 12px 12px; outline: none; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+  #autoCodeBox h3 { margin: 12px 0 4px; font-size: 15px; color: #fc6; }
+  #autoCodeBox p { margin: 6px 0; font-size: 13px; line-height: 1.4; color: #bcd; }
+  #autoCodeBox pre { margin: 0; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre; tab-size: 4; color: #e6e6e6; }
   #tbar #tAuto.on, #bar #auto.on { background: #1d5a2c; border-color: #7c7; color: #fff; }
   #tbar.covered ~ #tmenu { right: auto; left: 72%; transform: translateX(-50%); }
   #tmenu { position: absolute; right: 6px; top: 46px; z-index: 9; display: none; flex-direction: column; gap: 6px; padding: 8px;
@@ -346,6 +358,7 @@
   <label id="variantBox" class="hidden" title="Which battle to watch (reloads the page)"><span id="variantLabel">Battle</span>
     <select id="variant"></select></label>
   <button id="auto" class="hidden" title="A ready-made program plays this level while you watch. Press again to take the controls back.">Auto</button>
+  <button id="autoCode" class="hidden" title="Read the programs Auto uses on this level">Show code</button>
   <button id="cam" class="hidden" title="Fly the camera yourself, or give it back to the automatic one (Tab)">Camera: auto</button>
   <button id="snd" class="hidden" title="Sound on/off">Sound: off</button>
   <button id="fs" class="hidden" title="Fullscreen (Esc leaves it)">Fullscreen</button>
@@ -368,6 +381,7 @@
   <div id="result" class="overlay"></div>
   <div id="hint"></div>
   <div id="autoStuck"><span></span><button>Try again</button></div>
+  <div id="autoCodeBox"><div class="head"><b>Auto's programs on this level</b><button>Close</button></div><div class="body" tabindex="0"></div></div>
   <button id="fsExit" title="Leave fullscreen (Esc)">Exit fullscreen</button>
   <pre id="stats" class="hidden"></pre>
   <div id="pad" class="hidden">
@@ -381,6 +395,7 @@
   <button id="sndHint" class="hidden" title="Browsers start sound only after a click">&#128266; Click for sound</button>
   <div id="tbar">
     <button id="tAuto" title="A ready-made program plays this level. Press again to take the controls back.">Auto</button>
+    <button id="tAutoCode" title="Read the programs Auto uses on this level">Code</button>
     <button id="tPad" title="Show or hide the stick and keys">&#127918;</button>
     <button id="tSnd" class="off" title="Sound on/off">&#128263;</button>
     <button id="tMenu" title="More">&#8942;</button>
@@ -1471,6 +1486,7 @@
     const A = acweb.autoPlay = { levels: BUILD.auto.levels, specs: null, level: '', shown: false, on: false, used: false, watched: [], wins: 0 };
     try { A.watched = JSON.parse(localStorage.getItem('acweb.autoWatched') || '[]'); } catch (e) { A.watched = []; }
     const btn = document.getElementById('auto'), tbtn = document.getElementById('tAuto');
+    const cbtn = document.getElementById('autoCode'), tcbtn = document.getElementById('tAutoCode'), codeBox = document.getElementById('autoCodeBox');
     let loading = null;
     function load() {
       if (!loading) loading = fetch(BUILD.auto.file).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
@@ -1489,6 +1505,8 @@
       if (A.over) { level = '';  st = 0; }
       A.level = level;  A.on = !!(st & 1);  A.used = !!(st & 2);  A.watch = !!(st & 4);   // (watch: a code battle Auto started)
       A.shown = !!level && A.levels.indexOf(level) >= 0;
+      for (const b of [cbtn, tcbtn]) { b.classList.toggle('hidden', !A.shown);  b.classList.toggle('shown', A.shown); }
+      if (!A.shown && A.codeOpen) A.codeShow(false);
       for (const b of [btn, tbtn]) {
         b.classList.toggle('hidden', !A.shown);  b.classList.toggle('shown', A.shown);  b.classList.toggle('on', A.on);
         const text = A.watch ? 'Auto plays' : A.on ? 'Stop Auto' : 'Auto';
@@ -1516,6 +1534,57 @@
       }, function (e) { showHint('Auto: could not fetch the programs (' + e.message + ')', 6000); return false; });
     };
     for (const b of [btn, tbtn]) b.addEventListener('click', function () { A.press(); b.blur(); });
+    // "Show code" (int17): every program Auto has for this level, one heading per unit, as written (comments kept).
+    // For reading only, and the only way to see the astronaut's program (it has no program list in the game). Esc, the
+    // Close button or a click beside the text closes it; the game plays on behind it and gets no key meanwhile.
+    const UNIT = { Me: 'The astronaut', PracticeBot: 'Practice bot', Subber: 'Subber', TrackedGrabber: 'Tracked grabber', TrackedShooter: 'Tracked shooter',
+      WheeledGrabber: 'Wheeled grabber', WheeledShooter: 'Wheeled shooter', WheeledSniffer: 'Wheeled sniffer', WingedGrabber: 'Winged grabber', WingedShooter: 'Winged shooter' };
+    function codeFill(spec) {
+      const body = codeBox.lastChild, count = {};
+      body.textContent = '';
+      let intro = [], pre = null;
+      const flush = function () { if (intro.length) { const p = document.createElement('p'); p.textContent = intro.join(' '); body.appendChild(p); intro = []; } };
+      for (const m of spec.matchAll(/^@unit\s+(\S+)/gm)) count[m[1]] = (count[m[1]] || 0) + 1;
+      for (const line of spec.split('\n')) {
+        const u = /^@unit\s+(\S+)\s*(\d*)/.exec(line);
+        if (u) {
+          flush();
+          const h = document.createElement('h3');
+          h.textContent = (UNIT[u[1]] || u[1].replace(/([a-z])([A-Z])/g, '$1 $2')) + (count[u[1]] > 1 && u[2] ? ' ' + u[2] : '');
+          body.appendChild(h);
+          pre = document.createElement('pre');  body.appendChild(pre);
+        } else if (pre) pre.textContent += line + '\n';
+        else if (/^#/.test(line) && !/^#\s*\w+=/.test(line)) intro.push(line.replace(/^#\s*/, ''));   // (the head's "# limit=400" lines are the runner's)
+      }
+      flush();
+      for (const e of body.querySelectorAll('pre')) e.textContent = e.textContent.replace(/\s+$/, '') + '\n';
+    }
+    A.codeShow = function (on) {
+      A.codeOpen = !!on;
+      codeBox.classList.toggle('shown', A.codeOpen);
+      if (A.codeOpen) { codeBox.lastChild.scrollTop = 0; codeBox.lastChild.focus({ preventScroll: true }); } else if (document.activeElement === codeBox.lastChild) canvas.focus({ preventScroll: true });
+    };
+    A.code = function () {
+      if (A.codeOpen) { A.codeShow(false); return Promise.resolve(false); }
+      tick();
+      if (!A.shown) return Promise.resolve(false);
+      const level = A.level;
+      return load().then(function () {
+        if (!A.specs[level]) return false;
+        codeFill(A.specs[level]);  A.codeShow(true);
+        return true;
+      }, function (e) { showHint('Auto: could not fetch the programs (' + e.message + ')', 6000); return false; });
+    };
+    for (const b of [cbtn, tcbtn]) b.addEventListener('click', function () { A.code(); b.blur(); });
+    codeBox.firstChild.lastChild.addEventListener('click', function () { A.codeShow(false); });
+    for (const t of ['keydown', 'keyup', 'keypress']) window.addEventListener(t, function (e) {   // before the game's own listeners
+      if (!A.codeOpen) return;
+      e.stopImmediatePropagation();
+      if (e.key === 'Escape') { e.preventDefault(); if (t === 'keydown') A.codeShow(false); }
+    }, true);
+    for (const t of ['mousedown', 'mouseup', 'click', 'wheel', 'touchstart', 'touchmove', 'touchend', 'pointerdown', 'pointerup', 'pointermove'])
+      codeBox.addEventListener(t, function (e) { e.stopPropagation(); });   // nothing of it reaches the game under the panel
+    document.getElementById('stage').addEventListener('pointerdown', function (e) { if (A.codeOpen && !codeBox.contains(e.target) && e.target !== tcbtn) A.codeShow(false); }, true);
     A.onWin = function (level) {
       A.wins++;
       if (A.watched.indexOf(level) < 0) A.watched.push(level);
