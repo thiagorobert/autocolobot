@@ -1470,4 +1470,7 @@ beside a free cell without taking it. Both were bugs in the stock programs (the 
 These fixes change game results on purpose: int15's reference lines (`ref-quick.txt`, the long map's, the four evolved
 games' times, the live table) do not hold on this branch. New lines, same format, beside the build's logs (not in git, as
 the old ones): `/workspace/autocolobot-gfx-build/dumb26/ref/` (`ref-quick-r26.txt`, `ref-long-r26.txt`, `ref-evo-r26.txt`).
-The live table is not re-recorded.
+The live table is not re-recorded. `SMART=0` at install switches every rule of this round off (drive, thief, door, ruin,
+sidestep) but does not bring int15's lines back: 28 of 80 quick games end the same, the others differ from about 170 s
+on, already with the drive change alone (cause not traced; the programs are longer, which may shift their timing).
+int15's lines come out of int15's files (the 80 quick games of the baseline batch: 80 of 80).

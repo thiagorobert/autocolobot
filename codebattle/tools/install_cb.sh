@@ -101,7 +101,15 @@ if [ -n "${SMART:-}" ]; then
   for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
     sed -i "s/^int DrSmart() { return [01]; }/int DrSmart() { return $SMART; }/" "$SAVEDIR/ai/$f"; done
   [ "$SMART" = 0 ] && sed -i "s/^int ThLoose() { return [012]; }/int ThLoose() { return 0; }/" "$SAVEDIR/ai/cb_c_base.txt"
-  [ "$SMART" = 0 ] && for f in cb_a_shooter.txt cb_r_shooter.txt cb_w_shooter.txt; do [ -f "$SAVEDIR/ai/$f" ] && sed -i "s/^int BzSideAway() { return 1; }/int BzSideAway() { return 0; }/" "$SAVEDIR/ai/$f"; done || true
+  # ... and the rest of round 26 off too: the sidestep (BzSideAway), the blocked door (BzDoorClear, LofDoor; LofDoor
+  # also covers the factory ruin as an obstacle). SMART=0 is the old rules, NOT the old games: 28 of 80 quick games
+  # end as int15's reference lines say, the rest differ from about 170 s on (already with the drive change alone;
+  # not traced further). For int15's lines, play int15's files.
+  if [ "$SMART" = 0 ]; then
+    sed -i -e "s/^int BzSideAway() { return 1; }/int BzSideAway() { return 0; }/" \
+           -e "s/^int BzDoorClear() { return 1; }/int BzDoorClear() { return 0; }/" \
+           -e "s/^int LofDoor() { return 1; }/int LofDoor() { return 0; }/" "$SAVEDIR"/ai/cb_*.txt
+  fi
 fi
 # THLOOSE=0|1|2: the thief and a loose enemy cell within reach (ThLoose(): 0 left alone, 1 taken at once, 2 taken unless the
 # builder is right there with its back open)
