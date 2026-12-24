@@ -6573,7 +6573,8 @@ void CRobotMain::MarkResearchDone(ResearchType type, int team)
 
     m_researchDone[team] |= type;
 
-    if(team == 0)
+    // Autocolobot "Auto": research done in a game Auto drove does not unlock anything in the profile's free game
+    if(team == 0 && !m_acAutoUsed)
     {
         m_playerProfile->SetFreeGameResearchUnlock(m_playerProfile->GetFreeGameResearchUnlock() | m_researchDone[0]);
     }

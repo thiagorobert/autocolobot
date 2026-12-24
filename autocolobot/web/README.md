@@ -871,6 +871,52 @@ viewer is the page's own files, once.
   no server for the time). A phone too slow to simulate at twice real time would fall behind for good; the Moto is
   not near that.
 
+## Auto: a ready-made program plays the level (2026-12-24, a pilot: five levels, built and served on the LAN only)
+
+On a level that has one, the game page shows an **Auto** button (the bar on a desktop, beside the pad and sound
+buttons under a finger). A press hands each of the player's units a CBOT program that plays the level; the button
+then reads **Stop Auto**, and a second press stops the units and takes the programs away again: the controls are
+the player's. A third press starts Auto again from wherever things stand.
+
+- **The programs** are `auto/levels/<level>.txt` (`missions101`, the name `?scene=` and `--runscene` take): comment
+  lines, then one block per unit, `@unit <ObjectType> <n>` (the n-th unit of that type the player can select, in the
+  order they were made) followed by that unit's CBOT program. A unit that does not exist yet (a robot the factory
+  will make) gets its program when it appears. They use only what the level gives the player: its units, the
+  buildings and research it enables, the instructions its exercises allow (the engine compiles them as it does the
+  player's own, token rules included). No stock level file is changed.
+- **The astronaut.** Missions 1.1 to 1.3 cannot be won by robots alone: the level gives none (1.1), only the
+  astronaut may build (1.2), and take-off needs the astronaut on the deck (1.3). So `Me` gets a program too. It does
+  what the player does with the keys and the buildings' buttons: walk, build, order research, a robot, the take-off.
+  The stock game has no editor for the astronaut; the engine runs CBOT on it all the same.
+- **Engine** (`CRobotMain::AcAutoStart` / `AcAutoStop` / `AcAutoFrame`, `level/robotmain.cpp`; web exports
+  `acweb_auto(spec)`, `acweb_auto_state()`, `acweb_level()`): a program is added to the unit's list as read-only
+  with the name `auto` and run; the player's own program on that unit is stopped, not changed. Units get their
+  programs only once a level's opening film has let go of the controls (the game clock stands during the film,
+  programs would not), and Auto closes a SatCom the level opens at its start.
+- **Saves and the profile are left alone.** Auto's programs are never written to the profile's program files
+  (`SaveAllUserPrograms` skips a program with a file name) nor into a saved game (`Program::acAuto`). A game Auto
+  drove in is marked in a save made from it (`Mission ... auto=1`), so loading it and finishing by hand is still
+  not the player's own win.
+- **A win by Auto is not the player's.** If Auto drove at any time in that game of the level, the win is not
+  recorded as passed (no tick in the list, no attempt counted). The page keeps the level as *watched*
+  (`localStorage` `acweb.autoWatched`, handed to the engine at start-up as `COLOBOT_AUTO_WATCHED`), and a watched
+  mission opens the next one as a passed one does (`CScreenLevelList`; a chapter opens when each of its missions is
+  passed or watched). Clearing the site's storage forgets the watched levels; the saves hold nothing of them.
+- **Size.** The programs travel as one file, `play/auto/auto.<hash>.json` (the five: 6 KB raw), fetched at the first
+  press; the game pack and so the first download are unchanged (`PLAY_KEEP_PACK=1 build.sh play` rebuilds the page
+  on the pack in `$BUILD_DIR/pack-play`). `site.json` lists the levels (`auto.levels`): the button shows only there.
+  `?autobtn=0`: no button. The duel, battle and live pages have none of it.
+- **The headless runner** (`auto/solve.mjs`, the Node build): `node auto/solve.mjs --engine
+  $BUILD_DIR/engine/colobot-node.js --data $BUILD_DIR/stage-play/data [--runs N] [--seed n] <level>... | --all`
+  starts the level with `COLOBOT_AUTO=<the level's file>` on the fixed step with a seed and prints `WON t=<game-s>`
+  (or `TIMEOUT` after the file's `# limit=<game-s>`, `LOST`, `ERROR` with the compiler's message); the engine logs
+  `ACAUTO start|bind|error|result`. Same result on every run. `COLOBOT_UNITTRACE=1` adds the units' tracks.
+- **Tests:** `capture/scenarios/auto.mjs` (`playdrive.mjs --scene <level>`, desktop or `--mobile`; `AUTO_MODE=win`
+  waits for the win and compares every file under `/save` before and after, `stop` presses twice and checks the
+  hand-back, `none` a level without a program) and `automenu.mjs` (through the game's menus: the profile after an
+  Auto win, the next mission, a reload).
+- `auto/survey.py <data/levels>`: what each of the 102 stock levels gives the player (for planning the rest).
+
 ## Deploy (thiago.pub/autocolobot)
 
 thiago.pub is CloudFront (distribution `EJLT6FMDLT5`) in front of the S3 static-website bucket
