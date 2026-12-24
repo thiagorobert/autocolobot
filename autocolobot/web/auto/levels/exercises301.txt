@@ -1,0 +1,28 @@
+# Exercise 3.1 "Follow a path": the astronaut puts the power cell on the bot; the bot drives the path with
+# move and turn: the pads are 20 m apart.
+# limit=240
+@unit Me 1
+extern void object::Auto()
+{
+	object cell = radar(PowerCell);
+	turn(direction(cell.position));
+	move(distance2d(position, cell.position) - 0.9);  // an astronaut picks things up from 1 m
+	grab();
+	object bot = radar(PracticeBot);
+	turn(direction(bot.position));
+	move(distance2d(position, bot.position) - 1.8);  // close behind the bot: its cell slot is at the rear
+	drop();
+	move(-4);  // out of the bot's way
+}
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	while (energyCell == null) wait(0.5);
+	move(20);
+	turn(90);
+	move(20);
+	turn(-90);
+	move(20);
+	turn(-90);
+	move(20);
+}

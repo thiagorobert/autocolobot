@@ -1,0 +1,13 @@
+# Exercise 1.2 "Power Cell 1": the grabber swaps the winged shooter's empty power cell for the full one beside it.
+# limit=240
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	grab();      // the empty cell, out of the shooter just ahead
+	turn(90);
+	drop();
+	turn(-180);  // the full cell lies on the other side
+	grab();
+	turn(90);
+	drop();      // into the shooter: it takes off and does the rest
+}

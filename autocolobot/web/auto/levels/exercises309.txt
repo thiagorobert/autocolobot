@@ -1,0 +1,17 @@
+# Exercise 3.9 "Remote control #1": the sniffer writes orders on the exchange post; the grabber reads them:
+# 1 grab, 3 forward 10 m, 2 drop, 4 back 10 m.
+# limit=240
+@unit WheeledSniffer 1
+extern void object::Auto()
+{
+	Order(1);
+	Order(3);
+	Order(2);
+	Order(4);
+}
+
+void object::Order(float n)
+{
+	while (testinfo("order", 100)) wait(1);  // the grabber erases the order when it has done it
+	send("order", n, 100);
+}

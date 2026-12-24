@@ -1,0 +1,11 @@
+# Exercise 3.4 "Exchange posts 1": every 20 m an exchange post tells the angle to turn by to reach the next one.
+# limit=240
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	for (int i = 0; i < 5; i = i + 1)
+	{
+		move(20);
+		if (testinfo("Direction")) turn(receive("Direction"));
+	}
+}

@@ -1,0 +1,22 @@
+# Exercise 3.8 "The gold digger": the sniffer sounds the 25 m square every 5 m, row after row, turning left at the
+# end of even rows and right at the end of odd ones.
+# limit=600
+@unit WheeledSniffer 1
+extern void object::Auto()
+{
+	for (int y = 0; y < 6; y = y + 1)
+	{
+		for (int x = 0; x < 5; x = x + 1)
+		{
+			sniff();
+			move(5);
+		}
+		sniff();
+		if (y == 5) break;
+		float side = 90;
+		if (y % 2 == 1) side = -90;
+		turn(side);
+		move(5);
+		turn(side);
+	}
+}

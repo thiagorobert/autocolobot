@@ -1,0 +1,13 @@
+# Exercise 3.7 "Labyrinth 2": squares of 5 m, no forks: go ahead if no wall is within 5 m, else turn to the open side.
+# limit=240
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	object goal = radar(GoalArea);
+	while (distance2d(position, goal.position) > 1)
+	{
+		if (radar(Barrier, 0, 45, 0, 5) == null) move(5);
+		else if (radar(Barrier, 90, 45, 0, 5) == null) turn(90);
+		else turn(-90);
+	}
+}

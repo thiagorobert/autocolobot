@@ -1,0 +1,13 @@
+# Exercise 1.6 "Spiders 2": a loop: find the nearest spider, turn to it, fire, until none is left.
+# limit=120
+@unit WheeledShooter 1
+extern void object::Auto()
+{
+	object spider = radar(AlienSpider);
+	while (spider != null)
+	{
+		turn(direction(spider.position));
+		fire(1);
+		spider = radar(AlienSpider);
+	}
+}

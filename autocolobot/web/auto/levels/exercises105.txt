@@ -1,0 +1,24 @@
+# Exercise 1.5 "Power Cell 2": one power cell after another into the winged shooters; they deal with the ants.
+# limit=900
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	while (true)
+	{
+		object cell = radar(PowerCell);
+		if (cell == null) break;
+		goto(cell.position);
+		grab();
+		// the nearest shooter that still has no cell
+		object[] bots = radarall(WingedShooter);
+		for (int i = 0; i < sizeof(bots); i++)
+		{
+			if (bots[i].energyCell == null)
+			{
+				goto(bots[i].position);
+				drop();
+				break;
+			}
+		}
+	}
+}

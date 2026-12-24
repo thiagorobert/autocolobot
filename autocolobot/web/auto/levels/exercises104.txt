@@ -1,0 +1,13 @@
+# Exercise 1.4 "Titanium 2": the radar finds the ore and the converter, goto drives there.
+# limit=240
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	object item = radar(TitaniumOre);
+	goto(item.position);
+	grab();
+	item = radar(Converter);
+	goto(item.position);
+	drop();
+	move(-2.5);
+}

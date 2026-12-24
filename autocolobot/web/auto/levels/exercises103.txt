@@ -1,0 +1,12 @@
+# Exercise 1.3 "Titanium 1": the grabber fetches the titanium ore ahead and puts it on the converter behind.
+# limit=240
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	move(20);
+	grab();
+	turn(180);
+	move(30);
+	drop();
+	move(-2.5);  // back off: the converter closes only when nobody stands on it
+}

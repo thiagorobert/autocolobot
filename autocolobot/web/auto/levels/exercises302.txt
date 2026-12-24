@@ -1,0 +1,15 @@
+# Exercise 3.2 "Follow with variables": the same path, the distance and the angle kept in two variables.
+# limit=240
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	float dist = 20;
+	float dir = 90;
+	move(dist);
+	turn(dir);
+	move(dist);
+	turn(-dir);
+	move(dist);
+	turn(-dir);
+	move(dist);
+}

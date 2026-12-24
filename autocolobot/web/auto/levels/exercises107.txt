@@ -1,0 +1,14 @@
+# Exercise 1.7 "Spiders 3": the spiders are out of range, so drive up to 40 m from each before firing.
+# limit=240
+@unit WheeledShooter 1
+extern void object::Auto()
+{
+	object spider = radar(AlienSpider);
+	while (spider != null)
+	{
+		turn(direction(spider.position));
+		move(distance(position, spider.position) - 40);
+		fire(1);
+		spider = radar(AlienSpider);
+	}
+}

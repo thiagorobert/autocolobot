@@ -1,0 +1,13 @@
+# Exercise 3.3 "Massacre": a for loop: six times 5 m forward, a quarter turn left, fire, a quarter turn right.
+# limit=240
+@unit WheeledShooter 1
+extern void object::Auto()
+{
+	for (int i = 0; i < 6; i = i + 1)
+	{
+		move(5);
+		turn(90);
+		fire(1);
+		turn(-90);
+	}
+}
