@@ -153,6 +153,41 @@ next match on the result card. Out: pictures, `livetest.json`, `console-<window>
 On a real phone: `phonelab.mjs --mode live --url '<lan address of the live page>?shift=<ms>'` (below) reports the
 page's choice, the fast-forward's seconds and rate, and the frame times and the lag behind the clock once it is on it.
 
+## Single frames that do not belong: `flicker.mjs`
+
+```
+$NODE autocolobot/web/capture/flicker.mjs --site $BUILD_DIR/duel --out <dir> --playwright <dir> --secs 90 --query seed=1001
+$NODE autocolobot/web/capture/flicker.mjs --site $BUILD_DIR/duel --out <dir> --playwright <dir> --drive free-far --drive-at 4
+$NODE autocolobot/web/capture/flicker.mjs --site $BUILD_DIR/duel --out <dir> --playwright <dir> --drive free-far --drive-at 2 --query 'seed=1001&speed=0.25'
+$NODE autocolobot/web/capture/flicker.mjs --site $BUILD_DIR/live --out <dir> --playwright <dir> --query match=270 --browser firefox --browsers <dir>
+$NODE autocolobot/web/capture/flicker.mjs --video <screen recording> --out <dir>
+```
+
+Does a page show a frame that comes and goes: a white flash, a frame from another camera, a canvas left blank by a
+resize? Every frame the engine's canvas holds when the browser takes it is read (a 16x9 grid of brightness, after
+the last `requestAnimationFrame` callback of the frame, in every document of the page: the live page's stage is
+its own), with the canvas's size, the engine's camera, the free camera's own numbers, the game clock, the rung and
+the console lines on one clock. A **flash** is a frame, or up to `--run` (3) frames, unlike the one before by
+`--thr` (5 of 255, mean over the grid) or more while the frame after is like the one before again. A cut, a camera
+move and an explosion that lasts are not. Each flash is listed with its kind: `camera` (the engine's camera left
+its path for that frame; with the free / follow camera: it is not where the page put it), `picture` (the camera
+stood still and the brightness changed), and two that are listed but not counted: `shake` (the explosion shake: a
+few centimetres, the brightness the same) and `steering` (someone flying the camera turned back). `camera` lines
+below the flashes are frames where only the camera numbers show it (a jump too small for the grid). Exit 1 if
+flashes + camera lines exceed `--allow` (0).
+
+`--drive free` flies the free camera (Tab, keys held, mouse drags) through the browser's own input; `free-far` with
+long mouse paths, `follow` follows units. `--browser firefox` is Playwright's Firefox (as `camtest.mjs`), both
+headless on the GPU. `--headed 1 --record 1` opens a window on `$DISPLAY` (a private Xvfb; it refuses `:0`) and
+records that display at 60 frames/s: the recording goes through the same detector (`--video` does that for any
+recording: the page around the canvas is in it too). `--samples <dir>` runs an earlier run's samples again.
+
+The flash of 2026-12-23 (the stock camera switched on for one simulation step by the referee's `camerafocus()`
+every 8 s; `../README.md`, the duel page's free camera) showed only when that step was the last before a frame: about one event in seven
+at speed 2, so a 90 s run of the old build could pass. With `speed=0.25` nearly every step is drawn: the old build
+then fails every run (game time 3 s + n x 8 s) and the gate is sure. Run both: the plain run for anything else that
+flashes, the slow one for this class of bug.
+
 ## A real phone: `phonelab.mjs`
 
 `node phonelab.mjs --serial <adb serial> --url 'http://<lan host>:<port>/<build>/?stats=1&seed=1001' --out <dir>
