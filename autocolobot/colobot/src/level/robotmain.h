@@ -688,6 +688,8 @@ public:
     void AcShotFreeze(bool on);
     void AcShotFreezeAt(float t) { m_acShotPauseAt = t; }
     void AcShotCamera(bool pin, Math::Vector eye, Math::Vector look);
+    //! The view stays with the duel's director or the pinned camera (render only; before each camera update).
+    void AcHoldView();
     float AcGameTime() const { return m_gameTime; }
     //! The free camera (web/accam.js): unpin with a glide back to the duel's director; the fights for its focus key
     void AcCameraHandBack();
