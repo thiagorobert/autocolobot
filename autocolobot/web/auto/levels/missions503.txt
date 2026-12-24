@@ -1,0 +1,144 @@
+# Mission 5.3 "On his own": no robot factory and no weapon; four ants and a black box at the old camp.
+# These ants run from whatever comes within 30 m, straight away from it, and six mines lie round the camp. So the
+# astronaut drives each ant onto the mine nearest to it: he keeps 20 m behind it on the line from the mine through
+# the ant, and gets there round the ant, outside its 30 m. He flies low with the jetpack and lands to cool it.
+# Then he takes the box from between the camp's ruins, walks it aboard and takes off.
+# limit=1500
+@unit Me 1
+extern void object::Auto()
+{
+	// off the deck on foot, to the ship's south side
+	object ship = radar(SpaceShip);
+	point beside;
+	beside.x = ship.position.x;
+	beside.y = ship.position.y - 13;
+	turn(direction(beside));
+	move(distance2d(position, beside));
+	float said = 0;
+	int n = sizeof(radarall(AlienAnt));
+	while (true)
+	{
+		// the nearest ant, and the mine nearest to it
+		object ant = radar(AlienAnt);
+		if (ant == null) break;
+		object mine = search(Mine, ant.position);
+		point p = ant.position;
+		point m = mine.position;
+		float dm = distance2d(p, m);
+		float dh = distance2d(p, position);
+		// where I stand seen from the ant, and where I should stand: straight behind it, seen from the mine
+		float mine2ant = atan2(p.y - m.y, p.x - m.x);
+		float ant2me = atan2(position.y - p.y, position.x - p.x);
+		float off = mine2ant - ant2me;
+		while (off > 180) off -= 360;
+		while (off < -180) off += 360;
+		point t;
+		if (abs(off) > 25 && dh < 60)
+		{
+			// round the ant, out of its sight (30 m), towards that side
+			float a = ant2me + 25;
+			if (off < 0) a = ant2me - 25;
+			t.x = p.x + 38 * cos(a);
+			t.y = p.y + 38 * sin(a);
+		}
+		else
+		{
+			// behind it: it runs from me, at the mine
+			t.x = p.x + 20 * cos(mine2ant);
+			t.y = p.y + 20 * sin(mine2ant);
+		}
+		Step(t, 1.5);
+		if (abstime() - said > 20)
+		{
+			said = abstime();
+			message("auto: t " + abstime() + " ant " + p.x + " " + p.y + " to the mine " + dm + " to me " + dh + " shield " + shieldLevel);
+		}
+		if (sizeof(radarall(AlienAnt)) < n)
+		{
+			n = sizeof(radarall(AlienAnt));
+			message("auto: ant down t " + abstime() + " left " + n);
+		}
+	}
+	motor(0, 0);
+	message("auto: no ant left t " + abstime());
+	// the box lies between two ruins of the old camp: come in from the north, walk up to it, take it
+	object box = radar(BlackBox);
+	point t = box.position;
+	t.y = t.y + 14;
+	Go(t, 3);                                // (from the north: ruins stand east and west of it)
+	t.y = t.y - 10;
+	Go(t, 1.5);
+	Go(box.position, 1.3);
+	// his reach is short: a small step nearer until the hands get it
+	errmode(0);
+	int e = 1;
+	int tries = 0;
+	while (e != 0 && tries < 40)
+	{
+		turn(direction(box.position));
+		e = grab();
+		if (e != 0)
+		{
+			motor(0.3, 0.3);
+			wait(0.1);
+			motor(0, 0);
+		}
+		tries++;
+	}
+	errmode(1);
+	message("auto: box grab " + e + " t " + abstime());
+	// back to the ship: to its south side, aboard, put the box down, take off
+	// (with the box in his hands he walks: out between the ruins, past the mine, round the ship's mound)
+	t.x = -11;  t.y = 40;   Go(t, 2);
+	t.x = -13;  t.y = 25;   Go(t, 2);
+	t.x = -20;  t.y = 8;    Go(t, 2);
+	t.x = -20;  t.y = -13;  Go(t, 2);
+	Go(beside, 1.5);
+	turn(direction(ship.position));
+	move(distance2d(position, ship.position) - 4);
+	errmode(0);
+	e = drop();
+	message("auto: aboard, drop " + e + " t " + abstime());
+	e = ship.takeoff();
+	while (e != 0)
+	{
+		message("auto: take-off refused " + e + " t " + abstime());
+		wait(3);
+		e = ship.takeoff();
+	}
+}
+
+// to a place and down
+void object::Go(point t, float near)
+{
+	while (distance2d(position, t) > near || altitude > 0.2) Step(t, near);
+	motor(0, 0);
+}
+
+// a tenth of a second towards a place: on foot when it is near, else low in the air; down to cool when hot
+void object::Step(point t, float near)
+{
+	float d = distance2d(position, t);
+	bool fly = false;
+	if (altitude > 0.5) fly = (temperature < 0.85 && d > 2);        // (in the air: stay up until there or hot)
+	else fly = (temperature < 0.3 && d > 5);                        // (on the ground: up only when cool)
+	if (d < near || (!fly && altitude > 0.5))
+	{
+		motor(0, 0);
+		jet(-1);
+		wait(0.1);
+		return;
+	}
+	// steer at the place, slowly when it is near or far off the nose
+	float a = direction(t);
+	float turn = a / 30;
+	if (turn > 1) turn = 1;
+	if (turn < -1) turn = -1;
+	float speed = 1;
+	if (abs(a) > 40) speed = 0.1;
+	if (d < 6) speed = 0.4;
+	motor(speed - turn, speed + turn);
+	if (fly) jet((topo(position) + 4 - position.z) / 2);
+	else jet(-1);
+	wait(0.1);
+}
