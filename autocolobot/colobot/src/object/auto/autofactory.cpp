@@ -20,6 +20,7 @@
 
 #include "object/auto/autofactory.h"
 
+#include "common/acrules.h"
 #include "common/logger.h"
 #include "common/make_unique.h"
 
@@ -348,6 +349,13 @@ bool CAutoFactory::EventProcess(const Event &event)
             m_phase    = AFP_BUILD;
             m_progress = 0.0f;
             m_speed    = 1.0f/15.0f;
+            // (round 24b, COLOBOT_RULES=flycost) a winged robot takes COLOBOT_FLY_BUILD times as long; stock: 15 s for all
+            if ( AcRule("flycost") && ( m_type == OBJECT_MOBILEfa || m_type == OBJECT_MOBILEfc ||
+                                        m_type == OBJECT_MOBILEfi || m_type == OBJECT_MOBILEfs ) )
+            {
+                static const float flyBuild = AcRuleNum("COLOBOT_FLY_BUILD", 1.0f);
+                if ( flyBuild > 0.0f )  m_speed = 1.0f/(15.0f*flyBuild);
+            }
         }
     }
 
