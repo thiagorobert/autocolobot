@@ -25,7 +25,8 @@
 // for those frames only). Two kinds are listed but not counted: "shake" (the camera within 0.3 m and 0.5 degrees and
 // the brightness the same: the explosion shake over a detailed view) and "steering" (the free camera is where the
 // page put it and someone turned back). Next to the flashes, "camera" lines: frames whose engine camera is not where its owner put
-// it, whatever the picture shows (free / follow camera: the eye more than 0.3 m from the page's own numbers; the
+// it, whatever the picture shows (free / follow camera: the eye more than 0.3 m from the page's own numbers of that
+// frame and of the four before, in that frame alone; the
 // director: the eye or the view direction gone for one frame and back). Both count.
 //
 // A flash that depends on which simulation step is the last before a frame is drawn shows in some runs only (the
@@ -70,6 +71,16 @@ function camDiff(a, b) {   // [metres the eye moved, degrees the view direction 
   const dot = Math.min(1, Math.max(-1, da[0] * db[0] + da[1] * db[1] + da[2] * db[2]));
   return [Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), Math.acos(dot) * 180 / Math.PI];
 }
+// How far the engine's eye is from where the free / follow camera put it: from the page's own numbers of this frame
+// or of one of the four before (the engine takes a pose with its next simulation step: a frame late at speed 2,
+// more when frames outnumber steps, speed=0.25). null without those numbers.
+function ownOff(frames, i) {
+  const f = frames[i];
+  if (!f.cam || !f.own) return null;
+  let best = Infinity;
+  for (let j = i; j >= Math.max(0, i - 4); j--) { const o = frames[j].own; if (!o || frames[j].mode !== f.mode) break; best = Math.min(best, Math.hypot(f.cam[0] - o[0], f.cam[1] - o[1], f.cam[2] - o[2])); }
+  return best;
+}
 function detect(frames, events) {
   const flashes = [];
   let i = 1;
@@ -103,7 +114,7 @@ function detect(frames, events) {
       if (f.mode && f.mode !== 'auto' && f.own && before.own) {
         // the free / follow camera: the page's own numbers say where the eye should be (this frame's or the one before's)
         fl.own = [before.own, f.own, after.own];
-        const off = Math.min(Math.hypot(f.cam[0] - f.own[0], f.cam[1] - f.own[1], f.cam[2] - f.own[2]), Math.hypot(f.cam[0] - before.own[0], f.cam[1] - before.own[1], f.cam[2] - before.own[2]));
+        const off = ownOff(frames, i);
         fl.cameraJump.fromOwnM = Math.round(off * 100) / 100;
         // (someone steering who turns back shows a frame unlike its neighbours too: the camera is where they put it)
         fl.kind = off > 0.3 ? 'camera' : steady ? (lit ? 'picture' : 'shake') : 'steering';
@@ -124,7 +135,7 @@ function detect(frames, events) {
 }
 // The camera alone, whatever the picture shows (a jump of a few metres in a calm view changes few cells): a frame
 // whose engine camera is not where its owner put it. With the free / follow camera: the eye is more than 0.3 m from
-// the page's own numbers of this frame and of the one before. With the director: the eye or the view direction leaves
+// the page's own numbers (ownOff). With the director: the eye or the view direction leaves
 // for one frame and comes back (a cut does not come back).
 function poseGlitches(frames, flashes) {
   const out = [], seen = new Set();
@@ -134,9 +145,12 @@ function poseGlitches(frames, flashes) {
     if (!a.cam || !b.cam || !c.cam || seen.has(i)) continue;
     let why = null, m = 0, turn = 0;
     if (b.mode && b.mode !== 'auto') {
-      if (!b.own || !a.own || a.mode !== b.mode) continue;
-      m = Math.min(Math.hypot(b.cam[0] - b.own[0], b.cam[1] - b.own[1], b.cam[2] - b.own[2]), Math.hypot(b.cam[0] - a.own[0], b.cam[1] - a.own[1], b.cam[2] - a.own[2]));
-      if (m > 0.3) why = 'the engine\'s eye is ' + m.toFixed(2) + ' m from the ' + b.mode + ' camera\'s';
+      // (not the first frames after the camera is taken: the director's step under way still shows, a step's worth)
+      if (!b.own || !a.own || a.mode !== b.mode || i < 3 || frames[i - 3].mode !== b.mode) continue;
+      m = ownOff(frames, i);
+      // (one frame on its own: the explosion shake next to a followed unit holds the eye off for many frames in a row)
+      const na = ownOff(frames, i - 1), nc = ownOff(frames, i + 1);
+      if (m > 0.3 && m > 3 * Math.max(na || 0, nc || 0) + 0.1) why = 'the engine\'s eye is ' + m.toFixed(2) + ' m from the ' + b.mode + ' camera\'s';
     } else if (a.mode === b.mode && b.mode === c.mode) {
       const d = camDiff(a.cam, b.cam), back = camDiff(a.cam, c.cam);
       m = d[0]; turn = d[1];
