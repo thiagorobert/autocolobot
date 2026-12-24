@@ -1,0 +1,77 @@
+{
+ "name": "evo-tracks",
+ "label": "Tracks (tracked, picks its crossing) vs Rush",
+ "start": "quick",
+ "seed": 1337,
+ "rules": [
+  "flycost",
+  "outboth",
+  "towers"
+ ],
+ "fly": [
+  1.0,
+  2.0
+ ],
+ "a": {
+  "rush": 1,
+  "station_after": 1,
+  "air": 1,
+  "flee": 1,
+  "towers": 0,
+  "tower_after": 2,
+  "tower_lat": 12,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "attack",
+    "chassis": "TrackedShooter",
+    "grabberW": 12.0,
+    "wArmedFar": 1.5,
+    "wFactory": 2.5,
+    "wPower": 0.3,
+    "wConverter": 1.2,
+    "wBuilding": 0.8,
+    "wTower": 0.8,
+    "distBias": 44.44,
+    "range": 34,
+    "openRange": 1,
+    "rechargeE": 0.12,
+    "rallyN": 1,
+    "rallyWait": 60,
+    "flankX": 0,
+    "flankY": 20,
+    "overShort": 9.57,
+    "overRest": 14.72,
+    "routeBadW": 3.59
+   },
+   {
+    "role": "flyer",
+    "alt": 8.03,
+    "flrush": 0,
+    "rushGrabberW": 12,
+    "padGuard": 1
+   },
+   {
+    "role": "guard",
+    "chassis": "TrackedShooter",
+    "leash": 84.0,
+    "raid": 0,
+    "raidE": 0.5,
+    "postRange": 45
+   }
+  ],
+  "plan": [
+   0
+  ],
+  "loop": 0,
+  "id": 18,
+  "name": "Tracks",
+  "parents": [
+   1
+  ],
+  "born": 1
+ },
+ "b": "R",
+ "a_words": "first unit before the PowerPlant; then repeat [tracked attacker(builder w12, factory w2.5, range 34, over the bank first (up to 12 s), picks its crossing within 48 m (steep x4, guns x20, must gain 12))]; station after 1",
+ "b_words": "Rush (hand-written)"
+}
