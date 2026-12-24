@@ -14,6 +14,9 @@ int DrOn() { return 1; }
 float DrBot() { return 1.5; }       // m: our own radius (1.1) + the margin kept from everything
 float DrLook() { return 2.2; }      // m: how far ahead on the building's axis the docking aims
 int DrLog() { return 0; }           // 1 = one "CBDR" line per drive (log only)
+int DrSmart() { return 1; }         // (12-23, round 26) 1 = a circle the goal lies in, or that we stood in, shrinks instead of
+                                    // vanishing (drRad), and a stuck drive backs off and tries the other side, then wider,
+                                    // before it gives up; 0 = as before (SMART=0 at install)
 
 bool drIsBot(int c)
 {
@@ -40,6 +43,28 @@ float drDockDist(int c)
   if (c == PowerStation) return 1.0;
   if (c == RepairCenter) return 1.0;
   if (c == Derrick) return 3.5;
+  // (round 26) the tower's cell goes in from its front (engine: 5 + 6 + 1.5 units). Without this line the drive ran
+  // into the tower's side and goto() had to finish the trip, each time a cell was brought
+  if (c == DefenseTower and DrSmart() == 1) return 3.125;
+  return 0;
+}
+
+// the radius of a thing's body as drScan() draws it (0 = no obstacle)
+float drCatR(int c)
+{
+  if (c == BotFactory) return 5.2;                             // walls to 3.5 m along, 3.75 m across
+  if (c == Converter) return 2.3;
+  if (c == PowerPlant) return 1.9;
+  if (c == PowerStation) return 1.4;
+  if (c == RepairCenter) return 1.8;
+  if (c == ResearchCenter) return 2.4;
+  if (c == Derrick) return 1.6;
+  if (c == DefenseTower) return 1.6;
+  if (drIsCargo(c)) return 0.4;
+  if (drIsBot(c)) return 1.3;
+  if (c == Wreck) return 1.8;
+  if (c == 606) return 4.0;                                    // (12-22, round 8) RuinBotFactory (no name in CBOT): what is left of
+                                                               // a shot BotFactory; a builder drove into it and stood for 2-18 s
   return 0;
 }
 
@@ -54,22 +79,13 @@ int object::drScan(float[] ox, float[] oy, float[] orr, int[] oid)
     object o = l[i];
     if (o == null) continue;
     int c = o.category;
-    float r = 0;
+    float r = drCatR(c);
     float off = 0;
-    if (c == BotFactory) r = 5.2;                              // walls to 3.5 m along, 3.75 m across
-    else if (c == Converter) { r = 2.3; off = -2.3; }
-    else if (c == PowerPlant) { r = 1.9; off = -1.2; }
-    else if (c == PowerStation) { r = 1.4; off = -3.75; }
-    else if (c == RepairCenter) { r = 1.8; off = -2.75; }
-    else if (c == ResearchCenter) r = 2.4;
-    else if (c == Derrick) r = 1.6;
-    else if (c == DefenseTower) r = 1.6;
-    else if (drIsCargo(c)) r = 0.4;
-    else if (drIsBot(c)) r = 1.3;
-    else if (c == Wreck) r = 1.8;
-    else if (c == 606) r = 4.0;                                // (12-22, round 8) RuinBotFactory (no name in CBOT): what is left of
-                                                               // a shot BotFactory; a builder drove into it and stood for 2-18 s
-    else continue;
+    if (r <= 0) continue;
+    if (c == Converter) off = -2.3;
+    else if (c == PowerPlant) off = -1.2;
+    else if (c == PowerStation) off = -3.75;
+    else if (c == RepairCenter) off = -2.75;
     point p = o.position;
     float a = o.orientation;
     ox[n] = p.x + off * cos(a);
@@ -81,9 +97,31 @@ int object::drScan(float[] ox, float[] oy, float[] orr, int[] oid)
   return n;
 }
 
-// the first circle the straight way from a to b runs through (index, -1 = the way is free). Circles the goal lies
-// in are left out (we are going to that building), and those whose id is in ign[0..ni-1] (the ones we stood in when
-// the drive began: we have just used that building); skip = one more id to leave out.
+// (12-23, round 26) How much of circle i counts on a way to b. Until round 26 a circle the goal lies in, and one we
+// stood in when the drive began (ign), did not count at all: "we are going to that building", "we have just used
+// it". But the goal can lie in the circle of a building we are NOT going to (a builder's way to its Derrick ran
+// through the DefenseTower it had just built beside it: it pushed against the tower for 95 s), and the building we
+// have just used can stand between us and the next goal. Now such a circle shrinks instead of vanishing:
+//   the goal lies in it   -> to just inside the goal (the way may go as deep as the goal, not deeper)
+//   we stood in it (ign)  -> to its body plus our own radius (we may brush past it, not through it)
+// test = true: the radius the straight way is tested against; false: the radius to go round it on, which is never
+// less than the body plus our own radius.
+float drRad(point b, float[] ox, float[] oy, float[] orr, int[] oid, int i, int[] ign, int ni, bool test)
+{
+  float r = orr[i];
+  float phys = orr[i] - DrBot() + 1.15;
+  float gx = ox[i] - b.x;
+  float gy = oy[i] - b.y;
+  float g = sqrt(gx * gx + gy * gy);
+  if (g < r) r = g - 0.2;
+  for (int k = 0; k < ni; k = k + 1) { if (ign[k] == oid[i] and phys < r) r = phys; }
+  if (!test and r < phys) r = phys;
+  return r;
+}
+
+// the first circle the straight way from a to b runs through (index, -1 = the way is free). Each circle counts with
+// drRad()'s radius (DrSmart() 0: circles the goal lies in and those in ign[0..ni-1] are left out, as before round 26);
+// skip = one id to leave out (the thing we go to).
 int drBlock(point a, point b, float[] ox, float[] oy, float[] orr, int[] oid, int n, int skip, int[] ign, int ni)
 {
   float dx = b.x - a.x;
@@ -97,18 +135,27 @@ int drBlock(point a, point b, float[] ox, float[] oy, float[] orr, int[] oid, in
   for (int i = 0; i < n; i = i + 1)
   {
     if (oid[i] == skip) continue;
-    bool ig = false;
-    for (int k = 0; k < ni; k = k + 1) { if (ign[k] == oid[i]) ig = true; }
-    if (ig) continue;
-    float gx = ox[i] - b.x;
-    float gy = oy[i] - b.y;
-    if (gx * gx + gy * gy < orr[i] * orr[i]) continue;
+    float ri = orr[i];
+    if (DrSmart() == 1)
+    {
+      ri = drRad(b, ox, oy, orr, oid, i, ign, ni, true);
+      if (ri < 0.3) continue;                                  // the goal is its centre: we are going to it
+    }
+    else
+    {
+      bool ig = false;
+      for (int k = 0; k < ni; k = k + 1) { if (ign[k] == oid[i]) ig = true; }
+      if (ig) continue;
+      float gx = ox[i] - b.x;
+      float gy = oy[i] - b.y;
+      if (gx * gx + gy * gy < orr[i] * orr[i]) continue;
+    }
     float cx = ox[i] - a.x;
     float cy = oy[i] - a.y;
     float t = cx * dx + cy * dy;
     float pd = abs(cx * dy - cy * dx);
     float te = 0;                                              // where the way enters the circle (the first one counts:
-    if (cx * cx + cy * cy < orr[i] * orr[i])                   // a unit in the factory's door must not hide the factory)
+    if (cx * cx + cy * cy < ri * ri)                           // a unit in the factory's door must not hide the factory)
     {
       if (t <= 0) continue;                                    // inside it, heading out
       te = -1000 + t;
@@ -116,12 +163,61 @@ int drBlock(point a, point b, float[] ox, float[] oy, float[] orr, int[] oid, in
     else
     {
       if (t < 0 or t > len) continue;
-      if (pd >= orr[i]) continue;
-      te = t - sqrt(orr[i] * orr[i] - pd * pd);
+      if (pd >= ri) continue;
+      te = t - sqrt(ri * ri - pd * pd);
     }
     if (te < bt) { bt = te; best = i; }
   }
   return best;
+}
+
+// (round 26) the point the way round circle (cx, cy, rr) on the given side heads for, seen from a: along the tangent
+// (inside the circle: turning out of it), as drDrive steers
+point drTangent(point a, float cx, float cy, float rr, int side)
+{
+  float dx = cx - a.x;
+  float dy = cy - a.y;
+  float dc = sqrt(dx * dx + dy * dy);
+  float ac = atan2(dy, dx);
+  float h = ac - side * 125;
+  float reach = 3;
+  if (dc > rr)
+  {
+    h = ac - side * asin(rr / dc);
+    reach = sqrt(dc * dc - rr * rr);
+    if (reach < 3) reach = 3;
+  }
+  point w = a;
+  w.x = a.x + reach * cos(h);
+  w.y = a.y + reach * sin(h);
+  return w;
+}
+
+// (round 26) is the straight leg from where we stand to w clear of every circle (0.3 m of the margin may be cut)?
+// Circles we stand in do not count, nor the ids s1 and s2.
+bool object::drLegFree(point w, float[] ox, float[] oy, float[] orr, int[] oid, int n, int s1, int s2)
+{
+  float dx = w.x - position.x;
+  float dy = w.y - position.y;
+  float len = sqrt(dx * dx + dy * dy);
+  if (len < 0.1) return true;
+  dx = dx / len;
+  dy = dy / len;
+  for (int i = 0; i < n; i = i + 1)
+  {
+    if (oid[i] == s1 or oid[i] == s2) continue;
+    float cx = ox[i] - position.x;
+    float cy = oy[i] - position.y;
+    float r = orr[i] - 0.3;
+    if (cx * cx + cy * cy < orr[i] * orr[i]) continue;
+    float t = cx * dx + cy * dy;
+    if (t < 0) continue;
+    if (t > len) t = len;
+    float qx = cx - t * dx;
+    float qy = cy - t * dy;
+    if (qx * qx + qy * qy < r * r) return false;
+  }
+  return true;
 }
 
 // one steering step toward p: turn while rolling (no stop to turn); speed = the share of full speed wanted
@@ -182,6 +278,15 @@ int object::drDrive(point p, float tol, bool stop, int skip)
   ox[0] = 0; oy[0] = 0; orr[0] = 0; oid[0] = 0;
   int n = drScan(ox, oy, orr, oid);
   drLeave(p, ox, oy, orr, n);
+  if (DrLog() == 1)
+  {
+    message("CBDR team=" + team + " drive to=" + round(p.x * 10) / 10 + "," + round(p.y * 10) / 10 + " from=" + round(position.x * 10) / 10 + "," + round(position.y * 10) / 10 + " tol=" + tol + " skip=" + skip + " t=" + round(abstime() * 10) / 10);
+    for (int i = 0; i < n; i = i + 1)
+    {
+      if ((ox[i] - position.x) * (ox[i] - position.x) + (oy[i] - position.y) * (oy[i] - position.y) < 100)
+        message("CBDR   circle id=" + oid[i] + " c=" + round(ox[i] * 10) / 10 + "," + round(oy[i] * 10) / 10 + " r=" + orr[i]);
+    }
+  }
   int ign[];
   ign[0] = -1;
   int ni = 0;
@@ -200,6 +305,8 @@ int object::drDrive(point p, float tol, bool stop, int skip)
   float tmark = abstime() + 1.5;
   int side = 0;
   int sid = -1;
+  int tries = 0;
+  float wide = 0;
   while (true)
   {
     float d = distance2d(position, p);
@@ -208,7 +315,42 @@ int object::drDrive(point p, float tol, bool stop, int skip)
     if (now > tq) { motor(0, 0); return 1; }
     if (now > tmark)
     {
-      if (distance2d(position, mark) < 0.4) { motor(0, 0); return 1; }
+      if (distance2d(position, mark) < 0.4)
+      {
+        // stuck. Until round 26: give up at once, and drGoto()'s goto() pushed on at the same spot. Now: back off,
+        // and never the same way again: the other side of what we were going round, the second time wider too;
+        // with nothing known in the way (something not on the map), a step to one side, then to the other
+        // (not beside the goal, nor on the way into the thing we go to: no way round helps there)
+        tries = tries + 1;
+        if (DrSmart() == 0 or tries > 3 or d < 1.5 or (skip >= 0 and d < 4.5)) { motor(0, 0); return 1; }
+        if (DrLog() == 1) message("CBDR team=" + team + " stuck try=" + tries + " at=" + round(position.x * 10) / 10 + "," + round(position.y * 10) / 10 + " sid=" + sid + " side=" + side);
+        float tb = abstime() + 0.9;
+        while (abstime() < tb) { motor(-1, -1); wait(0.04); }
+        n = drScan(ox, oy, orr, oid);
+        tscan = abstime() + 1.0;
+        if (sid >= 0)
+        {
+          side = -side;
+          if (tries >= 2) wide = wide + 1.2;
+        }
+        else
+        {
+          float sg = 1;
+          if (tries == 2) sg = -1;
+          float ts = abstime() + 1.4;
+          while (abstime() < ts)
+          {
+            point q = position;
+            float hh = orientation + sg * 70;
+            q.x = q.x + 6 * cos(hh);
+            q.y = q.y + 6 * sin(hh);
+            drSteer(q, 1);
+            wait(0.04);
+          }
+        }
+        now = abstime();
+        tq = tq + 3;
+      }
       mark = position;
       tmark = now + 1.5;
     }
@@ -226,10 +368,20 @@ int object::drDrive(point p, float tol, bool stop, int skip)
         sid = oid[b];                                          // keep the side chosen for this obstacle
         side = 1;                                              // 1 = pass with it on our left
         if (cx * dy - cy * dx > 0) side = -1;
+        wide = 0;
+        // (round 26) ... unless the way round it on that side runs into the next thing and the other side is free
+        // (a builder went between its Converter and a unit parked beside it, and stuck there)
+        if (DrSmart() == 1)
+        {
+          float r0 = drRad(p, ox, oy, orr, oid, b, ign, ni, false) + 0.7;
+          if (!drLegFree(drTangent(position, ox[b], oy[b], r0, side), ox, oy, orr, oid, n, oid[b], skip)
+              and drLegFree(drTangent(position, ox[b], oy[b], r0, -side), ox, oy, orr, oid, n, oid[b], skip)) side = -side;
+        }
       }
       // along the tangent to the circle (0.7 m wider), not at a point beside it: from near, a line to such a
       // point cuts through the circle
       float rr = orr[b] + 0.7;
+      if (DrSmart() == 1) rr = drRad(p, ox, oy, orr, oid, b, ign, ni, false) + 0.7 + wide;
       float dc = sqrt(cx * cx + cy * cy);
       float ac = atan2(cy, cx);
       float h = ac - side * 125;                               // inside the wider circle: turn out of it
@@ -381,6 +533,6 @@ int object::drGoto(point p)
   }
   if (r == 0) return 0;
   motor(0, 0);
-  if (DrLog() == 1) message("CBDR team=" + team + " fallback goto at=" + round(position.x) + "," + round(position.y));
+  if (DrLog() == 1) message("CBDR team=" + team + " fallback goto at=" + round(position.x * 10) / 10 + "," + round(position.y * 10) / 10 + " p=" + round(p.x * 10) / 10 + "," + round(p.y * 10) / 10);
   return goto(p);
 }

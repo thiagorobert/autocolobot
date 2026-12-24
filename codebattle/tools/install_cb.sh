@@ -94,6 +94,17 @@ for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
     cat "$HERE/ai/shared/cb_drive.txt" >> "$SAVEDIR/ai/$f"
   fi
 done
+# (12-23, round 26) SMART=0: the drive as before round 26 (DrSmart(): a circle the goal lies in is no obstacle, a stuck
+# drive gives up at once) and the thief as before (ThLoose(): no loose cell while the enemy has a builder to rob)
+case "${SMART:-}" in ''|0|1) ;; *) echo "SMART must be 0 or 1" >&2; exit 1;; esac
+if [ -n "${SMART:-}" ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int DrSmart() { return [01]; }/int DrSmart() { return $SMART; }/" "$SAVEDIR/ai/$f"; done
+  sed -i "s/^int ThLoose() { return [01]; }/int ThLoose() { return $SMART; }/" "$SAVEDIR/ai/cb_c_base.txt"
+fi
+# DRLOG=1: the drive's CBDR lines (DrLog(); log only, but the lines cost instructions: not for reference games)
+[ -n "${DRLOG:-}" ] && for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+  sed -i "s/^int DrLog() { return [01]; }/int DrLog() { return $DRLOG; }/" "$SAVEDIR/ai/$f"; done
 # shared production pass (12-22, round 4): ecProduce() in the bases; ECO=0 = each base's old chain of blocking steps
 ECO=${ECO:-}
 case "$ECO" in ''|0|1) ;; *) echo "ECO must be 0 or 1" >&2; exit 1;; esac
