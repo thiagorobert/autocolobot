@@ -23,6 +23,7 @@ def main():
     tmp = tempfile.mkdtemp()
     for gf in sys.argv[3:]:
         g = json.load(open(gf)); name = g['name']
+        evo.set_rules(g.get('rules') or [], g.get('fly'))           # the game's trial rules: its programs and the page's engine variables
         save = os.path.join(tmp, name, 'codebattle', 'save'); os.makedirs(os.path.dirname(save))
         evo.assemble(os.path.join(tmp, 'state'), save, g['start'], g['a'], g['b'])
         files = {}
@@ -42,6 +43,9 @@ def main():
         open(f'{out}/variants/{name}.{h}.json', 'w', encoding='utf-8').write(doc)
         v['files'][name] = f'variants/{name}.{h}.json'; v['labels'][name] = g.get('label') or name
         if name not in v['variants']: v['variants'].append(name)
+        env = evo.rules_env({})
+        if env: v.setdefault('env', {})[name] = env
+        elif name in v.get('env', {}): del v['env'][name]
         print(name, len(files), 'files', len(doc) // 1024, 'KB', 'seed', g['seed'], g['start'])
     shutil.rmtree(tmp, ignore_errors=True)
     s = s[:m.start(1)] + json.dumps(b) + s[m.end(1):]

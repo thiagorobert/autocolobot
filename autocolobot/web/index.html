@@ -1566,6 +1566,11 @@
         const fc = /^fc([\d.]+)x([\d.]+)-/.exec(acweb.variant || '');
         if (duel && fc) { m.ENV.COLOBOT_RULES = 'flycost'; m.ENV.COLOBOT_FLY_BUILD = fc[1]; m.ENV.COLOBOT_FLY_DRAIN = fc[2]; }
       }
+      {   // (round 32) a game played under trial rules carries them in the build's variant index: variants.env[<name>] =
+          // {COLOBOT_RULES: 'outboth,towers,flycost', COLOBOT_FLY_DRAIN: '2', ...} (codebattle/tools/evo/make_lan.py)
+        const ve = duel && BUILD.variants && BUILD.variants.env && BUILD.variants.env[acweb.variant || ''];
+        if (ve) Object.keys(ve).forEach(function (k) { if (/^COLOBOT_(RULES|FLY_BUILD|FLY_DRAIN|TOWER_DMG|TOWER_RANGE)$/.test(k)) m.ENV[k] = String(ve[k]); });
+      }
       if (params.get('dettrace') === '1') m.ENV.COLOBOT_DETTRACE = '1';   // one ACDET line per simulation step in the log (README: COLOBOT_DETTRACE)
       if (params.get('sltrace') === '1') m.ENV.COLOBOT_SLTRACE = '1';     // a save's world, written and read (capture/scenarios/sv.mjs)
       // The duel is watch-only: the engine drops keyboard, mouse, gamepad and touch events (accam.js flies the
