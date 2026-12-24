@@ -1,0 +1,72 @@
+{
+ "name": "evo-sentry",
+ "label": "Sentry (tower at the river) vs Rush",
+ "start": "quick",
+ "seed": 1001,
+ "rules": [
+  "flycost",
+  "outboth",
+  "towers"
+ ],
+ "fly": [
+  1.0,
+  2.0
+ ],
+ "a": {
+  "rush": 0,
+  "station_after": 1,
+  "air": 1,
+  "flee": 1,
+  "towers": 1,
+  "tower_after": 0,
+  "tower_lat": 0,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "attack",
+    "chassis": "WheeledShooter",
+    "grabberW": 3.0,
+    "wArmedFar": 1.5,
+    "wFactory": 2.5,
+    "wPower": 1.5,
+    "wConverter": 1.2,
+    "wBuilding": 0.8,
+    "wTower": 0.8,
+    "distBias": 25,
+    "range": 34,
+    "openRange": 1,
+    "rechargeE": 0.12,
+    "rallyN": 1,
+    "rallyWait": 60,
+    "flankX": 0,
+    "flankY": 40
+   },
+   {
+    "role": "flyer",
+    "alt": 14,
+    "flrush": 0,
+    "rushGrabberW": 12,
+    "padGuard": 1
+   },
+   {
+    "role": "guard",
+    "chassis": "TrackedShooter",
+    "leash": 70,
+    "raid": 1,
+    "raidE": 0.5,
+    "postRange": 45
+   }
+  ],
+  "plan": [
+   0
+  ],
+  "loop": 0,
+  "id": 8,
+  "name": "Sentry",
+  "parents": [],
+  "born": 0
+ },
+ "b": "R",
+ "a_words": "then repeat [wheeled attacker(builder w3, factory w2.5, range 34)]; 1 tower(s) after 0 unit(s) at lat 0 back -10; station after 1",
+ "b_words": "Rush (hand-written)"
+}
