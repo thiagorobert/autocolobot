@@ -1,0 +1,53 @@
+# Mission 4.3 "System Failure": a rogue winged grabber flies off with the black box and, a few minutes later, puts
+# it down among the crystals far in the south-west. The ship's winged grabber waits for that, flies there, lets its
+# reactor cool, takes the box and brings it to the ship; the astronaut takes off.
+# limit=600
+@unit Me 1
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	while (true)
+	{
+		object box = radar(BlackBox);
+		object bot = radar(WingedGrabber);
+		if (box != null && distance2d(box.position, ship.position) < 7 && distance2d(bot.position, ship.position) > 20) break;
+		wait(1);
+	}
+	errmode(0);
+	while (ship.takeoff() != 0) wait(2);
+}
+@unit WingedGrabber 1
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	// the box lies still, on the ground, far from the ship: the rogue bot has let go of it
+	object box = null;
+	point before;
+	while (true)
+	{
+		box = radar(BlackBox);
+		if (box != null)
+		{
+			if (distance2d(box.position, ship.position) > 150 && distance(box.position, before) < 0.1 && topo(box.position) > box.position.z - 1) break;
+			before = box.position;
+		}
+		wait(2);
+	}
+	message("auto: the box lies at " + box.position.x + " " + box.position.y + " t " + abstime());
+	goto(box.position);
+	while (temperature > 0.05) wait(0.5);
+	grab();
+	// land 18 m west of the ship (from the air goto() takes the ship's hull for an obstacle), drive on to the deck
+	point land;
+	land.x = ship.position.x - 18;
+	land.y = ship.position.y;
+	goto(land);
+	land.x = ship.position.x - 6;
+	goto(land);
+	turn(direction(ship.position));
+	drop();
+	// away again: the ship's doors don't close with a robot 8 to 18 m away
+	move(-3);
+	land.x = ship.position.x - 30;
+	goto(land);
+}
