@@ -316,6 +316,7 @@ if (args.bench) {
 // it returns and stop. For tests of the page's own logic (e.g. the quality ladder through acweb.ladderFeed).
 if (args.eval) {
   console.log('capture: eval -> ' + await evaluate(fs.readFileSync(args.eval, 'utf8')));
+  if (args['page-shot']) fs.writeFileSync(path.join(out, args['page-shot']), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   consoleLog.end(); cleanup(); process.exit(0);
 }
 const info = await evaluate('JSON.stringify({ renderer: acweb.renderer, quality: acweb.quality, size: acweb.size, mode: acweb.mode, variant: acweb.variant, seed: acweb.seed, speed: acweb.speed, build: window.ACWEB_BUILD })');
