@@ -1614,3 +1614,39 @@ the slow crossings were 8, not 7, so it is not in (`tracks30/followup-slant.patc
 Not done: the trip home is not routed and still uses round 28's drive; Hawk's guard and the flyers have neither rule;
 the evolution's assembler (`tools/evo/evo.py`) does not write the new numbers yet (chassis is already a gene); the
 four evolved games were not replayed; a LeggedShooter's burst rise (`AimRiseDeg`) is not measured.
+
+## 4x. Round 32 (12-24, brief-55): movement that evolves, the Phazer, trial rules in the evolution
+
+- **Movement genes** (`tools/evo/evo.py`, table `NEW`). Per attacker: over the bank first or fire from it (`over`,
+  `overShort`, `overMax`, `overRest`, `overHit`), where to cross and what a detour may cost (`route`, `routeFar`,
+  `routeMax`, `routeStep`, the weights `routeSideW`/`routeBadW`/`routeGunW`, `routeGain`), when to go home (`homeE0`,
+  `homeK`). Per team: how far the builder keeps from arriving guns (`fleeR`, `fleeStay`, `fleeMax`, the back slot
+  `fleeLat`/`fleeBack`, `fleeMode` 1 = it dodges between two slots, `fleeArm` 0 = it never leaves). The chassis was a
+  gene already. **A gene at its default is not written**, so a team without new genes installs byte for byte as
+  before (14 of 14 save dirs; int16's reference games 216 of 216 equal).
+- **The Phazer** as a fourth role (`mortar`: `variety/ai/cb_v_mortar.txt`, genes `range` and `homeE`), only with
+  `evo.py run --phazer`. Off by default and in no release.
+- **Score.** A game counts per opponent: win 1, time limit 0.5, loss 0, less up to 0.2 for seconds stuck or on a slow
+  crossing (`tools/dumb.py per_team`). Fitness = 0.4 mean + 0.4 share of opponents beaten (stock teams and old
+  champions count double) + 0.2 the three worst opponents + novelty. Both maps are in every team's schedule.
+  `tree.jsonl` keeps every team ever made with its parents and what changed (`evo.py lineage <id>`).
+- **Trial rules in a run:** `evo.py run --rules outboth,towers,flycost --fly <build>,<drain>` (kept in the state dir's
+  `rules.json`; `rules/README.md` has the rules). With `towers` a team has tower genes (`towers` 0-2, `tower_after`
+  units, `tower_lat`, `tower_back`) and three seeded founders build towers first; with `flycost` the flyer's reserve
+  is a gene. Each game record has the tower hits and a kill list (`COLOBOT_KILLLOG=1`, lines `ACKILL`).
+- **Tools:** `tools/evo/report.py <run dir>` (champions, genes of founders against the better half, crossings and
+  stuck seconds by generation), `tools/evo/towerstats.py <run dir>`, `tools/evo/make_lan.py <built duel page> <out>
+  <game.json ...>` (puts exported games on a copy of a page; a game's rules reach the engine through
+  `BUILD.variants.env`, read by `autocolobot/web/index.html`), `tools/watch/watch.py --prompt <file>` (the reviewer is
+  told what success looks like in this game).
+- **What the runs said** (numbers in the round's result file): without a rule all-flyer teams win every generation;
+  with the Phazer, Phazer teams and flyer teams trade the top and a single Phazer ends a quick-start game in about
+  105 s by shelling the factory and the builder from 45 m; with towers, a tower built first stops a rush, but the same
+  team without its towers wins more often (9 against 5 of 20).
+- **Stock teams:** not changed. Under flycost (drain x2) they are at 42-58 % with no pairing above 80 % (r24's 200
+  games). The Thieves lose the quick start to both rush teams because their builder is away on the heist for 40 s and
+  comes home with nothing (the rush robot is armed by then); without the heist they win 9 and 14 of 20 instead of 4
+  and 4, but then they are no thieves.
+
+Not done: r31's variety README section is not on this branch (only `codebattle/variety/` was brought over); the
+anti-air gun elevation of r24 is not ported; the per-team tune table for `install_cb.sh` was tried outside git only.
