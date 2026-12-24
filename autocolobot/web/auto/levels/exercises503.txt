@@ -1,0 +1,29 @@
+# Exercise 5.3 "Mover 3": twice: wait for the derrick's ore, carry it to the converter, wait for the cube, carry
+# the cube to a pad.
+# limit=600
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	point pad;
+	pad.x = 10;
+	for (int i = 0; i < 2; i = i + 1)
+	{
+		object ore = radar(TitaniumOre);
+		while (ore == null) { wait(1); ore = radar(TitaniumOre); }
+		goto(ore.position);
+		grab();
+		goto(radar(Converter).position);
+		drop();
+		move(-2.5);
+		// the new cube is the one near the converter, not the one already on a pad
+		object cube = radar(Titanium, 0, 360, 0, 6);
+		while (cube == null) { wait(1); cube = radar(Titanium, 0, 360, 0, 6); }
+		goto(cube.position);
+		grab();
+		pad.y = -60 - 5 * i;
+		goto(pad);
+		move(-2);
+		drop();
+		move(-3);
+	}
+}

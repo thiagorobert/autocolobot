@@ -1,0 +1,19 @@
+# Exercise 4.1 "Dragster": full throttle with motor(), then slower and slower over the last metres so the bot
+# stops on the pad and not in the mines behind it.
+# limit=120
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	object goal = radar(GoalArea);
+	float d = distance2d(position, goal.position);
+	while (d > 0.4)
+	{
+		float speed = d / 6;
+		if (speed > 1) speed = 1;
+		if (speed < 0.1) speed = 0.1;
+		motor(speed, speed);
+		wait(0.05);
+		d = distance2d(position, goal.position);
+	}
+	motor(0, 0);
+}

@@ -1,0 +1,17 @@
+# Exercise 6.1 "A function": the path is two squares, 15 m and 25 m: one function Square(side), called twice.
+# limit=240
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	Square(15);
+	Square(25);
+}
+
+void object::Square(float side)
+{
+	for (int i = 0; i < 4; i = i + 1)
+	{
+		move(side);
+		turn(90);
+	}
+}

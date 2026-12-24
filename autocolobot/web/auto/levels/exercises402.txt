@@ -1,0 +1,12 @@
+# Exercise 4.2 "Radar": drive to the nearest blue cross, again and again, until the radar finds none.
+# limit=600
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	object cross = radar(WayPoint);
+	while (cross != null)
+	{
+		goto(cross.position);
+		cross = radar(WayPoint);
+	}
+}

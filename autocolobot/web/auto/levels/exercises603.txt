@@ -1,0 +1,23 @@
+# Exercise 6.3 "Remote control #2": the grabber sends "move" (1) and "turn" (2) orders with a parameter through
+# the exchange post; the practice bot drives over the six crosses to the pad.
+# limit=300
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	Send(1, 20);
+	Send(2, 90);
+	Send(1, 20);
+	Send(2, 90);
+	Send(1, 10);
+	Send(2, 90);
+	Send(1, 10);
+	Send(2, -90);
+	Send(1, 10);
+}
+
+void object::Send(float order, float param)
+{
+	while (testinfo("order", 100)) wait(1);  // the bot erases the order when it has done it
+	send("param", param, 100);
+	send("order", order, 100);
+}

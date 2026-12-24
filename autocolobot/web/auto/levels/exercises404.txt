@@ -1,0 +1,20 @@
+# Exercise 4.4 "Patient hunter": the targets stand still for a second after each move: aim, check that the target
+# has not moved, then fire.
+# limit=600
+@unit TrackedShooter 1
+extern void object::Auto()
+{
+	object target = radar(TargetBot);
+	while (target != null)
+	{
+		turn(direction(target.position));
+		point seen = target.position;
+		wait(0.2);
+		if (distance(seen, target.position) < 0.1 && abs(direction(target.position)) < 3)
+		{
+			fire(1);
+			wait(1);
+		}
+		target = radar(TargetBot);
+	}
+}

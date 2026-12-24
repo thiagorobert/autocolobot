@@ -1,0 +1,15 @@
+# Exercise 5.1 "Mover 1": fetch the titanium cube and put it on the pad at x=10, y=-60.
+# limit=240
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	object cube = radar(Titanium);
+	goto(cube.position);
+	grab();
+	point pad;
+	pad.x = 10;
+	pad.y = -60;
+	goto(pad);
+	move(-2);  // the arm puts the cube down 2 m ahead
+	drop();
+}
