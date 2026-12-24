@@ -1,0 +1,23 @@
+# Mission 1.2 "Construction": the astronaut builds a research centre and a bot factory, each from one of the two
+# titanium cubes. Only the astronaut can build here (the level's grabber cannot).
+# limit=240
+@unit Me 1
+void object::Put(int building)
+{
+	object cube = radar(Titanium);        // the nearest cube still lying about
+	// stop 3 m short of it: a goto() onto the cube itself never ends (the astronaut bumps into it for ever)
+	point c = cube.position;
+	float d = distance2d(position, c);
+	point stop;
+	stop.x = c.x + (position.x - c.x) * 3 / d;
+	stop.y = c.y + (position.y - c.y) * 3 / d;
+	goto(stop);
+	turn(direction(c));
+	build(building);
+}
+
+extern void object::Auto()
+{
+	Put(ResearchCenter);
+	Put(BotFactory);
+}

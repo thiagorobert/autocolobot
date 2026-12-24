@@ -724,6 +724,7 @@ protected:
     std::vector<AcAutoRule> m_acAutoRules;
     bool            m_acAuto = false;
     bool            m_acAutoUsed = false;
+    int             m_acAutoSteps = 0;             // simulation steps since the level started (capped)
     float           m_acAutoLimit = 0.0f;          // COLOBOT_AUTO_LIMIT: game-s after which the runner gives up (0 = none)
     bool            m_acAutoRunner = false;        // COLOBOT_AUTO=<spec file>: the headless solve-and-check runner
     std::set<std::string> m_acAutoWatched;

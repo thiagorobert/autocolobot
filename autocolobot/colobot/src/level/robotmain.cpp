@@ -661,6 +661,7 @@ void CRobotMain::ChangePhase(Phase phase)
         m_map->ShowMap(false);
 
         m_acAutoUsed = false;  // Autocolobot "Auto" (a save made after Auto drove says so: IOReadScene)
+        m_acAutoSteps = 0;
         try
         {
             CreateScene(m_ui->GetSceneSoluce(), false, false);  // interactive scene
@@ -2883,6 +2884,7 @@ bool CRobotMain::EventFrame(const Event &event)
     m_time += event.rTime;
     AcDetTrace(m_objMan.get(), m_particle, m_gameTime, m_engine, event);   // Autocolobot (log only; off unless COLOBOT_DETTRACE=1)
     AcUnitTrace(m_objMan.get(), m_gameTime);   // Autocolobot (log only; off unless COLOBOT_UNITTRACE=1)   // Autocolobot (log only; off unless COLOBOT_DETTRACE=1)
+    if (m_phase == PHASE_SIMUL && m_acAutoSteps < 1000) m_acAutoSteps++;   // Autocolobot "Auto": steps since the level started
     if (m_acAuto && m_phase == PHASE_SIMUL) AcAutoFrame();   // Autocolobot "Auto"
 
     m_water->EventProcess(event);
@@ -7187,14 +7189,17 @@ bool CRobotMain::AcAutoStart(const std::string& spec)
     m_acAuto = true;
     m_acAutoUsed = true;
     GetLogger()->Info("ACAUTO start level=%s units=%d t=%.2f\n", AcLevelName().c_str(), static_cast<int>(rules.size()), m_gameTime - m_acGameTime0);
-    AcAutoFrame();
-    return true;
+    return true;   // (the units get their programs at the next step: AcAutoFrame)
 }
 
 // Each step: a unit Auto waits for has appeared (the start's own, or one a factory finished): it gets its program.
 void CRobotMain::AcAutoFrame()
 {
     if (!m_acAuto) return;
+    // Not during a level's opening film (the ship landing, the portico): the game clock stands and the player's
+    // controls are locked then, but programs would run. Auto's units get theirs when the player could act.
+    // (The film's lock is set by the ship's first update, so the level's first steps don't count either.)
+    if (m_movieLock || m_acAutoSteps < 3) return;
     for (AcAutoRule& rule : m_acAutoRules)
     {
         if (rule.id != -1 || rule.failed) continue;

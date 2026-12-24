@@ -1,0 +1,109 @@
+# Mission 1.3 "Black Box": research tracked robots, have the factory make a tracked grabber, give it a power cell,
+# fetch the black box from the hill, bring box, both grabbers and the astronaut aboard and take off.
+# Three programs: the wheeled grabber does the errands at the base, the tracked grabber (once the factory has made
+# it) fetches the box, the astronaut boards and gives the take-off order when everything is aboard.
+# limit=600
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	object centre = radar(ResearchCenter);
+	object factory = radar(BotFactory);
+
+	// 1. a power cell for the research centre, then the research
+	object cell = radar(PowerCell);
+	goto(cell.position);
+	grab();
+	goto(centre.position);
+	drop();
+	centre.research(ResearchTracked);
+
+	// 2. a titanium cube into the factory; out of its doors again
+	object cube = radar(Titanium);
+	goto(cube.position);
+	grab();
+	goto(factory.position);
+	drop();
+	move(-6);
+
+	// 3. as soon as the research is done: a tracked grabber
+	while (!researched(ResearchTracked)) wait(1);
+	factory.factory(TrackedGrabber);
+
+	// 4. meanwhile a power cell for it
+	cell = radar(PowerCell);
+	goto(cell.position);
+	grab();
+	object bot = null;
+	while (bot == null)
+	{
+		wait(1);
+		bot = radar(TrackedGrabber);
+	}
+	wait(3);                                  // (it rolls out of the factory)
+	// its cell goes in at the back: come up from behind
+	point behind;
+	behind.x = bot.position.x - cos(bot.orientation) * 5;
+	behind.y = bot.position.y - sin(bot.orientation) * 5;
+	goto(behind);
+	turn(direction(bot.position));
+	errmode(0);
+	int tries = 0;
+	while (drop() != 0 && tries < 20)
+	{
+		turn(direction(bot.position));
+		move(0.5);
+		tries++;
+	}
+	errmode(1);
+	move(-3);
+
+	// 5. aboard
+	point deck;
+	deck.x = -5;
+	deck.y = 0;
+	goto(deck);
+}
+@unit TrackedGrabber 1
+extern void object::Auto()
+{
+	while (energyCell == null) wait(0.5);     // (the wheeled grabber brings it)
+	wait(4);                                  // (and backs away)
+	object box = radar(BlackBox);
+	goto(box.position);
+	grab();
+	object ship = radar(SpaceShip);
+	point deck;
+	deck.x = -1;
+	deck.y = 5;
+	goto(deck);
+	turn(direction(ship.position));
+	drop();
+}
+@unit Me 1
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	// goto() refuses a place on the ship's deck for the astronaut ("destination occupied"; robots may): so to a
+	// place beside the ship, then straight on board on foot
+	point beside;
+	beside.x = -14;
+	beside.y = -7;
+	goto(beside);
+	turn(direction(ship.position));
+	move(distance2d(position, ship.position) - 4.5);
+	// wait until the box and both grabbers are aboard
+	while (true)
+	{
+		object box = radar(BlackBox);
+		object wheeled = radar(WheeledGrabber);
+		object tracked = radar(TrackedGrabber);
+		if (box != null && wheeled != null && tracked != null &&
+		    distance2d(box.position, ship.position) < 7 &&
+		    distance2d(wheeled.position, ship.position) < 7 &&
+		    distance2d(tracked.position, ship.position) < 7) break;
+		wait(1);
+	}
+	wait(3);
+	errmode(0);
+	while (ship.takeoff() != 0) wait(2);
+}
