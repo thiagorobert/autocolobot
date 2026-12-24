@@ -1,0 +1,151 @@
+# Mission 2.4 "Black Box": the two grabbers start with almost empty cells, enough for one short drive. So the
+# astronaut does the carrying: builds a converter from the one cube, feeds it a chunk of ore, builds a power station
+# from the new cube. Both grabbers charge there, the winged one flies to the black box 370 m to the north and back,
+# and the ship takes off with the box.
+# limit=700
+@unit Me 1
+// on foot in a straight line to a place (the astronaut's goto() often finds no way while carrying)
+void object::Walk(point p)
+{
+	turn(direction(p));
+	move(distance2d(position, p));
+}
+
+// walks up to an object and picks it up
+void object::Take(object item)
+{
+	turn(direction(item.position));
+	move(distance2d(position, item.position) - 3);
+	errmode(0);
+	while (grab() != 0) move(0.5);
+	errmode(1);
+}
+
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	// the flat ground is east of the ship: the converter 26 m to the south-east, the power station 30 m to the north-east
+	point east;
+	east.x = ship.position.x + cos(340) * 26;
+	east.y = ship.position.y + sin(340) * 26;
+	point north;
+	north.x = ship.position.x + cos(40) * 30;
+	north.y = ship.position.y + sin(40) * 30;
+
+	// 1. the cube down from the ship's pad, and a converter from it
+	Take(radar(Titanium));
+	Walk(east);
+	drop();
+	build(Converter);
+	message("auto: converter built");
+
+	// 2. a chunk of ore into the converter; wait outside for the cube
+	point outside = position;
+	object converter = radar(Converter);
+	Take(radar(TitaniumOre));
+	Walk(outside);
+	goto(converter.position);
+	// (the chunk must lie within 1.25 m of the converter's middle; the astronaut puts things down half a metre ahead)
+	turn(direction(converter.position));
+	move(distance2d(position, converter.position) - 0.6);
+	drop();
+	Walk(outside);
+	object cube = null;
+	while (cube == null)
+	{
+		wait(1);
+		cube = radar(Titanium);
+	}
+	message("auto: cube made");
+
+	// 3. the cube to the other place, and a power station from it
+	Take(cube);
+	Walk(outside);
+	Walk(north);
+	drop();
+	build(PowerStation);
+	message("auto: power station built");
+
+	// 4. north of the ship, then on board on foot (goto() refuses the deck for the astronaut)
+	point beside;
+	beside.x = ship.position.x;
+	beside.y = ship.position.y + 13;
+	goto(beside);
+	turn(direction(ship.position));
+	move(distance2d(position, ship.position) - 4.5);
+
+	// 5. take-off once the black box and both grabbers are aboard
+	while (true)
+	{
+		object box = radar(BlackBox);
+		object wheeled = radar(WheeledGrabber);
+		object winged = radar(WingedGrabber);
+		if (box != null && distance2d(box.position, ship.position) < 7.5 &&
+		    distance2d(wheeled.position, ship.position) < 7.5 &&
+		    distance2d(winged.position, ship.position) < 7.5) break;
+		wait(1);
+	}
+	wait(3);
+	errmode(0);
+	while (ship.takeoff() != 0) wait(2);
+}
+@unit WingedGrabber 1
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	// 1. onto the power station as soon as it stands, and charge
+	object station = null;
+	while (station == null)
+	{
+		wait(1);
+		station = radar(PowerStation);
+	}
+	wait(3);
+	// (off the ship's pad on the ground first, less than 20 m so that goto() drives: under the hull it finds no way into the air)
+	point off;
+	off.x = ship.position.x + cos(350) * 16;
+	off.y = ship.position.y + sin(350) * 16;
+	goto(off);
+	goto(station.position);
+	while (energyCell.energyLevel < 0.98) wait(1);
+	message("auto: winged grabber charged");
+
+	// 2. to the black box (goto() flies, and lands by itself when the reactor gets hot)
+	object box = radar(BlackBox);
+	goto(box.position);
+	grab();
+	message("auto: black box taken, energy " + energyCell.energyLevel);
+
+	// 3. back: land 18 m west of the ship (from the air goto() takes the ship's hull for an obstacle), drive up
+	//    to 5.5 m from its middle (further out the pad slopes and the robot rolls off) and put the box down
+	point land;
+	land.x = ship.position.x - 18;
+	land.y = ship.position.y;
+	goto(land);
+	land.x = ship.position.x - 5.5;
+	goto(land);
+	turn(direction(ship.position));
+	drop();
+	message("auto: black box aboard, energy " + energyCell.energyLevel);
+}
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	// charge after the winged grabber, then aboard on the east side
+	object station = null;
+	while (station == null)
+	{
+		wait(1);
+		station = radar(PowerStation);
+	}
+	object winged = radar(WingedGrabber);
+	while (distance2d(winged.position, station.position) < 60) wait(1);
+	goto(station.position);
+	while (energyCell.energyLevel < 0.9) wait(1);
+	message("auto: wheeled grabber charged");
+	point deck;
+	deck.x = ship.position.x + 5;
+	deck.y = ship.position.y;
+	goto(deck);
+}
