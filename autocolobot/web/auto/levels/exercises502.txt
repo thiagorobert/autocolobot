@@ -7,13 +7,8 @@ extern void object::Auto()
 	pad.x = 10;
 	for (int i = 0; i < 3; i = i + 1)
 	{
-		// the nearest cube that is not on a pad yet (the pads are at x=10)
-		object cube;
-		object[] cubes = radarall(Titanium);
-		for (int k = 0; k < sizeof(cubes); k++)
-		{
-			if (cubes[k].position.x > 15) { cube = cubes[k]; break; }
-		}
+		// the cube furthest away (-1): the nearest would be one already put on a pad
+		object cube = radar(Titanium, 0, 360, 0, 1000, -1);
 		goto(cube.position);
 		grab();
 		pad.y = -60 - 5 * i;
