@@ -1474,3 +1474,53 @@ The live table is not re-recorded. `SMART=0` at install switches every rule of t
 sidestep) but does not bring int15's lines back: 28 of 80 quick games end the same, the others differ from about 170 s
 on, already with the drive change alone (cause not traced; the programs are longer, which may shift their timing).
 int15's lines come out of int15's files (the 80 quick games of the baseline batch: 80 of 80).
+
+## 4v. Round 28 (12-23, brief-51): the river bank, the unit that stood with a weak cell, the ruin
+
+Round 26's detector left one large cause: armed units going forward and back on the river bank (1,070 s in 200 stock
+games). What decides it is in the engine, so the programs now work with it.
+
+- **The engine slides a stopped ground unit on a slope** (`physics.cpp`: along its length at tan(pitch) x 0.9 x 50 - 5
+  world units/s for a WheeledShooter, so on anything steeper than 6.3 deg; the first term is halved more than 0.5 m
+  under water; a TrackedShooter slides from 15.5 deg). Each bank has two steps. The upper one (10-20 deg, above the
+  water, y = 22-30 on the stock map) lies 27-40 m from the enemy's buildings: where a unit stops to fire. It stopped
+  nose up, slid 2-3 m back during the turn and the burst, was out of range, climbed in 0.6-s steps and fired again;
+  every 4 s the stuck check took that for a rock and added a reverse and a random turn.
+- **It holds its place (`cb_a_shooter.txt` `bzStop()`, `BzBank()` 1; `BANK=0` at install = before).** While it stands
+  nose up to fire, the motors run forward at (tan(pitch) x 45 - 5) / 20, which cancels the slide. `fire()` and `aim()`
+  leave the motors alone; `turn()` stops them, so the hold is set again after each turn and a turn of under 1 deg is
+  left out. Only for a WheeledShooter (the constants are its own).
+- **A flyer too high for the gun, seen from nose down on a bank:** the unit reversed away from it, which is a reverse
+  up the bank at 0.1-1.4 m/s with the nose still down (the detector's "pushes at the bank, touching nothing", and the
+  unit "backing uphill from a flyer": one case). Nose down by more than 6 deg it now leaves the flyer alone for 5 s and
+  goes on with its next target.
+- **A reposition that ends where it began.** `lofReposition()` reads the line to the target, the shot the line to the
+  lead point with a raised aim point; they can disagree. Sliding used to end that. A unit that holds asked again
+  every 20 ms (134 skips in 30 s), so such a reposition is now followed by one step toward the target.
+- **The way home (`bzRecharge()`, `bzHomeDrive()`, `BzHome()` 1; `HOME_=0` at install = before).** The engine's
+  `goto()` returns 211 ("too complicated") at once for a long way with the river in it, and the program did not read
+  the result: the unit waited 15 s for a charge and asked again, for good. In 200 games 146 such refusals from more than 22 m
+  (and 58 with 212, "destination occupied", or 210).
+  This is r27's "shooter that stood 236 s": its cell was at 10 %, and a burst needs 11 %. Now the unit steers home
+  itself (`bzDrive()`, round a robot close ahead), asks `goto()` again from 18 m and, if that fails too, drives onto
+  the station.
+- **It sets off while the cell covers the trip (`bzHomeNeed()`).** The motors take 0.5 % of a cell per second at full
+  speed. Leaving at the old 12 %, a unit ran flat in the river. It now leaves at 8 % + 0.16 % per metre to its station
+  (0.22 % for a slower chassis), never under 12 %: 21-26 % from the enemy's yard, about two bursts earlier.
+- **Builders and ruins (`EcoRuin2()` 1 in `cb_drive.txt`).** A shot building burns ~15 s, on no radar, before its ruin
+  is there. A builder that set off in that time built beside the ruin, and each later delivery ran into it. The
+  bases' build loops look for a ruin again on arrival and take the next spot.
+- **`tools/dumb.py`:** a unit that keeps its place with the motors while it fires is listed apart (`hold`), not as a
+  push; the trace after the game's result is not read (this takes 1 episode, 20 s, off round 26's count).
+- `SMART=0` at install switches these rules off too.
+
+200 stock games, the same as round 26's (before = round 26's programs): stuck and aimless 80 episodes in 60 games,
+1,442 s -> 15 in 10 games, 114 s. Forward and back on the bank 39 (1,070 s) -> 0; pushing at the bank 20 (181 s) -> 0;
+builder into a ruin 11 (96 s) -> 1 (5 s). Left: a builder pushing a loose cell at its factory door (4 episodes, 61 s,
+one of 48 s), the blocked door and two units of one team in each other's way (7, 31 s), a unit caught in the ruin of
+the factory it shot from 1.5 m (2, 13 s). 194 trips home began where `goto()` had refused: 67 units recharged, 12 were
+destroyed first, 115 games ended first (a median 17 s later), none ran flat. Units too weak to fire when the game
+ended: 103 -> 17. Wins of 80: Blitz 45 -> 36, Hawk 46 -> 49, Thieves 31 -> 32, Rush 28 -> 38, Skyrush 50 -> 45.
+
+These fixes change game results on purpose. New reference lines, beside the build's logs and not in git:
+`/workspace/autocolobot-gfx-build/river28/ref/` (`ref-quick-r28.txt`, `ref-long-r28.txt`, `ref-evo-r28.txt`).
