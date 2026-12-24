@@ -916,6 +916,14 @@ the player's. A third press starts Auto again from wherever things stand.
   hand-back, `none` a level without a program) and `automenu.mjs` (through the game's menus: the profile after an
   Auto win, the next mission, a reload).
 - `auto/survey.py <data/levels>`: what each of the 102 stock levels gives the player (for planning the rest).
+- **Round 34 (2026-12-24): 36 of the 38 exercises and 11 of the 13 challenges have a program** (with the pilot's
+  two). A level gets one only when the runner wins three runs with the same time **and** every one of 12 seeds
+  (`solve.mjs --seeds 12 <level>` prints won / tried): a level whose bots move at random can win three identical
+  runs on one seed and lose on the next. Programs that do not pass are kept in `auto/parked/` with the reason
+  (exercises 4.3 and 4.5, challenges 2.1 and 2.2); the page offers no button for them.
+- **A program keeps to what the level teaches and allows**: the instructions of that exercise's help text (a loop
+  where it teaches the loop, `motor()` where it teaches steering), only units the player can select, and an
+  astronaut who walks (no jetpack in the exercises: `turn`, `move`, `grab`, `drop`).
 
 ## Deploy (thiago.pub/autocolobot)
 
