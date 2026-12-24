@@ -115,6 +115,8 @@ protected:
     std::unique_ptr<CStudio> m_studio;
 
     int                 m_selScript;        // rank of the selected script
+    bool                m_acAutoSel = false;   // Autocolobot "Auto": its program was made the selected one (once per hand-over)
+    int                 m_acSelBefore = 0;     // ... and the player's selection before that
 
     EventType           m_manipStyle;
     EventType           m_defaultEnter;

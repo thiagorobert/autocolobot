@@ -816,6 +816,31 @@ bool CObjectInterface::CreateInterface(bool bSelect)
 
     if ( !bSelect )  return true;
 
+    // Autocolobot "Auto": the program Auto handed this unit is the selected one in its list (once per hand-over: the
+    // player may then pick another), so the edit button shows the program that runs. When Auto has taken it away, the
+    // selection goes back to the player's. A unit Auto never touched: nothing here does anything.
+    if ( m_programStorage != nullptr )
+    {
+        int acIdx = -1;
+        for ( int i = 0; i < m_programStorage->GetProgramCount(); i++ )
+        {
+            if ( m_programStorage->GetProgram(i)->acAuto )  acIdx = i;
+        }
+        if ( acIdx >= 0 && !m_acAutoSel )
+        {
+            m_acSelBefore = m_selScript;
+            m_selScript = acIdx;
+            m_acAutoSel = true;
+        }
+        else if ( acIdx < 0 && m_acAutoSel )
+        {
+            m_selScript = m_acSelBefore;
+            if ( m_selScript >= m_programStorage->GetProgramCount() )  m_selScript = m_programStorage->GetProgramCount()-1;
+            if ( m_selScript < 0 )  m_selScript = 0;
+            m_acAutoSel = false;
+        }
+    }
+
     pos.x = 0.0f;
     pos.y = 0.0f;
     dim.x = 540.0f/640.0f;
