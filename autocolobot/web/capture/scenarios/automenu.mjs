@@ -23,8 +23,7 @@ export default async function (h) {
   await h.sleep(6000);
   await h.shot('02-won');
   out.winButtons = (await u.dump()).filter((c) => /Button/.test(c.cls) && c.w > 0).map((c) => [c.id, c.name]);
-  const ok = (await u.dump()).find((c) => /Button/.test(c.cls) && c.w > 0);
-  if (ok) await u.tapC(ok);
+  out.ok = await u.tap(/^OK$/);     // (the win screen's tick; "Show the place" is the other button)
   await h.sleep(4000);
   out.list1 = await rows();
   out.gam1 = JSON.parse(await h.ev(GAM));

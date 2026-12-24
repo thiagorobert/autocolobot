@@ -902,7 +902,7 @@ the player's. A third press starts Auto again from wherever things stand.
   (`localStorage` `acweb.autoWatched`, handed to the engine at start-up as `COLOBOT_AUTO_WATCHED`), and a watched
   mission opens the next one as a passed one does (`CScreenLevelList`; a chapter opens when each of its missions is
   passed or watched). Clearing the site's storage forgets the watched levels; the saves hold nothing of them.
-- **Size.** The programs travel as one file, `play/auto/auto.<hash>.json` (the five: 6 KB raw), fetched at the first
+- **Size.** The programs travel as one file, `play/auto/auto.<hash>.json` (the five: 5 KB raw), fetched at the first
   press; the game pack and so the first download are unchanged (`PLAY_KEEP_PACK=1 build.sh play` rebuilds the page
   on the pack in `$BUILD_DIR/pack-play`). `site.json` lists the levels (`auto.levels`): the button shows only there.
   `?autobtn=0`: no button. The duel, battle and live pages have none of it.

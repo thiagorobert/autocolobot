@@ -46,9 +46,9 @@ export default async function (h) {
     out.save = JSON.parse(await h.ev(`(function () { const d = '/save/savegame/Player', out = { dirs: [] };
       for (const n of Module.FS.readdir(d)) { if (n[0] === '.' || !Module.FS.isDir(Module.FS.stat(d + '/' + n).mode)) continue;
         const files = Module.FS.readdir(d + '/' + n).filter(function (f) { return f[0] !== '.'; }); out.dirs.push([n, files]);
-        if (files.indexOf('data.sav') >= 0) { const t = Module.FS.readFile(d + '/' + n + '/data.sav', { encoding: 'utf8' }).split('\n');
+        if (files.indexOf('data.sav') >= 0) { const t = Module.FS.readFile(d + '/' + n + '/data.sav', { encoding: 'utf8' }).split('\\n');
           out.mission = t.filter(function (l) { return /^Mission/.test(l); });
-          out.units = t.filter(function (l) { return /type=(Me|WheeledGrabber|PracticeBot|WheeledShooter)\b/.test(l); }).map(function (l) { return l.replace(/ (pos|angle|zoom|camera|pyro|trainer|option|ignoreBuildCheck|proxyActivate|burnMode|selectable|magnifyDamage|range|cmdline|aimV|aimH|energy|shield|clip|lock)\S*=\S+/g, ''); });
+          out.units = t.filter(function (l) { return /type=(Me|WheeledGrabber|PracticeBot|WheeledShooter)\\b/.test(l); }).map(function (l) { return l.replace(/ (pos|angle|zoom|camera|pyro|trainer|option|ignoreBuildCheck|proxyActivate|burnMode|selectable|magnifyDamage|range|cmdline|aimV|aimH|energy|shield|clip|lock)\\S*=\\S+/g, ''); });
           out.auto = t.filter(function (l) { return /auto/.test(l); }).length; } }
       return JSON.stringify(out); })()`));
     out.afterSave = await st();          // (Auto goes on after the save)
