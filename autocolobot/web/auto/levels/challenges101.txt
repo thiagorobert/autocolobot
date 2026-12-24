@@ -1,0 +1,13 @@
+# Challenge 1.1 "Follow a path": pads and crosses are 20 m apart: straight on, then three left turns.
+# limit=240
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	move(20);
+	turn(90);
+	move(40);
+	turn(90);
+	move(20);
+	turn(90);
+	move(20);
+}

@@ -1,0 +1,19 @@
+# Challenge 4.2 "Spiral 2": the spiral is made of L-shaped parts, each 5 m shorter than the one before.
+# limit=240
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	for (float length = 25; length > 0; length = length - 5)
+	{
+		Part(length);
+	}
+}
+
+void object::Part(float length)
+{
+	for (int i = 0; i < 2; i = i + 1)
+	{
+		move(length);
+		turn(90);
+	}
+}

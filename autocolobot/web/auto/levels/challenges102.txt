@@ -1,0 +1,14 @@
+# Challenge 1.2 "Massacre": four targets, each 10 m to the left of a corner of the path: a for loop of
+# move, turn left, fire, turn round.
+# limit=240
+@unit WheeledShooter 1
+extern void object::Auto()
+{
+	for (int i = 0; i < 4; i = i + 1)
+	{
+		move(10);
+		turn(90);
+		fire(1);
+		turn(180);
+	}
+}

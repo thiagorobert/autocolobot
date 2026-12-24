@@ -1,0 +1,16 @@
+# Challenge 2.3 "Help": ants come from all sides. Keep the cannon on the nearest one and fire only when it is
+# within 40 m and has stopped moving: every burst then hits, and the power cell lasts for all ten.
+# limit=900
+@unit WheeledShooter 1
+extern void object::Auto()
+{
+	object ant = radar(AlienAnt);
+	while (ant != null)
+	{
+		turn(direction(ant.position));
+		point seen = ant.position;
+		wait(0.1);
+		if (distance(position, ant.position) < 40 && distance(seen, ant.position) < 0.05) fire(0.5);
+		ant = radar(AlienAnt);
+	}
+}

@@ -1,0 +1,15 @@
+# Challenge 3.2 "Mover 2": the winged grabber's goto flies over the walls: to the cube, then to the pad.
+# limit=240
+@unit WingedGrabber 1
+extern void object::Auto()
+{
+	object cube = radar(Titanium);
+	goto(cube.position);
+	grab();
+	point pad;
+	pad.x = 10;
+	pad.y = -60;
+	goto(pad);
+	move(-2);
+	drop();
+}

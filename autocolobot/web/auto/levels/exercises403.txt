@@ -4,6 +4,7 @@
 @unit PracticeBot 1
 extern void object::Auto()
 {
+	errmode(0);  // bumping into the crazy bot must not stop the program
 	object cross = radar(WayPoint);
 	while (cross != null)
 	{

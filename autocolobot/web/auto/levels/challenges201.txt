@@ -1,0 +1,15 @@
+# Challenge 2.1 "Crazy bot 2": the crazy bot keeps laying crosses: turn to the nearest, drive over it, again and
+# again: the bot picks them up faster than they are laid.
+# limit=600
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	errmode(0);  // bumping into the crazy bot must not stop the program
+	object cross = radar(WayPoint);
+	while (cross != null)
+	{
+		turn(direction(cross.position));
+		move(distance2d(position, cross.position));
+		cross = radar(WayPoint);
+	}
+}

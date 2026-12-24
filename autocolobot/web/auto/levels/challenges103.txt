@@ -1,0 +1,14 @@
+# Challenge 1.3 "Exchange posts 3": each post gives the direction and the distance to the next; go on until no post
+# answers.
+# limit=600
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	while (testinfo("Direction"))
+	{
+		float dir = receive("Direction");
+		float len = receive("Length");
+		turn(dir);
+		move(len);
+	}
+}
