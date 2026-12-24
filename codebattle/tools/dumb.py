@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Robots that look dumb, found in game logs made with COLOBOT_UNITTRACE=1 (duel_batch.py --trace).  (12-23, round 26)
+
+  dumb.py <log or dir> [<log or dir> ...] [--list] [--top 25] [--jobs 3]
+
+From the engine's ACTR lines (every bot's position, motor wish, real speed and task, every ~0.1 game-s) and ACHIT
+lines (what a bot touches), per robot:
+  push    it wants to move (motor wish > 0.3) and stays within 0.5 m for more than 3 s
+  repeat  the same failed way again: 3 or more pushes of at least 1 s at one spot (1.5 m), less than 30 s apart
+          (counted once, with the time from the first push to the last; its pushes are not counted under "push")
+  beside  it stays within 12 m of one enemy robot for more than 20 s, moves less than 8 m and never fires or
+          uses its arm in that time (flyers as the one waiting are left out: they hover over a target between bursts)
+  trail   the same, but it moves (8 m or more): it follows a target without acting
+  stand   it stands with the motors off and no task but wait() for more than 30 s (listed apart: often a rule
+          working as meant - a unit waiting for its cell, a guard at its post - so read the cause, not the count)
+A cause = kind + whose robot (strategy letter and chassis) + against what (the ACHIT partner seen most in that time)
++ how it drove (goto = the engine's goto(), steer = the program's own motor(), move = move()).
+The trace has robots only: a robot idle beside an item it needs (a loose cell) shows up as "beside"/"stand" only
+when an enemy robot is near too; the Thieves' own log lines (CBC ... loose) say the rest.
+Prints the causes with episodes, games and seconds, most seconds first; --list adds every episode.
+"""
+import re, sys, os, math, collections
+from concurrent.futures import ProcessPoolExecutor
+
+KIND = {110: 'grabber', 111: 'grabber', 112: 'grabber', 113: 'grabber', 120: 'wheeled', 121: 'tracked', 122: 'flyer', 123: 'legged'}
+OTYPE = {4: 'Derrick', 5: 'BotFactory', 6: 'PowerStation', 7: 'Converter', 8: 'RepairCenter', 9: 'DefenseTower', 11: 'ResearchCenter',
+         13: 'PowerPlant', 31: 'TitaniumOre', 33: 'Titanium', 34: 'PowerCell', 606: 'factory ruin'}
+RX = re.compile(r'ACTR t=([\d.]+) id=(\d+) type=(\d+) team=(\d+) x=(-?[\d.]+) y=(-?[\d.]+) h=-?[\d.]+ a=-?\d+ '
+                r'mot=(-?[\d.]+),(-?[\d.]+) v=(-?[\d.]+) task=(\S+) ph=(\d+) try=\d+ pp=\d+/\d+ coll=(\d) load=(\d+)')
+RH = re.compile(r'ACHIT t=([\d.]+) id=(\d+) .* other=(\d+) otype=(\d+) oteam=(\d+)')
+
+def okind(ty, oteam, team):
+    n = OTYPE.get(ty) or (KIND.get(ty) and 'robot') or f'type{ty}'
+    if oteam == 0: return n
+    return ('own ' if oteam == team else 'enemy ') + n
+
+def scan(path):
+    tr = collections.defaultdict(list); hits = collections.defaultdict(list); side = {}; res = None
+    for line in open(path, errors='replace'):
+        if 'ACTR' in line:
+            m = RX.search(line)
+            if not m: continue
+            ty = int(m.group(3))
+            if ty not in KIND: continue
+            tr[int(m.group(2))].append((float(m.group(1)), float(m.group(5)), float(m.group(6)), float(m.group(7)), float(m.group(8)),
+                                        float(m.group(9)), m.group(10), int(m.group(11)), ty, int(m.group(4)), int(m.group(13))))
+        elif 'ACHIT' in line:
+            m = RH.search(line)
+            if m: hits[int(m.group(2))].append((float(m.group(1)), int(m.group(4)), int(m.group(5))))
+        elif 'CBTEAM' in line:
+            m = re.search(r'team=(\d) side=(\w)', line)
+            if m: side[int(m.group(1))] = m.group(2)
+        elif 'CBRESULT' in line:
+            m = re.search(r'winner=(\d) reason=([\w-]+).* t=([\d.]+)', line)
+            if m: res = (int(m.group(1)), m.group(2), float(m.group(3)))
+    game = os.path.basename(path)[:-4]
+    eps = []                                                       # (game, cause, t0, dur, id, x, y)
+    def who(ss): return f"{side.get(ss[0][9], '?')} {KIND[ss[0][8]]}"
+    def against(i, t0, t1, team):
+        c = collections.Counter((ty, ot) for t, ty, ot in hits.get(i, ()) if t0 - 0.3 <= t <= t1 + 0.3)
+        if not c: return 'nothing it touches'
+        (ty, ot), _ = c.most_common(1)[0]
+        return okind(ty, ot, team)
+    def mode(ss, a, b):
+        c = collections.Counter('goto' if s[6] == 'goto' else 'move' if s[6] == 'move' else 'steer' for s in ss[a:b + 1] if abs(s[3]) > 0.3)
+        return c.most_common(1)[0][0] if c else '-'
+    for i, ss in tr.items():
+        team = ss[0][9]; n = len(ss)
+        # ---- pushes: runs within 0.5 m of their first sample, by the time the motor wanted to move
+        runs = []
+        if ss[0][8] != 122:
+            a = 0
+            while a < n:
+                if abs(ss[a][3]) <= 0.3: a += 1; continue
+                b = a
+                while b + 1 < n and math.hypot(ss[b + 1][1] - ss[a][1], ss[b + 1][2] - ss[a][2]) < 0.5: b += 1
+                while b > a and abs(ss[b][3]) <= 0.3: b -= 1
+                want = sum(ss[k + 1][0] - ss[k][0] for k in range(a, b) if abs(ss[k][3]) > 0.3)
+                if want >= 1.0: runs.append((a, b, want))
+                a = b + 1
+        used = set()
+        k = 0
+        while k < len(runs):
+            grp = [k]
+            for j in range(k + 1, len(runs)):
+                p, q = ss[runs[grp[-1]][0]], ss[runs[j][0]]
+                if q[0] - ss[runs[grp[-1]][1]][0] < 30 and math.hypot(q[1] - ss[runs[k][0]][1], q[2] - ss[runs[k][0]][2]) < 1.5: grp.append(j)
+                elif q[0] - ss[runs[grp[-1]][1]][0] >= 30: break
+            if len(grp) >= 3:
+                a, b = runs[grp[0]][0], runs[grp[-1]][1]
+                eps.append((game, f"repeat | {who(ss)} | {against(i, ss[a][0], ss[b][0], team)} | {mode(ss, a, b)}", ss[a][0], ss[b][0] - ss[a][0], i, ss[a][1], ss[a][2]))
+                used.update(grp); k = grp[-1] + 1
+            else: k += 1
+        for j, (a, b, want) in enumerate(runs):
+            if j in used or want <= 3.0: continue
+            eps.append((game, f"push | {who(ss)} | {against(i, ss[a][0], ss[b][0], team)} | {mode(ss, a, b)}", ss[a][0], want, i, ss[a][1], ss[a][2]))
+        # ---- stand: motors off, no task but wait, more than 30 s
+        a = 0
+        while a < n:
+            if abs(ss[a][3]) > 0.05 or abs(ss[a][4]) > 0.05 or abs(ss[a][5]) > 0.2 or ss[a][6] not in ('wait', '-'): a += 1; continue
+            b = a
+            while b + 1 < n and abs(ss[b + 1][3]) <= 0.05 and abs(ss[b + 1][4]) <= 0.05 and abs(ss[b + 1][5]) <= 0.2 and ss[b + 1][6] in ('wait', '-') \
+                    and ss[b + 1][0] - ss[b][0] < 1: b += 1
+            if ss[b][0] - ss[a][0] > 30:
+                eps.append((game, f"stand | {who(ss)} | {'carrying ' + OTYPE.get(ss[a][10], '?') if ss[a][10] else 'empty'} |", ss[a][0], ss[b][0] - ss[a][0], i, ss[a][1], ss[a][2]))
+            a = b + 1
+    # ---- beside / trail: within 12 m of one enemy robot for more than 20 s without firing or using the arm
+    pos = {i: {s[0]: (s[1], s[2]) for s in ss} for i, ss in tr.items()}
+    for i, ss in tr.items():
+        if ss[0][8] == 122: continue
+        for j, so in tr.items():
+            if so[0][9] == ss[0][9]: continue
+            pj = pos[j]; a = None
+            def close(a, b):
+                if a is None or ss[b][0] - ss[a][0] <= 20: return
+                if any(s[6] in ('fire', 'manip') for s in ss[a:b + 1]): return
+                path = sum(math.hypot(ss[k + 1][1] - ss[k][1], ss[k + 1][2] - ss[k][2]) for k in range(a, b))
+                eps.append((game, f"{'trail' if path >= 8 else 'beside'} | {who(ss)} | enemy {KIND[so[0][8]]} |", ss[a][0], ss[b][0] - ss[a][0], i, ss[a][1], ss[a][2]))
+            last = None
+            for k, s in enumerate(ss):
+                q = pj.get(s[0])
+                near = q is not None and math.hypot(s[1] - q[0], s[2] - q[1]) < 12
+                if near and (s[6] in ('fire', 'manip')): close(a, last); a = None; near = False
+                if near:
+                    if a is None: a = k
+                    last = k
+                elif a is not None: close(a, last); a = None
+            close(a, last)
+    return game, res, eps
+
+def main():
+    a = sys.argv[1:]
+    def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
+    paths = []
+    skip = False
+    for x in a:
+        if skip: skip = False; continue
+        if x in ('--top', '--jobs'): skip = True; continue
+        if x.startswith('--'): continue
+        if os.path.isdir(x): paths += [os.path.join(d, f) for d, _, fs in os.walk(x) for f in sorted(fs) if f.endswith('.log') and '/run/' not in d]
+        else: paths.append(x)
+    paths.sort()
+    with ProcessPoolExecutor(int(opt('--jobs', '3'))) as ex: out = list(ex.map(scan, paths))
+    eps = [e for _, _, es in out for e in es]
+    print(f"{len(out)} games, {sum(1 for _, r, _ in out if r)} with a result; game time {sum(r[2] for _, r, _ in out if r):.0f} s")
+    for title, kinds in (("stuck and aimless (push, repeat, beside, trail)", ('push', 'repeat', 'beside', 'trail')), ("standing more than 30 s (read the cause)", ('stand',))):
+        sel = [e for e in eps if e[1].split(' | ')[0] in kinds]
+        print(f"\n== {title}: {len(sel)} episodes in {len(set(e[0] for e in sel))} games, {sum(e[3] for e in sel):.0f} s")
+        by = collections.defaultdict(list)
+        for e in sel: by[e[1]].append(e)
+        print("   episodes  games  seconds  longest  cause (kind | whose | against what | how)")
+        for c, es in sorted(by.items(), key=lambda kv: -sum(e[3] for e in kv[1]))[:int(opt('--top', '25'))]:
+            print(f"   {len(es):8d}  {len(set(e[0] for e in es)):5d}  {sum(e[3] for e in es):7.0f}  {max(e[3] for e in es):7.0f}  {c}")
+        tot = collections.Counter()
+        for e in sel: tot[e[1].split(' | ')[0]] += 1
+        print("   by kind: " + ", ".join(f"{k} {v}" for k, v in tot.most_common()))
+    if '--list' in a:
+        print()
+        for e in sorted(eps, key=lambda e: (e[0], e[2])):
+            print(f"{e[0]} t={e[2]:.1f} +{e[3]:.1f} id={e[4]} at ({e[5]:.0f},{e[6]:.0f}) {e[1]}")
+
+if __name__ == '__main__':
+    main()
