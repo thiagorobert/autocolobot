@@ -14,6 +14,8 @@ int DrOn() { return 1; }
 float DrBot() { return 1.5; }       // m: our own radius (1.1) + the margin kept from everything
 float DrLook() { return 2.2; }      // m: how far ahead on the building's axis the docking aims
 int DrLog() { return 0; }           // 1 = one "CBDR" line per drive (log only)
+int EcoRuin2() { return 1; }        // (12-23, round 28) the bases' xxBuild() look for a ruin again on arrival (here, not in
+                                    // cb_eco.txt, so that install_cb.sh's SMART=0 reaches it); 0 = as before
 int DrSmart() { return 1; }         // (12-23, round 26) 1 = a circle the goal lies in, or that we stood in, shrinks instead of
                                     // vanishing (drRad), and a stuck drive backs off and tries the other side, then wider,
                                     // before it gives up; 0 = as before (SMART=0 at install)
