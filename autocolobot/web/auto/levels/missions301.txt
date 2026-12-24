@@ -1,0 +1,73 @@
+# Mission 3.1 "The Trap": the astronaut follows the path of the mini map with the jetpack, low along the first
+# valley, over the big lake, round the hills and up the second valley, to the explosive device in the hollow of the
+# giant ants. It is a trap: the ants overpower the astronaut, and that is how the level ends.
+# (The astronaut's goto() cannot plan a way this long, so the path is a list of places.)
+# limit=400
+@unit Me 1
+// to a place, 13 m above the water: over lower ground and water that is flying; where the ground is higher the
+// jetpack only pushes down and the astronaut walks
+void object::To(float x, float y)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	while (distance2d(position, p) > 4)
+	{
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 20) speed = 0.15;
+		motor(speed - t, speed + t);
+		jet((13 - position.z) / 2);
+		wait(0.02);
+	}
+}
+
+// down to the ground until the jetpack's reactor is cold again (on dry ground: standing in water it does not cool)
+void object::Cool()
+{
+	motor(0, 0);
+	jet(-1);
+	while (temperature > 0.02) wait(0.2);
+}
+
+extern void object::Auto()
+{
+	// off the ship's island and down the first valley, past the giant stalks
+	To(-64, 184);
+	To(-66, 162);
+	To(-57, 140);
+	To(-45, 124);
+	To(-41, 106);
+	To(-41, 84);
+	To(-27, 62);
+	To(-12, 40);
+	// over the big lake, east of its island, to the south-east shore
+	To(22, -20);
+	To(40, -54);
+	// round the hills, a stop to cool, and north over the second lake (its banks are cliffs)
+	To(92, -64);
+	Cool();
+	To(114, -50);
+	To(131, -22);
+	To(132, 12);
+	To(128, 32);
+	To(120, 48);
+	Cool();
+	// up the second valley, then on foot over the hill south of the stalks that crowd the saddle
+	To(116, 70);
+	To(105, 84);
+	To(105, 104);
+	To(102, 122);
+	To(108, 130);
+	To(130, 126);
+	To(140, 130);
+	To(160, 160);
+	// down beside the red flag and the device
+	To(171, 184);
+	motor(0, 0);
+	jet(-1);
+	message("auto: at the device, t " + abstime());
+}
