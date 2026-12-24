@@ -136,6 +136,8 @@
 #include <iomanip>
 #include <stdexcept>
 #include <ctime>
+#include <fstream>
+#include <sstream>
 
 #include <boost/lexical_cast.hpp>
 
@@ -486,7 +488,8 @@ void CRobotMain::ChangePhase(Phase phase)
             m_sound->StopMusic(0.0f);
             m_camera->SetControllingObject(nullptr);
 
-            if (m_gameTime > 10.0f)  // did you play at least 10 seconds?
+            // Autocolobot "Auto": a game Auto drove leaves the profile as it was (no attempt counted either)
+            if (m_gameTime > 10.0f && !m_acAutoUsed)  // did you play at least 10 seconds?
             {
                 m_playerProfile->IncrementLevelTryCount(m_levelCategory, m_levelChap, m_levelRank);
             }
@@ -500,10 +503,23 @@ void CRobotMain::ChangePhase(Phase phase)
 
         if (phase == PHASE_WIN)  // wins a simulation?
         {
+            // Autocolobot "Auto": a win after Auto drove is not the player's: not recorded as passed. The level counts
+            // as watched (AcAutoWatched; the page keeps the list), which opens the next mission.
+            if (m_acAutoUsed)
+            {
+                std::string name = AcLevelName();
+                m_acAutoWatched.insert(name);
+                GetLogger()->Info("ACAUTO watched level=%s (not recorded as passed)\n", name.c_str());
+#ifdef __EMSCRIPTEN__
+                EM_ASM({ if (Module['onAutoWin']) Module['onAutoWin'](UTF8ToString($0)); }, name.c_str());
+#endif
+            }
+            else
             m_playerProfile->SetLevelPassed(m_levelCategory, m_levelChap, m_levelRank, true);
             m_ui->NextMission();  // passes to the next mission
         }
 
+        m_acAutoRules.clear();  m_acAuto = false;  // Autocolobot "Auto" (m_acAutoUsed stays until the next level starts)
         DeleteAllObjects();  // removes all the current 3D Scene
     }
 
@@ -644,6 +660,7 @@ void CRobotMain::ChangePhase(Phase phase)
         m_map->CreateMap();
         m_map->ShowMap(false);
 
+        m_acAutoUsed = false;  // Autocolobot "Auto" (a save made after Auto drove says so: IOReadScene)
         try
         {
             CreateScene(m_ui->GetSceneSoluce(), false, false);  // interactive scene
@@ -672,6 +689,16 @@ void CRobotMain::ChangePhase(Phase phase)
         // Autocolobot: every level starts the autonomous battle, in autocolobot mode only
         // (--autocolobot / COLOBOT_AUTOCOLOBOT=1; before 2026-12-09 always). Original: none.
         if (m_app->IsAutocolobotMode()) ToggleAutocolobot();
+        // Autocolobot "Auto", the headless solve-and-check runner (web/auto/solve.mjs): COLOBOT_AUTO=<spec file> starts
+        // Auto as the level starts; the game quits at the result or after COLOBOT_AUTO_LIMIT game-s (ACAUTO result=...).
+        if (const char* specFile = getenv("COLOBOT_AUTO"))
+        {
+            m_acAutoRunner = true;
+            if (const char* lim = getenv("COLOBOT_AUTO_LIMIT")) m_acAutoLimit = static_cast<float>(atof(lim));
+            std::ifstream in(specFile);
+            std::stringstream ss;  ss << in.rdbuf();
+            if (!in.good() || !AcAutoStart(ss.str())) AcAutoResult("nostart");
+        }
     }
 
     if (m_phase == PHASE_WIN)
@@ -679,6 +706,7 @@ void CRobotMain::ChangePhase(Phase phase)
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU WIN\n");
         if (m_app->IsAutocolobotMode()) WebGameResult(true, m_gameTime - m_acGameTime0);  // Autocolobot web
+        if (m_acAutoRunner) AcAutoResult("win");
         m_sound->StopAll();
         if (m_endingWin.empty())
         {
@@ -726,6 +754,7 @@ void CRobotMain::ChangePhase(Phase phase)
         /** Autocolobot **/
         LogAcGun();  // Autocolobot: final gun counters
         GetLogger()->Info("YOU LOSE\n");
+        if (m_acAutoRunner) AcAutoResult("lost");
         // Autocolobot: in autocolobot mode a lost battle quits the game (stock: the lost screen).
         if (m_app->IsAutocolobotMode())
         {
@@ -2854,6 +2883,7 @@ bool CRobotMain::EventFrame(const Event &event)
     m_time += event.rTime;
     AcDetTrace(m_objMan.get(), m_particle, m_gameTime, m_engine, event);   // Autocolobot (log only; off unless COLOBOT_DETTRACE=1)
     AcUnitTrace(m_objMan.get(), m_gameTime);   // Autocolobot (log only; off unless COLOBOT_UNITTRACE=1)   // Autocolobot (log only; off unless COLOBOT_DETTRACE=1)
+    if (m_acAuto && m_phase == PHASE_SIMUL) AcAutoFrame();   // Autocolobot "Auto"
 
     m_water->EventProcess(event);
     m_cloud->EventProcess(event);
@@ -5283,8 +5313,9 @@ void CRobotMain::IOWriteObject(CLevelParserLine* line, CObject* obj, const std::
 
         if (obj->Implements(ObjectInterfaceType::Programmable))
         {
-            int run = dynamic_cast<CProgramStorageObject*>(obj)->GetProgramIndex(dynamic_cast<CProgrammableObject*>(obj)->GetCurrentProgram());
-            if (run != -1)
+            Program* cur = dynamic_cast<CProgrammableObject*>(obj)->GetCurrentProgram();
+            int run = dynamic_cast<CProgramStorageObject*>(obj)->GetProgramIndex(cur);
+            if (run != -1 && !cur->acAuto)   // Autocolobot "Auto": its programs are not in a save
             {
                 line->AddParam("run", MakeUnique<CLevelParserParam>(run+1));
             }
@@ -5331,6 +5362,7 @@ bool CRobotMain::IOWriteScene(std::string filename, std::string filecbot, std::s
         line->AddParam("chap", MakeUnique<CLevelParserParam>(m_levelChap));
     line->AddParam("rank", MakeUnique<CLevelParserParam>(m_levelRank));
     line->AddParam("gametime", MakeUnique<CLevelParserParam>(GetGameTime()));
+    if (m_acAutoUsed) line->AddParam("auto", MakeUnique<CLevelParserParam>(1));  // Autocolobot "Auto" drove in this game
     levelParser.AddLine(std::move(line));
 
     line = MakeUnique<CLevelParserLine>("Map");
@@ -5513,7 +5545,10 @@ CObject* CRobotMain::IOReadScene(std::string filename, std::string filecbot)
     for (auto& line : levelParser.GetLines())
     {
         if (line->GetCommand() == "Mission")
+        {
             m_gameTime = line->GetParam("gametime")->AsFloat(0.0f);
+            if (line->GetParam("auto")->AsInt(0) != 0) m_acAutoUsed = true;  // Autocolobot "Auto"
+        }
 
         if (line->GetCommand() == "Map")
             m_map->ZoomMap(line->GetParam("zoom")->AsFloat());
@@ -7092,6 +7127,139 @@ bool CRobotMain::AcIntroActive()
     return m_autocam != nullptr && m_autocam->IntroActive();
 }
 
+// ---- Autocolobot "Auto" (round 33): ready-made programs play the level (robotmain.h) ----
+std::string CRobotMain::AcLevelName() const
+{
+    if (m_phase != PHASE_SIMUL && m_phase != PHASE_WIN && m_phase != PHASE_LOST) return "";
+    return GetLevelCategoryDir(m_levelCategory) + StrUtils::Format("%d%02d", m_levelChap, m_levelRank);
+}
+
+bool CRobotMain::AcAutoWatched(LevelCategory cat, int chap, int rank)
+{
+    if (!m_acAutoWatchedRead)
+    {
+        m_acAutoWatchedRead = true;
+        if (const char* e = getenv("COLOBOT_AUTO_WATCHED"))   // the page's list from earlier visits
+        {
+            std::istringstream in(e);
+            std::string name;
+            while (std::getline(in, name, ',')) if (!name.empty()) m_acAutoWatched.insert(name);
+        }
+    }
+    return m_acAutoWatched.count(GetLevelCategoryDir(cat) + StrUtils::Format("%d%02d", chap, rank)) != 0;
+}
+
+void CRobotMain::AcAutoResult(const char* result)
+{
+    GetLogger()->Info("ACAUTO result=%s t=%.2f level=%s\n", result, m_gameTime - m_acGameTime0, AcLevelName().c_str());
+    m_acAutoRunner = false;   // once
+    m_eventQueue->AddEvent(Event(EVENT_QUIT));
+}
+
+bool CRobotMain::AcAutoStart(const std::string& spec)
+{
+    if (m_phase != PHASE_SIMUL) return false;
+    if (m_acAuto) AcAutoStop();
+    std::vector<AcAutoRule> rules;
+    std::istringstream in(spec);
+    std::string line;
+    while (std::getline(in, line))
+    {
+        if (line.compare(0, 6, "@unit ") == 0)
+        {
+            std::istringstream head(line.substr(6));
+            std::string type;
+            int nth = 1;
+            head >> type >> nth;
+            ObjectType t = OBJECT_NULL;
+            try { t = CLevelParserParam("type", type).AsObjectType(); } catch (...) { t = OBJECT_NULL; }
+            if (t == OBJECT_NULL)
+            {
+                GetLogger()->Info("ACAUTO error: no such unit type '%s'\n", type.c_str());
+                return false;
+            }
+            rules.push_back(AcAutoRule{ t, nth < 1 ? 1 : nth, "", -1, false });
+        }
+        else if (!rules.empty()) rules.back().source += line + "\n";
+    }
+    if (rules.empty()) return false;
+    m_acAutoRules = rules;
+    m_acAuto = true;
+    m_acAutoUsed = true;
+    GetLogger()->Info("ACAUTO start level=%s units=%d t=%.2f\n", AcLevelName().c_str(), static_cast<int>(rules.size()), m_gameTime - m_acGameTime0);
+    AcAutoFrame();
+    return true;
+}
+
+// Each step: a unit Auto waits for has appeared (the start's own, or one a factory finished): it gets its program.
+void CRobotMain::AcAutoFrame()
+{
+    if (!m_acAuto) return;
+    for (AcAutoRule& rule : m_acAutoRules)
+    {
+        if (rule.id != -1 || rule.failed) continue;
+        int n = 0;
+        CObject* found = nullptr;
+        for (CObject* obj : m_objMan->GetAllObjects())   // (in the order they were made)
+        {
+            if (found != nullptr || obj->GetType() != rule.type) continue;
+            if (!obj->Implements(ObjectInterfaceType::Programmable) || !obj->Implements(ObjectInterfaceType::ProgramStorage)) continue;
+            // what the player has: the units they can select (the scenery's own robots are not)
+            if (!obj->Implements(ObjectInterfaceType::Controllable) || !dynamic_cast<CControllableObject*>(obj)->GetSelectable()) continue;
+            if (obj->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(obj)->IsDying()) continue;
+            if (++n == rule.nth) found = obj;
+        }
+        if (found == nullptr || found->GetLock()) continue;   // (locked: still in the factory)
+        CProgramStorageObject* storage = dynamic_cast<CProgramStorageObject*>(found);
+        CProgrammableObject* programmable = dynamic_cast<CProgrammableObject*>(found);
+        Program* program = storage->AddProgram();
+        program->acAuto = true;
+        program->readOnly = true;
+        program->filename = "auto";   // (a name: such a program is never written to the profile, SaveAllUserPrograms)
+        program->script->SendScript(rule.source.c_str());
+        if (!program->script->GetCompile())
+        {
+            std::string error;
+            program->script->GetError(error);
+            int c1 = 0, c2 = 0;
+            program->script->GetCursor(c1, c2);
+            GetLogger()->Info("ACAUTO error type=%d n=%d at=%d-%d: %s\n", static_cast<int>(rule.type), rule.nth, c1, c2, error.c_str());
+            storage->RemoveProgram(program);
+            rule.failed = true;
+            if (m_acAutoRunner) AcAutoResult("error");
+            continue;
+        }
+        programmable->StopProgram();   // the player's own program, if one runs: Auto takes over
+        programmable->RunProgram(program);
+        rule.id = found->GetID();
+        if (COldObject* old = dynamic_cast<COldObject*>(found)) old->AcRefreshInterface();
+        GetLogger()->Info("ACAUTO bind type=%d n=%d id=%d t=%.2f\n", static_cast<int>(rule.type), rule.nth, rule.id, m_gameTime - m_acGameTime0);
+    }
+    if (m_acAutoRunner && m_acAutoLimit > 0.0f && m_gameTime - m_acGameTime0 > m_acAutoLimit) AcAutoResult("timeout");
+}
+
+void CRobotMain::AcAutoStop()
+{
+    if (!m_acAuto) return;
+    for (AcAutoRule& rule : m_acAutoRules)
+    {
+        if (rule.id == -1) continue;
+        CObject* obj = m_objMan->GetObjectById(rule.id);
+        if (obj == nullptr || !obj->Implements(ObjectInterfaceType::ProgramStorage)) continue;
+        CProgramStorageObject* storage = dynamic_cast<CProgramStorageObject*>(obj);
+        CProgrammableObject* programmable = dynamic_cast<CProgrammableObject*>(obj);
+        Program* mine = nullptr;
+        for (auto& p : storage->GetPrograms()) if (p->acAuto) mine = p.get();
+        if (mine == nullptr) continue;
+        if (programmable->GetCurrentProgram() == mine) programmable->StopProgram();   // (stops the task in hand and the motors too)
+        storage->RemoveProgram(mine);
+        if (COldObject* old = dynamic_cast<COldObject*>(obj)) old->AcRefreshInterface();
+    }
+    m_acAutoRules.clear();
+    m_acAuto = false;
+    GetLogger()->Info("ACAUTO stop t=%.2f\n", m_gameTime - m_acGameTime0);
+}
+
 void CRobotMain::ToggleAutocolobot()
 {
      m_cheatAutocolobot = !m_cheatAutocolobot;
@@ -7660,6 +7828,25 @@ EMSCRIPTEN_KEEPALIVE void acweb_objects()
     }
     out += "]";
     EM_ASM({ Module['acwebObjects'] = JSON.parse(UTF8ToString($0)); }, out.c_str());
+}
+// "Auto" (round 33; CRobotMain::AcAutoStart): acweb_auto(spec) starts it (1 = started), acweb_auto("") stops it and
+// hands the controls back; acweb_auto_state(): 1 = driving, 2 = drove in this game; acweb_level(): "missions101" or "".
+EMSCRIPTEN_KEEPALIVE int acweb_auto(const char* spec)
+{
+    if (!CRobotMain::IsCreated()) return 0;
+    CRobotMain* main = CRobotMain::GetInstancePointer();
+    if (spec == nullptr || spec[0] == 0) { main->AcAutoStop(); return 0; }
+    return main->AcAutoStart(spec) ? 1 : 0;
+}
+EMSCRIPTEN_KEEPALIVE int acweb_auto_state()
+{
+    return CRobotMain::IsCreated() ? CRobotMain::GetInstancePointer()->AcAutoState() : 0;
+}
+EMSCRIPTEN_KEEPALIVE const char* acweb_level()
+{
+    static std::string name;
+    name = CRobotMain::IsCreated() ? CRobotMain::GetInstancePointer()->AcLevelName() : "";
+    return name.c_str();
 }
 // Sets Module.acwebWorld = {objects, sum, lines}: the world as a save holds it (AcWorldLines)
 EMSCRIPTEN_KEEPALIVE void acweb_world()

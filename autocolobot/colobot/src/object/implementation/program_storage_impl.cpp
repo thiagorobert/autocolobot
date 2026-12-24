@@ -318,6 +318,7 @@ void CProgramStorageObjectImpl::SaveAllProgramsForSavedScene(CLevelParserLine* l
 
     for (unsigned int i = 0; i < m_program.size(); i++)
     {
+        if (m_program[i]->acAuto) continue;   // Autocolobot "Auto": not the player's, not in a save
         if (!m_program[i]->filename.empty() && m_program[i]->readOnly)
         {
             levelSourceLine->AddParam("script" + StrUtils::ToString<int>(i+1), MakeUnique<CLevelParserParam>(m_program[i]->filename));

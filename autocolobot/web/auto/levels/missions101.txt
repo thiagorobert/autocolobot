@@ -1,0 +1,11 @@
+# Mission 1.1 "Leaving Earth": the astronaut walks to the survival kit. The level gives the player no robot.
+# limit=120
+@unit Me 1
+extern void object::Auto()
+{
+	// the survival kit: CBOT has no name for it (no radar(Bag)), so its place on the map
+	point kit;
+	kit.x = -52.8;
+	kit.y = 38.0;
+	goto(kit);
+}

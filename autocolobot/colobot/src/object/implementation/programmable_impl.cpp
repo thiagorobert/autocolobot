@@ -185,6 +185,7 @@ bool CProgrammableObjectImpl::WriteStack(FILE *file)
     short       op;
 
     if ( m_currentProgram != nullptr &&  // current program?
+         !m_currentProgram->acAuto &&     // Autocolobot "Auto": its programs are not in a save
          m_currentProgram->script->IsRunning() )
     {
         op = 1;  // run

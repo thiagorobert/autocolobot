@@ -393,7 +393,22 @@ void CScreenLevelList::UpdateSceneChap(int &chap)
             pl->SetCheck(j, bPassed);
             pl->SetEnable(j, true);
 
-            if ( m_category == LevelCategory::Missions && !m_main->GetShowAll() && !bPassed )
+            // Autocolobot "Auto": a chapter whose missions are all passed or watched (won by Auto) opens the next one
+            bool acWatched = false;
+            if ( m_category == LevelCategory::Missions && !bPassed )
+            {
+                acWatched = true;
+                int rank = 1;
+                for ( ; rank < MAXSCENE ; rank++ )
+                {
+                    CLevelParser lp(m_category, j+1, rank);
+                    if (!lp.Exists()) break;
+                    if (!m_main->GetPlayerProfile()->GetLevelPassed(m_category, j+1, rank) &&
+                        !m_main->AcAutoWatched(m_category, j+1, rank)) { acWatched = false; break; }
+                }
+                if (rank == 1) acWatched = false;
+            }
+            if ( m_category == LevelCategory::Missions && !m_main->GetShowAll() && !bPassed && !acWatched )
             {
                 j ++;
                 break;
@@ -460,7 +475,9 @@ void CScreenLevelList::UpdateSceneList(int chap, int &sel)
         pl->SetCheck(j, bPassed);
         pl->SetEnable(j, true);
 
-        if ( m_category == LevelCategory::Missions && !m_main->GetShowAll() && !bPassed )
+        // Autocolobot "Auto": a mission won by Auto (watched) opens the next one; it gets no tick
+        if ( m_category == LevelCategory::Missions && !m_main->GetShowAll() && !bPassed &&
+             !m_main->AcAutoWatched(m_category, chap+1, j+1) )
         {
             readAll = false;
         }

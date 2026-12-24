@@ -276,6 +276,8 @@ public:
     Math::Vector GetScale() const override;
 
     void        UpdateInterface() override;
+    //! Autocolobot "Auto": the selected object's panel again (its list of programs changed)
+    void        AcRefreshInterface();
 
     void        StopProgram() override;
 

@@ -44,6 +44,7 @@
 #include "object/tool_type.h"
 
 #include <deque>
+#include <set>
 #include <stdexcept>
 
 enum Phase
@@ -697,6 +698,19 @@ public:
     bool AcShotFrozen() const { return m_acShotPause != nullptr; }
     //! Autocolobot web (COLOBOT_STAY=1, the duel page): the result is in, the world stays to be looked at.
     bool AcStayed() const { return m_acStayed; }
+    //! Autocolobot "Auto" (round 33): ready-made programs play the level for the player. The spec is text:
+    //! "@unit <ObjectType> <n>" (the n-th unit of that type the player has, in the order they were made), then that
+    //! unit's CBOT program up to the next "@unit". A unit that does not exist yet gets its program when it appears.
+    //! Nothing of it reaches the profile or a save; a win after Auto drove is not recorded as passed (AcAutoWatched).
+    bool AcAutoStart(const std::string& spec);
+    //! Stops Auto's programs and takes them away again: the player has the controls back.
+    void AcAutoStop();
+    //! 1 = Auto is driving, 2 = Auto drove at some time in this game of the level
+    int AcAutoState() const { return (m_acAuto ? 1 : 0) | (m_acAutoUsed ? 2 : 0); }
+    //! "missions101" while a level is played, "" otherwise
+    std::string AcLevelName() const;
+    //! A level won by Auto ("watched"): opens the next mission as a passed one does, without the tick
+    bool AcAutoWatched(LevelCategory cat, int chap, int rank);
     //! The units and buildings of the two teams, with where each is on the screen (web/accam.js: follow a unit).
     std::string AcUnitsJson();
 protected:
@@ -706,6 +720,16 @@ protected:
     ActivePause*    m_acShotPause = nullptr;       // the capture freeze
     bool            AcStay(bool win);              // true: stayed (the caller skips the phase change)
     bool            m_acStayed = false;
+    struct AcAutoRule { ObjectType type; int nth; std::string source; int id; bool failed; };
+    std::vector<AcAutoRule> m_acAutoRules;
+    bool            m_acAuto = false;
+    bool            m_acAutoUsed = false;
+    float           m_acAutoLimit = 0.0f;          // COLOBOT_AUTO_LIMIT: game-s after which the runner gives up (0 = none)
+    bool            m_acAutoRunner = false;        // COLOBOT_AUTO=<spec file>: the headless solve-and-check runner
+    std::set<std::string> m_acAutoWatched;
+    bool            m_acAutoWatchedRead = false;
+    void            AcAutoFrame();
+    void            AcAutoResult(const char* result);
     ActivePause*    m_acStayPause = nullptr;
     float           m_acShotPauseAt = -1.0f;       // freeze when the game time reaches this (< 0 = no)
     bool            m_acCamPinned = false;

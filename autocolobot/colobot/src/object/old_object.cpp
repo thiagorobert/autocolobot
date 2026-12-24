@@ -3077,6 +3077,11 @@ CMotion* COldObject::GetMotion()
 }
 
 // TODO: Temporary hack until we'll have subclasses for objects
+void COldObject::AcRefreshInterface()
+{
+    if (m_bSelect && m_objectInterface != nullptr) m_objectInterface->CreateInterface(true);
+}
+
 void COldObject::SetProgrammable()
 {
     m_implementedInterfaces[static_cast<int>(ObjectInterfaceType::ProgramStorage)] = true;

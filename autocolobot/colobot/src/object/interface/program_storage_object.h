@@ -34,6 +34,7 @@ struct Program
     bool        readOnly = false;
     bool        runnable = true;
     std::string filename;
+    bool        acAuto = false;   // Autocolobot "Auto" (round 33): handed out by CRobotMain::AcAutoStart; never written to a save or the profile
 };
 
 /**
