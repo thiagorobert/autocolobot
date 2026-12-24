@@ -1,0 +1,207 @@
+# Mission 6.3 "Black box on Volcano": no flying here; the box lies on the northern plateau among eight ants.
+# The old camp's robots answer only once somebody has been to them, so the astronaut walks to the shooter north of
+# the ship and back aboard. The legged grabber puts the camp's nuclear cell into that shooter. The shooter climbs
+# the east ramp and shoots the ants near the box from beyond their sight: an ant sees 40 m, a fireball flies 100 m.
+# It aims ahead of a walking ant and steps nearer, never under 46 m, when four bursts kill nothing. When no ant is
+# within 60 m of the box the grabber fetches it and puts it on the deck; then take-off.
+# limit=1500
+@unit Me 1
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	// the old camp's robots answer only once somebody has been to them: to the shooter north of the ship, and back
+	point beside;
+	beside.x = ship.position.x;
+	beside.y = ship.position.y - 13;
+	turn(direction(beside));
+	move(distance2d(position, beside));
+	Walk(55, -100, 3);
+	Walk(52, -78, 3);
+	Walk(36, -63, 2);
+	while (radar(LeggedShooter) == null) wait(0.5);
+	message("auto: found the shooter t " + abstime() + " d " + distance2d(position, radar(LeggedShooter).position));
+	Walk(52, -78, 3);
+	Walk(55, -100, 3);
+	Walk(beside.x, beside.y, 1);
+	turn(direction(ship.position));
+	move(distance2d(position, ship.position) - 4);
+	message("auto: me aboard t " + abstime());
+	object box = radar(BlackBox);
+	object bot = radar(LeggedGrabber);
+	point was = position;
+	while (true)
+	{
+		box = radar(BlackBox);
+		bot = radar(LeggedGrabber);
+		if (box != null && distance2d(box.position, ship.position) < 7 && distance(bot.position, was) < 0.05) break;
+		was = bot.position;
+		wait(1);
+	}
+	message("auto: the box is aboard t " + abstime());
+	errmode(0);
+	int e = ship.takeoff();
+	while (e != 0)
+	{
+		message("auto: take-off refused " + e + " t " + abstime());
+		wait(3);
+		e = ship.takeoff();
+	}
+}
+// on foot to within `near` metres of a place
+void object::Walk(float x, float y, float near)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	float said = abstime();
+	while (distance2d(position, p) > near)
+	{
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 30) speed = 0.1;
+		if (distance2d(position, p) < near + 3) speed = 0.4;
+		motor(speed - t, speed + t);
+		wait(0.05);
+		if (abstime() - said > 20)
+		{
+			said = abstime();
+			message("auto: me walking t " + abstime() + " at " + position.x + " " + position.y + " " + position.z + " to " + x + " " + y);
+		}
+	}
+	motor(0, 0);
+}
+@unit LeggedGrabber 1
+extern void object::Auto()
+{
+	errmode(0);
+	point home = position;
+	object cell = radar(NuclearCell);
+	point at;
+	at.x = 31;
+	at.y = -59;
+	object bot = search(LeggedShooter, at);
+	while (bot == null || distance2d(bot.position, at) > 3)
+	{
+		wait(1);
+		bot = search(LeggedShooter, at);
+	}
+	int e = goto(cell.position);
+	int g = grab();
+	message("auto: cell goto " + e + " grab " + g + " t " + abstime());
+	point behind;
+	behind.x = bot.position.x - 5 * cos(bot.orientation);
+	behind.y = bot.position.y - 5 * sin(bot.orientation);
+	e = goto(behind);
+	turn(direction(bot.position));
+	g = drop();
+	message("auto: behind goto " + e + " drop " + g + " t " + abstime() + " d " + distance2d(position, bot.position));
+	move(-4);
+	object box = radar(BlackBox);
+	while (Ants(box.position) > 0) wait(2);
+	message("auto: grabber leaves for the box t " + abstime() + " cell " + energyCell.energyLevel);
+	point p;
+	p.x = 120;
+	p.y = -45;
+	e = goto(p);
+	message("auto: grabber on the plateau " + e + " t " + abstime() + " cell " + energyCell.energyLevel);
+	e = goto(box.position);
+	g = grab();
+	message("auto: box goto " + e + " grab " + g + " t " + abstime() + " cell " + energyCell.energyLevel + " d " + distance2d(position, box.position));
+	e = goto(p);
+	e = goto(home);
+	g = drop();
+	message("auto: home goto " + e + " drop " + g + " t " + abstime() + " cell " + energyCell.energyLevel);
+}
+
+// how many ants are within 60 m of that place
+int object::Ants(point where)
+{
+	object[] ants = radarall(AlienAnt);
+	int n = 0;
+	for (int i = 0; i < sizeof(ants); i++)
+	{
+		if (distance2d(ants[i].position, where) < 60) n++;
+	}
+	return n;
+}
+@unit LeggedShooter 2
+extern void object::Auto()
+{
+	while (energyCell == null) wait(1);
+	wait(4);
+	errmode(0);
+	point p;
+	p.x = 120;
+	p.y = -30;
+	int e = goto(p);
+	message("auto: shooter on the plateau " + e + " t " + abstime() + " cell " + energyCell.energyLevel);
+	object box = radar(BlackBox);
+	point ruin = box.position;
+	float said = 0;
+	int shots = 0;
+	int miss = 0;
+	while (true)
+	{
+		// the nearest of the ants within 60 m of the box's place
+		object[] ants = radarall(AlienAnt);
+		object ant = null;
+		float d = 1000;
+		int left = 0;
+		for (int i = 0; i < sizeof(ants); i++)
+		{
+			if (distance2d(ants[i].position, ruin) > 60) continue;
+			left++;
+			if (distance2d(position, ants[i].position) < d)
+			{
+				ant = ants[i];
+				d = distance2d(position, ant.position);
+			}
+		}
+		if (abstime() - said > 20)
+		{
+			said = abstime();
+			message("auto: shooter t " + abstime() + " at " + position.x + " " + position.y + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " ants " + left + " nearest " + d + " shots " + shots);
+		}
+		if (ant == null)
+		{
+			box = radar(BlackBox);
+			if (box == null || distance2d(box.position, ruin) > 100) break;   // (the grabber has taken it down)
+			wait(0.5);
+			continue;
+		}
+		if (d > 70 || (miss >= 4 && d > 46))
+		{
+			// out of reach, or four bursts without a kill (ground in the way, or it walks too fast): eight metres nearer
+			point q;
+			q.x = position.x + (ant.position.x - position.x) * 8 / d;
+			q.y = position.y + (ant.position.y - position.y) * 8 / d;
+			goto(q);
+			miss = 0;
+			continue;
+		}
+		// where will it be when the shot gets there (50 m/s)?
+		turn(direction(ant.position));
+		point a = ant.position;
+		wait(0.2);
+		point b = ant.position;
+		float t = d / 50 + 0.3;
+		point target;
+		target.x = b.x + (b.x - a.x) * 5 * t;
+		target.y = b.y + (b.y - a.y) * 5 * t;
+		target.z = b.z;
+		turn(direction(target));
+		// (the cannon's angle counts from the body, and the body leans with the ground: take the lean out)
+		aim(atan((b.z - position.z - 1) / d) - pitch);
+		fire(0.4);
+		shots++;
+		wait(0.3);
+		object[] now = radarall(AlienAnt);
+		if (sizeof(now) < sizeof(ants)) { miss = 0; message("auto: ant down t " + abstime() + " d " + d + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " shots " + shots); }
+		else miss++;
+		if (energyCell.energyLevel < 0.02) { message("auto: shooter out of energy t " + abstime()); break; }
+	}
+	message("auto: shooter done t " + abstime() + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " shots " + shots);
+}
