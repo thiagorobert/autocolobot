@@ -825,7 +825,10 @@ bool CRobotMain::ProcessEvent(Event &event)
     if (m_phase == PHASE_SIMUL)
     {
         if (!m_editFull)
+        {
+            if (event.type == EVENT_FRAME) AcHoldView();   // Autocolobot (render only). Original: no such call.
             m_camera->EventProcess(event);
+        }
     }
     if (!m_debugMenu->EventProcess(event)) return false;
 
@@ -2919,6 +2922,7 @@ bool CRobotMain::EventFrame(const Event &event)
     // may depend on the selected object (Gfx::CAM_TYPE_ONBOARD or Gfx::CAM_TYPE_BACK).
     if (m_phase == PHASE_SIMUL && !m_editFull)
     {
+        AcHoldView();   // Autocolobot (render only). Original: m_camera->EventProcess(event) alone.
         m_camera->EventProcess(event);
 
         if (m_engine->GetFog())
@@ -7225,6 +7229,24 @@ void CRobotMain::AcShotFreeze(bool on)
         m_pause->DeactivatePause(m_acShotPause);
         m_acShotPause = nullptr;
     }
+}
+
+// Autocolobot (render only): while the duel's director or a pinned camera (the page's free / follow camera, the
+// capture hook) owns the view, nothing else moves it. Called before each of the camera's two updates in a step (the
+// one every event gets in EventProcess, the one in EventFrame after the objects).
+// Both owners put the camera back on their script view at the end of every step, but something can switch the stock
+// camera on in between: the referee's camerafocus() every 8 s selects a unit (the camera behind it, set during the
+// objects' update), a selected unit that is destroyed switches the explosion camera on (also after the step's camera
+// work, and the director applies nothing in a step whose subject just died). The camera's update then ran as the
+// stock camera for a step and moved the view part of the way to that unit (it closes the gap by distance^1.5 per
+// step: the further away, the bigger the jump). When that step was the last before a frame was drawn, the frame
+// showed it: one frame from another place, then back. With the free camera over the snow at the map's edge: a
+// frame of somewhere else, the "white flashes" of 2026-12-23. Here the camera goes back on the script view (which
+// still holds the owner's last pose) before it is updated.
+void CRobotMain::AcHoldView()
+{
+    if (m_camera->GetType() != Gfx::CAM_TYPE_SCRIPT && (m_acCamPinned || m_duelcam->OwnsView()))
+        m_camera->SetType(Gfx::CAM_TYPE_SCRIPT);
 }
 
 void CRobotMain::AcShotCamera(bool pin, Math::Vector eye, Math::Vector look)
