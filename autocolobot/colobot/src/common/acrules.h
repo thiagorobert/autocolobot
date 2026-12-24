@@ -1,6 +1,6 @@
 // Autocolobot, round 18: trial duel rules, all off by default (COLOBOT_RULES unset: nothing here is used).
 //   COLOBOT_RULES=<name>[,<name>...]   the duel page's ?rules= and tools/evo/evo.py --rules set it
-//     towers   a DefenseTower hurts the robots of an enemy team (stock: its ray only hurts aliens and target bots).
+//     towers   (not in this tree: branch ac/20261223-duel-antiair) a DefenseTower hurts the robots of an enemy team (stock: its ray only hurts aliens and target bots).
 //              It then aims at enemy robots only (not at buildings), within COLOBOT_TOWER_RANGE m (default 50,
 //              the stock scope), and each 0.2 s of its 1.5 s ray takes COLOBOT_TOWER_DMG of a robot's shield
 //              before the level's magnifyDamage (default 0.0075: with the duel's magnifyDamage=10 a shot takes
@@ -12,7 +12,8 @@
 //                                     too: in the air it pays k x the stock motor and climb drain plus (k - 1) x 0.005 of
 //                                     a cell per second (stock: hovering is free; 0.005/s is the stock cost of full motor).
 //              Speed, gun, shield and price are stock. The duel's programs learn the drain at install (FLYDRAIN=<k>).
-// The other trial rules (outboth, escort, length) are in the scripts and the evolution tool: codebattle/rules/.
+// outboth is in the scripts (codebattle/rules/ai/cb_referee.txt; the engine's part is produce()'s team argument).
+// (int17) The duel and the live page set flycost and outboth by default: codebattle/rules/default.
 #pragma once
 
 #include <cstdlib>

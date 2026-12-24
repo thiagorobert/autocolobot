@@ -1698,9 +1698,11 @@
       // (the battle: only a seed the URL gives, ?seed=<n>: the same battle again; without it the engine draws one)
       if (acweb.seed) m.ENV.COLOBOT_SEED = String(acweb.seed);
       if (acweb.autoPlay && acweb.autoPlay.watched.length) m.ENV.COLOBOT_AUTO_WATCHED = acweb.autoPlay.watched.join(',');   // "Auto": levels won by it on earlier visits
-      {   // (flycost trial) a game named fc<build>x<drain>-<game> runs under that rule (codebattle/rules/README.md)
+      {   // (int17) the duel's rules: what the pack's games were installed under (build.sh; codebattle/rules/default).
+        // (flycost trial) a game named fc<build>x<drain>-<game> runs under that rule alone (codebattle/rules/README.md)
         const fc = /^fc([\d.]+)x([\d.]+)-/.exec(acweb.variant || '');
         if (duel && fc) { m.ENV.COLOBOT_RULES = 'flycost'; m.ENV.COLOBOT_FLY_BUILD = fc[1]; m.ENV.COLOBOT_FLY_DRAIN = fc[2]; }
+        else if (duel && BUILD.rules) Object.assign(m.ENV, BUILD.rules);
       }
       if (params.get('dettrace') === '1') m.ENV.COLOBOT_DETTRACE = '1';   // one ACDET line per simulation step in the log (README: COLOBOT_DETTRACE)
       if (params.get('sltrace') === '1') m.ENV.COLOBOT_SLTRACE = '1';     // a save's world, written and read (capture/scenarios/sv.mjs)
@@ -2617,6 +2619,17 @@
 
   // Duel: the free camera (accam.js): Tab, the bar's button, a gamepad's A or a double-tap takes the camera from
   // the director and gives it back. ?freecam=0: none.
+  // (int17) The duel's rules in plain words (BUILD.rules = what the games were installed under; none = the stock rules:
+  // a team is out as soon as it has lost its builder).
+  function duelRulesText() {
+    const r = BUILD.rules && BUILD.rules.COLOBOT_RULES ? BUILD.rules.COLOBOT_RULES.split(',') : [];
+    const t = [];
+    if (r.includes('outboth')) t.push('A team is out only when it has lost both its builder and its robot factory. While the factory stands, a lost builder is replaced after 30 seconds.');
+    else t.push('A team is out when it has lost its builder.');
+    const d = Number(BUILD.rules && BUILD.rules.COLOBOT_FLY_DRAIN);
+    if (r.includes('flycost') && d > 1) t.push('Flying robots use their battery ' + (d === 2 ? 'twice' : d + ' times') + ' as fast in the air, so they go home to recharge more often.');
+    return t.join(' ');
+  }
   if (duel && window.AcCam && params.get('freecam') !== '0') {
     const camBtn = document.getElementById('cam');
     const cam = AcCam({
@@ -2625,6 +2638,7 @@
       hint: showHint,
       gameSpeed: acweb.gameSpeed,
       config: { padDebug: params.get('paddebug') === '1' },
+      rules: duelRulesText(),      // (int17) the duel's rules in plain words, under the controls
       // How far the free camera sees, metres (?view=<m>). The director's shots see 600 m. From a corner of the map
       // at the ceiling, 1300 m shows all of it and costs 1290 draw calls instead of 830 (+25 % engine time per
       // frame); a machine that had to leave the phone's start rung, or has no GPU, keeps 600 m.

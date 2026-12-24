@@ -46,14 +46,36 @@ cp "$HERE"/ai/cb_*.txt "$SAVEDIR/ai/"
 # games (tools/evo/evo.py) install evo/ai/ this way: Blitz's two programs with the gene hooks. The hooks cost a few
 # instructions, which moved one stock picker game by a second, so the stock games keep the programs without them.
 [ -n "${CB_AI_OVERLAY:-}" ] && cp "$CB_AI_OVERLAY"/cb_*.txt "$SAVEDIR/ai/"
-# (12-24, round 24b) trial rule flycost (COLOBOT_RULES=flycost, the engine's switch; codebattle/rules/README.md): the
-# flyers' program is the copy that knows the drain (rules/ai/cb_b_flyer.txt; Rush's and Skyrush's flyers are made from it
-# below). Without the switch nothing here runs and the installed programs are the stock ones.
-case ",${COLOBOT_RULES:-}," in *,flycost,*)
+# (12-24, int17) The duel's rules (codebattle/rules/README.md). COLOBOT_RULES not set at all = the duel's default set
+# (rules/default: flycost with its numbers, outboth); COLOBOT_RULES= (empty) or "none" = the stock rules, and then
+# nothing below runs and the installed programs are the stock ones. Whoever runs the game must give the engine the
+# same COLOBOT_RULES / COLOBOT_FLY_* (tools/cbrules.py does it for the runners, the page's build for the browser).
+if [ -z "${COLOBOT_RULES+x}" ]; then
+  while IFS='=' read -r k v; do case "$k" in COLOBOT_RULES|COLOBOT_FLY_DRAIN|COLOBOT_FLY_BUILD) export "$k=$v";; esac; done < "$HERE/rules/default"
+fi
+[ "$COLOBOT_RULES" = none ] && COLOBOT_RULES=
+for r in ${COLOBOT_RULES//,/ }; do
+  case "$r" in flycost|outboth|towers) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers)" >&2; exit 1;; esac
+done
+# flycost (round 24b; the engine's switch): the flyers' program is the copy that knows the drain (rules/ai/cb_b_flyer.txt;
+# Rush's and Skyrush's flyers are made from it below).
+case ",$COLOBOT_RULES," in *,flycost,*)
   FLYDRAIN=${COLOBOT_FLY_DRAIN:-1}
   case "$FLYDRAIN" in [1-9]|[1-9].[0-9]) ;; *) echo "COLOBOT_FLY_DRAIN must be 1-9.9" >&2; exit 1;; esac
   cp "$HERE/rules/ai/cb_b_flyer.txt" "$SAVEDIR/ai/cb_b_flyer.txt"
   sed -i "s/^float HkDrain() { return 1; }/float HkDrain() { return $FLYDRAIN; }/" "$SAVEDIR/ai/cb_b_flyer.txt" ;;
+esac
+# outboth (round 18): a team is out only when its builder AND its BotFactory are gone. The referee is the copy with
+# that rule (rules/ai/cb_referee.txt); it gives a team whose factory stands a new builder, which runs the team's base
+# program: the one its first builder has in the save (the evolution's assembler writes its own teams' over these).
+case ",$COLOBOT_RULES," in *,outboth,*)
+  cp "$HERE/rules/ai/cb_referee.txt" "$SAVEDIR/ai/cb_referee.txt"
+  for k in 1 2; do
+    b=$(sed -n "s/.* id=${k}001 .*script1=\"\([^\"]*\)\".*/\1/p" "$SG/data.sav")
+    [ -n "$b" ] || { echo "outboth: no base program for team $k in the save" >&2; exit 1; }
+    sed -i "s/^string RfBase$k() { return \"\"; }/string RfBase$k() { return \"$b\"; }/" "$SAVEDIR/ai/cb_referee.txt"
+    grep -q "^string RfBase$k() { return \"$b\"; }" "$SAVEDIR/ai/cb_referee.txt" || { echo "outboth: RfBase$k not set" >&2; exit 1; }
+  done ;;
 esac
 # Blitz's slope rule (12-11, brief-11): SLOPE=0 = on "target above the gun" reverse straight away (before), 1 = drive to a
 # firing spot the gun reaches; unset = cb_a_shooter.txt's BzSlope()
@@ -294,4 +316,4 @@ if [ -n "${WRECK:-}" ]; then
   sed -i '/^WreckDecay /d' "$LV/scene.txt"
   sed -i "/^Level /a WreckDecay delay=$WRECK" "$LV/scene.txt"
 fi
-echo "installed $VARIANT into $SAVEDIR (LOF=$LOF, IPF=${IPF:-default}, AIM=${AIM:-default}, BTLOG=$BTLOG, FODELAY=${FODELAY:-default}, SLOPE=${SLOPE:-default}, HEIST=${HEIST:-default}, THTARGET=${THTARGET:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"
+echo "installed $VARIANT into $SAVEDIR (rules=${COLOBOT_RULES:-stock}, LOF=$LOF, IPF=${IPF:-default}, AIM=${AIM:-default}, BTLOG=$BTLOG, FODELAY=${FODELAY:-default}, SLOPE=${SLOPE:-default}, HEIST=${HEIST:-default}, THTARGET=${THTARGET:-default}, $(grep -m1 '^WreckDecay ' "$LV/scene.txt" || echo 'no WreckDecay'))"

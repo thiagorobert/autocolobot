@@ -71,6 +71,7 @@ def main():
     ap.add_argument('--sound-js', default='', help='acsound.js (the mixer)')
     ap.add_argument('--auto', default='', help='auto/levels (play mode): the ready-made programs of the "Auto" button, one <level>.txt each')
     ap.add_argument('--cam-js', default='', help='accam.js (the duel\'s free camera; duel mode only)')
+    ap.add_argument('--rules', default='', help='duel mode: codebattle/rules/default, the rules the pack\'s games were installed under (the page gives the engine the same)')
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
@@ -128,6 +129,12 @@ def main():
             auto = {'file': hashed_copy(tmp, a.out, 'auto'), 'levels': sorted(specs), 'bytes': os.path.getsize(tmp)}
             os.remove(tmp)
 
+    # (int17) The duel's rules: the engine's environment for every game of this pack (COLOBOT_RULES, COLOBOT_FLY_*).
+    rules = None
+    if a.mode == 'duel' and a.rules and os.path.isfile(a.rules):
+        rules = dict(l.split('#')[0].strip().split('=', 1) for l in open(a.rules) if '=' in l.split('#')[0])
+        if not rules.get('COLOBOT_RULES'): rules = None
+
     wire = brotli_sizes(a.node, [os.path.join(a.out, files[n]) for n in ('colobot.js', 'colobot.wasm', 'colobot.data', 'colobot-data.js')])
     manifest = {
         'mode': a.mode,
@@ -137,6 +144,7 @@ def main():
         'files': files,
         'sizes': sizes,
         'variants': variants,
+        'rules': rules,
         'sound': sound,
         'levels': levels,
         'auto': auto,

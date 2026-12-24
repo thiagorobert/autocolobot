@@ -1357,6 +1357,13 @@ CBotTypResult CScriptFunctions::cProduce(CBotVar* &var, void* user)
             {
                 if ( var->GetType() > CBotTypDouble )  return CBotTypResult(CBotErrBadNum);
                 var = var->GetNext();
+
+                // (round 18) produce(pos, angle, cat, program, power, team): the new object's team (default 0, as before)
+                if ( var != nullptr )
+                {
+                    if ( var->GetType() > CBotTypDouble )  return CBotTypResult(CBotErrBadNum);
+                    var = var->GetNext();
+                }
             }
         }
     }
@@ -1378,6 +1385,7 @@ bool CScriptFunctions::rProduce(CBotVar* var, CBotVar* result, int& exception, v
     float       angle = 0.0f;
     ObjectType  type = OBJECT_NULL;
     float       power = 0.0f;
+    int         prodTeam = 0;                    // (round 18) the optional sixth argument
 
     if ( var->GetType() <= CBotTypDouble )
     {
@@ -1411,6 +1419,8 @@ bool CScriptFunctions::rProduce(CBotVar* var, CBotVar* result, int& exception, v
             if ( var != nullptr )
             {
                 power = var->GetValFloat();
+                var = var->GetNext();
+                if ( var != nullptr )  prodTeam = var->GetValInt();
             }
             else
             {
@@ -1443,6 +1453,17 @@ bool CScriptFunctions::rProduce(CBotVar* var, CBotVar* result, int& exception, v
         {
             power = 1.0f;
         }
+        if (prodTeam != 0)
+        {
+            ObjectCreateParams params;
+            params.pos = pos;
+            params.angle = angle;
+            params.type = type;
+            params.power = power;
+            params.team = prodTeam;
+            object = CObjectManager::GetInstancePointer()->CreateObject(params);
+        }
+        else
         object = CObjectManager::GetInstancePointer()->CreateObject(pos, angle, type, power);
         if (object == nullptr)
         {

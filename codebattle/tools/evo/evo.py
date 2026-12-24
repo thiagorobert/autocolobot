@@ -19,6 +19,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CB = os.path.dirname(os.path.dirname(HERE))                    # codebattle/
+sys.path.insert(0, os.path.dirname(HERE))
+import cbrules                                                 # (int17) the duel's default rules for the installer and the engine,
+cbrules.apply(os.environ)                                      # unless COLOBOT_RULES is set (empty = the stock rules)
 HAND = {'A': 'Blitz', 'B': 'Hawk', 'C': 'Thieves', 'R': 'Rush', 'W': 'Skyrush'}
 SEEDS = [1001, 1337, 2718, 3141, 4242, 5150, 6502, 7919, 8086, 9973]   # spread, not consecutive (round 8's advice)
 GROUND = ['WheeledShooter', 'TrackedShooter', 'LeggedShooter']
@@ -173,6 +176,10 @@ def code_hash():
         s = open(os.path.join(CB, f)).read()
         if f.endswith('evo.py'): s = s[s.index('# ---------------------------------------------------------------- assembler'):s.index('# ---------------------------------------------------------------- one game')]
         h.update(s.encode())
+    if cbrules.tag():                                              # (int17) a rule set's games are their own
+        h.update(('rules=' + cbrules.tag()).encode())
+        for d, _, fs in sorted(os.walk(os.path.join(CB, 'rules', 'ai'))):
+            for f in sorted(fs): h.update(f.encode()); h.update(open(os.path.join(d, f), 'rb').read())
     return h.hexdigest()[:10]
 
 def template(state, start):
@@ -246,6 +253,10 @@ def assemble(state, save, start, a, b):
     s, n2 = re.subn(r'(id=2001 .*script1=")[^"]*', lambda m: m.group(1) + base[1], s)
     if n1 != 1 or n2 != 1: raise RuntimeError('save')
     open(sav, 'w').write(s)
+    if 'outboth' in os.environ.get('COLOBOT_RULES', '').split(','):   # the referee gives a new builder its team's base program
+        rf = os.path.join(ai, 'cb_referee.txt'); s = open(rf).read()
+        s = knob(s, 'RfBase1', '"%s"' % base[0]); s = knob(s, 'RfBase2', '"%s"' % base[1])
+        open(rf, 'w').write(s)
 
 # ---------------------------------------------------------------- one game
 def engine():

@@ -18,6 +18,8 @@ import os, re, subprocess, sys, shutil, collections
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import cbrules                                                   # the duel's default rules, unless COLOBOT_RULES is set
 STRAT = {'A': 'Blitz', 'B': 'Hawk', 'C': 'Thieves', 'R': 'Rush', 'W': 'Skyrush'}
 
 def seeds_of(spec):
@@ -37,6 +39,7 @@ def play(job):
     shutil.rmtree(run, ignore_errors=True)
     os.makedirs(save)
     env = dict(os.environ); env.update(extra); env['CB_SAVEDIR'] = save
+    cbrules.apply(env)                                           # installer and engine get the same rules
     subprocess.run([os.path.join(HERE, 'install_cb.sh'), variant], env=env, check=True, stdout=subprocess.DEVNULL)
     env.update(COLOBOT_FIXED_FRAME='1/60', COLOBOT_SEED=str(seed), COLOBOT_AUTOCAM='duel', COLOBOT_AUTOCAM_INTRO='15',
                COLOBOT_FIXED_STEP='0.0048828125')

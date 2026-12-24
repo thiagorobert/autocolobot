@@ -103,6 +103,7 @@ window.AcCam = function (opts) {
     '#camHelp table{border-collapse:collapse}#camHelp td{padding:0 0 0 0;vertical-align:top}' +
     '#camHelp td:first-child{color:#9cf;white-space:nowrap;padding-right:12px}' +
     '#camHelp .sec td{padding-top:5px}#camHelp small{display:block;margin-top:5px;color:#aaa;font-size:12px}' +
+    '#camHelp small.rules{max-width:420px;color:#ccc;border-top:1px solid rgba(255,255,255,.2);padding-top:5px}#camHelp small.rules b{color:#fd6}' +
     '#camChip i.bar{display:inline-block;width:46px;height:6px;margin:0 2px 1px 6px;border-radius:3px;background:rgba(255,255,255,.22);vertical-align:middle;overflow:hidden}' +
     '#camChip i.bar i{display:block;height:100%;background:#7d7}' +
     '#camPad{position:absolute;left:10px;bottom:10px;z-index:5;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.7);' +
@@ -161,7 +162,8 @@ window.AcCam = function (opts) {
     } else if (st.touch) row('Touch', (fl ? 'one finger orbit &middot; pinch = closer / further' : 'one finger look &middot; two fingers dragged fly &middot; pinch = forward / back') +
       ' &middot; tap a unit = follow &middot; double-tap = take / give back', true);
     return '<h4>' + (fl ? 'Following a unit' : free ? 'Free camera' : 'Camera: automatic') + '</h4><table>' + rows.join('') +
-      '</table><small>' + (fingers ? '' : '? shows this again &middot; ') + 'the duel plays the same whatever you do</small>';
+      '</table><small>' + (fingers ? '' : '? shows this again &middot; ') + 'the duel plays the same whatever you do</small>' +
+      (opts.rules ? '<small class="rules"><b>The rules.</b> ' + opts.rules + '</small>' : '');
   }
   function showHelp(ms) {
     clearTimeout(helpTimer);

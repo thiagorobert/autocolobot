@@ -52,6 +52,9 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 CB = os.path.join(ROOT, 'codebattle')
+sys.path.insert(0, os.path.join(CB, 'tools'))
+import cbrules  # noqa: E402
+cbrules.apply(os.environ)              # the duel's default rules (codebattle/rules/default) for the installer and the engine
 
 # The hand-written teams (the variant's two letters; "A1" / "B1" = Blitz vs Hawk / Hawk vs Blitz) and the evolved ones:
 # the name on the card and one line on how the team plays (codebattle/README.md, result-r11).

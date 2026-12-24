@@ -359,11 +359,16 @@ build_site() {
     echo "   WARNING: uncommitted changes: the page's source link (commit $commit) won't match this build" >&2
     dirty=(--dirty)
   fi
+  # (int17) the duel's games are installed under codebattle/rules/default unless COLOBOT_RULES is set; the page gives
+  # the engine the same. COLOBOT_RULES= (empty) builds the stock rules; any other set is for the runners, not a page.
+  local rulesarg=()
+  if [ -z "${COLOBOT_RULES+x}" ]; then rulesarg=(--rules "$ROOT/codebattle/rules/default")
+  elif [ -n "$COLOBOT_RULES" ] && [ "$COLOBOT_RULES" != none ]; then echo "build.sh: COLOBOT_RULES must be unset (the duel's rules) or empty (the stock rules) for a page" >&2; exit 1; fi
   rm -rf "$s"
   [ -f "$BUILD_DIR/sound/sounds.json" ] || echo "   no sound pack ($BUILD_DIR/sound; build.sh sound): the page will be silent" >&2
   python3 -I "$HERE/make_site.py" --mode "$mode" --engine "$BUILD_DIR/engine" --pack "$pack" --page "$HERE/index.html" \
     --out "$s" --commit "$commit" --node "${EMSDK_NODE:-$(command -v node || true)}" \
-    --sound "$BUILD_DIR/sound" --sound-js "$HERE/acsound.js" --cam-js "$HERE/accam.js" --auto "$HERE/auto/levels" "${dirty[@]}"
+    --sound "$BUILD_DIR/sound" --sound-js "$HERE/acsound.js" --cam-js "$HERE/accam.js" --auto "$HERE/auto/levels" "${rulesarg[@]}" "${dirty[@]}"
   echo "   serve: (cd $s && python3 -m http.server 8000) -> http://localhost:8000/ ; deploy: deploy-thiago-pub.sh (README.md)"
 }
 

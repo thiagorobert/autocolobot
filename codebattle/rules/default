@@ -1,0 +1,7 @@
+# The duel's rules (int17, 12-24): what a game is played under when COLOBOT_RULES is not set at all.
+# Read by tools/install_cb.sh (the programs), tools/cbrules.py (the runners: the engine's environment) and
+# autocolobot/web/build.sh (the duel and live pages). COLOBOT_RULES= (empty) or "none" = the stock rules.
+# The battle page and the full game never read this file. codebattle/rules/README.md says what each rule does.
+COLOBOT_RULES=flycost,outboth
+COLOBOT_FLY_DRAIN=2
+COLOBOT_FLY_BUILD=1

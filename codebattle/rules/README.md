@@ -1,4 +1,26 @@
-# Trial duel rule `flycost` (round 24b, 12-24): flyers cost more. Off by default
+# The duel's rules (int17, 12-24)
+
+**Since int17 two rules are on by default in the duel and on the live page: `flycost` (drain x2, build x1) and
+`outboth`.** The set is one file, `rules/default`. A game is played under it whenever `COLOBOT_RULES` is not set at
+all: `tools/install_cb.sh` installs the programs for it, `tools/cbrules.py` gives the engine the same environment in
+every runner (`duel_batch.py`, `evo/evo.py`, `web/live/make_schedule.py`), and `web/build.sh duel` writes it into the
+page (`ACWEB_BUILD.rules`), which hands it to the engine. `COLOBOT_RULES=` (empty) or `COLOBOT_RULES=none` = the stock
+rules: the installed files are then byte for byte int16's. The battle page and the full game never read any of this.
+
+**outboth** (round 18, measured in round 24: games under two minutes fell from 10 % to 3 %). A team is out only when
+its builder **and** its BotFactory are both gone. The referee is a copy, `rules/ai/cb_referee.txt`: a standing
+BotFactory keeps its team in, whatever units it has left, and a team without a builder whose factory stands gets a
+new one 30 s later: a WheeledGrabber with a full cell at the team's home, running the team's base program from the
+top (`RfBase1()` / `RfBase2()`, written by the installer from the save, by the evolution's assembler for its own
+teams). No limit on how often. Once the factory is gone the old rules decide (no live unit for 20 s = out). Log:
+`CBRESPAWN t= team= n= err= at=`, `CBFACLOST t= team=`. Engine: `produce(pos, angle, cat, program, power, team)`,
+an optional sixth argument (no stock program passes it). The pages say the rule in plain words: the duel's controls
+box (`?`) and the live page's footer.
+
+Not taken from rounds 18 and 24: towers, the escort genes, the anti-air unit, the length fitness
+(branch `ac/20261223-duel-antiair`).
+
+## `flycost` (round 24b, 12-24): flyers cost more
 
 Thiago, 12-24: "make flyers less powerful somehow. Maybe they take a lot longer to build. Maybe they drain their battery
 a lot faster so they have to keep coming back to recharge." Two separate numbers behind one switch. With the switch off
