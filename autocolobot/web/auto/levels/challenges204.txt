@@ -1,6 +1,8 @@
 # Challenge 2.4 "Radar and traps 1": crosses among mines. The bot draws itself a map of squares of 1.25 m, crosses
 # out every square closer than 2.4 m to a mine (a mine goes off at 2 m), floods the map from where it stands
 # until the flood reaches a blue cross, and drives back along the flood's trail. Again for the next cross.
+# The level's help steers with motor(), halfway between the cross and the way off the nearest mine; that way hit a
+# mine once in three browser runs, so this program plans its whole way on a map first.
 # limit=900
 @unit PracticeBot 1
 extern void object::Auto()

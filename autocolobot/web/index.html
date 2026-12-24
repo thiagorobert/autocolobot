@@ -193,6 +193,10 @@
           border-radius: 5px; background: rgba(0, 0, 0, 0.6); color: #eee; font-size: 14px; pointer-events: none;
           transition: opacity 0.6s; }
   #hint.shown { display: block; }
+  #autoStuck { position: absolute; left: 50%; top: calc(44px + var(--ovTop, 0px)); transform: translateX(-50%); display: none; padding: 8px 14px; z-index: 6;
+               border-radius: 6px; background: rgba(40, 20, 0, 0.85); border: 1px solid #fa6; color: #fff; font-size: 14px; max-width: 86%; text-align: center; }
+  #autoStuck.shown { display: block; }
+  #autoStuck button { margin-left: 10px; padding: 5px 14px; font-size: 14px; }
   #hint.fade { opacity: 0; }
   #stage:fullscreen #fsExit { display: block; }
   /* Sound: browsers start audio only after a click, so the stage offers one (acsound.js). */
@@ -363,6 +367,7 @@
   <div id="paused" class="overlay"></div>
   <div id="result" class="overlay"></div>
   <div id="hint"></div>
+  <div id="autoStuck"><span></span><button>Try again</button></div>
   <button id="fsExit" title="Leave fullscreen (Esc)">Exit fullscreen</button>
   <pre id="stats" class="hidden"></pre>
   <div id="pad" class="hidden">
@@ -1513,7 +1518,72 @@
       try { localStorage.setItem('acweb.autoWatched', JSON.stringify(A.watched)); } catch (e) { /* no storage: this visit only */ }
       showHint('Won by Auto: not marked as passed. The next mission is open.', 9000);
     };
+    // A level that can no longer be won (round 36). Exercise 4.3 and challenge 2.1: the stock crazy bot's own program
+    // stops on a goto error about once in twelve games, and the bot then stands on its last cross for good. While Auto
+    // drives, the page watches that bot (once a second): no move for 12 game-s while every cross left lies within 3 m of it
+    // = stopped for good on its last cross. Auto stops, a line says why, "Try again" restarts the level through the
+    // game's own pause menu (Esc, Restart) and starts Auto again.
+    const STUCK = { exercises403: { type: 140, cross: 250, text: 'The crazy bot has stopped for good (a flaw of this level): its last cross cannot be picked up.' } };
+    STUCK.challenges201 = STUCK.exercises403;
+    const stuckEl = document.getElementById('autoStuck');
+    let watch = null;
+    A.stuck = false;
+    function stuckShow(text) { A.stuck = !!text; if (text) hintEl.classList.remove('shown', 'fade'); stuckEl.classList.toggle('shown', !!text); if (text) stuckEl.firstChild.textContent = text; }
+    function stuckTick() {
+      const rule = A.on ? STUCK[A.level] : null;
+      if (!rule) { watch = null; if (A.stuck && (!A.level || !STUCK[A.level] || Module._acweb_gametime() < A.stuckAt)) stuckShow(''); return; }   // (left, or restarted by hand)
+      Module._acweb_objects();
+      const objs = Module.acwebObjects, bot = objs.find(function (o) { return o.type === rule.type; }), t = Module._acweb_gametime();
+      // (a stopped bot away from the crosses does no harm: Auto still wins; the game is lost only when the crosses left are under it)
+      const far = !bot ? 1 : objs.filter(function (o) { return o.type === rule.cross && Math.hypot(o.x - bot.x, o.z - bot.z) > (A.stuckNear || 3); }).length;
+      if (!bot || far > 0 || !watch || watch.level !== A.level || t < watch.t || Math.hypot(bot.x - watch.x, bot.z - watch.z) > 0.2) {
+        watch = bot ? { level: A.level, x: bot.x, z: bot.z, t: t } : null;
+        return;
+      }
+      if (t - watch.t < (A.stuckAfter || 12)) return;
+      watch = null;
+      Module.ccall('acweb_auto', 'number', ['string'], ['']);
+      tick();
+      A.stuckAt = t;
+      stuckShow(rule.text);
+    }
+    function uiButton(re) {      // a button of the game on the screen, by its name: its middle in CSS px, or null
+      const r = canvas.getBoundingClientRect();
+      for (const l of Module.ccall('acweb_ui_dump', 'string', [], []).split('\n')) {
+        const f = l.split('\t');
+        if (f.length > 7 && /Button/.test(f[1]) && +f[4] > 0 && re.test(f[7])) return { x: r.left + (+f[2] + +f[4] / 2) * r.width, y: r.top + (+f[3] + +f[5] / 2) * r.height };
+      }
+      return null;
+    }
+    A.again = function () {
+      const level = A.level;
+      stuckShow('');
+      if (!level || !Module._acweb_playing()) return Promise.resolve(false);
+      if (A.on) Module.ccall('acweb_auto', 'number', ['string'], ['']);
+      synthKey('Escape');
+      return new Promise(function (done) {
+        let n = 0, clicked = false;
+        const iv = setInterval(function () {
+          n++;
+          if (!clicked) {
+            const p = uiButton(/^Restart/);
+            if (p) {
+              clicked = true;  n = 0;
+              for (const [type, buttons] of [['mousemove', 0], ['mousedown', 1], ['mouseup', 0]])
+                canvas.dispatchEvent(new MouseEvent(type, { clientX: p.x, clientY: p.y, screenX: p.x, screenY: p.y, button: 0, buttons: buttons, bubbles: true, cancelable: true, view: window }));
+            } else if (n > 20) { clearInterval(iv); showHint('Could not restart the level: use the menu (Esc), Restart.', 8000); done(false); }
+            return;
+          }
+          // the level is loaded again once it plays with a young clock; then Auto as before
+          tick();
+          if (A.level === level && Module._acweb_playing() && Module._acweb_gametime() < 5 && !uiButton(/^Restart/)) { clearInterval(iv); A.press().then(done); }
+          else if (n > 150) { clearInterval(iv); done(false); }
+        }, 200);
+      });
+    };
+    stuckEl.lastChild.addEventListener('click', function () { A.again(); });
     setInterval(tick, 300);
+    setInterval(function () { if (acweb.state === 'running' && typeof Module !== 'undefined' && Module._acweb_objects && Module._acweb_playing && Module._acweb_playing()) { tick(); stuckTick(); } else if (A.stuck) stuckShow(''); }, 1000);
   })();
   function fullscreenKeys(on) {
     const kb = navigator.keyboard;

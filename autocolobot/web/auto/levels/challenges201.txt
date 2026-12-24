@@ -1,5 +1,7 @@
 # Challenge 2.1 "Crazy bot 2": radar, direction and motor: steer to the nearest cross, again and again, faster 
 # than the crazy bot lays them.
+# A flaw of the stock level: about once in twelve games the crazy bot's own program stops on a goto error and the
+# bot stands on its last cross for good. The page then says so and offers "Try again".
 # limit=600
 @unit PracticeBot 1
 extern void object::Auto()

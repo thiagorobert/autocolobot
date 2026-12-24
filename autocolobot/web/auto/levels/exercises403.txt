@@ -1,5 +1,7 @@
 # Exercise 4.3 "Crazy bot": the same program as 4.2: the crazy bot keeps laying crosses, the bot picks them up 
 # faster than they are laid.
+# A flaw of the stock level: about once in twelve games the crazy bot's own program stops on a goto error and the
+# bot stands on its last cross for good. The page then says so and offers "Try again".
 # limit=600
 @unit PracticeBot 1
 extern void object::Auto()
