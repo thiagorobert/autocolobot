@@ -101,6 +101,7 @@ if [ -n "${SMART:-}" ]; then
   for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
     sed -i "s/^int DrSmart() { return [01]; }/int DrSmart() { return $SMART; }/" "$SAVEDIR/ai/$f"; done
   [ "$SMART" = 0 ] && sed -i "s/^int ThLoose() { return [012]; }/int ThLoose() { return 0; }/" "$SAVEDIR/ai/cb_c_base.txt"
+  [ "$SMART" = 0 ] && for f in cb_a_shooter.txt cb_r_shooter.txt cb_w_shooter.txt; do [ -f "$SAVEDIR/ai/$f" ] && sed -i "s/^int BzSideAway() { return 1; }/int BzSideAway() { return 0; }/" "$SAVEDIR/ai/$f"; done || true
 fi
 # THLOOSE=0|1|2: the thief and a loose enemy cell within reach (ThLoose(): 0 left alone, 1 taken at once, 2 taken unless the
 # builder is right there with its back open)

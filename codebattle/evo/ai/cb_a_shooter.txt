@@ -195,7 +195,7 @@ extern void object::CB_A_Shooter()
       }
     }
     else if (r == 6) { nnofire = nnofire + 1; motor(0, 0); wait(1); }
-    else if (r == 0) { nblock = nblock + 1; bzSidestep(); drove = true; }
+    else if (r == 0) { nblock = nblock + 1; bzSidestepFrom(tp); drove = true; }
     else if (r == 4)
     {
       if (tid == lofId) lofRun = lofRun + 1; else { lofId = tid; lofRun = 1; }
@@ -603,6 +603,47 @@ void object::bzSidestep()
 {
   motor(1, -1); wait(0.3);
   motor(1, 1); wait(0.5);
+  motor(0, 0);
+}
+
+// (12-23, round 26) A friend in the line of fire: step to the side away from it. Until now the step was always to
+// the right, so a unit with its own Converter 3 m right of the line drove into the Converter, was backed off by the
+// stuck check and stepped into it again: 60 held bursts in 90 s with the enemy 16 m away (quick Blitz-Thieves, seed
+// 1003). The friend nearest to the line decides the side (the same objects and widths as bzFriendInLine(), heights
+// left out); beside a building the step is longer, because the line has to clear it by 7 m. BzSideAway() 0 = as before.
+int BzSideAway() { return 1; }
+
+void object::bzSidestepFrom(point q)
+{
+  if (BzSideAway() == 0) { bzSidestep(); return; }
+  float dist = distance2d(position, q);
+  object[] f = radarall(Any, 0, 360, 0, dist + 30, 1, FilterFriendly);
+  float b = atan2(q.y - position.y, q.x - position.x);
+  float best = 1000;
+  float sgn = 0;
+  bool bld = false;
+  for (int i = 0; i < sizeof(f); i = i + 1)
+  {
+    object o = f[i];
+    if (o == null) continue;
+    point m = o.position;
+    float dx = m.x - position.x;
+    float dy = m.y - position.y;
+    float along = dx * cos(b) + dy * sin(b);
+    float lat = -dx * sin(b) + dy * cos(b);        // > 0: left of the line
+    float w = 2.75 + 0.015 * along;
+    float lim = dist + 6;
+    bool ib = bzIsBuilding(o.category);
+    if (ib) { w = w + 4; lim = dist + 30; }
+    if (along <= 0 or along > lim) continue;
+    if (abs(lat) >= w) continue;
+    if (along < best) { best = along; bld = ib; sgn = 1; if (lat < 0) sgn = -1; }
+  }
+  if (sgn == 0) { bzSidestep(); return; }
+  if (sgn > 0) motor(1, -1); else motor(-1, 1);  // it is on the left: turn right, and the other way round
+  if (bld) wait(0.5); else wait(0.3);
+  motor(1, 1);
+  if (bld) wait(1.2); else wait(0.5);
   motor(0, 0);
 }
 
