@@ -15,17 +15,18 @@ extern void object::Auto()
 	beside.y = ship.position.y - 13;
 	turn(direction(beside));
 	move(distance2d(position, beside));
-	Walk(55, -100, 3);
+	Walk(55, -100, 3);                         // (round the ship's mound)
 	Walk(52, -78, 3);
 	Walk(36, -63, 2);
 	while (radar(LeggedShooter) == null) wait(0.5);
-	message("auto: found the shooter t " + abstime() + " d " + distance2d(position, radar(LeggedShooter).position));
+	message("auto: found the shooter t " + abstime());
 	Walk(52, -78, 3);
 	Walk(55, -100, 3);
 	Walk(beside.x, beside.y, 1);
 	turn(direction(ship.position));
 	move(distance2d(position, ship.position) - 4);
 	message("auto: me aboard t " + abstime());
+	// wait until the grabber has put the box on the deck and stands still, then take off
 	object box = radar(BlackBox);
 	object bot = radar(LeggedGrabber);
 	point was = position;
@@ -78,6 +79,7 @@ extern void object::Auto()
 {
 	errmode(0);
 	point home = position;
+	// the nuclear cell into the shooter that has none: fetch it, come up behind the shooter, put it in
 	object cell = radar(NuclearCell);
 	point at;
 	at.x = 31;
@@ -99,6 +101,7 @@ extern void object::Auto()
 	g = drop();
 	message("auto: behind goto " + e + " drop " + g + " t " + abstime() + " d " + distance2d(position, bot.position));
 	move(-4);
+	// wait for the shooter to clear the ants round the box, then up the east ramp, take the box, bring it home
 	object box = radar(BlackBox);
 	while (Ants(box.position) > 0) wait(2);
 	message("auto: grabber leaves for the box t " + abstime() + " cell " + energyCell.energyLevel);
@@ -130,6 +133,7 @@ int object::Ants(point where)
 @unit LeggedShooter 2
 extern void object::Auto()
 {
+	// wait for the cell, let the grabber step back, then up the east ramp to the plateau's rim
 	while (energyCell == null) wait(1);
 	wait(4);
 	errmode(0);
@@ -165,6 +169,7 @@ extern void object::Auto()
 			said = abstime();
 			message("auto: shooter t " + abstime() + " at " + position.x + " " + position.y + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " ants " + left + " nearest " + d + " shots " + shots);
 		}
+		// none left: stay on guard until the grabber has taken the box down
 		if (ant == null)
 		{
 			box = radar(BlackBox);
