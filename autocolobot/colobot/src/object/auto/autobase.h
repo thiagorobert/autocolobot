@@ -115,5 +115,9 @@ protected:
     Gfx::Color      m_bgDown;
     Gfx::Color      m_bgCloudUp;
     Gfx::Color      m_bgCloudDown;
-    std::set<CObject*> m_cargoObjects;
+    // Autocolobot (2026-12-24): the cargo by id, not by pointer. An object in reach of the ship can be deleted during
+    // the landing or take-off film (an ant shot beside the ship burns out a few seconds later); MoveCargo() then
+    // called into freed memory and the game ended with an uncaught exception right after "mission accomplished"
+    // (mission 6.6, 2 of 24 seeds). Original: std::set<CObject*> m_cargoObjects.
+    std::set<int> m_cargoObjects;
 };

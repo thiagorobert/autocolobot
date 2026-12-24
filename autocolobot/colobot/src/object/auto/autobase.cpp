@@ -1243,7 +1243,7 @@ void CAutoBase::FreezeCargo(bool freeze)
         float dist = Math::DistanceProjected(m_pos, oPos);
         if ( dist < 32.0f )
         {
-            m_cargoObjects.insert(obj);
+            m_cargoObjects.insert(obj->GetID());
             if ( obj->Implements(ObjectInterfaceType::Movable) )
             {
                 CPhysics* physics = dynamic_cast<CMovableObject*>(obj)->GetPhysics();
@@ -1259,8 +1259,10 @@ void CAutoBase::MoveCargo()
 {
     Math::Vector sPos = m_object->GetPosition();
 
-    for (CObject* obj : m_cargoObjects)
+    for (int id : m_cargoObjects)
     {
+        CObject* obj = CObjectManager::GetInstancePointer()->GetObjectById(id);
+        if (obj == nullptr) continue;  // Autocolobot: deleted since the cargo was frozen (see autobase.h)
         Math::Vector oPos = obj->GetPosition();
         oPos.y = sPos.y+30.0f;
         oPos.y += obj->GetCharacter()->height;
