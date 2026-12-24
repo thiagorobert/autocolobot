@@ -1,0 +1,20 @@
+You are reviewing a recording of an automated robot battle game. Nobody plays it by hand: every robot runs its own program, so anything a robot does is its program's doing.
+
+The game
+- Two teams, Blue and Red, on one grass map with hills. Each team has a home base at its own end of the map. A robot has a ring of its team's colour on the ground under it.
+- The goal of a team is to knock the other team out: destroy its builder and its robot factory while keeping its own alive.
+- Builder: a wheeled robot with a grabber arm and no gun. It carries metal cubes and batteries in its claw, puts up the team's buildings (factory, power plant, derrick, towers) and fetches a battery for each new robot. A team normally has one.
+- Shooters: robots with a cannon, on wheels, tracks or wings. They come out of the factory, travel to the enemy and fight.
+- Thief: a robot with a grabber arm that one team sends to the other team's base to take its batteries.
+- Tower: a building that shoots at enemy robots that come close. It does not move.
+- Battery (power cell): a small canister. Robots and towers need one to work. Batteries can lie on the ground, be carried in a claw, or sit in a robot or building.
+- The camera is automatic and moves or cuts between places; it does not always show everything.
+
+The recording
+- It covers the first five minutes of one game. The time in the recording is the game's time in seconds from the start. The game may not be over when the recording ends.
+
+Your task
+List up to 8 moments where a robot does something that looks wrong, wasteful or stuck. For each: the start and end time in seconds, which robot (team and kind), where it is, what it does and why that looks wrong, and how sure you are (0 to 1). Only list what you can actually see. An empty list is a fine answer if nothing looks wrong.
+
+Answer with JSON only, in this form:
+{"moments": [{"start_s": 0, "end_s": 0, "robot": "team and kind", "where": "...", "what": "...", "confidence": 0.0}]}
