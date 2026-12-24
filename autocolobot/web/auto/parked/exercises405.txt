@@ -1,0 +1,43 @@
+# Exercise 4.5 "Shadow": follow the target bot from behind, 7 m back. When it stands, or when the shadow is in
+# front of it, stand still: it plans its way round a bot that does not move (touching it sets off its charge).
+# When it has gone home, park on the pad.
+# limit=900
+@unit PracticeBot 1
+extern void object::Auto()
+{
+	object goal = radar(GoalArea);
+	object target = radar(TargetBot);
+	point was = target.position;
+	while (distance2d(target.position, goal.position) > 5)
+	{
+		bool moving = distance2d(was, target.position) > 0.01;
+		was = target.position;
+		// where am I, seen from the target: 0 = right ahead of it, 180 = behind it
+		float me = atan2(position.y - target.position.y, position.x - target.position.x) - target.orientation;
+		bool ahead = cos(me) > 0;
+		float gap = distance2d(position, target.position);
+
+		// the spot 7 m behind it
+		point spot;
+		spot.x = target.position.x - 7 * cos(target.orientation);
+		spot.y = target.position.y - 7 * sin(target.orientation);
+		spot.z = position.z;
+		float d = distance2d(position, spot);
+		float dir = direction(spot);
+
+		if (ahead || d < 1 || (!moving && gap < 8)) motor(0, 0);
+		else if (dir > 50) motor(-1, 1);   // turn on the spot
+		else if (dir < -50) motor(1, -1);
+		else
+		{
+			float speed = d / 3;
+			if (speed > 1) speed = 1;
+			if (gap < 5) speed = 0;
+			if (dir > 0) motor(speed - dir / 30, speed);
+			else motor(speed, speed + dir / 30);
+		}
+		wait(0.05);
+	}
+	motor(0, 0);
+	goto(goal.position);
+}

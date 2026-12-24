@@ -1,10 +1,9 @@
-# Exercise 2.4 "Fighter Jet 1": fly at 10 m with the cannon tilted down 20 degrees; steer at the nearest ant at
-# full speed until it is closer than 20 m, then fire.
+# Exercise 2.4 "Fighter Jet 1": fly at 10 m, steer at the nearest ant at full speed, stop some 27 m short of it,
+# tilt the cannon down at it and fire. Ants walk towards the bot: back off when one comes too near.
 # limit=900
 @unit WingedShooter 1
 extern void object::Auto()
 {
-	aim(-20);
 	jet(0.2);
 	while (position.z < 10) wait(0.2);
 	jet(0);
@@ -12,16 +11,25 @@ extern void object::Auto()
 	while (ant != null)
 	{
 		turn(direction(ant.position));
-		if (distance(position, ant.position) > 20)
+		// keep the ant 24 to 30 m ahead: nearer, the cannon cannot tilt down enough and the ant gets under the bot
+		float far = distance2d(position, ant.position);
+		if (far > 30)
 		{
 			motor(1, 1);
+			wait(0.2);
+		}
+		else if (far < 24)
+		{
+			motor(-1, -1);
 			wait(0.2);
 		}
 		else
 		{
 			motor(0, 0);
-			fire(1);
+			aim(-atan((position.z - ant.position.z) / far));
+			fire(0.5);
 		}
 		ant = radar(AlienAnt);
 	}
+	motor(0, 0);
 }
