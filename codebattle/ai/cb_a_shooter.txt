@@ -212,7 +212,18 @@ extern void object::CB_A_Shooter()
         skipId = tid; skipUntil = abstime() + LofSkip(); lofRun = 0; nskip = nskip + 1;
         message("CBLOF id=" + id + " skip target=" + tid + " for=" + LofSkip());
       }
-      else if (lofReposition(t, bzAimUp(tc), position, 100000) == 1) nrep = nrep + 1;
+      else
+      {
+        point lp = position;
+        if (lofReposition(t, bzAimUp(tc), position, 100000) == 1)
+        {
+          nrep = nrep + 1;
+          // (round 28) "in position" without a move: the reposition reads the line to the target as clear, the shot
+          // (lead point, raised aim point) as cut. Sliding on the bank used to end that; a unit that holds its
+          // place asked again every 20 ms until the stuck check turned it away. One step toward the target instead.
+          if (BzBank() == 1 and t != null) { if (distance2d(position, lp) < 0.5) bzDrive(t.position); }
+        }
+      }
       drove = true;
     }
     else if (r == 2 and BzSlope() == 1 and !bzIsFlyer(tc))
@@ -691,16 +702,21 @@ float BzHomeTime() { return 60; }   // game-s: the longest drive home in one go
 // speed (physics.cpp), 5 m/s on the level and about half that up a bank: a unit that left at the old 12 % from the
 // enemy's yard (82-91 m from its station) ran flat in the river (first trial of this rule: 7-8 % lasted ~15 s). So the
 // level it goes home at grows with the distance to its station: BzHomeE0() + BzHomeEm() per metre, never under the
-// old one (110 m: 21 %, so about two bursts earlier than before; a burst takes 5 %).
-float BzHomeE0() { return 0.03; }
+// old one. E0 = one burst (5 %: the level is read between bursts) + 3 %; per metre 0.16 % for a WheeledShooter, 0.22 %
+// for the slower chassis (a TrackedShooter does 3.75 m/s: one that left at 11 %, 79 m out, stopped 5 m short of its
+// station). From the enemy's yard (80-110 m) that is 21-26 % for a wheeled unit: about two bursts earlier than before.
+float BzHomeE0() { return 0.08; }
 float BzHomeEm() { return 0.0016; }
+float BzHomeEmSlow() { return 0.0022; }
 
 float object::bzHomeNeed(float base)
 {
   if (BzHome() == 0) return base;
   object st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
   if (st == null) return base;
-  float n = BzHomeE0() + BzHomeEm() * distance2d(position, st.position);
+  float em = BzHomeEm();
+  if (category != WheeledShooter) em = BzHomeEmSlow();
+  float n = BzHomeE0() + em * distance2d(position, st.position);
   if (n < base) return base;
   return n;
 }
