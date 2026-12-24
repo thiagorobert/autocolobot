@@ -134,6 +134,9 @@
   #bar { flex: none; display: flex; align-items: center; gap: 12px; padding: 3px 10px; background: #1a1a1a;
          border-bottom: 1px solid #2a2a2a; white-space: nowrap; }
   #title { font-weight: bold; color: #ddd; }
+  /* Game time (duel and battle; the live page has its own clock): m:ss, digits of one width so the line does not move. */
+  #clock { flex: none; color: #ddd; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; min-width: 2.6em; }
+  #clock.hidden { display: none; }
   #status { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; color: #8c8; font-family: monospace; }
   #bar select, #bar button { font: inherit; color: #ddd; background: #2a2a2a; border: 1px solid #444;
                              border-radius: 3px; padding: 1px 6px; }
@@ -311,6 +314,8 @@
     #bar { flex-wrap: wrap; gap: 4px 8px; padding: 3px 6px; }
     #status { order: 9; flex: 1 1 100%; font-size: 11px; }
     #title { flex: 1 1 auto; }
+    #bar.clocked #title { flex: none; }
+    #clock { flex: 1 1 auto; }
     #variant { max-width: 46vw; }
     #bar select, #bar button { padding: 3px 8px; }
   }
@@ -326,6 +331,7 @@
 <body>
 <div id="bar">
   <span id="title">autocolobot</span>
+  <span id="clock" class="hidden" title="Game time">0:00</span>
   <span id="status">Loading…</span>
   <label id="variantBox" class="hidden" title="Which battle to watch (reloads the page)"><span id="variantLabel">Battle</span>
     <select id="variant"></select></label>
@@ -1456,6 +1462,24 @@
     };
     if (kb && kb.lock) kb.lock(['Escape']).then(function () { acweb.escLocked = !!document.fullscreenElement; tell(); }, tell);
     else tell();
+  }
+
+  // Game time beside the title (duel and battle; the live page shows its own clock and hides this bar). Read once a
+  // frame from the engine, so it is right at every speed and stands still while the game does (hidden tab, freeze);
+  // the text is written only when the second changes. After the result it shows the time the game ended at.
+  if (mode !== 'play' && liveT0 === null) {
+    const clockEl = document.getElementById('clock');
+    let shown = -1;
+    acweb.clock = function () { return shown < 0 ? null : clockEl.textContent; };
+    (function clockTick() {
+      requestAnimationFrame(clockTick);
+      if (!acweb.levelLoaded || !Module._acweb_gametime || acweb.state !== 'running') return;
+      const s = Math.floor(acweb.result && acweb.gameSeconds != null ? acweb.gameSeconds : Module._acweb_gametime());
+      if (s === shown || !(s >= 0)) return;
+      if (shown < 0) { clockEl.classList.remove('hidden'); document.getElementById('bar').classList.add('clocked'); }
+      shown = s;
+      clockEl.textContent = Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + s % 60;
+    })();
   }
 
   // Hidden tab: the browser stops animation frames, so the game pauses (one frame advances at most 0.1 s,
