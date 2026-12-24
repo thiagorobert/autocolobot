@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Robots that look dumb, found in game logs made with COLOBOT_UNITTRACE=1 (duel_batch.py --trace).  (12-23, round 26)
 
-  dumb.py <log or dir> [<log or dir> ...] [--list] [--top 25] [--jobs 3]
+  dumb.py <log or dir> [<log or dir> ...] [--list] [--cross] [--top 25] [--jobs 3]
 
 From the engine's ACTR lines (every bot's position, motor wish, real speed and task, every ~0.1 game-s) and ACHIT
 lines (what a bot touches), per robot:
@@ -16,6 +16,13 @@ lines (what a bot touches), per robot:
   trail   the same, but it moves (8 m or more): it follows a target without acting
   hold    (listed apart, as meant since round 28) an armed unit keeps its place on a slope with the motors while it
           fires (the motor wants to move for more than 3 s within 0.5 m, 40 % or more of that time in a burst)
+  cross   (listed apart, round 30) a slow or failed river crossing. The far bank is the strip between the water and the
+          flat ground on the enemy's side (stock map 19-31 m past the river's middle, long map the ramp at 62-75 m).
+          An attempt = an armed ground unit comes up into that strip from the water; it ends on the flat ground
+          ("got over"), back below the strip for 5 s ("turned back"), or with the unit or the game ("ended there").
+          Listed when it takes more than 12 s, or fails after more than 6 s. Per attempt: seconds it slid backward
+          (speed < -0.3 m/s without a reverse order), seconds the motor ran without progress (wish > 0.3, speed
+          < 0.5 m/s, not in a burst), seconds firing. All attempts, clean ones too, are summed per chassis.
   stand   it stands with the motors off and no task but wait() for more than 30 s (listed apart: often a rule
           working as meant - a unit waiting for its cell, a guard at its post - so read the cause, not the count)
 A cause = kind + whose robot (strategy letter and chassis) + against what (the ACHIT partner seen most in that time)
@@ -30,7 +37,7 @@ from concurrent.futures import ProcessPoolExecutor
 KIND = {110: 'grabber', 111: 'grabber', 112: 'grabber', 113: 'grabber', 120: 'wheeled', 121: 'tracked', 122: 'flyer', 123: 'legged'}
 OTYPE = {4: 'Derrick', 5: 'BotFactory', 6: 'PowerStation', 7: 'Converter', 8: 'RepairCenter', 9: 'DefenseTower', 11: 'ResearchCenter',
          13: 'PowerPlant', 31: 'TitaniumOre', 33: 'Titanium', 34: 'PowerCell', 606: 'factory ruin'}
-RX = re.compile(r'ACTR t=([\d.]+) id=(\d+) type=(\d+) team=(\d+) x=(-?[\d.]+) y=(-?[\d.]+) h=-?[\d.]+ a=-?\d+ '
+RX = re.compile(r'ACTR t=([\d.]+) id=(\d+) type=(\d+) team=(\d+) x=(-?[\d.]+) y=(-?[\d.]+) h=(-?[\d.]+) a=-?\d+ '
                 r'mot=(-?[\d.]+),(-?[\d.]+) v=(-?[\d.]+) task=(\S+) ph=(\d+) try=\d+ pp=\d+/\d+ coll=(\d) load=(\d+)')
 RH = re.compile(r'ACHIT t=([\d.]+) id=(\d+) .* other=(\d+) otype=(\d+) oteam=(\d+)')
 
@@ -48,8 +55,8 @@ def scan(path):
             if not m: continue
             ty = int(m.group(3))
             if ty not in KIND: continue
-            tr[int(m.group(2))].append((float(m.group(1)), float(m.group(5)), float(m.group(6)), float(m.group(7)), float(m.group(8)),
-                                        float(m.group(9)), m.group(10), int(m.group(11)), ty, int(m.group(4)), int(m.group(13))))
+            tr[int(m.group(2))].append((float(m.group(1)), float(m.group(5)), float(m.group(6)), float(m.group(8)), float(m.group(9)),
+                                        float(m.group(10)), m.group(11), int(m.group(12)), ty, int(m.group(4)), int(m.group(14)), float(m.group(7))))
         elif 'ACHIT' in line:
             m = RH.search(line)
             if m: hits[int(m.group(2))].append((float(m.group(1)), int(m.group(4)), int(m.group(5))))
@@ -64,6 +71,9 @@ def scan(path):
             if m: res = (int(m.group(1)), m.group(2), float(m.group(3)))
     game = os.path.basename(path)[:-4]
     eps = []                                                       # (game, cause, t0, dur, id, x, y)
+    cross = []                                                     # every attempt at the far bank: see crossings()
+    homes = [abs(ss[0][2]) for i, ss in tr.items() if ss[0][8] in (110, 111, 112, 113) and ss[0][0] < 1]
+    zone = (62.0, 75.0, 17.0) if homes and max(homes) > 60 else (19.0, 31.0, 19.0)   # far bank from, to; the water's edge (long map / stock)
     def who(ss): return f"{side.get(ss[0][9], '?')} {KIND[ss[0][8]]}"
     def against(i, t0, t1, team):
         c = collections.Counter((ty, ot) for t, ty, ot in hits.get(i, ()) if t0 - 0.3 <= t <= t1 + 0.3)
@@ -124,6 +134,7 @@ def scan(path):
                     eps.append((game, f"dither | {who(ss)} | {'fires meanwhile' if any(x[6] == 'fire' for x in ss[a:e + 1]) else 'never fires'} |", ss[a][0], ss[e][0] - ss[a][0], i, ss[a][1], ss[a][2]))
                     a = e + 1
                 else: a += 10
+        if ss[0][8] in (120, 121, 123): crossings(game, i, ss, zone, who(ss), res, eps, cross)
         # ---- stand: motors off, no task but wait, more than 30 s
         a = 0
         while a < n:
@@ -156,7 +167,41 @@ def scan(path):
                     last = k
                 elif a is not None: close(a, last); a = None
             close(a, last)
-    return game, res, eps
+    return game, res, eps, cross
+
+def crossings(game, i, ss, zone, who, res, eps, cross):
+    """(round 30) the unit's attempts at the far bank; appends to cross (game, id, chassis, who, t0, dur, outcome, slide, noprog,
+    fire, twater) and, for a slow or failed one, a 'cross' episode."""
+    bot, top, wat = zone
+    sg = 1 if ss[0][2] < 0 else -1                                 # its home is where it first stood: e = metres past the river's middle
+    n = len(ss); k = 1; tw = None
+    while k < n:
+        e0, e1 = ss[k - 1][2] * sg, ss[k][2] * sg
+        if e0 < -wat <= e1: tw = ss[k][0]                          # into the water from its own side
+        if not (e0 < bot <= e1 < top): k += 1; continue
+        a = k; out = None; below = None; b = k
+        while b + 1 < n:
+            b += 1; e = ss[b][2] * sg
+            if e >= top: out = 'got over'; break
+            if e < bot - 3:
+                if below is None: below = b
+                elif ss[b][0] - ss[below][0] > 5: out = 'turned back'; b = below; break
+            elif e >= bot: below = None
+        if out is None:
+            out = 'ended there'
+            if below is not None: b = below
+        slide = noprog = fire = 0.0
+        for j in range(a, b):
+            dt = ss[j + 1][0] - ss[j][0]
+            if dt > 1: continue
+            if ss[j][5] < -0.3 and ss[j][3] > -0.1: slide += dt
+            if ss[j][6] == 'fire': fire += dt
+            elif ss[j][3] > 0.3 and abs(ss[j][5]) < 0.5: noprog += dt
+        dur = ss[b][0] - ss[a][0]
+        cross.append((game, i, KIND[ss[0][8]], who, ss[a][0], dur, out, slide, noprog, fire, ss[a][0] - tw if tw is not None else None))
+        if dur > 12 or (out != 'got over' and dur > 6):
+            eps.append((game, f"cross | {who} | {'slow, ' if out == 'got over' else ''}{out} |", ss[a][0], dur, i, ss[a][1], ss[a][2]))
+        k = b + 1
 
 def main():
     a = sys.argv[1:]
@@ -171,9 +216,11 @@ def main():
         else: paths.append(x)
     paths.sort()
     with ProcessPoolExecutor(int(opt('--jobs', '3'))) as ex: out = list(ex.map(scan, paths))
-    eps = [e for _, _, es in out for e in es]
-    print(f"{len(out)} games, {sum(1 for _, r, _ in out if r)} with a result; game time {sum(r[2] for _, r, _ in out if r):.0f} s")
-    for title, kinds in (("stuck and aimless (push, repeat, dither, beside, trail)", ('push', 'repeat', 'dither', 'beside', 'trail')), ("standing more than 30 s, holding on a slope while firing (read the cause)", ('stand', 'hold'))):
+    eps = [e for _, _, es, _ in out for e in es]
+    cr = [c for _, _, _, cs in out for c in cs]
+    print(f"{len(out)} games, {sum(1 for _, r, _, _ in out if r)} with a result; game time {sum(r[2] for _, r, _, _ in out if r):.0f} s")
+    for title, kinds in (("stuck and aimless (push, repeat, dither, beside, trail)", ('push', 'repeat', 'dither', 'beside', 'trail')), ("standing more than 30 s, holding on a slope while firing (read the cause)", ('stand', 'hold')),
+                         ("slow or failed river crossings (more than 12 s on the far bank, or turned back / ended there after more than 6 s)", ('cross',))):
         sel = [e for e in eps if e[1].split(' | ')[0] in kinds]
         print(f"\n== {title}: {len(sel)} episodes in {len(set(e[0] for e in sel))} games, {sum(e[3] for e in sel):.0f} s")
         by = collections.defaultdict(list)
@@ -184,6 +231,18 @@ def main():
         tot = collections.Counter()
         for e in sel: tot[e[1].split(' | ')[0]] += 1
         print("   by kind: " + ", ".join(f"{k} {v}" for k, v in tot.most_common()))
+    print("\n== the far bank, every attempt (clean ones too), by chassis")
+    print("   chassis   attempts  got over  turned back  ended there  median s (got over)  from the water, median s  s on the bank  slid back s  motor without progress s  firing s")
+    def med(l): l = sorted(l); return float('nan') if not l else l[len(l) // 2] if len(l) % 2 else (l[len(l) // 2 - 1] + l[len(l) // 2]) / 2
+    for ch in ('wheeled', 'tracked', 'legged'):
+        cs = [c for c in cr if c[2] == ch]
+        if not cs: continue
+        ov = [c for c in cs if c[6] == 'got over']
+        print(f"   {ch:8s}  {len(cs):8d}  {len(ov):8d}  {sum(c[6] == 'turned back' for c in cs):11d}  {sum(c[6] == 'ended there' for c in cs):11d}  {med([c[5] for c in ov]):19.1f}  "
+              f"{med([c[10] + c[5] for c in ov if c[10] is not None]):24.1f}  {sum(c[5] for c in cs):13.0f}  {sum(c[7] for c in cs):11.0f}  {sum(c[8] for c in cs):24.0f}  {sum(c[9] for c in cs):8.0f}")
+    if '--cross' in a:
+        print()
+        for c in sorted(cr): print(f"{c[0]} id={c[1]} {c[3]} t={c[4]:.1f} +{c[5]:.1f} {c[6]}: slid {c[7]:.1f} s, motor without progress {c[8]:.1f} s, firing {c[9]:.1f} s" + (f", {c[10]:.1f} s after entering the water" if c[10] is not None else ''))
     if '--list' in a:
         print()
         for e in sorted(eps, key=lambda e: (e[0], e[2])):
