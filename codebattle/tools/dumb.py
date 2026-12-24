@@ -42,6 +42,7 @@ def okind(ty, oteam, team):
 def scan(path):
     tr = collections.defaultdict(list); hits = collections.defaultdict(list); side = {}; res = None; robbed = {}
     for line in open(path, errors='replace'):
+        if res and ('ACTR' in line or 'ACHIT' in line): continue    # (round 28) the game is over: the trace runs on ~2 s
         if 'ACTR' in line:
             m = RX.search(line)
             if not m: continue

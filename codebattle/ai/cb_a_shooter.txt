@@ -130,7 +130,7 @@ extern void object::CB_A_Shooter()
       tcheck = abstime() + 4;
     }
     if (energyCell == null) { motor(0, 0); wait(1); continue; }
-    if (energyCell.energyLevel < 0.12) { if (bzRecharge() == 1) continue; }
+    if (energyCell.energyLevel < bzHomeNeed(0.12)) { if (bzRecharge() == 1) continue; }   // (round 28) 0.12 before
     if (energyCell.energyLevel < BzFireE())
     {   // no station to go to (or it is gone): never spin on an empty gun, wait for one to appear
       if (!holding) message("CBA unit " + id + " team=" + team + " noenergy e=" + round(energyCell.energyLevel * 100));
@@ -686,6 +686,24 @@ void object::bzSidestepFrom(point q)
 int BzHome() { return 1; }          // HOME_=0|1 at install; SMART=0 switches it off too
 float BzHomeNear() { return 22; }   // m
 float BzHomeTime() { return 60; }   // game-s: the longest drive home in one go
+
+// ... and it sets off while its cell still covers the trip. The motors take 0.5 % of a cell per second at full
+// speed (physics.cpp), 5 m/s on the level and about half that up a bank: a unit that left at the old 12 % from the
+// enemy's yard (82-91 m from its station) ran flat in the river (first trial of this rule: 7-8 % lasted ~15 s). So the
+// level it goes home at grows with the distance to its station: BzHomeE0() + BzHomeEm() per metre, never under the
+// old one (110 m: 21 %, so about two bursts earlier than before; a burst takes 5 %).
+float BzHomeE0() { return 0.03; }
+float BzHomeEm() { return 0.0016; }
+
+float object::bzHomeNeed(float base)
+{
+  if (BzHome() == 0) return base;
+  object st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+  if (st == null) return base;
+  float n = BzHomeE0() + BzHomeEm() * distance2d(position, st.position);
+  if (n < base) return base;
+  return n;
+}
 
 // 1 = within near m of the station (or it is gone), 0 = timed out on the way
 int object::bzHomeDrive(object st, float near, float tmax)
