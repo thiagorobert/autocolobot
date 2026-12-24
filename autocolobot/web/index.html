@@ -309,6 +309,8 @@
            color: #dfd; font: 11px/1.35 monospace; white-space: pre-wrap; pointer-events: none; max-width: calc(100% - 28px); overflow: hidden; }
   #stats.hidden { display: none; }
   #stats.table { pointer-events: auto; user-select: text; -webkit-user-select: text; overflow: auto; max-height: calc(100% - 28px); }
+  /* A window of middling width (1280 px): the menu of battles gives way, so the status line shows its whole seed. */
+  @media (min-width: 761px) and (max-width: 1500px) { #variant { max-width: 170px; } #bar { gap: 10px; } }
   /* A narrow window (a phone held upright): the bar wraps, the status line gets its own row, nothing is cut off. */
   @media (max-width: 760px) {
     #bar { flex-wrap: wrap; gap: 4px 8px; padding: 3px 6px; }
@@ -464,7 +466,7 @@
     document.getElementById('lic').href = repo + '/blob/' + BUILD.commit + '/autocolobot/web/README.md#licenses';
   }
 
-  function setStatus(text) { statusEl.textContent = text; }
+  function setStatus(text) { statusEl.textContent = text; statusEl.title = text; }
   // Pace (battle, fixed step): the engine logs "ACWEB fps=<f> step=<game-s per frame>" every 2.5 s, so game-s per
   // real s = fps x step, and rtf = that / speed (1 = the battle runs at its speed). Below 0.9 the machine can't keep
   // up and the battle runs in slow motion (the same game, slower): say so in the status line.
@@ -2519,7 +2521,7 @@
       acweb.duel.teams[m[1]] = cap(m[2]);
       if (acweb.duel.teams[1] && acweb.duel.teams[2] && acweb.state === 'running' && !acweb.result) {
         baseStatus = null;
-        setStatus('Duel: ' + acweb.duel.teams[1] + ' (Blue) vs ' + acweb.duel.teams[2] + ' (Red), seed ' + acweb.seed
+        setStatus(acweb.duel.teams[1] + ' (Blue) vs ' + acweb.duel.teams[2] + ' (Red), seed ' + acweb.seed
           + (low ? ', low quality' : '') + (acweb.speed !== 2 ? ', speed ' + acweb.speed : ''));
       }
       return;
