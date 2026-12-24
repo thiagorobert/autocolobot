@@ -705,6 +705,9 @@ public:
     bool AcAutoStart(const std::string& spec);
     //! Stops Auto's programs and takes them away again: the player has the controls back.
     void AcAutoStop();
+    //! Autocolobot "Auto": may this unit lift off the ground? (false only for a unit that runs a program Auto handed
+    //! out while the level's winged research is not done: the player's own up key is dead then)
+    bool AcAutoMayFly(CObject* obj, bool report = true);
     //! 1 = Auto is driving, 2 = Auto drove at some time in this game of the level
     int AcAutoState() const { return (m_acAuto ? 1 : 0) | (m_acAutoUsed ? 2 : 0); }
     //! "missions101" while a level is played, "" otherwise
@@ -730,6 +733,8 @@ protected:
     std::set<std::string> m_acAutoWatched;
     bool            m_acAutoWatchedRead = false;
     void            AcAutoFrame();
+    std::map<int, float> m_acAutoAir;              // runner check: since when a unit that may not fly has been off the ground
+    std::set<int>   m_acAutoRefused;               // units whose Auto program asked to fly and was refused (logged once each)
     void            AcAutoResult(const char* result);
     ActivePause*    m_acStayPause = nullptr;
     float           m_acShotPauseAt = -1.0f;       // freeze when the game time reaches this (< 0 = no)

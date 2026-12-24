@@ -20,6 +20,8 @@
 
 #include "object/task/taskgoto.h"
 
+#include "level/robotmain.h"   // Autocolobot "Auto" (AcAutoMayFly)
+
 #include "common/event.h"
 #include "common/global.h"
 #include "common/image.h"
@@ -684,6 +686,8 @@ Error CTaskGoto::Start(Math::Vector goal, float altitude,
     }
 
     m_altitude   = altitude;
+    m_acNoFly    = !m_main->AcAutoMayFly(m_object, false);   // Autocolobot "Auto": no flight the player could not make
+    if ( m_acNoFly )  m_altitude = 0.0f;
     m_goalMode   = goalMode;
     m_crashMode  = crashMode;
     m_goalObject = goal;
@@ -775,7 +779,7 @@ Error CTaskGoto::Start(Math::Vector goal, float altitude,
         {
             pos = m_object->GetPosition();
             dist = Math::DistanceProjected(pos, m_goal);
-            if ( dist > FLY_DIST_GROUND )  // over 20 meters?
+            if ( dist > FLY_DIST_GROUND && !m_acNoFly )  // over 20 meters? (Autocolobot "Auto": and allowed to fly)
             {
                 m_altitude = FLY_DEF_HEIGHT;  // default altitude
             }

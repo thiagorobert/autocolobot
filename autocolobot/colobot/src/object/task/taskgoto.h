@@ -152,6 +152,7 @@ protected:
     int             m_bmMaxX = 0, m_bmMaxY = 0;
     int             m_bmTotal = 0;      // number of points in m_bmPoints
     int             m_bmIndex = 0;      // index in m_bmPoints
+    bool            m_acNoFly = false;   // Autocolobot "Auto": this goto may not fly (CRobotMain::AcAutoMayFly)
     Math::Vector        m_bmPoints[MAXPOINTS+2];
     char            m_bmIter[MAXPOINTS+2] = {};
     int             m_bmIterCounter = 0;
