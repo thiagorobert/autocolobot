@@ -9,6 +9,8 @@ lines (what a bot touches), per robot:
           Thieves have robbed of its cell, whose motor still "wants")
   repeat  the same failed way again: 3 or more pushes of at least 1 s at one spot (1.5 m), less than 30 s apart
           (counted once, with the time from the first push to the last; its pushes are not counted under "push")
+  dither  (armed ground units) forward and back: in 20 s it drives 30 m or more with four or more reversals and ends less than 8 m from
+          where it began (counted until it leaves that 8 m)
   beside  it stays within 12 m of one enemy robot for more than 20 s, moves less than 8 m and never fires or
           uses its arm in that time (flyers as the one waiting are left out: they hover over a target between bursts)
   trail   the same, but it moves (8 m or more): it follows a target without acting
@@ -98,6 +100,23 @@ def scan(path):
         for j, (a, b, want) in enumerate(runs):
             if j in used or want <= 3.0: continue
             eps.append((game, f"push | {who(ss)} | {against(i, ss[a][0], ss[b][0], team)} | {mode(ss, a, b)}", ss[a][0], want, i, ss[a][1], ss[a][2]))
+        # ---- dither: forward and back without getting anywhere (seen by r27's video review: 90 m driven for 5 m)
+        if ss[0][8] in (120, 121, 123):                            # armed ground units (a builder shuttles between its jobs)
+            a = 0
+            while a < n:
+                b = a; path = 0.0; rev = 0; sg = 0
+                while b + 1 < n and ss[b + 1][0] - ss[a][0] <= 20:
+                    path += math.hypot(ss[b + 1][1] - ss[b][1], ss[b + 1][2] - ss[b][2]); b += 1
+                    g = 1 if ss[b][3] > 0.3 else -1 if ss[b][3] < -0.3 else 0
+                    if g and sg and g != sg: rev += 1
+                    if g: sg = g
+                if ss[b][0] - ss[a][0] > 18 and path >= 30 and rev >= 4 and math.hypot(ss[b][1] - ss[a][1], ss[b][2] - ss[a][2]) < 8 \
+                        and not (i in robbed and ss[a][0] >= robbed[i]):
+                    e = b                                          # extend while it goes on
+                    while e + 1 < n and math.hypot(ss[e + 1][1] - ss[a][1], ss[e + 1][2] - ss[a][2]) < 8: e += 1
+                    eps.append((game, f"dither | {who(ss)} | {'fires meanwhile' if any(x[6] == 'fire' for x in ss[a:e + 1]) else 'never fires'} |", ss[a][0], ss[e][0] - ss[a][0], i, ss[a][1], ss[a][2]))
+                    a = e + 1
+                else: a += 10
         # ---- stand: motors off, no task but wait, more than 30 s
         a = 0
         while a < n:
@@ -147,7 +166,7 @@ def main():
     with ProcessPoolExecutor(int(opt('--jobs', '3'))) as ex: out = list(ex.map(scan, paths))
     eps = [e for _, _, es in out for e in es]
     print(f"{len(out)} games, {sum(1 for _, r, _ in out if r)} with a result; game time {sum(r[2] for _, r, _ in out if r):.0f} s")
-    for title, kinds in (("stuck and aimless (push, repeat, beside, trail)", ('push', 'repeat', 'beside', 'trail')), ("standing more than 30 s (read the cause)", ('stand',))):
+    for title, kinds in (("stuck and aimless (push, repeat, dither, beside, trail)", ('push', 'repeat', 'dither', 'beside', 'trail')), ("standing more than 30 s (read the cause)", ('stand',))):
         sel = [e for e in eps if e[1].split(' | ')[0] in kinds]
         print(f"\n== {title}: {len(sel)} episodes in {len(set(e[0] for e in sel))} games, {sum(e[3] for e in sel):.0f} s")
         by = collections.defaultdict(list)
