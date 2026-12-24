@@ -764,7 +764,16 @@ int object::bzHomeDrive(object st, float near, float tmax)
       motor(0.6, 0.6);
       wait(0.2);
     }
-    else bzDrive(sp);
+    else
+    {
+      // a robot close ahead (one of ours on its way out, mostly: the two met head-on in the river and pushed at
+      // each other for 6 s): pass it on the right
+      int bots[];
+      bots[0] = WheeledShooter; bots[1] = TrackedShooter; bots[2] = LeggedShooter; bots[3] = WheeledGrabber;
+      bots[4] = TrackedGrabber; bots[5] = LeggedGrabber;
+      if (radar(bots, 0, 50, 0, 7) != null) { motor(1, 0.1); wait(0.5); }
+      else bzDrive(sp);
+    }
   }
   motor(0, 0);
   return 0;
