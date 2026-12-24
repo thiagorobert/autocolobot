@@ -1,0 +1,18 @@
+# Exercise 2.3 "Flying Tower 2": the same tower with an ordinary power cell: no shot at an ant further away
+# than 40 m, so one burst per ant is enough.
+# limit=600
+@unit WingedShooter 1
+extern void object::Auto()
+{
+	jet(0.2);
+	while (position.z < 20) wait(0.2);
+	jet(0);
+	object ant = radar(AlienAnt);
+	while (ant != null)
+	{
+		turn(direction(ant.position));
+		if (distance(position, ant.position) < 40) fire(1);
+		else wait(0.2);
+		ant = radar(AlienAnt);
+	}
+}

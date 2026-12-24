@@ -1,0 +1,22 @@
+# Exercise 7.1 "Remote control #3": no exchange post: the orders go as text ("move(20)") through the slave's
+# class "exchange", whose static member both programs share; put() says false while the slave is still busy.
+# limit=300
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	Send("move(20)");
+	Send("turn(90)");
+	Send("move(20)");
+	Send("turn(90)");
+	Send("move(10)");
+	Send("turn(90)");
+	Send("move(10)");
+	Send("turn(-90)");
+	Send("move(10)");
+}
+
+void object::Send(string order)
+{
+	exchange list();
+	while (list.put(order) == false) wait(1);
+}

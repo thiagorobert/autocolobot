@@ -1,0 +1,17 @@
+# Exercise 2.2 "Flying tower 1": climb to 20 m with the jet and hold there, out of the ants' reach; from up
+# there turn to the nearest ant and fire, again and again.
+# limit=600
+@unit WingedShooter 1
+extern void object::Auto()
+{
+	jet(0.2);
+	while (position.z < 20) wait(0.2);
+	jet(0);
+	object ant = radar(AlienAnt);
+	while (ant != null)
+	{
+		turn(direction(ant.position));
+		fire(1);
+		ant = radar(AlienAnt);
+	}
+}

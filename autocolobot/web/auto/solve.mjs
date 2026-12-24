@@ -3,7 +3,9 @@
 // level's ready-made programs (auto/levels/<level>.txt) and prints won / time. Fixed step and seed: the same result
 // on every run (--runs N plays it N times and says whether they agree).
 //   node solve.mjs --engine <build>/engine/colobot-node.js --data <build>/stage-play/data [--out <dir>]
-//                  [--runs 2] [--seed 1] [--limit <game-s>] [--spec <file>] [--keep-log] <level>... | --all
+//                  [--runs 2] [--seed 1] [--seeds 12] [--limit <game-s>] [--spec <file>] [--keep-log] <level>... | --all
+// --seeds N plays the level once on each of the seeds 1..N and prints won / tried: a level whose units or enemies
+// move at random can win three identical runs on one seed and lose on the next (round 34).
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -20,6 +22,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--out') opt.out = resolve(args[++i]);
   else if (a === '--runs') opt.runs = +args[++i];
   else if (a === '--seed') opt.seed = +args[++i];
+  else if (a === '--seeds') opt.seeds = +args[++i];
   else if (a === '--limit') opt.limit = +args[++i];
   else if (a === '--spec') opt.spec = resolve(args[++i]);
   else if (a === '--keep-log') opt.keep = true;
@@ -36,15 +39,17 @@ for (const level of opt.levels) {
   const text = readFileSync(spec, 'utf8');
   const limit = opt.limit || +(/^#\s*limit=(\d+)/m.exec(text) || [0, 600])[1];
   const results = [];
-  for (let run = 1; run <= opt.runs; run++) {
-    const dir = join(opt.out, level, 'run' + run);
+  const plays = opt.seeds || opt.runs;
+  for (let run = 1; run <= plays; run++) {
+    const seed = opt.seeds ? run : opt.seed;
+    const dir = join(opt.out, level, (opt.seeds ? 'seed' : 'run') + run);
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(join(dir, 'save'), { recursive: true });
     const t0 = Date.now();
     const r = spawnSync(process.execPath, [opt.engine, '--runscene', level, '-headless', '--datadir', opt.data,
       '--savedir', 'save', '--loglevel', 'info'], {
       cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 30 * 60 * 1000,
-      env: { ...process.env, COLOBOT_FIXED_FRAME: '1/60', COLOBOT_FIXED_STEP: '0.0048828125', COLOBOT_SEED: String(opt.seed),
+      env: { ...process.env, COLOBOT_FIXED_FRAME: '1/60', COLOBOT_FIXED_STEP: '0.0048828125', COLOBOT_SEED: String(seed),
              COLOBOT_AUTO: spec, COLOBOT_AUTO_LIMIT: String(limit) } });
     const log = (r.stdout || '') + (r.stderr || '');
     writeFileSync(join(dir, 'game.log'), log);
@@ -52,6 +57,15 @@ for (const level of opt.levels) {
     const errors = log.split('\n').filter(l => /script error|ACAUTO error/.test(l));
     results.push({ result: m ? m[1] : 'crash', t: m ? +m[2] : -1, errors: errors.length, wall: (Date.now() - t0) / 1000,
                    binds: (log.match(/ACAUTO bind/g) || []).length, first: errors[0] });
+  }
+  if (opt.seeds) {
+    const wins = results.filter(r => r.result === 'win');
+    const times = [...new Set(wins.map(r => r.t.toFixed(2)))];
+    if (wins.length < results.length) bad++;
+    console.log(`${level}: seeds ${wins.length}/${results.length} won` +
+      (wins.length ? `, t=${times.length === 1 ? times[0] + ' game-s on every seed' : Math.min(...wins.map(r => r.t)).toFixed(2) + '..' + Math.max(...wins.map(r => r.t)).toFixed(2) + ' game-s'}` : '') +
+      (wins.length < results.length ? '; not won: ' + results.map((r, i) => r.result === 'win' ? '' : `seed ${i + 1} ${r.result} ${r.t.toFixed(1)}`).filter(Boolean).join(', ') : ''));
+    continue;
   }
   const a = results[0];
   const same = results.every(r => r.result === a.result && r.t === a.t);

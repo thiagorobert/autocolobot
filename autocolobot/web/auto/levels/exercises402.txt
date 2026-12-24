@@ -1,12 +1,19 @@
-# Exercise 4.2 "Radar": drive to the nearest blue cross, again and again, until the radar finds none.
+# Exercise 4.2 "Radar": the radar finds the nearest blue cross, direction() says how far off it is to one side, 
+# and motor() steers there: the further off, the slower that side's motor. Until no cross is left.
 # limit=600
 @unit PracticeBot 1
 extern void object::Auto()
 {
-	object cross = radar(WayPoint);
-	while (cross != null)
+	while (true)
 	{
-		goto(cross.position);
-		cross = radar(WayPoint);
+		object cross = radar(WayPoint);
+		if (cross == null) break;
+		float dir = direction(cross.position);
+		if (dir > 90) dir = 90;
+		if (dir < -90) dir = -90;
+		if (dir > 0) motor(1 - dir / 45, 1);
+		else motor(1, 1 + dir / 45);
+		wait(0.05);
 	}
+	motor(0, 0);
 }

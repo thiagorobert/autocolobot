@@ -1,0 +1,27 @@
+# Exercise 2.4 "Fighter Jet 1": fly at 10 m with the cannon tilted down 20 degrees; steer at the nearest ant at
+# full speed until it is closer than 20 m, then fire.
+# limit=900
+@unit WingedShooter 1
+extern void object::Auto()
+{
+	aim(-20);
+	jet(0.2);
+	while (position.z < 10) wait(0.2);
+	jet(0);
+	object ant = radar(AlienAnt);
+	while (ant != null)
+	{
+		turn(direction(ant.position));
+		if (distance(position, ant.position) > 20)
+		{
+			motor(1, 1);
+			wait(0.2);
+		}
+		else
+		{
+			motor(0, 0);
+			fire(1);
+		}
+		ant = radar(AlienAnt);
+	}
+}

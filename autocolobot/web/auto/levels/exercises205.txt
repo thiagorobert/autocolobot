@@ -1,0 +1,27 @@
+# Exercise 2.5 "Fighter Jet 2": the same hunt over hills: before each step the bot checks its height above the
+# ground (topo) and climbs below 6 m, sinks above 9 m.
+# limit=1200
+@unit WingedShooter 1
+extern void object::Auto()
+{
+	aim(-20);
+	object ant = radar(AlienAnt);
+	while (ant != null)
+	{
+		turn(direction(ant.position));
+		jet(0);
+		if (position.z - topo(position) < 6) jet(1);
+		if (position.z - topo(position) > 9) jet(-1);
+		if (distance(position, ant.position) > 20)
+		{
+			motor(1, 1);
+			wait(0.2);
+		}
+		else
+		{
+			motor(0, 0);
+			fire(1);
+		}
+		ant = radar(AlienAnt);
+	}
+}

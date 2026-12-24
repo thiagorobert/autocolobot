@@ -1,0 +1,16 @@
+# Exercise 2.1 "Barrage Fire": the ants come from the north: face west, then fire while turning on the spot,
+# clockwise and back, so the bursts sweep the whole north.
+# limit=600
+@unit TrackedShooter 1
+extern void object::Auto()
+{
+	turn(90);
+	while (radar(AlienAnt) != null)
+	{
+		motor(1, -1);
+		fire(2);
+		motor(-1, 1);
+		fire(2);
+	}
+	motor(0, 0);
+}

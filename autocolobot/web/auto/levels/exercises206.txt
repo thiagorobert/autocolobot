@@ -1,0 +1,24 @@
+# Exercise 2.6 "Wasp Hunter 1": fly after the nearest wasp, a little below its height, cannon straight ahead; fire short
+# bursts when it is close and dead ahead, and keep steering after it while firing.
+# limit=1800
+@unit WingedShooter 1
+extern void object::Auto()
+{
+	aim(0);
+	object wasp = radar(AlienWasp);
+	while (wasp != null)
+	{
+		// height: a winged shooter is taller than a wasp, so stay just under it
+		jet(0);
+		if (position.z > wasp.position.z) jet(-0.3);
+		if (position.z < wasp.position.z - 1) jet(0.3);
+		// steer towards it: the more it is off to one side, the slower that side's motor
+		float angle = direction(wasp.position);
+		if (angle > 0) motor(1 - angle / 45, 1);
+		else motor(1, 1 + angle / 45);
+		if (distance(position, wasp.position) < 25 && abs(angle) < 8) fire(0.3);
+		else wait(0.1);
+		wasp = radar(AlienWasp);
+	}
+	motor(0, 0);
+}

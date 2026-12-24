@@ -1,0 +1,25 @@
+# Exercise 7.3 "Remote control #5": the slave's class now keeps a queue of orders, so the master hands over the
+# whole route at once and the slave works through it.
+# limit=300
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	Send(1, 20);
+	Send(2, 90);
+	Send(1, 20);
+	Send(2, 90);
+	Send(1, 10);
+	Send(2, 90);
+	Send(1, 10);
+	Send(2, -90);
+	Send(1, 10);
+}
+
+void object::Send(int type, float param)
+{
+	exchange list();
+	order todo();
+	todo.m_type = type;
+	todo.m_param = param;
+	list.put(todo);
+}

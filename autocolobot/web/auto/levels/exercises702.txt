@@ -1,0 +1,25 @@
+# Exercise 7.2 "Remote control #4": the same, the order now an object of the slave's class "order": type 1 =
+# move, 2 = turn, and the distance or angle.
+# limit=300
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	Send(1, 20);
+	Send(2, 90);
+	Send(1, 20);
+	Send(2, 90);
+	Send(1, 10);
+	Send(2, 90);
+	Send(1, 10);
+	Send(2, -90);
+	Send(1, 10);
+}
+
+void object::Send(int type, float param)
+{
+	exchange list();
+	order todo();
+	todo.m_type = type;
+	todo.m_param = param;
+	while (list.put(todo) == false) wait(1);
+}
