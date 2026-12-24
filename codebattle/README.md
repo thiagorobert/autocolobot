@@ -1502,7 +1502,7 @@ games). What decides it is in the engine, so the programs now work with it.
   the result: the unit waited 15 s for a charge and asked again, for good. In 200 games 146 such refusals from more than 22 m
   (and 58 with 212, "destination occupied", or 210).
   This is r27's "shooter that stood 236 s": its cell was at 10 %, and a burst needs 11 %. Now the unit steers home
-  itself (`bzDrive()`, round a robot close ahead), asks `goto()` again from 18 m and, if that fails too, drives onto
+  itself (`bzDrive()`, round a robot or a loose item close ahead), asks `goto()` again from 18 m and, if that fails too, drives onto
   the station.
 - **It sets off while the cell covers the trip (`bzHomeNeed()`).** The motors take 0.5 % of a cell per second at full
   speed. Leaving at the old 12 %, a unit ran flat in the river. It now leaves at 8 % + 0.16 % per metre to its station
@@ -1515,12 +1515,19 @@ games). What decides it is in the engine, so the programs now work with it.
 - `SMART=0` at install switches these rules off too.
 
 200 stock games, the same as round 26's (before = round 26's programs): stuck and aimless 80 episodes in 60 games,
-1,442 s -> 15 in 10 games, 114 s. Forward and back on the bank 39 (1,070 s) -> 0; pushing at the bank 20 (181 s) -> 0;
-builder into a ruin 11 (96 s) -> 1 (5 s). Left: a builder pushing a loose cell at its factory door (4 episodes, 61 s,
-one of 48 s), the blocked door and two units of one team in each other's way (7, 31 s), a unit caught in the ruin of
-the factory it shot from 1.5 m (2, 13 s). 194 trips home began where `goto()` had refused: 67 units recharged, 12 were
-destroyed first, 115 games ended first (a median 17 s later), none ran flat. Units too weak to fire when the game
-ended: 103 -> 17. Wins of 80: Blitz 45 -> 36, Hawk 46 -> 49, Thieves 31 -> 32, Rush 28 -> 38, Skyrush 50 -> 45.
+1,442 s -> 17 in 12 games, 193 s. Forward and back on the bank 39 (1,070 s) -> 0; pushing at the bank 20 (181 s) -> 1
+(17 s: a TrackedShooter under the bank's edge with its line of fire cut, stepping at the slope); builder into a ruin
+11 (96 s) -> 1 (5 s). Left: a builder pushing a loose cell at its factory door (3 episodes, 61 s, one of 48 s); the
+blocked door and two units of one team in each other's way (7, 50 s; and once the two drove to and fro in the enemy's
+yard, on level ground: 2 episodes, 45 s); a builder against its own robot (3, 14 s). 198 trips home began where
+`goto()` had refused: 71 units recharged, 8 were destroyed first, 119 games ended first (a median 15 s later), none
+ran flat. Units too weak to fire when the game ended: 103 -> 16. Wins of 80: Blitz 45 -> 36, Hawk 46 -> 49,
+Thieves 31 -> 32, Rush 28 -> 38, Skyrush 50 -> 45; 173 of 200 games have the same winner.
+
+- **Found by the video review (`tools/watch`, r27), not by the detector:** a unit on its way home turned back toward the
+  enemy 16 m from its station, because the level to go home at falls as the station comes nearer, and came home again
+  12 s later. A trip home, once begun, is now finished (`homing`, until the cell is at 60 %). The same review reads a
+  unit leaving a fight it is winning, to recharge, as waste: that one is as meant.
 
 These fixes change game results on purpose. New reference lines, beside the build's logs and not in git:
 `/workspace/autocolobot-gfx-build/river28/ref/` (`ref-quick-r28.txt`, `ref-long-r28.txt`, `ref-evo-r28.txt`).
