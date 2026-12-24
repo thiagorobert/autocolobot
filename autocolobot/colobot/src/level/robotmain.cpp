@@ -2919,6 +2919,16 @@ bool CRobotMain::EventFrame(const Event &event)
     // may depend on the selected object (Gfx::CAM_TYPE_ONBOARD or Gfx::CAM_TYPE_BACK).
     if (m_phase == PHASE_SIMUL && !m_editFull)
     {
+        // Autocolobot (render only): while the duel's director or a pinned camera (the page's free / follow camera,
+        // the capture hook) owns the view, nothing else moves it. Both put the camera back on their script view at
+        // the end of every step, but a step in which something switched the stock camera on (the referee's
+        // camerafocus() every 8 s selects a unit: the camera behind it; a selected unit that explodes: the explosion
+        // camera) ran this camera update first: the view went part of the way to that unit, and when that step was
+        // the last before a frame was drawn, the frame showed it: one frame from another place, then back (the
+        // further the camera was from that unit, the bigger the jump: with the free camera over the snow at the
+        // map's edge, a frame of somewhere else). Original: m_camera->EventProcess(event) alone.
+        if (m_camera->GetType() != Gfx::CAM_TYPE_SCRIPT && (m_acCamPinned || m_duelcam->OwnsView()))
+            m_camera->SetType(Gfx::CAM_TYPE_SCRIPT);
         m_camera->EventProcess(event);
 
         if (m_engine->GetFog())

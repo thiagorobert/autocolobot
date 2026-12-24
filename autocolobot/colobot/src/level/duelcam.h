@@ -24,6 +24,8 @@ public:
     void Reset();
     void SetEnabled(bool enabled);
     bool GetEnabled() const { return m_enabled; }
+    //! The director has put a shot on the screen and holds the view (render only; see CRobotMain::EventFrame).
+    bool OwnsView() const { return m_enabled && m_applied && m_shot != SH_NONE; }
     //! Called every simulation step (rTime = game seconds of the step).
     void Frame(float rTime, float gameTime);
     //! The free camera hands the view back (web/accam.js): glide from that view to the current shot, no snap.
