@@ -104,6 +104,7 @@ point object::lofSpot(object t, float up, point anchor, float leash)
 // tangent of the nearest such circle instead, on the side the line already passes. A point inside a circle (the
 // target building itself, a spot beside one) does not count that circle. LofAvoid() 0 = straight at tp as before.
 int LofAvoid() { return 1; }
+int LofDoor() { return 1; }        // (round 26) 1 = inside our factory the way is straight out (lofDoorWay); 0 = before
 float LofAvoidLook() { return 16; }
 
 float lofBuildingR(int c)
@@ -115,9 +116,35 @@ float lofBuildingR(int c)
   return 0;
 }
 
+// (12-23, round 26) Inside our factory (between its walls) the only way is straight out of the door: a step to the
+// side ends in a wall after half a metre. A unit that drives out forward (cb_a_shooter.txt, after it has cleared its
+// door) steers at the point 5 m ahead on the factory's axis until it is past the walls. z = -1000: we are not inside.
+point object::lofDoorWay()
+{
+  point w = position;
+  w.z = -1000;
+  object f = radar(BotFactory, 0, 360, 0, 6, 1, FilterFriendly);
+  if (f == null) return w;
+  point c = f.position;
+  float ax = cos(f.orientation);
+  float ay = sin(f.orientation);
+  float al = (position.x - c.x) * ax + (position.y - c.y) * ay;
+  float la = (position.y - c.y) * ax - (position.x - c.x) * ay;
+  if (al < -1.5 or al > 4.6 or abs(la) > 3.7) return w;
+  w.x = c.x + ax * (al + 5);
+  w.y = c.y + ay * (al + 5);
+  w.z = position.z;
+  return w;
+}
+
 point object::lofAround(point tp)
 {
   if (LofAvoid() == 0) return tp;
+  if (LofDoor() == 1)
+  {
+    point dw = lofDoorWay();
+    if (dw.z > -900) return dw;
+  }
   float d = distance2d(position, tp);
   if (d < 2) return tp;
   float dx = (tp.x - position.x) / d;

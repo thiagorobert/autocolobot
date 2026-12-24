@@ -604,6 +604,81 @@ int object::bzRecharge()
   return 1;
 }
 
+// (12-23, round 26) Our own builder without a cell stands in the door behind us. It was robbed while it gave us
+// our cell and will never move again (only a grabber can carry a cell, and it was the team's one). There is no way
+// past it: inside the factory a unit cannot step aside. Before, the unit drove at it, backed off, turned at
+// random and drove at it again until it was shot in the door (the detector's first cause, up to 110 s a game).
+// Now it shoots the builder away, waits for the wreck to go (the level's 8 s) and drives out forward.
+// BzDoorClear() 0 = as before. Returns 1 = the door is clear and we face it.
+int BzDoorClear() { return 1; }
+
+bool object::bzDeadMate(object o)
+{
+  if (o == null) return false;
+  int c = o.category;
+  if (c != WheeledGrabber and c != TrackedGrabber and c != LeggedGrabber and c != WingedGrabber) return false;
+  if (o.team != team) return false;
+  return o.energyCell == null;
+}
+
+int object::bzClearDoor(object bh)
+{
+  int bid = bh.id;
+  int bcat = bh.category;
+  message("CBA unit " + id + " team=" + team + " door blocked by=" + bid + " t=" + round(abstime()));
+  float tq = abstime() + 25;
+  int n = 0;
+  bool gone = false;
+  while (abstime() < tq)
+  {
+    // a robot that burns is no longer on the radar (its object lives on for a while: do not read it)
+    object[] gl = radarall(bcat, 0, 360, 0, 8, 1, FilterFriendly);
+    gone = true;
+    for (int i = 0; i < sizeof(gl); i = i + 1) { if (gl[i] != null) { if (gl[i].id == bid) { gone = false; bh = gl[i]; } } }
+    if (gone) break;
+    if (!bzDeadMate(bh)) return 0;                // it has a cell again: it will move
+    if (energyCell == null) return 0;
+    if (energyCell.energyLevel < 0.3) return 0;
+    point p = bh.position;
+    float e = direction(p);
+    if (abs(e) > 2) turn(e);
+    float dh = distance2d(position, p);
+    float dz = (p.z + 0.8) - (position.z + BzGunH());
+    aim(atan2(dz, dh) - pitch, 0);
+    fire(0.5);
+    n = n + 1;
+  }
+  aim(0, 0);
+  if (!gone) return 0;
+  // it burns for ~15 s (not on the radar), then its wreck lies there for the level's WreckDecay (8 s)
+  float td = abstime();
+  while (abstime() < td + 32)
+  {
+    if (abstime() > td + 16 and radar(Any, 0, 70, 0, 6) == null) break;
+    wait(0.25);
+  }
+  message("CBA unit " + id + " team=" + team + " door cleared of=" + bid + " bursts=" + n + " t=" + round(abstime()));
+  object f = radar(BotFactory, 0, 360, 0, 6, 1, FilterFriendly);
+  if (f == null) return 0;
+  point x = f.position;
+  x.x = x.x + 10 * cos(f.orientation);
+  x.y = x.y + 10 * sin(f.orientation);
+  turn(direction(x));
+  float t2 = abstime() + 4;
+  while (abstime() < t2)
+  {
+    if (distance2d(position, f.position) > 7.5) break;
+    float dir = direction(x);
+    float l = 1;
+    float r = 1;
+    if (dir > 0) l = 1 - dir / 45; else r = 1 + dir / 45;
+    motor(l, r);
+    wait(0.1);
+  }
+  motor(0, 0);
+  return 1;
+}
+
 // new bot: wait for the grabber's power cell, wait until nothing stands behind, back out of the factory
 void object::bzLeaveFactory()
 {
@@ -613,6 +688,10 @@ void object::bzLeaveFactory()
   // (12-22) still something behind (Rush's builder, which cannot move once its own cell is in us): turn until it
   // is abeam, so that backing out leads away from it; backing straight out wedged us between it and the factory
   object bh = radar(Any, 180, 100, 0, 5);
+  if (bh != null and BzDoorClear() == 1)
+  {
+    if (bzDeadMate(bh)) { if (bzClearDoor(bh) == 1) return; bh = radar(Any, 180, 100, 0, 5); }
+  }
   if (bh != null)
   {
     float bd = direction(bh.position);
