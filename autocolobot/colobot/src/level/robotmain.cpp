@@ -661,6 +661,7 @@ void CRobotMain::ChangePhase(Phase phase)
         m_map->ShowMap(false);
 
         m_acAutoUsed = false;  // Autocolobot "Auto" (a save made after Auto drove says so: IOReadScene)
+        m_acAutoBattle = false;
         m_acAutoSteps = 0;
         try
         {
@@ -7162,6 +7163,7 @@ void CRobotMain::AcAutoResult(const char* result)
 bool CRobotMain::AcAutoStart(const std::string& spec)
 {
     if (m_phase != PHASE_SIMUL) return false;
+    if (m_acAutoBattle) return false;   // (a code battle Auto started is only watched: AcAutoStop)
     if (m_acAuto) AcAutoStop();
     std::vector<AcAutoRule> rules;
     std::istringstream in(spec);
@@ -7190,6 +7192,8 @@ bool CRobotMain::AcAutoStart(const std::string& spec)
     // close it: Auto closes it, as the player would.
     if (m_displayInfo != nullptr) StopDisplayInfo();
     m_acAutoRules = rules;
+    // the player's team: the selected unit's (a code battle's teams are 1 and 2; elsewhere everything is team 0)
+    { CObject* sel = GetSelect();  m_acAutoTeam = sel != nullptr ? sel->GetTeam() : 0; }
     m_acAutoRefused.clear();
     m_acAutoAir.clear();
     m_acAuto = true;
@@ -7226,6 +7230,11 @@ void CRobotMain::AcAutoFrame()
     // controls are locked then, but programs would run. Auto's units get theirs when the player could act.
     // (The film's lock is set by the ship's first update, so the level's first steps don't count either.)
     if (m_movieLock || m_acAutoSteps < 3) return;
+    // A unit that is gone (shot, in a battle) frees its program for the next unit of the type that has none.
+    for (AcAutoRule& rule : m_acAutoRules)
+    {
+        if (rule.id != -1 && m_objMan->GetObjectById(rule.id) == nullptr) { rule.id = -1;  rule.again = true; }
+    }
     for (AcAutoRule& rule : m_acAutoRules)
     {
         if (rule.id != -1 || rule.failed) continue;
@@ -7237,8 +7246,15 @@ void CRobotMain::AcAutoFrame()
             if (!obj->Implements(ObjectInterfaceType::Programmable) || !obj->Implements(ObjectInterfaceType::ProgramStorage)) continue;
             // what the player has: the units they can select (the scenery's own robots are not)
             if (!obj->Implements(ObjectInterfaceType::Controllable) || !dynamic_cast<CControllableObject*>(obj)->GetSelectable()) continue;
+            if (obj->GetTeam() != m_acAutoTeam) continue;   // (a code battle: not the other team's robots)
             if (obj->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(obj)->IsDying()) continue;
-            if (++n == rule.nth) found = obj;
+            if (rule.again)   // (the first one no other program of Auto's drives)
+            {
+                bool taken = false;
+                for (AcAutoRule& other : m_acAutoRules) if (other.id == obj->GetID()) taken = true;
+                if (!taken) found = obj;
+            }
+            else if (++n == rule.nth) found = obj;
         }
         if (found == nullptr || found->GetLock()) continue;   // (locked: still in the factory)
         CProgramStorageObject* storage = dynamic_cast<CProgramStorageObject*>(found);
@@ -7266,6 +7282,19 @@ void CRobotMain::AcAutoFrame()
         if (COldObject* old = dynamic_cast<COldObject*>(found)) old->AcRefreshInterface();
         GetLogger()->Info("ACAUTO bind type=%d n=%d id=%d t=%.2f\n", static_cast<int>(rule.type), rule.nth, rule.id, m_gameTime - m_acGameTime0);
     }
+    // A code battle waits, paused, for its Start button: the player loads their programs, presses it, and from then
+    // on can only watch. Auto does the same: once a unit has its program, the player's click, once (round 35).
+    if (GetMissionType() == MISSION_CODE_BATTLE && m_codeBattleInit && !m_codeBattleStarted && m_userPause != nullptr && !m_acAutoBattle)
+    {
+        bool bound = false;
+        for (AcAutoRule& rule : m_acAutoRules) if (rule.id != -1) bound = true;
+        if (bound)
+        {
+            m_acAutoBattle = true;
+            m_eventQueue->AddEvent(Event(EVENT_CODE_BATTLE_START));
+            GetLogger()->Info("ACAUTO battle start\n");
+        }
+    }
     // The check on the result, whatever let it happen: an astronaut Auto drives that is off the ground for more than two
     // seconds while the player could not fly it (no winged research) is a foul; the runner fails the level on it.
     for (AcAutoRule& rule : m_acAutoRules)
@@ -7291,6 +7320,8 @@ void CRobotMain::AcAutoFrame()
 void CRobotMain::AcAutoStop()
 {
     if (!m_acAuto) return;
+    // (a code battle Auto started: the player can only watch, as after their own Start; the programs stay)
+    if (m_acAutoBattle && GetMissionType() == MISSION_CODE_BATTLE && m_phase == PHASE_SIMUL) return;
     for (AcAutoRule& rule : m_acAutoRules)
     {
         if (rule.id == -1) continue;

@@ -1478,17 +1478,18 @@
         level = Module.ccall('acweb_level', 'string', [], []);
         st = Module._acweb_auto_state();
       }
-      A.level = level;  A.on = !!(st & 1);  A.used = !!(st & 2);
+      A.level = level;  A.on = !!(st & 1);  A.used = !!(st & 2);  A.watch = !!(st & 4);   // (watch: a code battle Auto started)
       A.shown = !!level && A.levels.indexOf(level) >= 0;
       for (const b of [btn, tbtn]) {
         b.classList.toggle('hidden', !A.shown);  b.classList.toggle('shown', A.shown);  b.classList.toggle('on', A.on);
-        const text = A.on ? 'Stop Auto' : 'Auto';
+        const text = A.watch ? 'Auto plays' : A.on ? 'Stop Auto' : 'Auto';
         if (b.textContent !== text) b.textContent = text;
       }
     }
     A.press = function () {
       tick();
       if (!A.shown) return Promise.resolve(false);
+      if (A.watch) { showHint('A code battle runs on its programs alone: once started it can only be watched.', 5000); return Promise.resolve(false); }
       if (A.on) {
         Module.ccall('acweb_auto', 'number', ['string'], ['']);
         showHint('Auto stopped. The controls are yours.', 4000);

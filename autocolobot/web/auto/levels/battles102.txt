@@ -1,0 +1,407 @@
+# Code battle 1.2 "Code battle - vs computer": the grabber builds a base from the derrick's ore (converter, power
+# plant, research centre, bot factory, power station), researches wings and cannons, then makes winged shooters one after another;
+# each flies at the enemy (armed shooters first, then its grabber, its factory, the rest), hovers 25 m away, shoots,
+# lands to cool its reactor and recharges at the power station.
+# limit=1500
+@unit WheeledGrabber 1
+object Own(int cat)
+{
+	return radar(cat, 0, 360, 0, 1000, 1, FilterFriendly);
+}
+
+// forward or back; bumping into something is no reason to stop
+void object::Step(float length)
+{
+	errmode(0);
+	move(length);
+	errmode(1);
+}
+
+// a titanium cube in the claw: a chunk of the derrick's ore through the converter
+void object::Cube()
+{
+	object ore = null;
+	while (ore == null)
+	{
+		ore = radar(TitaniumOre, 0, 360, 0, 50);
+		if (ore == null) wait(0.2);
+	}
+	goto(ore.position);
+	grab();
+	object converter = Own(Converter);
+	goto(converter.position);
+	drop();
+	Step(-2.5);
+	while (true)
+	{
+		object cube = search(Titanium, converter.position);
+		if (cube != null && distance2d(cube.position, converter.position) < 1) break;
+		wait(0.2);
+	}
+	Step(2.5);
+	grab();
+}
+
+// a building from a new cube, on the nearest flat place
+void object::Raise(int building)
+{
+	Cube();
+	goto(flatspace(position, 10, 10, 40, 8));
+	drop();
+	build(building);
+	message("auto: built " + building + " t " + abstime());
+}
+
+// a power cell in the claw: a cube through the power plant
+void object::Cell()
+{
+	Cube();
+	object plant = Own(PowerPlant);
+	goto(plant.position);
+	drop();
+	while (plant.energyCell == null || plant.energyCell.category != PowerCell) wait(0.2);
+	grab();
+}
+
+// the cell in the claw into the research centre, the used one out first (put down to the right)
+void object::Feed(object centre)
+{
+	goto(centre.position);
+	while (centre.busy()) wait(0.5);
+	if (centre.energyCell != null)
+	{
+		turn(90);
+		drop();
+		turn(-90);
+		grab();
+		turn(-90);
+		drop();
+		turn(180);
+		grab();
+		turn(-90);
+	}
+	drop();
+}
+
+extern void object::Auto()
+{
+	build(Converter);                         // (the cube lies in front of the grabber)
+	Raise(PowerPlant);
+	Raise(ResearchCenter);
+	object centre = Own(ResearchCenter);
+
+	// each research uses up a whole cell; while the centre works the grabber goes on building
+	Cell();
+	Feed(centre);
+	centre.research(ResearchWinged);
+	Raise(BotFactory);
+	object factory = Own(BotFactory);
+	Cell();
+	Feed(centre);
+	centre.research(ResearchShooter);
+	message("auto: both researches ordered t " + abstime());
+
+	for (int n = 0; n < 4; n++)
+	{
+		if (n == 1) Raise(PowerStation);      // (after the first shooter: the shooters come back to it to recharge)
+		Cube();
+		goto(factory.position);
+		drop();
+		Step(-6);
+		while (!researched(ResearchShooter) || !researched(ResearchWinged)) wait(0.5);
+		factory.factory(WingedShooter);
+		Cell();
+		// the newest shooter: the one without a cell; its cell goes in at the back
+		object bot = null;
+		while (bot == null)
+		{
+			object[] all = radarall(WingedShooter, 0, 360, 0, 1000, 1, FilterFriendly);
+			for (int i = 0; i < sizeof(all); i++) if (all[i].energyCell == null) bot = all[i];
+			if (bot == null) wait(0.5);
+		}
+		point behind;
+		behind.x = bot.position.x - cos(bot.orientation) * 5;
+		behind.y = bot.position.y - sin(bot.orientation) * 5;
+		goto(behind);
+		turn(direction(bot.position));
+		errmode(0);
+		int tries = 0;
+		while (drop() != 0 && tries < 20)
+		{
+			turn(direction(bot.position));
+			move(0.5);
+			tries++;
+		}
+		errmode(1);
+		Step(-4);
+		message("auto: shooter " + (n + 1) + " t " + abstime());
+	}
+}
+@unit WingedShooter 1
+object Enemy(int cat)
+{
+	return radar(cat, 0, 360, 0, 1000, 1, FilterEnemy);
+}
+
+extern void object::Auto()
+{
+	while (energyCell == null) wait(0.5);    // (the grabber brings it)
+	wait(3);                                 // (and backs away)
+	move(-8);                                // (out of the factory, tail first)
+	errmode(0);
+	while (true)
+	{
+		// the reactor lasts 30 s in the air and the cannon empties a cell in a few seconds: come down in time, to
+		// cool where it is, or at the power station when the cell is low
+		if (temperature > 0.5 && topo(position) > 1)
+		{
+			// (cool here, on dry ground: a hot reactor would give out over the river on the way home)
+			motor(0, 0);
+			jet(-1);
+			while (temperature > 0.05) wait(0.5);
+		}
+		if (energyCell.energyLevel < 0.35)
+		{
+			object station = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+			if (station == null)
+			{
+				// (no station yet: wait for it on the ground)
+				motor(0, 0);
+				jet(-1);
+				wait(1);
+				continue;
+			}
+			goto(station.position);
+			while (energyCell.energyLevel < 0.95 || temperature > 0.05) wait(0.5);
+		}
+		// first a shooter that can shoot, then the grabber that feeds them, then the rest
+		object item = Enemy(WingedShooter);
+		if (item != null && item.energyCell == null) item = null;
+		if (item == null) item = Enemy(WheeledGrabber);
+		if (item == null) item = Enemy(BotFactory);
+		if (item == null) item = Enemy(WingedShooter);
+		if (item == null) item = Enemy(Any);
+		if (item == null) { motor(0, 0); jet(-1); wait(0.5); continue; }
+		float d = distance2d(position, item.position);
+		float a = direction(item.position);
+		// height: 8 m above the ground (never lower than 8 m above the water)
+		float ground = topo(position);
+		if (ground < 0) ground = 0;
+		jet((ground + 8 - position.z) / 4);
+		// turn towards it; forward until 25 m away
+		float speed = 0;
+		if (d > 25) speed = 1;
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		motor(speed - t, speed + t);
+		if (d < 35 && abs(a) < 8)
+		{
+			// aim the cannon at it (down, and the last degrees sideways) and shoot
+			aim(atan((item.position.z - position.z) / d), -a);
+			fire(0.1);
+		}
+		else wait(0.05);
+	}
+}
+@unit WingedShooter 2
+object Enemy(int cat)
+{
+	return radar(cat, 0, 360, 0, 1000, 1, FilterEnemy);
+}
+
+extern void object::Auto()
+{
+	while (energyCell == null) wait(0.5);    // (the grabber brings it)
+	wait(3);                                 // (and backs away)
+	move(-8);                                // (out of the factory, tail first)
+	errmode(0);
+	while (true)
+	{
+		// the reactor lasts 30 s in the air and the cannon empties a cell in a few seconds: come down in time, to
+		// cool where it is, or at the power station when the cell is low
+		if (temperature > 0.5 && topo(position) > 1)
+		{
+			// (cool here, on dry ground: a hot reactor would give out over the river on the way home)
+			motor(0, 0);
+			jet(-1);
+			while (temperature > 0.05) wait(0.5);
+		}
+		if (energyCell.energyLevel < 0.35)
+		{
+			object station = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+			if (station == null)
+			{
+				// (no station yet: wait for it on the ground)
+				motor(0, 0);
+				jet(-1);
+				wait(1);
+				continue;
+			}
+			goto(station.position);
+			while (energyCell.energyLevel < 0.95 || temperature > 0.05) wait(0.5);
+		}
+		// first a shooter that can shoot, then the grabber that feeds them, then the rest
+		object item = Enemy(WingedShooter);
+		if (item != null && item.energyCell == null) item = null;
+		if (item == null) item = Enemy(WheeledGrabber);
+		if (item == null) item = Enemy(BotFactory);
+		if (item == null) item = Enemy(WingedShooter);
+		if (item == null) item = Enemy(Any);
+		if (item == null) { motor(0, 0); jet(-1); wait(0.5); continue; }
+		float d = distance2d(position, item.position);
+		float a = direction(item.position);
+		// height: 8 m above the ground (never lower than 8 m above the water)
+		float ground = topo(position);
+		if (ground < 0) ground = 0;
+		jet((ground + 8 - position.z) / 4);
+		// turn towards it; forward until 25 m away
+		float speed = 0;
+		if (d > 25) speed = 1;
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		motor(speed - t, speed + t);
+		if (d < 35 && abs(a) < 8)
+		{
+			// aim the cannon at it (down, and the last degrees sideways) and shoot
+			aim(atan((item.position.z - position.z) / d), -a);
+			fire(0.1);
+		}
+		else wait(0.05);
+	}
+}
+@unit WingedShooter 3
+object Enemy(int cat)
+{
+	return radar(cat, 0, 360, 0, 1000, 1, FilterEnemy);
+}
+
+extern void object::Auto()
+{
+	while (energyCell == null) wait(0.5);    // (the grabber brings it)
+	wait(3);                                 // (and backs away)
+	move(-8);                                // (out of the factory, tail first)
+	errmode(0);
+	while (true)
+	{
+		// the reactor lasts 30 s in the air and the cannon empties a cell in a few seconds: come down in time, to
+		// cool where it is, or at the power station when the cell is low
+		if (temperature > 0.5 && topo(position) > 1)
+		{
+			// (cool here, on dry ground: a hot reactor would give out over the river on the way home)
+			motor(0, 0);
+			jet(-1);
+			while (temperature > 0.05) wait(0.5);
+		}
+		if (energyCell.energyLevel < 0.35)
+		{
+			object station = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+			if (station == null)
+			{
+				// (no station yet: wait for it on the ground)
+				motor(0, 0);
+				jet(-1);
+				wait(1);
+				continue;
+			}
+			goto(station.position);
+			while (energyCell.energyLevel < 0.95 || temperature > 0.05) wait(0.5);
+		}
+		// first a shooter that can shoot, then the grabber that feeds them, then the rest
+		object item = Enemy(WingedShooter);
+		if (item != null && item.energyCell == null) item = null;
+		if (item == null) item = Enemy(WheeledGrabber);
+		if (item == null) item = Enemy(BotFactory);
+		if (item == null) item = Enemy(WingedShooter);
+		if (item == null) item = Enemy(Any);
+		if (item == null) { motor(0, 0); jet(-1); wait(0.5); continue; }
+		float d = distance2d(position, item.position);
+		float a = direction(item.position);
+		// height: 8 m above the ground (never lower than 8 m above the water)
+		float ground = topo(position);
+		if (ground < 0) ground = 0;
+		jet((ground + 8 - position.z) / 4);
+		// turn towards it; forward until 25 m away
+		float speed = 0;
+		if (d > 25) speed = 1;
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		motor(speed - t, speed + t);
+		if (d < 35 && abs(a) < 8)
+		{
+			// aim the cannon at it (down, and the last degrees sideways) and shoot
+			aim(atan((item.position.z - position.z) / d), -a);
+			fire(0.1);
+		}
+		else wait(0.05);
+	}
+}
+@unit WingedShooter 4
+object Enemy(int cat)
+{
+	return radar(cat, 0, 360, 0, 1000, 1, FilterEnemy);
+}
+
+extern void object::Auto()
+{
+	while (energyCell == null) wait(0.5);    // (the grabber brings it)
+	wait(3);                                 // (and backs away)
+	move(-8);                                // (out of the factory, tail first)
+	errmode(0);
+	while (true)
+	{
+		// the reactor lasts 30 s in the air and the cannon empties a cell in a few seconds: come down in time, to
+		// cool where it is, or at the power station when the cell is low
+		if (temperature > 0.5 && topo(position) > 1)
+		{
+			// (cool here, on dry ground: a hot reactor would give out over the river on the way home)
+			motor(0, 0);
+			jet(-1);
+			while (temperature > 0.05) wait(0.5);
+		}
+		if (energyCell.energyLevel < 0.35)
+		{
+			object station = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+			if (station == null)
+			{
+				// (no station yet: wait for it on the ground)
+				motor(0, 0);
+				jet(-1);
+				wait(1);
+				continue;
+			}
+			goto(station.position);
+			while (energyCell.energyLevel < 0.95 || temperature > 0.05) wait(0.5);
+		}
+		// first a shooter that can shoot, then the grabber that feeds them, then the rest
+		object item = Enemy(WingedShooter);
+		if (item != null && item.energyCell == null) item = null;
+		if (item == null) item = Enemy(WheeledGrabber);
+		if (item == null) item = Enemy(BotFactory);
+		if (item == null) item = Enemy(WingedShooter);
+		if (item == null) item = Enemy(Any);
+		if (item == null) { motor(0, 0); jet(-1); wait(0.5); continue; }
+		float d = distance2d(position, item.position);
+		float a = direction(item.position);
+		// height: 8 m above the ground (never lower than 8 m above the water)
+		float ground = topo(position);
+		if (ground < 0) ground = 0;
+		jet((ground + 8 - position.z) / 4);
+		// turn towards it; forward until 25 m away
+		float speed = 0;
+		if (d > 25) speed = 1;
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		motor(speed - t, speed + t);
+		if (d < 35 && abs(a) < 8)
+		{
+			// aim the cannon at it (down, and the last degrees sideways) and shoot
+			aim(atan((item.position.z - position.z) / d), -a);
+			fire(0.1);
+		}
+		else wait(0.05);
+	}
+}
