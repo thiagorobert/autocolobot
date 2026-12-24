@@ -323,6 +323,15 @@ int object::drDrive(point p, float tol, bool stop, int skip)
         // (not beside the goal, nor on the way into the thing we go to: no way round helps there)
         tries = tries + 1;
         if (DrSmart() == 0 or tries > 3 or d < 1.5 or (skip >= 0 and d < 4.5)) { motor(0, 0); return 1; }
+        // nor when the goal lies inside a factory's or a factory ruin's circle (the two big ones, not round: the walls
+        // reach further than the circle says on the diagonals): three tries there were three more pushes at the same
+        // wall (16 episodes in 200 games against 5 before), so that one goes to goto() at once, as it always did
+        bool big = false;
+        for (int i = 0; i < n; i = i + 1)
+        {
+          if (orr[i] > 5.4 and (ox[i] - p.x) * (ox[i] - p.x) + (oy[i] - p.y) * (oy[i] - p.y) < orr[i] * orr[i]) big = true;
+        }
+        if (big) { motor(0, 0); return 1; }
         if (DrLog() == 1) message("CBDR team=" + team + " stuck try=" + tries + " at=" + round(position.x * 10) / 10 + "," + round(position.y * 10) / 10 + " sid=" + sid + " side=" + side);
         float tb = abstime() + 0.9;
         while (abstime() < tb) { motor(-1, -1); wait(0.04); }
