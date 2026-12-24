@@ -493,8 +493,10 @@ with `?variant=` (only their `data.sav` differs).
   update ran in between and moved the view part of the way to that unit (the stock camera closes the gap by
   distance^1.5 per step). A frame drawn right after such a step showed it: one frame from another place, then back
   (near the fight a twitch; with the free camera far off, another picture: the "white flashes" over the snow). Now
-  `CRobotMain::EventFrame` puts the camera back on the script view before the camera's update whenever the director
-  (`CDuelCam::OwnsView`) or a pinned camera holds it. Render only. Test: `capture/flicker.mjs`.
+  `CRobotMain::AcHoldView` puts the camera back on the script view before each of the camera's two updates in a step
+  (the one every event gets, the one after the objects) whenever the director (`CDuelCam::OwnsView`) or a pinned
+  camera holds it: the explosion camera is switched on after a step's camera work and showed through the first
+  update of the next step. Render only. Test: `capture/flicker.mjs`.
 - **Look** (duel defaults; the battle and play pages and the native game keep the stock look):
   - `?look=1` (`COLOBOT_LOOK`, `fs_normal.glsl`): hemisphere ambient, warm key light / cool shadows, the scene's negative
     lights no longer black out slopes, highlights and rim light on objects, softer shadows, grass less neon, water with

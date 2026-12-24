@@ -8,7 +8,7 @@
 //   node flicker.mjs --site <built page dir> --out <dir> --playwright <dir with node_modules/playwright-core>
 //        [--browser chrome|firefox] [--browsers <PLAYWRIGHT_BROWSERS_PATH>] [--secs 90] [--query 'seed=1001&..']
 //        [--res 1280x720] [--drive none|free|free-far|follow] [--drive-at 12] [--headed 1] [--record 1] [--thr 5] [--run 3]
-//        [--allow <n>]
+//        [--allow <n>] [--page stage.html]
 //   node flicker.mjs --video <file> --out <dir> [--thr 5] [--run 3]      a screen recording, the same detector
 //   node flicker.mjs --samples <dir of an earlier run> --out <dir>      its samples through the detector again
 //
@@ -31,12 +31,15 @@
 //
 // A flash that depends on which simulation step is the last before a frame is drawn shows in some runs only (the
 // duel runs ~7 steps per frame at speed 2). --query 'speed=0.25' draws nearly every step: such a flash then shows
-// every time (the 2026-12-23 one: at game time 3 s + n x 8 s, so three in 90 s).
+// every time (the 2026-12-23 one: at game time 3 s + n x 8 s, so three in 90 s; its second form, the explosion camera
+// when the selected unit is destroyed: the live site's stage.html with variant=long-quick-AR&seed=2106 at 88.5 s).
 //
 // --drive free: after --drive-at seconds of the level, Tab (the free camera), then keys held and the mouse dragged
 // in changing directions, as someone flying it. free-far: the same with a longer mouse path per frame. follow: N
 // (follow a unit) and orbit it. Input goes through the browser's own input pipeline (DevTools / juggler), not
 // through the page's script.
+// --page <file>: another page of the site than index.html (the live site's stage.html is the duel page with the
+// table's games: --page stage.html --query 'variant=long-quick-AR&seed=2106').
 // --headed 1: a window on $DISPLAY (a private Xvfb, never the desk's display); --record 1 records that display
 // with ffmpeg at 60 frames/s next to the in-page samples and runs the detector on the recording too (what was
 // presented, the page around the canvas included).
@@ -279,7 +282,7 @@ const server = http.createServer((req, res) => {
   });
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const url = 'http://127.0.0.1:' + server.address().port + '/' + (args.query ? '?' + args.query : '');
+const url = 'http://127.0.0.1:' + server.address().port + '/' + (args.page || '') + (args.query ? '?' + args.query : '');
 
 const res = /^(\d+)x(\d+)$/.exec(args.res || '1280x720');
 const W = Number(res[1]), H = Number(res[2]);

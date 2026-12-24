@@ -185,8 +185,10 @@ recording: the page around the canvas is in it too). `--samples <dir>` runs an e
 The flash of 2026-12-23 (the stock camera switched on for one simulation step by the referee's `camerafocus()`
 every 8 s; `../README.md`, the duel page's free camera) showed only when that step was the last before a frame: about one event in seven
 at speed 2, so a 90 s run of the old build could pass. With `speed=0.25` nearly every step is drawn: the old build
-then fails every run (game time 3 s + n x 8 s) and the gate is sure. Run both: the plain run for anything else that
-flashes, the slow one for this class of bug.
+then fails every run (game time 3 s + n x 8 s) and the gate is sure. Its second form (the explosion camera when the
+selected unit is destroyed) has no fixed times: `--site $BUILD_DIR/live --page stage.html --query
+'variant=long-quick-AR&seed=2106&speed=0.25' --secs 370` has one at 88.5 s of game time. Run both kinds: plain runs
+for anything else that flashes, the slow ones for this class of bug.
 
 ## A real phone: `phonelab.mjs`
 
