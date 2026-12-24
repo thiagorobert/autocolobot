@@ -112,8 +112,9 @@ def scan(path):
                     if g: sg = g
                 if ss[b][0] - ss[a][0] > 18 and path >= 30 and rev >= 4 and math.hypot(ss[b][1] - ss[a][1], ss[b][2] - ss[a][2]) < 8 \
                         and not (i in robbed and ss[a][0] >= robbed[i]):
-                    e = b                                          # extend while it goes on
-                    while e + 1 < n and math.hypot(ss[e + 1][1] - ss[a][1], ss[e + 1][2] - ss[a][2]) < 8: e += 1
+                    e = b                                          # extend while it goes on: still there, still driving
+                    while e + 50 < n and math.hypot(ss[e + 50][1] - ss[a][1], ss[e + 50][2] - ss[a][2]) < 8 \
+                            and sum(math.hypot(ss[k + 1][1] - ss[k][1], ss[k + 1][2] - ss[k][2]) for k in range(e, e + 50)) >= 7: e += 50
                     eps.append((game, f"dither | {who(ss)} | {'fires meanwhile' if any(x[6] == 'fire' for x in ss[a:e + 1]) else 'never fires'} |", ss[a][0], ss[e][0] - ss[a][0], i, ss[a][1], ss[a][2]))
                     a = e + 1
                 else: a += 10
