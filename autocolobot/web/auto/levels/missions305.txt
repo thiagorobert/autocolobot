@@ -1,0 +1,167 @@
+# Mission 3.5 "Black Box": the box lies in a lake and only a subber can carry under water. The wheeled grabber takes
+# the ship's cube to the ore for a converter, makes two more cubes (bot factory, subber) and fetches a cell from the
+# ship; the astronaut builds; the subber drives into the lake, brings the box to the ship; the astronaut takes off.
+# limit=700
+@unit Me 1
+// builds from the cube the grabber has put down on open ground (not the ship's, not the one in the converter)
+void object::Put(int building)
+{
+	object ship = radar(SpaceShip);
+	object cube = null;
+	while (cube == null)
+	{
+		wait(1);
+		object bot = radar(WheeledGrabber);
+		object converter = radar(Converter);
+		object[] all = radarall(Titanium);
+		for (int i = 0; i < sizeof(all); i++)
+		{
+			if (distance2d(all[i].position, ship.position) < 20) continue;
+			if (converter != null && distance2d(all[i].position, converter.position) < 5) continue;
+			if (distance2d(all[i].position, bot.position) < 8) continue;
+			cube = all[i];
+		}
+	}
+	point c = cube.position;
+	float d = distance2d(position, c);
+	point near;
+	near.x = c.x + (position.x - c.x) * 7.5 / d;
+	near.y = c.y + (position.y - c.y) * 7.5 / d;
+	goto(near);
+	turn(direction(c));
+	build(building);
+	message("auto: built " + building + " t " + abstime());
+}
+
+extern void object::Auto()
+{
+	// off the deck and back on board on foot (goto() refuses the deck for the astronaut), on the south side
+	object ship = radar(SpaceShip);
+	point beside;
+	beside.x = ship.position.x;
+	beside.y = ship.position.y - 13;
+	turn(direction(beside));
+	move(distance2d(position, beside));
+	Put(Converter);
+	Put(BotFactory);
+	goto(beside);
+	turn(direction(ship.position));
+	move(distance2d(position, ship.position) - 4.5);
+	while (true)
+	{
+		object box = radar(BlackBox);
+		object bot = radar(Subber);
+		if (box != null && bot != null && distance2d(box.position, ship.position) < 7 && distance2d(bot.position, ship.position) > 20) break;
+		wait(1);
+	}
+	errmode(0);
+	while (ship.takeoff() != 0) wait(2);
+}
+@unit WheeledGrabber 1
+// forward or back; bumping into something is no reason to stop
+void object::Step(float length)
+{
+	errmode(0);
+	move(length);
+	errmode(1);
+}
+
+// a titanium cube in the claw: a chunk of ore through the converter
+void object::Cube()
+{
+	object ore = radar(TitaniumOre);
+	goto(ore.position);
+	grab();
+	object converter = radar(Converter);
+	goto(converter.position);
+	drop();
+	Step(-2.5);
+	while (true)
+	{
+		object cube = search(Titanium, converter.position);
+		if (cube != null && distance2d(cube.position, converter.position) < 1) break;
+		wait(0.2);
+	}
+	Step(2.5);
+	grab();
+}
+
+// the cube in the claw down on flat ground near that place; waits there until the astronaut has built
+void object::Site(point near, int building)
+{
+	goto(flatspace(near, 10, 12, 40, 8));
+	drop();
+	Step(-10);
+	while (radar(building) == null) wait(0.5);
+}
+
+extern void object::Auto()
+{
+	object ship = radar(SpaceShip);
+	object cube = search(Titanium, ship.position);
+	goto(cube.position);
+	grab();
+	object ore = radar(TitaniumOre);
+	Site(ore.position, Converter);
+	Cube();
+	object converter = radar(Converter);
+	Site(converter.position, BotFactory);
+	Cube();
+	object factory = radar(BotFactory);
+	goto(factory.position);
+	drop();
+	Step(-6);
+	factory.factory(Subber);
+	object cell = search(PowerCell, ship.position);
+	goto(cell.position);
+	grab();
+	object bot = null;
+	while (bot == null)
+	{
+		bot = radar(Subber);
+		wait(0.5);
+	}
+	// its cell goes in at the back (a new robot looks into the factory)
+	point behind;
+	behind.x = bot.position.x - cos(bot.orientation) * 5;
+	behind.y = bot.position.y - sin(bot.orientation) * 5;
+	goto(behind);
+	turn(direction(bot.position));
+	errmode(0);
+	int tries = 0;
+	while (drop() != 0 && tries < 20)
+	{
+		turn(direction(bot.position));
+		move(0.5);
+		tries++;
+	}
+	errmode(1);
+	Step(-4);
+	// out of the subber's way and far from the ship (its doors don't close with a robot 8 to 18 m away): to the ore
+	goto(radar(TitaniumOre).position);
+}
+@unit Subber 1
+extern void object::Auto()
+{
+	while (energyCell == null) wait(0.5);    // (the grabber brings it)
+	object grabber = radar(WheeledGrabber);
+	while (distance2d(position, grabber.position) < 12) wait(0.5);   // (and goes away)
+	errmode(0);
+	move(-6);                                // (out of the factory, tail first)
+	errmode(1);
+	object box = radar(BlackBox);
+	goto(box.position);
+	grab();
+	message("auto: box in the claw t " + abstime());
+	object ship = radar(SpaceShip);
+	point deck;
+	deck.x = ship.position.x + 5;
+	deck.y = ship.position.y;
+	goto(deck);
+	turn(direction(ship.position));
+	drop();
+	// away from the ship, for its doors
+	move(-3);
+	deck.y = ship.position.y - 30;
+	goto(deck);
+}
