@@ -12,6 +12,7 @@
 //                                     too: in the air it pays k x the stock motor and climb drain plus (k - 1) x 0.005 of
 //                                     a cell per second (stock: hovering is free; 0.005/s is the stock cost of full motor).
 //              Speed, gun, shield and price are stock. The duel's programs learn the drain at install (FLYDRAIN=<k>).
+// Log only, any rule set: COLOBOT_KILLLOG=1 writes one ACKILL line per destroyed object (who, by whom).
 // The other trial rules (outboth, escort, length) are in the scripts and the evolution tool: codebattle/rules/.
 #pragma once
 

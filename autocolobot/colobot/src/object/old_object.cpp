@@ -22,6 +22,8 @@
 
 #include "app/app.h"
 
+#include "common/acrules.h"
+
 #include "common/global.h"
 #include "common/make_unique.h"
 #include "common/settings.h"
@@ -434,6 +436,15 @@ bool COldObject::DamageObject(DamageType type, float force, CObject* killer)
 
     if (dead && Implements(ObjectInterfaceType::Destroyable))
     {
+        // (round 24) log only, COLOBOT_KILLLOG=1: who destroyed what (the trial rules' statistics)
+        static const bool killLog = getenv("COLOBOT_KILLLOG") != nullptr;
+        if (killLog)
+        {
+            GetLogger()->Info("ACKILL t=%.2f id=%d type=%d team=%d by=%d bytype=%d byteam=%d dmg=%d z=%.1f\n", m_main->GetGameTime(),
+                              GetID(), static_cast<int>(m_type), GetTeam(), killer != nullptr ? killer->GetID() : 0,
+                              killer != nullptr ? static_cast<int>(killer->GetType()) : 0, killer != nullptr ? killer->GetTeam() : 0,
+                              static_cast<int>(type), (GetPosition().y - m_terrain->GetFloorLevel(GetPosition())) / g_unit);
+        }
         if (type == DamageType::Fire)
         {
             DestroyObject(DestructionType::Burn, killer);

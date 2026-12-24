@@ -73,6 +73,34 @@ ROLE['mortar'] = [('range', 'f', 30, 48), ('homeE', 'f', 0.08, 0.4)]          # 
 NEWDEF = {k: {g[0]: g[4] for g in v} for k, v in NEW.items()}
 def nv(d, kind, name): return d.get(name, NEWDEF[kind][name])               # a new gene's value: absent = the default
 
+# (round 32, run 3) trial rules, all off by default: `run --rules outboth,towers,flycost [--fly <build>,<drain>]` on a NEW
+# state dir writes DIR/rules.json, which every later command on that dir reads; a game.json may carry "rules" and "fly".
+#   outboth  a team is out only when builder and BotFactory are both gone (rules/ai/cb_referee.txt, round 18)
+#   towers   DefenseTowers hurt enemy robots (engine, COLOBOT_RULES=towers); the tower genes are switched on
+#   flycost  winged robots take longer to build and drain their cell faster in the air (engine; the flyers' program is
+#            rules/ai/cb_b_flyer.txt, written by install_cb.sh); the flyer's reserve becomes a gene (homeE0)
+RULES = set(); FLY = [2.0, 2.0]                                 # the rules of this process; flycost's build and drain factors
+KNOWN_RULES = ('outboth', 'towers', 'flycost')
+TOWER_GENES = [('towers', 'c', [0, 0, 1, 2]), ('tower_after', 'c', [0, 1, 2]), ('tower_lat', 'c', [-24, -12, 0, 12, 24]), ('tower_back', 'c', [-16, -10, 8])]
+def set_rules(rules, fly=None):
+    RULES.clear(); RULES.update(r for r in rules if r)
+    bad = RULES - set(KNOWN_RULES)
+    if bad: sys.exit('unknown rules: ' + ','.join(sorted(bad)))
+    if fly: FLY[:] = [float(fly[0]), float(fly[1])]
+    if 'towers' in RULES:
+        for i, b in enumerate(BASE):
+            for t in TOWER_GENES:
+                if b[0] == t[0]: BASE[i] = t
+    NEW['flyer'] = [('homeE0', 'f', 0.06, 0.4, 0.12)] if 'flycost' in RULES else []
+    NEWDEF['flyer'] = {g[0]: g[4] for g in NEW['flyer']}
+def rtag(): return ','.join(sorted(RULES)) + (';fly=%g,%g' % tuple(FLY) if 'flycost' in RULES else '')
+def rules_env(env):
+    """The engine's and the installer's variables for this process's rules."""
+    er = sorted(RULES & {'towers', 'flycost'})
+    if er: env['COLOBOT_RULES'] = ','.join(er)
+    if 'flycost' in RULES: env['COLOBOT_FLY_BUILD'] = '%g' % FLY[0]; env['COLOBOT_FLY_DRAIN'] = '%g' % FLY[1]
+    return env
+
 def rgene(rng, g):
     if g[1] == 'c': return rng.choice(g[2])
     if g[1] == 'i': return rng.randint(g[2], g[3])
@@ -113,6 +141,12 @@ def seeded(kind):
         g['plan'] = [2, 0, 0]; g['loop'] = 1; g['types'][0].update(rallyN=3, rallyWait=120)
     elif kind == 'flank':
         g['types'][0].update(flankX=100, flankY=70, grabberW=10.0)
+    elif kind == 'fort-legs':                                      # (run 3) two towers before the first unit, then walkers
+        g.update(towers=2, tower_after=0, tower_lat=12, tower_back=8); g['types'][0].update(chassis='LeggedShooter')
+    elif kind == 'fort-wheels':
+        g.update(towers=2, tower_after=0, tower_lat=12, tower_back=8)
+    elif kind == 'crossing':                                       # one tower toward the river, where the enemy comes up the bank
+        g.update(towers=1, tower_after=0, tower_lat=0, tower_back=-16)
     return g
 
 def ghash(g):
@@ -182,7 +216,7 @@ def words(g):
     if isinstance(g, str): return HAND[g] + ' (hand-written)'
     def one(t):
         c = ucat(t).replace('Shooter', '').lower()
-        if t['role'] == 'flyer': return f"{'rush ' if t['flrush'] else ''}flyer(alt {t['alt']:.0f})"
+        if t['role'] == 'flyer': return f"{'rush ' if t['flrush'] else ''}flyer(alt {t['alt']:.0f}" + (f", reserve {t['homeE0'] * 100:.0f} %" if 'homeE0' in t else '') + ')'
         if t['role'] == 'guard': return f"{c} guard(leash {t['leash']:.0f}{', raids' if t['raid'] else ''})"
         if t['role'] == 'mortar': return f"phazer(fires from {t['range']:.0f} m, home below {t['homeE'] * 100:.0f} %)"
         x = f"{c} attacker(builder w{t['grabberW']:.0f}, factory w{t['wFactory']:.1f}, range {t['range']:.0f}"
@@ -269,6 +303,10 @@ def code_hash():
         for d, _, fs in sorted(os.walk(root)):
             for f in sorted(fs): h.update(f.encode()); h.update(open(os.path.join(d, f), 'rb').read())
     h.update(open(os.path.join(CB, 'variety', 'ai', 'cb_v_mortar.txt'), 'rb').read())
+    if RULES:
+        h.update(('rules=' + rtag()).encode())
+        for d, _, fs in sorted(os.walk(os.path.join(CB, 'rules', 'ai'))):
+            for f in sorted(fs): h.update(f.encode()); h.update(open(os.path.join(d, f), 'rb').read())
     for f in ('tools/install_cb.sh', 'tools/evo/evo.py'):
         s = open(os.path.join(CB, f)).read()
         if f.endswith('evo.py'): s = s[s.index('# ---------------------------------------------------------------- assembler'):s.index('# ---------------------------------------------------------------- one game')]
@@ -281,7 +319,12 @@ def template(state, start):
     if not os.path.exists(os.path.join(t, 'ok')):
         shutil.rmtree(os.path.dirname(os.path.dirname(t)), ignore_errors=True)
         os.makedirs(t)
-        env = dict(os.environ, CB_SAVEDIR=t, CB_AI_OVERLAY=os.path.join(CB, 'evo', 'ai'))   # Blitz's programs with the gene hooks
+        ov = os.path.join(CB, 'evo', 'ai')                         # Blitz's programs with the gene hooks
+        if 'outboth' in RULES:                                     # ... and outboth's referee
+            ov2 = os.path.join(os.path.dirname(os.path.dirname(t)), 'overlay'); os.makedirs(ov2, exist_ok=True)
+            for f in os.listdir(ov): shutil.copy(os.path.join(ov, f), ov2)
+            shutil.copy(os.path.join(CB, 'rules', 'ai', 'cb_referee.txt'), ov2); ov = ov2
+        env = rules_env(dict(os.environ, CB_SAVEDIR=t, CB_AI_OVERLAY=ov))
         subprocess.run([os.path.join(CB, 'tools', 'install_cb.sh'), start + '-A1'], env=env, check=True, stdout=subprocess.DEVNULL)
         open(os.path.join(t, 'ok'), 'w').close()
     return t
@@ -326,6 +369,7 @@ def write_team(ai, k, g, name):
             for kn, v in (('HkAlt', fl(t['alt'])), ('HkFlRush', int(t['flrush'])), ('HkRushGrabberW', fl(t['rushGrabberW'])),
                           ('HkPadGuard', int(t['padGuard']))):
                 s = knob(s, kn, v)
+            if 'flycost' in RULES and nv(t, 'flyer', 'homeE0') != 0.12: s = knob(s, 'HkHomeE0', fl(nv(t, 'flyer', 'homeE0')))
         open(os.path.join(ai, fn), 'w').write(s)
         progs.append((ucat(t), 'ai/' + fn))
     L, S = len(g['plan']), g['loop']
@@ -367,6 +411,10 @@ def assemble(state, save, start, a, b):
     s, n2 = re.subn(r'(id=2001 .*script1=")[^"]*', lambda m: m.group(1) + base[1], s)
     if n1 != 1 or n2 != 1: raise RuntimeError('save')
     open(sav, 'w').write(s)
+    if 'outboth' in RULES:                                         # the referee re-issues a builder with its team's base program
+        rf = os.path.join(ai, 'cb_referee.txt'); s = open(rf).read()
+        s = knob(s, 'RfBase1', '"%s"' % base[0]); s = knob(s, 'RfBase2', '"%s"' % base[1])
+        open(rf, 'w').write(s)
     if has_mortar(a) or has_mortar(b):                             # every builder's alarm counts a Phazer as armed
         for f in sorted(os.listdir(ai)):
             if not f.endswith('_base.txt'): continue
@@ -380,8 +428,25 @@ def engine():
 
 def summarize(text):
     r = dict(winner=0, reason='none', t=None, err=0, built={1: [], 2: []}, lost={1: [], 2: []})
+    r.update(twhit={1: 0, 2: 0}, twfly={1: 0, 2: 0}, kills=[], respawn={1: 0, 2: 0})   # (run 3) tower hits taken by team (and on flyers), [t, victim type, victim team, killer type, killer team, m up]
+    cat = {}
     for line in text.splitlines():
         if 'ACTR' in line or 'ACHIT' in line: continue
+        if 'ACTOWER ' in line:
+            mm = re.search(r'hit=(\d+) hteam=(\d)', line)
+            if mm and mm.group(2) in '12':
+                r['twhit'][int(mm.group(2))] += 1
+                if cat.get(mm.group(1)) == 'WingedShooter': r['twfly'][int(mm.group(2))] += 1
+            continue
+        if 'ACKILL ' in line:
+            mm = re.search(r'ACKILL t=([\d.]+) id=(\d+) type=(\d+) team=(\d+) by=(\d+) bytype=(\d+) byteam=(\d+) dmg=\d+ z=(-?[\d.]+)', line)
+            if mm and mm.group(4) in '12' and len(r['kills']) < 80:
+                r['kills'].append([round(float(mm.group(1)), 1)] + [int(mm.group(i)) for i in (3, 4, 6, 7)] + [round(float(mm.group(8)))])
+            continue
+        mm = re.search(r'CBUNIT side=\w+ team=\d id=(\d+) cat=(\w+)', line)
+        if mm: cat[mm.group(1)] = mm.group(2)
+        mm = re.search(r'CBRESPAWN t=[\d.]+ team=(\d)', line)
+        if mm and mm.group(1) in '12': r['respawn'][int(mm.group(1))] += 1
         if 'script error' in line or 'CScript::' in line: r['err'] += 1
         m = re.search(r'msg: (CB\w+) (.*)', line)
         if not m: continue
@@ -411,6 +476,7 @@ def play(state, a, b, start, seed, trace=False, keep=None, cost=False):
     env = dict(os.environ, COLOBOT_FIXED_FRAME='1/60', COLOBOT_SEED=str(seed), COLOBOT_AUTOCAM='duel', COLOBOT_AUTOCAM_INTRO='15',
                COLOBOT_FIXED_STEP='0.0048828125')
     if trace: env['COLOBOT_UNITTRACE'] = '1'
+    if RULES: rules_env(env); env['COLOBOT_KILLLOG'] = '1'
     log = os.path.join(run, 'game.log')
     t0 = time.time()
     try:
@@ -486,11 +552,15 @@ class Evo:
         else:
             rng = random.Random(20261222)
             pop = [seeded(k) for k in ('blitz', 'rush', 'skyrush', 'hawk', 'turtle', 'flank')]
+            how = ['founder: as ' + k for k in ('Blitz', 'Rush', 'Skyrush', 'Hawk', 'a turtle', 'a flanker')]
+            if 'towers' in RULES:
+                pop += [seeded(k) for k in ('fort-legs', 'fort-wheels', 'crossing')]
+                how += ['founder: two towers first, then walkers', 'founder: two towers first, then wheels', 'founder: a tower toward the river first']
             while len(pop) < self.npop: pop.append(rgenome(rng))
-            how = ['founder: as ' + k for k in ('Blitz', 'Rush', 'Skyrush', 'Hawk', 'a turtle', 'a flanker')] + ['founder: random'] * (len(pop) - 6)
+            how += ['founder: random'] * (len(pop) - len(how))
             if phazer:                                             # its own random stream: the other genes stay as without the switch
                 r2 = random.Random(20261224)
-                for g, i in ((g, i) for g in pop[6:] for i in range(3)):
+                for g, i in ((g, i) for g in pop[len([h for h in how if h != 'founder: random']):] for i in range(3)):
                     if r2.random() < 0.25: g['types'][i] = rtype(r2, 'mortar')
             self.s = dict(gen=0, next_id=0, pop=[], hof=[], history=[], phazer=bool(phazer))
             for g, h in zip(pop, how): self.adopt(g, [], 0, h)
@@ -648,7 +718,7 @@ class Evo:
         s = self.s
         L = [f"# Duel co-evolution: progress", '',
              f"Updated {time.strftime('%Y-%m-%d %H:%M')}. Generation {s['gen']} (finished: {len(s['history'])}). Games in the cache: {len(self.cache)}. "
-             f"Code {self.code}. {note}", '',
+             f"Code {self.code}. Rules: {rtag() or 'none'}. {note}", '',
              "Stop: `touch <state>/STOP` (it finishes the running games, then exits). Resume: remove STOP and run `evo.py run` again.", '',
              "## Champions per generation (wins / games against each hand-written team and against evolved teams, both sides)", '',
              "| gen | champion | kind | fitness | mean | Blitz | Hawk | Thieves | Rush | Skyrush | evolved | opponents beaten | stuck + slow crossing, s a game | got over the bank | strategy |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -697,6 +767,14 @@ def main():
     def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
     state = os.path.abspath(opt('--state', '/workspace/autocolobot-evo'))
     os.makedirs(state, exist_ok=True)
+    rf = os.path.join(state, 'rules.json')                         # (run 3) the state dir's trial rules
+    if os.path.exists(rf): d = json.load(open(rf)); set_rules(d['rules'], d.get('fly'))
+    elif opt('--rules'):
+        set_rules(opt('--rules').split(','), opt('--fly').split(',') if opt('--fly') else None)
+        if a[0] == 'run': json.dump(dict(rules=sorted(RULES), fly=FLY), open(rf, 'w'))
+    if opt('--game') and not RULES:
+        gm0 = json.load(open(opt('--game')))
+        if gm0.get('rules'): set_rules(gm0['rules'], gm0.get('fly'))
     if os.nice(0) < 10: os.nice(10 - os.nice(0))
     cmd = a[0]
     if cmd == 'run':
@@ -725,7 +803,7 @@ def main():
                 for k in ('fit', 'fit_raw', 'novelty', 'parts', 'vs'): g.pop(k, None)
                 if nm: g['name'] = nm
         d = os.path.join(CB, 'evo', 'games', opt('--name')); os.makedirs(d, exist_ok=True)
-        json.dump(dict(name=opt('--name'), label=opt('--label', ''), start=opt('--start', 'quick'), seed=int(opt('--seed', '1001')),
+        json.dump(dict(name=opt('--name'), label=opt('--label', ''), start=opt('--start', 'quick'), seed=int(opt('--seed', '1001')), rules=sorted(RULES), fly=FLY,
                        a=ga, b=gb, a_words=words(ga), b_words=words(gb)), open(os.path.join(d, 'game.json'), 'w'), indent=1)
         print(d)
     elif cmd == 'show':
