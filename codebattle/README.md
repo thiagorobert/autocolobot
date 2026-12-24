@@ -1531,3 +1531,86 @@ Thieves 31 -> 32, Rush 28 -> 38, Skyrush 50 -> 45; 173 of 200 games have the sam
 
 These fixes change game results on purpose. New reference lines, beside the build's logs and not in git:
 `/workspace/autocolobot-gfx-build/river28/ref/` (`ref-quick-r28.txt`, `ref-long-r28.txt`, `ref-evo-r28.txt`).
+
+## 4w. Round 30 (12-23/24, brief-53): the river crossing; wheels, tracks or legs
+
+The human, watching duels: "the wheeled shooters are useless, they can't get over the river bank and keep spinning in
+place there; the teams should build tracked shooters", and on round 28's own "after" game: "two shooters at once are
+stuck at the river bank, slipping back". Round 28's detector counted 0 for that game.
+
+- **`tools/dumb.py` kind `cross`, a slow or failed river crossing.** The far bank is the strip between the water and
+  the level ground on the enemy's side (stock map 19-31 m past the river's middle, long map the ramp at 62-75 m). An
+  attempt begins when an armed ground unit comes up into it and ends on the level ground ("got over"), back below it
+  for 5 s ("turned back") or with the unit or the game. Listed when it takes more than 12 s or fails after 6 s, with
+  the seconds slid back, with the motor on and no progress, and firing; a table sums every attempt per chassis
+  (`--cross` lists them). Round 28's 200 games: 187 such episodes in 110 games, 3,093 s; 46 of 226 attempts got over
+  (wheels 24 of 171, median 19.4 s on the bank; Rush's tracked first unit 22 of 55, 9.4 s). The two units the human
+  saw (Thieves v Blitz, seed 1004, ids 2014 and 2020, both on the north bank at 194-225 s): 38 s to get over with 13 s
+  of sliding, and 46 s without getting over.
+- **Why they stopped there.** The bank's upper step is where the enemy's buildings come into range. The first target
+  is often the enemy's unit waiting without a cell inside its factory, with the bank cutting the line of fire: the
+  unit searched the slope for a clear line, and every turn in place there stops the motors and lets it slide (round
+  28's hold covers the burst only).
+- **The height map.** Stock map: no line across the dry upper bank is flat enough for a WheeledShooter to stand on
+  (it slides from 6.3 deg; every line has 4-10 m steeper than that; the flattest, x = 26-30, peak at 14 deg, the middle
+  at 19-24). A TrackedShooter (15.5 deg) can stand anywhere on x = 26-30, a LeggedShooter (29 deg) anywhere within
+  |x| <= 38. Long map: the middle ramp is 17-19 deg across |x| <= 36; the side valleys (x about -52, x >= 68) rise
+  0-3 deg. A wheeled unit that does not stop climbs all of these at 2.5-3 m/s.
+- **Over the bank first (`cb_a_shooter.txt`, `BzOver()` 1; `OVER=0` at install = before).** A unit whose target is not
+  an armed robot with a cell does not stop on sloping ground while level, higher ground lies ahead (within 24 m,
+  `BzOverShort()` 8 m or more short of the target): it drives on, steering without a stop, until it stands there. The
+  same at any target when the bank cuts its line of fire. It gives up when it is being hit (`BzOverHit()`), after
+  `BzOverMax()` 12 s or 2 s without progress, and then fights from where it is for `BzOverRest()` 15 s.
+- **Where to cross (`BzRoute()` 1; `ROUTE=0` = straight at the target).** More than `BzRouteFar()` 50 m from its
+  target the unit reads the ground with `topo()` along the straight line and along parallel lines `BzRouteStep()` 8 m
+  apart, up to `BzRouteMax()` 48 m to either side. A line costs its sideways distance x `BzRouteSideW()` 1.5 + the
+  metres steeper than its own chassis can stand on (`BzStopDeg()`; twice the tangent under water) x `BzRouteBadW()` 4 +
+  `BzRouteGunW()` 20 per armed enemy robot within 45 m of where it comes out on top; a step of more than 50 deg is a
+  wall. A line that beats the straight one by `BzRouteGain()` 12 is driven (log `CBROUTE`). It is used about 20 times
+  in 200 games and I cannot show that it wins or loses a game: on the stock map the units' own lane is already
+  among the flattest.
+- **The chassis is a switch** (`BzUnitCat()`, `ThUnitCat()`; `UNITCAT=WheeledShooter|TrackedShooter|LeggedShooter` at
+  install, `UNITCAT_A` / `_C` / `_R` / `_W` for one team). The hold on a slope (`bzHoldK()`) knows each chassis. Both
+  teams can build a LeggedShooter on both maps as they are.
+- `SMART=0` at install switches `BzOver` and `BzRoute` off too.
+
+**The same 200 games, by what the teams build** (0 script errors in every batch; "rules" = the two rules above):
+
+| | Round 28, wheels | Tracks, no rules | Wheels + rules (the default) | Tracks + rules | Legs + rules | Mix + rules |
+|---|---|---|---|---|---|---|
+| Hawk wins of 80 | 49 | 68 | 54 | 70 | 70 | 56 |
+| Skyrush | 45 | 43 | 47 | 43 | 41 | 33 |
+| Rush | 38 | 35 | 38 | 37 | 39 | 44 |
+| Blitz | 36 | 30 | 30 | 26 | 21 | 30 |
+| Thieves | 32 | 24 | 31 | 24 | 29 | 33 |
+| Games without a winner | 0 | 0 | 0 | 0 | 0 | 4 |
+| Median game, s | 255 | 308 | 252 | 308 | 307 | 253 |
+| Attempts at the far bank that got over | 46 of 226 | 49 of 232 | 174 of 189 | 206 of 223 | 216 of 250 | 168 of 187 |
+| Slow or failed crossings: episodes / s | 187 / 3,093 | 186 / 2,909 | 7 / 87 | 14 / 193 | 21 / 301 | 11 / 168 |
+| Stuck and aimless, s | 193 | 352 | 189 | 330 | 375 | 306 |
+
+"Mix" = Blitz and the Thieves on wheels, Rush on tracks, Skyrush on legs after its flyer. The tracks, legs and mix
+columns with rules were played one commit's worth of small changes before the default column (the slope test and the
+under-water term of the route), so they compare chassis, not exact programs.
+
+- **Tracks alone do not help**: a tracked unit stops on the bank to fire just as a wheeled one did (49 of 232 got over).
+- **With the rules every chassis gets over** (median 3.7-4.7 s on the bank), **but tracks and legs break the balance**:
+  3.75 m/s against 5, and Hawk's flyers and guard win 70 of 80, 20-0 against Blitz and against the Thieves.
+- **So the default stays wheels** (Rush's first unit tracked, Skyrush's winged, Hawk's guard tracked, as before). Against
+  round 28: Blitz 36 -> 30, Hawk 49 -> 54, the rest within 2; Blitz - Thieves 4-16 -> 5-15; the same winner in 178 of
+  200 games. Long map: 54 of 63 attempts get up the enemy's ramp (round 28: 1 of 74).
+- In the mix the four games without a winner are long-map stock starts with Rush all on tracks (1,500 s, not traced),
+  and Skyrush's one legged unit per game reached the far bank once in 80 games.
+
+**Video review** (round 27's `tools/watch` with a prompt that says each shooter should get over the river and asks for
+each one's times; a fixed camera on the attacked bank; Thieves v Blitz and Blitz v Thieves, seed 1004; wheels, tracks,
+legs; Claude as reviewer, two runs per clip). Every shooter got over in all clips: 2-5 s from the beach to the grass,
+legs the cleanest. Left: one wheeled unit takes 10-12 s (trace: 20 s). It is held for 5 s at exactly 0.5 m under water
+on the 27-29 deg step at the south bank, x = -21, with the motor full on and touching nothing (the engine halves the
+slope's push deeper than 0.5 m; above that it is more than a wheeled motor gives), the rule gives up and rests 15 s,
+and the unit fires from the slope. Backing off and going up at a slant made that one 13 s, but over the 200 games
+the slow crossings were 8, not 7, so it is not in (`tracks30/followup-slant.patch` beside the batch logs).
+
+Not done: the trip home is not routed and still uses round 28's drive; Hawk's guard and the flyers have neither rule;
+the evolution's assembler (`tools/evo/evo.py`) does not write the new numbers yet (chassis is already a gene); the
+four evolved games were not replayed; a LeggedShooter's burst rise (`AimRiseDeg`) is not measured.
