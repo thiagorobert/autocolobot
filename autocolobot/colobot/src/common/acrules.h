@@ -1,0 +1,32 @@
+// Autocolobot, round 18: trial duel rules, all off by default (COLOBOT_RULES unset: nothing here is used).
+//   COLOBOT_RULES=<name>[,<name>...]   the duel page's ?rules= and tools/evo/evo.py --rules set it
+//     towers   a DefenseTower hurts the robots of an enemy team (stock: its ray only hurts aliens and target bots).
+//              It then aims at enemy robots only (not at buildings), within COLOBOT_TOWER_RANGE m (default 50,
+//              the stock scope), and each 0.2 s of its 1.5 s ray takes COLOBOT_TOWER_DMG of a robot's shield
+//              before the level's magnifyDamage (default 0.0075: with the duel's magnifyDamage=10 a shot takes
+//              up to 0.53, two shots a robot, one shot every 5.5 s; stock: an alien dies at once). A cell is
+//              still 8 shots. One line per hit in the log: ACTOWER t= tower= team= hit= hteam= shield=.
+//     flycost  (round 24b) flyers cost more, two separate numbers, each 1 = stock:
+//              COLOBOT_FLY_BUILD=<k>  the BotFactory takes k x 15 s to build a winged robot (stock: 15 s for every robot);
+//              COLOBOT_FLY_DRAIN=<k>  a winged robot in the air uses its cell k times as fast, and hovering is charged
+//                                     too: in the air it pays k x the stock motor and climb drain plus (k - 1) x 0.005 of
+//                                     a cell per second (stock: hovering is free; 0.005/s is the stock cost of full motor).
+//              Speed, gun, shield and price are stock. The duel's programs learn the drain at install (FLYDRAIN=<k>).
+// The other trial rules (outboth, escort, length) are in the scripts and the evolution tool: codebattle/rules/.
+#pragma once
+
+#include <cstdlib>
+#include <string>
+
+inline bool AcRule(const char* name)
+{
+    static const std::string rules = [] { const char* e = getenv("COLOBOT_RULES"); return "," + std::string(e != nullptr ? e : "") + ","; }();
+    return rules.find("," + std::string(name) + ",") != std::string::npos;
+}
+
+inline float AcRuleNum(const char* env, float def)
+{
+    const char* e = getenv(env);
+    if (e == nullptr || *e == 0) return def;
+    return static_cast<float>(atof(e));
+}

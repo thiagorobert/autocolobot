@@ -22,6 +22,7 @@
 
 #include "app/app.h"
 
+#include "common/acrules.h"
 #include "common/event.h"
 #include "common/global.h"
 #include "common/make_unique.h"
@@ -1032,6 +1033,17 @@ void CPhysics::MotorUpdate(float aTime, float rTime)
         if ( m_object->Implements(ObjectInterfaceType::Flying) && motorSpeed.y > 0.0f )
         {
             energy -= motorSpeed.y*rTime*factor*0.01f;
+        }
+        // (round 24b, COLOBOT_RULES=flycost) in the air a winged robot pays COLOBOT_FLY_DRAIN times the stock drain, and
+        // (drain - 1) x 0.005 per second for staying up (stock: hovering is free)
+        if ( AcRule("flycost") && m_object->Implements(ObjectInterfaceType::Flying) && !m_bLand )
+        {
+            static const float flyDrain = AcRuleNum("COLOBOT_FLY_DRAIN", 1.0f);
+            if ( flyDrain > 1.0f )
+            {
+                float stock = power->GetEnergy() - energy;
+                energy -= (flyDrain-1.0f)*(stock + rTime*0.005f);
+            }
         }
         if ( energy < 0.0f )  energy = 0.0f;
         power->SetEnergy(energy);
