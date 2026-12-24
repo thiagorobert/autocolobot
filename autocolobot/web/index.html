@@ -234,7 +234,11 @@
   #tbar button.off { opacity: 0.55; }
   /* over one of the game's windows (the program editor's own buttons are in that corner): the third button alone, top middle */
   #tbar.covered { right: auto; left: 72%; transform: translateX(-50%); opacity: 0.6; }
-  #tbar.covered #tPad, #tbar.covered #tSnd { display: none; }
+  #tbar.covered #tPad, #tbar.covered #tSnd, #tbar.covered #tAuto { display: none; }
+  /* "Auto" (round 33): only on a level that has a ready-made program */
+  #tbar #tAuto { display: none; width: auto; padding: 0 12px; }
+  #tbar #tAuto.shown { display: block; }
+  #tbar #tAuto.on, #bar #auto.on { background: #1d5a2c; border-color: #7c7; color: #fff; }
   #tbar.covered ~ #tmenu { right: auto; left: 72%; transform: translateX(-50%); }
   #tmenu { position: absolute; right: 6px; top: 46px; z-index: 9; display: none; flex-direction: column; gap: 6px; padding: 8px;
            border-radius: 10px; background: #000c; min-width: 190px; }
@@ -337,6 +341,7 @@
   <span id="status">Loading…</span>
   <label id="variantBox" class="hidden" title="Which battle to watch (reloads the page)"><span id="variantLabel">Battle</span>
     <select id="variant"></select></label>
+  <button id="auto" class="hidden" title="A ready-made program plays this level while you watch. Press again to take the controls back.">Auto</button>
   <button id="cam" class="hidden" title="Fly the camera yourself, or give it back to the automatic one (Tab)">Camera: auto</button>
   <button id="snd" class="hidden" title="Sound on/off">Sound: off</button>
   <button id="fs" class="hidden" title="Fullscreen (Esc leaves it)">Fullscreen</button>
@@ -370,6 +375,7 @@
   </div>
   <button id="sndHint" class="hidden" title="Browsers start sound only after a click">&#128266; Click for sound</button>
   <div id="tbar">
+    <button id="tAuto" title="A ready-made program plays this level. Press again to take the controls back.">Auto</button>
     <button id="tPad" title="Show or hide the stick and keys">&#127918;</button>
     <button id="tSnd" class="off" title="Sound on/off">&#128263;</button>
     <button id="tMenu" title="More">&#8942;</button>
@@ -1450,6 +1456,64 @@
       hintTimer = setTimeout(function () { hintEl.classList.remove('shown', 'fade'); }, 700);
     }, ms);
   }
+  // "Auto" (round 33; the game page): on a level that has a ready-made program (auto/levels/<level>.txt, packed into
+  // BUILD.auto.file by make_site.py and fetched at the first press) a button lets that program play the level:
+  // acweb_auto(spec) hands each of the player's units its CBOT program, a second press (acweb_auto('')) stops them
+  // and takes the programs away again. Nothing of it is written to the saves; a win after Auto drove is not recorded
+  // as passed (the engine), the level is kept here as watched (localStorage acweb.autoWatched, handed to the engine
+  // at start-up as COLOBOT_AUTO_WATCHED: a watched mission opens the next one, without the tick). ?autobtn=0: no button.
+  if (mode === 'play' && BUILD.auto && params.get('autobtn') !== '0') (function () {
+    const A = acweb.autoPlay = { levels: BUILD.auto.levels, specs: null, level: '', shown: false, on: false, used: false, watched: [], wins: 0 };
+    try { A.watched = JSON.parse(localStorage.getItem('acweb.autoWatched') || '[]'); } catch (e) { A.watched = []; }
+    const btn = document.getElementById('auto'), tbtn = document.getElementById('tAuto');
+    let loading = null;
+    function load() {
+      if (!loading) loading = fetch(BUILD.auto.file).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (j) { A.specs = j; }).catch(function (e) { loading = null; throw e; });
+      return loading;
+    }
+    function tick() {
+      let level = '', st = 0;
+      if (acweb.state === 'running' && typeof Module !== 'undefined' && Module._acweb_level && Module._acweb_playing()) {
+        level = Module.ccall('acweb_level', 'string', [], []);
+        st = Module._acweb_auto_state();
+      }
+      A.level = level;  A.on = !!(st & 1);  A.used = !!(st & 2);
+      A.shown = !!level && A.levels.indexOf(level) >= 0;
+      for (const b of [btn, tbtn]) {
+        b.classList.toggle('hidden', !A.shown);  b.classList.toggle('shown', A.shown);  b.classList.toggle('on', A.on);
+        const text = A.on ? 'Stop Auto' : 'Auto';
+        if (b.textContent !== text) b.textContent = text;
+      }
+    }
+    A.press = function () {
+      tick();
+      if (!A.shown) return Promise.resolve(false);
+      if (A.on) {
+        Module.ccall('acweb_auto', 'number', ['string'], ['']);
+        showHint('Auto stopped. The controls are yours.', 4000);
+        tick();
+        return Promise.resolve(true);
+      }
+      const level = A.level;
+      return load().then(function () {
+        tick();
+        if (A.level !== level || A.on || !A.specs[level]) return false;
+        const ok = !!Module.ccall('acweb_auto', 'number', ['string'], [A.specs[level]]);
+        showHint(ok ? 'Auto is playing this level. Press it again to take over.' : 'Auto could not start on this level.', 6000);
+        tick();
+        return ok;
+      }, function (e) { showHint('Auto: could not fetch the programs (' + e.message + ')', 6000); return false; });
+    };
+    for (const b of [btn, tbtn]) b.addEventListener('click', function () { A.press(); b.blur(); });
+    A.onWin = function (level) {
+      A.wins++;
+      if (A.watched.indexOf(level) < 0) A.watched.push(level);
+      try { localStorage.setItem('acweb.autoWatched', JSON.stringify(A.watched)); } catch (e) { /* no storage: this visit only */ }
+      showHint('Won by Auto: not marked as passed. The next mission is open.', 9000);
+    };
+    setInterval(tick, 300);
+  })();
   function fullscreenKeys(on) {
     const kb = navigator.keyboard;
     if (!on) {
@@ -1562,6 +1626,7 @@
       }
       // (the battle: only a seed the URL gives, ?seed=<n>: the same battle again; without it the engine draws one)
       if (acweb.seed) m.ENV.COLOBOT_SEED = String(acweb.seed);
+      if (acweb.autoPlay && acweb.autoPlay.watched.length) m.ENV.COLOBOT_AUTO_WATCHED = acweb.autoPlay.watched.join(',');   // "Auto": levels won by it on earlier visits
       if (params.get('dettrace') === '1') m.ENV.COLOBOT_DETTRACE = '1';   // one ACDET line per simulation step in the log (README: COLOBOT_DETTRACE)
       if (params.get('sltrace') === '1') m.ENV.COLOBOT_SLTRACE = '1';     // a save's world, written and read (capture/scenarios/sv.mjs)
       // The duel is watch-only: the engine drops keyboard, mouse, gamepad and touch events (accam.js flies the
@@ -1689,6 +1754,7 @@
     // Called by the engine when a level is about to load from the menu (play mode): show "Loading level…" and
     // return true, and the engine loads it two frames later, once the browser has painted this (CRobotMain::
     // ChangePhase). The battle page shows its overlay before start-up instead.
+    onAutoWin: function (level) { if (acweb.autoPlay) acweb.autoPlay.onWin(level); },   // "Auto": the engine did not record this win
     onLevelLoading: function () {
       if (mode !== 'play') return false;
       if (acweb.ladderSettle) acweb.ladderSettle(3);

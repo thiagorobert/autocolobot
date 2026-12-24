@@ -69,6 +69,7 @@ def main():
     ap.add_argument('--node', default='')
     ap.add_argument('--sound', default='', help='the sound pack dir (build.sh sound): sounds.bin, sounds.json, music-*.ogg')
     ap.add_argument('--sound-js', default='', help='acsound.js (the mixer)')
+    ap.add_argument('--auto', default='', help='auto/levels (play mode): the ready-made programs of the "Auto" button, one <level>.txt each')
     ap.add_argument('--cam-js', default='', help='accam.js (the duel\'s free camera; duel mode only)')
     a = ap.parse_args()
 
@@ -115,6 +116,18 @@ def main():
                           'music': sum(os.path.getsize(os.path.join(a.out, f)) for f in sound['music'].values()),
                           'js': os.path.getsize(a.sound_js)}
 
+    # "Auto" (play only): the levels' ready-made programs in one small file, fetched when the button is first pressed
+    # (not in the first download). The manifest lists the levels that have one: the button shows only there.
+    auto = None
+    if a.mode == 'play' and a.auto and os.path.isdir(a.auto):
+        specs = {f[:-4]: open(os.path.join(a.auto, f), encoding='utf-8').read() for f in sorted(os.listdir(a.auto)) if f.endswith('.txt')}
+        if specs:
+            tmp = os.path.join(a.out, 'auto.json')
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(specs, f, sort_keys=True, separators=(',', ':'))
+            auto = {'file': hashed_copy(tmp, a.out, 'auto'), 'levels': sorted(specs), 'bytes': os.path.getsize(tmp)}
+            os.remove(tmp)
+
     wire = brotli_sizes(a.node, [os.path.join(a.out, files[n]) for n in ('colobot.js', 'colobot.wasm', 'colobot.data', 'colobot-data.js')])
     manifest = {
         'mode': a.mode,
@@ -126,6 +139,7 @@ def main():
         'variants': variants,
         'sound': sound,
         'levels': levels,
+        'auto': auto,
         'wireMB': round(sum(wire) / 1e6, 1) if wire else None,
     }
     page = open(a.page, encoding='utf-8').read()

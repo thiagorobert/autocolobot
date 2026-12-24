@@ -357,7 +357,7 @@ build_site() {
   [ -f "$BUILD_DIR/sound/sounds.json" ] || echo "   no sound pack ($BUILD_DIR/sound; build.sh sound): the page will be silent" >&2
   python3 -I "$HERE/make_site.py" --mode "$mode" --engine "$BUILD_DIR/engine" --pack "$pack" --page "$HERE/index.html" \
     --out "$s" --commit "$commit" --node "${EMSDK_NODE:-$(command -v node || true)}" \
-    --sound "$BUILD_DIR/sound" --sound-js "$HERE/acsound.js" --cam-js "$HERE/accam.js" "${dirty[@]}"
+    --sound "$BUILD_DIR/sound" --sound-js "$HERE/acsound.js" --cam-js "$HERE/accam.js" --auto "$HERE/auto/levels" "${dirty[@]}"
   echo "   serve: (cd $s && python3 -m http.server 8000) -> http://localhost:8000/ ; deploy: deploy-thiago-pub.sh (README.md)"
 }
 
@@ -427,7 +427,9 @@ case $STEP in
   sound) build_sound ;;
   data) build_data ;;
   site) build_site battle ;;
-  play) build_play_data; build_site play ;;
+  # (PLAY_KEEP_PACK=1: the page again on the game pack already in $BUILD_DIR/pack-play, e.g. after a change to the
+  # page or to auto/levels alone; the pack, and so its name, stays what it was)
+  play) if [ -z "${PLAY_KEEP_PACK:-}" ] || [ ! -f "$BUILD_DIR/pack-play/colobot.data" ]; then build_play_data; fi; build_site play ;;
   duel) build_duel_data; build_site duel ;;
   share) build_share ;;
   live) build_live ;;
