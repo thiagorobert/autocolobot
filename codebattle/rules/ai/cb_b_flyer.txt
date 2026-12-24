@@ -38,6 +38,16 @@ float object::hkHomeNeed()
   return n;
 }
 
+// (flycost) the cell level a sortie to tp needs: there, one burst's stay, and home from there. 0 = no station or stock drain.
+float object::hkSortieNeed(point tp)
+{
+  if (HkDrain() <= 1) return 0;
+  object st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+  if (st == null) return 0;
+  float perS = HkDrain() * 0.0055 + (HkDrain() - 1) * 0.005;
+  return HkHomeE0() + perS * 4 + perS / HkCruise() * (distance2d(position, tp) + distance2d(tp, st.position));
+}
+
 float HkGunH() { return 1.6; }
 float HkBullet() { return 50.0; }
 float HkAlt() { return 14; }
@@ -137,6 +147,23 @@ extern void object::CB_B_Flyer()
     float d = distance2d(position, tp);
     if (d > 34)
     {
+      float sn = hkSortieNeed(tp);
+      if (energyCell.energyLevel < sn)
+      {   // (flycost) not enough for there and back: top up first; if a full cell is not enough either, stay home
+        if (energyCell.energyLevel < 0.85) { if (hkLandAt(PowerStation, 1) == 1) continue; }
+        if (sn > 0.95)
+        {
+          if (distance2d(position, rally) > 6) hkFlyTo(rally, 0.6);
+          else
+          {
+            motor(0, 0);
+            float tw = abstime() + 6;
+            while (position.z - topo(position) > 1 and abstime() < tw) { jet(-1); wait(0.2); }
+            jet(0); wait(2); jet(1); wait(1.2);
+          }
+          continue;
+        }
+      }
       float sp = 1;
       if (d < 60) sp = 0.6;
       hkFlyTo(tp, sp);

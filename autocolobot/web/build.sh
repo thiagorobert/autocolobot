@@ -219,7 +219,13 @@ install_duel() {
     python3 "$ROOT/codebattle/tools/evo/evo.py" install --state "$tmp/state" --game "$ROOT/codebattle/evo/games/$v/game.json" \
       --out "$tmp/codebattle/save"
   else
-    CB_SAVEDIR=$tmp/codebattle/save "$ROOT/codebattle/tools/install_cb.sh" "$v" > /dev/null
+    # (flycost trial) fc<build>x<drain>-<game>: that game under the rule (codebattle/rules/README.md); the page
+    # sets the engine's side of it from the name
+    local fcenv=()
+    if [[ "$v" =~ ^fc([0-9.]+)x([0-9.]+)-(.+)$ ]]; then
+      fcenv=(COLOBOT_RULES=flycost COLOBOT_FLY_BUILD=${BASH_REMATCH[1]} COLOBOT_FLY_DRAIN=${BASH_REMATCH[2]}); v=${BASH_REMATCH[3]}
+    fi
+    env "${fcenv[@]}" CB_SAVEDIR=$tmp/codebattle/save "$ROOT/codebattle/tools/install_cb.sh" "$v" > /dev/null
   fi
   mkdir -p "$dst"
   cp -r "$tmp/codebattle/save/." "$dst/"
