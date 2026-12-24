@@ -14,7 +14,7 @@
 #   $CB_SAVEDIR/levels/battles/chapter001/level004/...      <- level/...     (the scene the save selects)
 #
 #   (12-23) long-<start>-<sides> = the same game on the long map (level005; LONGFIX=0 = without the map's numbers, below)
-#   [DRIVE=0|1] [ECO=0|1] [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [HEIST=0|1] [THTARGET=1|2]
+#   [DRIVE=0|1] [ECO=0|1] [LOF=0|1] [WRECK=<s>] [IPF=<factor>] [AIM=0|1|2] [BTLOG=<n>] [FODELAY=0|1] [SLOPE=0|1] [BANK=0|1] [HEIST=0|1] [THTARGET=1|2]
 #   install_cb.sh <stock|quick>-<A1|B1|CA|AC|CB|BC|RA|AR|RB|BR|RC|CR|WA|AW|WB|BW|WC|CW|RW|WR>
 #   (A1/B1 = Blitz vs Hawk with Blitz / Hawk as team 1; 12-12: XY = team 1 strategy X vs team 2 strategy Y, C = Thieves)
 #   (LOF: line-of-fire mode, default 1; WRECK: wreck decay delay in game-s, 0 = off, unset = the scene's;
@@ -51,6 +51,10 @@ cp "$HERE"/ai/cb_*.txt "$SAVEDIR/ai/"
 SLOPE=${SLOPE:-}
 case "$SLOPE" in ''|0|1) ;; *) echo "SLOPE must be 0 or 1" >&2; exit 1;; esac
 [ -n "$SLOPE" ] && sed -i "s/^int BzSlope() { return [01]; }/int BzSlope() { return $SLOPE; }/" "$SAVEDIR/ai/cb_a_shooter.txt"
+# (12-23, round 28) BANK=0|1: Blitz's shooter on the river bank (BzBank(): 1 = it holds its place while it fires nose up
+# on a slope and leaves a flyer alone while it stands nose down; 0 = as before); unset = the file's
+case "${BANK:-}" in ''|0|1) ;; *) echo "BANK must be 0 or 1" >&2; exit 1;; esac
+[ -n "${BANK:-}" ] && sed -i "s/^int BzBank() { return [01]; } /int BzBank() { return $BANK; } /" "$SAVEDIR/ai/cb_a_shooter.txt"
 # (12-12, brief-12) the Thieves' heist: HEIST=0|1 (ThHeist()), THTARGET=1|2 (ThTarget()); unset = cb_c_base.txt's
 HEIST=${HEIST:-}; THTARGET=${THTARGET:-}
 case "$HEIST" in ''|0|1) ;; *) echo "HEIST must be 0 or 1" >&2; exit 1;; esac
@@ -108,7 +112,8 @@ if [ -n "${SMART:-}" ]; then
   if [ "$SMART" = 0 ]; then
     sed -i -e "s/^int BzSideAway() { return 1; }/int BzSideAway() { return 0; }/" \
            -e "s/^int BzDoorClear() { return 1; }/int BzDoorClear() { return 0; }/" \
-           -e "s/^int LofDoor() { return 1; }/int LofDoor() { return 0; }/" "$SAVEDIR"/ai/cb_*.txt
+           -e "s/^int LofDoor() { return 1; }/int LofDoor() { return 0; }/" \
+           -e "s/^int BzBank() { return 1; } /int BzBank() { return 0; } /" "$SAVEDIR"/ai/cb_*.txt
   fi
 fi
 # THLOOSE=0|1|2: the thief and a loose enemy cell within reach (ThLoose(): 0 left alone, 1 taken at once, 2 taken unless the

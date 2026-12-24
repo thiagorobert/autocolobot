@@ -14,6 +14,8 @@ lines (what a bot touches), per robot:
   beside  it stays within 12 m of one enemy robot for more than 20 s, moves less than 8 m and never fires or
           uses its arm in that time (flyers as the one waiting are left out: they hover over a target between bursts)
   trail   the same, but it moves (8 m or more): it follows a target without acting
+  hold    (listed apart, as meant since round 28) an armed unit keeps its place on a slope with the motors while it
+          fires (the motor wants to move for more than 3 s within 0.5 m, 40 % or more of that time in a burst)
   stand   it stands with the motors off and no task but wait() for more than 30 s (listed apart: often a rule
           working as meant - a unit waiting for its cell, a guard at its post - so read the cause, not the count)
 A cause = kind + whose robot (strategy letter and chassis) + against what (the ACHIT partner seen most in that time)
@@ -82,7 +84,10 @@ def scan(path):
                 while b + 1 < n and math.hypot(ss[b + 1][1] - ss[a][1], ss[b + 1][2] - ss[a][2]) < 0.5: b += 1
                 while b > a and abs(ss[b][3]) <= 0.3: b -= 1
                 want = sum(ss[k + 1][0] - ss[k][0] for k in range(a, b) if abs(ss[k][3]) > 0.3)
-                if want >= 1.0 and not (i in robbed and ss[a][0] >= robbed[i]): runs.append((a, b, want))
+                fire = sum(ss[k + 1][0] - ss[k][0] for k in range(a, b) if abs(ss[k][3]) > 0.3 and ss[k][6] == 'fire')
+                if fire >= 0.4 * want and want >= 1.0:             # (round 28) it holds its place on a slope while it fires
+                    if want > 3.0: eps.append((game, f"hold | {who(ss)} | fires |", ss[a][0], want, i, ss[a][1], ss[a][2]))
+                elif want >= 1.0 and not (i in robbed and ss[a][0] >= robbed[i]): runs.append((a, b, want))
                 a = b + 1
         used = set()
         k = 0
@@ -167,7 +172,7 @@ def main():
     with ProcessPoolExecutor(int(opt('--jobs', '3'))) as ex: out = list(ex.map(scan, paths))
     eps = [e for _, _, es in out for e in es]
     print(f"{len(out)} games, {sum(1 for _, r, _ in out if r)} with a result; game time {sum(r[2] for _, r, _ in out if r):.0f} s")
-    for title, kinds in (("stuck and aimless (push, repeat, dither, beside, trail)", ('push', 'repeat', 'dither', 'beside', 'trail')), ("standing more than 30 s (read the cause)", ('stand',))):
+    for title, kinds in (("stuck and aimless (push, repeat, dither, beside, trail)", ('push', 'repeat', 'dither', 'beside', 'trail')), ("standing more than 30 s, holding on a slope while firing (read the cause)", ('stand', 'hold'))):
         sel = [e for e in eps if e[1].split(' | ')[0] in kinds]
         print(f"\n== {title}: {len(sel)} episodes in {len(set(e[0] for e in sel))} games, {sum(e[3] for e in sel):.0f} s")
         by = collections.defaultdict(list)

@@ -67,6 +67,22 @@ float BzSlopeTime() { return 8; }   // game-s: the longest drive to a spot
 int BzSlopeTries() { return 3; }    // spot drives in a row at one target that still end in r=2; then one back-off as before
 int BzSlopeLogN() { return 12; }    // CBSLOPE lines per unit
 
+// The river bank (12-23, round 28). The engine lets a stopped WheeledShooter slide along its length on any slope over
+// 6.3 deg (physics.cpp: tan(pitch) x 45 - 5 world units/s, the first term halved more than 0.5 m under water; 4 units =
+// 1 m). The upper step of each bank (10-20 deg, above the water) lies 27-40 m from the enemy's buildings, just where
+// the unit stops to fire: it stopped nose up, slid back 2-3 m during the turn and the burst, was out of range, climbed
+// again (0.6-s steps), fired again; every 4 s the stuck check took that for a rock and added a reverse and a random
+// turn. 40 such episodes (1,090 s) in 200 stock games. Now it keeps its place: while it stands nose up to fire, the
+// motors hold against the slide (bzStop; fire() and aim() leave the motors alone, turn() does not, so the hold is set
+// again after each turn, and a turn of under 1 deg is left out).
+// A flyer too high for the gun: the unit reverses away from it until it is low enough in the sky. Nose down on a bank
+// that is a reverse up the bank, which gets it nowhere (0.1-1.4 m/s, the nose stays down: "pushes at the bank, touching
+// nothing", 20 episodes, 181 s). Nose down by more than BzBankNose() it now leaves the flyer alone for BzBankSkip() s
+// and goes on with its next target (none: it stands, and slides down to level ground).
+int BzBank() { return 1; }          // 1 = both rules; 0 = as before (BANK=0|1 at install; SMART=0 switches it off too)
+float BzBankNose() { return 6; }    // deg
+float BzBankSkip() { return 5; }    // game-s
+
 extern void object::CB_A_Shooter()
 {
   errmode(0);
@@ -103,6 +119,7 @@ extern void object::CB_A_Shooter()
   int nsreach = 0;                               // spot drives that ended in a firing position (spot or on the way)
   int slopeId = -1;                              // target of the current run of spot drives
   int slopeRun = 0;
+  int nbank = 0;                                 // (round 28) flyers left alone from nose down on a bank
 
   while (true)
   {
@@ -113,7 +130,7 @@ extern void object::CB_A_Shooter()
       message("CBA unit " + id + " team=" + team + " fire=" + nfire + " blocked=" + nblock
               + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100)
               + " lof=" + nlof + " rep=" + nrep + " skip=" + nskip + " nofire=" + nnofire + " hold=" + nhold + " open=" + nopen
-              + " slope=" + nslope + " sfound=" + nsfound + " snone=" + nsnone + " sreach=" + nsreach);
+              + " slope=" + nslope + " sfound=" + nsfound + " snone=" + nsnone + " sreach=" + nsreach + " bank=" + nbank);
       tlog = abstime() + 30;
     }
     // stuck while driving (rock, building, bank): back up and turn
@@ -154,7 +171,15 @@ extern void object::CB_A_Shooter()
     {
       float dz = (tp.z + 0.5) - (position.z + BzGunH());
       float need = atan2(dz, d) - pitch;
-      if (need > 8) { bzBackOff(tp); drove = true; continue; }
+      if (need > 8)
+      {
+        if (BzBank() == 1 and pitch < -BzBankNose())
+        {   // (round 28) nose down on a bank: a reverse goes up the bank and the nose stays down
+          skipId = t.id; skipUntil = abstime() + BzBankSkip(); nbank = nbank + 1;
+          continue;
+        }
+        bzBackOff(tp); drove = true; continue;
+      }
       if (d > 90) { bzDrive(tp); drove = true; continue; }
     }
     else
@@ -164,7 +189,7 @@ extern void object::CB_A_Shooter()
       else if (BzOpenRange() and bzIsArmed(tc)) range = orRange(t, range, bzAimUp(tc));   // (12-10) cb_range.txt
       if (d > range) { bzDrive(tp); drove = true; continue; }
     }
-    motor(0, 0);
+    bzStop();                                    // (round 28) motor(0, 0) before
     int tid = t.id;
     btInit(bts);
     int r = bzShoot(t, 0.5, bts);
@@ -228,8 +253,31 @@ extern void object::CB_A_Shooter()
       }
       drove = true;
     }
+    else if (BzBank() == 1 and bzIsFlyer(tc) and pitch < -BzBankNose())
+    {   // (round 28) the flyer's lead point is above the gun and we stand nose down on a bank: as above
+      skipId = tid; skipUntil = abstime() + BzBankSkip(); nbank = nbank + 1;
+    }
     else { bzBackOff(tp); drove = true; }
   }
+}
+
+// (round 28) stop to fire: on a slope, nose up, with the motors holding against the engine's slide (see BzBank above)
+float object::bzHoldK()
+{
+  if (BzBank() == 0 or category != WheeledShooter) return 0;
+  if (pitch <= 0) return 0;
+  float f = 45;
+  if (position.z < -0.5) f = 22.5;
+  float s = (tan(pitch) * f - 5) / 20;           // forward motor 1 = 20 units/s
+  if (s <= 0) return 0;
+  if (s > 1) s = 1;
+  return s;
+}
+
+void object::bzStop()
+{
+  float k = bzHoldK();
+  motor(k, k);
 }
 
 float rf1(float x) { return round(x * 10) / 10; }
@@ -306,7 +354,7 @@ int object::bzShoot(object t, float dur, float[] b)
   b[0] = abstime(); b[6] = pitch;
   point p = t.position;
   b[7] = direction(p);
-  turn(b[7]);                                    // coarse: face it
+  if (BzBank() == 0 or abs(b[7]) > 1) { turn(b[7]); bzStop(); }   // coarse: face it ((round 28) turn() stops the motors)
   b[1] = abstime();
   if (t == null) return 0;
   p = t.position;                                // fresh position/velocity after the turn
@@ -328,7 +376,7 @@ int object::bzShoot(object t, float dur, float[] b)
   if (av > 10) return 2;
   if (av < -70) av = -70;
   float qd = direction(q);
-  if (abs(qd) > 2) { b[8] = qd; turn(qd); }      // fine: face the lead point
+  if (abs(qd) > 2) { b[8] = qd; turn(qd); bzStop(); }   // fine: face the lead point
   b[2] = abstime();
   if (bzFriendInLine(q, av, qh)) return 0;
   bool lof = lofClearLine(position, position.z + BzGunH(), q, q.z + up);
