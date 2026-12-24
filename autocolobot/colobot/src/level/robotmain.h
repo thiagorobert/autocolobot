@@ -548,6 +548,10 @@ protected:
     void        FrameVisit(float rTime);
     void        StopDisplayVisit();
     void        ExecuteCmd(const std::string& cmd);
+    void        AcCheatListOpen();    // Autocolobot: the list of cheat codes (console: list, help)
+    void        AcCheatListClose();
+    bool        AcCheatListEvent(const Event& event);   // false = the event was the list's
+    void        AcConsoleOpen(const std::string& text);
     void        UpdateSpeedLabel();
 
     void        AutosaveRotate();
@@ -638,6 +642,9 @@ protected:
     ActivePause*    m_autocamIntroPause = nullptr;   // Autocolobot: autocam intro freeze
     bool            m_cmdEdit = false;
     ActivePause*    m_cmdEditPause = nullptr;
+    bool            m_acCheatList = false;           // Autocolobot: the list of cheat codes is open (console: list)
+    ActivePause*    m_acCheatPause = nullptr;
+    int             m_acCheatSel = 0;
     bool            m_cheatSelectInsect = false;
     bool            m_cheatShowSoluce = false;
     bool            m_cheatAllMission = false;

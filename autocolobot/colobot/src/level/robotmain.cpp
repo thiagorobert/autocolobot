@@ -592,6 +592,8 @@ void CRobotMain::ChangePhase(Phase phase)
     pe->ClearState(Ui::STATE_VISIBLE);
     pe->SetMaxChar(100);
     m_cmdEdit = false;  // hidden for now
+    m_acCheatList = false;  // (Autocolobot: the list of cheat codes went with the interface)
+    if (m_acCheatPause != nullptr) { m_pause->DeactivatePause(m_acCheatPause);  m_acCheatPause = nullptr; }
 
     // Creates the speedometer.
     dim.x =  30.0f/640.0f;
@@ -962,6 +964,9 @@ bool CRobotMain::ProcessEvent(Event &event)
         m_camera->SetSmooth(Gfx::CAM_SMOOTH_HARD);
         m_camera->SetScriptCameraAnimate(m_viewpoints[event.type - EVENT_VIEWPOINT0].eye, m_viewpoints[event.type - EVENT_VIEWPOINT0].look);
     }
+
+    // Autocolobot: the list of cheat codes, while it is open
+    if (m_acCheatList && !AcCheatListEvent(event)) return false;
 
     // Management of the console.
     if (event.type == EVENT_KEY_DOWN)
@@ -1407,9 +1412,173 @@ bool CRobotMain::ProcessEvent(Event &event)
 
 
 //! Executes a command
+// Autocolobot: every cheat code the console takes, with one line on what it does. The console's "list" (or "help")
+// shows this table (AcCheatListOpen). A row without a code is a group's heading. web/capture/cheatlist-check.py
+// checks that every code ExecuteCmd compares against is here (the easter egg stays out).
+namespace
+{
+struct AcCheat { const char* code; const char* text; };
+const AcCheat AC_CHEATS[] =
+{
+    { nullptr,        "WIN, LOSE AND RESEARCH" },
+    { "winmission",   "win this level now" },
+    { "lostmission",  "lose this level now" },
+    { "fly",          "the research for winged robots is done" },
+    { "allresearch",  "every research is done" },
+    { "allbuildings", "every building can be built" },
+    { "all",          "every research is done and every building can be built" },
+    { nullptr,        "THE SELECTED ROBOT" },
+    { "fullpower",    "full power cell, full shield, cool reactor" },
+    { "fullenergy",   "full power cell" },
+    { "fullshield",   "full shield" },
+    { "fullrange",    "cool reactor: the whole flying time again" },
+    { "addhusky",     "it takes a tenth of the damage (each time again a tenth)" },
+    { "addfreezer",   "its jet lasts 100 times as long" },
+    { "noclip",       "it passes through everything" },
+    { "clip",         "it collides again" },
+    { "nolimit",      "no ceiling: every flyer may climb to 280 m" },
+    { "me",           "select the astronaut (also: austronaut)" },
+    { "austronaut",   "select the astronaut" },
+    { "selectinsect", "aliens can be selected and driven (again: off)" },
+    { "trainerpilot", "practice bots can be driven by hand (again: off)" },
+    { nullptr,        "MENUS AND MAP" },
+    { "allmission",   "every mission and exercise is open in the lists (again: off)" },
+    { "showsoluce",   "the level list offers the solution option (again: off)" },
+    { "invradar",     "the map shows everything, as with a radar (again: off)" },
+    { "invui",        "hide the whole interface (again: show)" },
+    { "speed",        "speed 2 = the game twice as fast (speed 1 = normal)" },
+    { nullptr,        "CAMERA AND PICTURES" },
+    { "photo1",       "freeze the game and fly the camera freely (again: back)" },
+    { "photo2",       "the same without buttons, map and messages (again: back)" },
+    { "freecam",      "free camera (also: camfree)" },
+    { "camfree",      "free camera" },
+    { "camplane",     "the camera looks down from above" },
+    { "camtype",      "camtype 3 = camera type by number" },
+    { "camspeed",     "camspeed 2 = how fast the camera follows" },
+    { "autocam",      "aerial camera that follows the fighting (again: off)" },
+    { "showstat",     "frame rate and drawing counters (again: off)" },
+    { "debugmode",    "the engine's debug output (again: off)" },
+    { nullptr,        "PRACTICE AND BATTLES" },
+    { "expectator",   "code battle: watch as a spectator (again: off)" },
+    { "controller",   "select the level's controller object (also: c)" },
+    { "c",            "select the level's controller object" },
+    { "autocolobot",  "the units run autocolobot's own programs (also: a; again: off)" },
+    { "a",            "the same as autocolobot" },
+    { nullptr,        "THIS LIST" },
+    { "list",         "show this list (also: help)" },
+    { "help",         "show this list" },
+};
+const int AC_CHEAT_COUNT = static_cast<int>(sizeof(AC_CHEATS)/sizeof(AC_CHEATS[0]));
+}
+
+//! Autocolobot: opens the console, with a text in it
+void CRobotMain::AcConsoleOpen(const std::string& text)
+{
+    Ui::CEdit* pe = static_cast<Ui::CEdit*>(m_interface->SearchControl(EVENT_CMD));
+    if (pe == nullptr || m_cmdEdit) return;
+    pe->SetState(Ui::STATE_VISIBLE);
+    pe->SetText(text);
+    pe->SetCursor(static_cast<int>(text.length()), static_cast<int>(text.length()));
+    m_interface->SetFocus(pe);
+    if (m_phase == PHASE_SIMUL) m_cmdEditPause = m_pause->ActivatePause(PAUSE_ENGINE);
+    m_cmdEdit = true;
+    m_commandHistoryIndex = -1;
+}
+
+//! Autocolobot: the list of cheat codes over the game or the menu; it stays until Esc, the console key or Close.
+//! The game is paused while it is open, as it is for the console.
+void CRobotMain::AcCheatListOpen()
+{
+    if (m_acCheatList) return;
+    Math::Point pos, dim;
+    pos.x = 0.14f;  pos.y = 0.14f;
+    dim.x = 0.72f;  dim.y = 0.70f;
+    Ui::CList* pl = m_interface->CreateList(pos, dim, 0, EVENT_AC_CHEATLIST, 1.15f);
+    if (pl == nullptr) return;
+    pl->SetFontSize(Gfx::FONT_SIZE_SMALL*1.1f);
+    pl->SetTabs(0, dim.x*0.23f);
+    pl->SetTabs(1, dim.x*0.74f);
+    pl->SetTotal(AC_CHEAT_COUNT+1);
+    pl->SetItemName(0, "CHEAT CODES\tEsc or Close shuts this list. A click on a line puts its code in the console.");
+    for (int i = 0; i < AC_CHEAT_COUNT; i++)
+    {
+        const AcCheat& c = AC_CHEATS[i];
+        pl->SetItemName(i+1, c.code == nullptr ? std::string("\t-- ") + c.text + " --" : std::string(c.code) + "\t" + c.text);
+    }
+    m_acCheatSel = 0;
+    pl->SetSelect(0);
+    pl->ShowSelect(false);
+
+    Math::Point bdim;
+    bdim.x = 0.12f;  bdim.y = 0.05f;
+    pos.x = pos.x + dim.x - bdim.x;
+    pos.y = pos.y + dim.y + 0.005f;
+    Ui::CButton* pb = m_interface->CreateButton(pos, bdim, -1, EVENT_AC_CHEATCLOSE);
+    if (pb != nullptr) pb->SetName("Close", false);
+
+    if (m_phase == PHASE_SIMUL) m_acCheatPause = m_pause->ActivatePause(PAUSE_ENGINE);
+    m_acCheatList = true;
+}
+
+void CRobotMain::AcCheatListClose()
+{
+    if (!m_acCheatList) return;
+    m_interface->DeleteControl(EVENT_AC_CHEATLIST);
+    m_interface->DeleteControl(EVENT_AC_CHEATCLOSE);
+    if (m_acCheatPause != nullptr) { m_pause->DeactivatePause(m_acCheatPause);  m_acCheatPause = nullptr; }
+    m_acCheatList = false;
+}
+
+bool CRobotMain::AcCheatListEvent(const Event& event)
+{
+    Ui::CList* pl = static_cast<Ui::CList*>(m_interface->SearchControl(EVENT_AC_CHEATLIST));
+    if (pl == nullptr) { m_acCheatList = false;  return true; }
+    if (event.type == EVENT_AC_CHEATCLOSE) { AcCheatListClose();  return false; }
+    if (event.type == EVENT_AC_CHEATLIST)   // a click on a line: its code goes into the console
+    {
+        int i = pl->GetSelect();
+        m_acCheatSel = i;
+        if (i >= 1 && i <= AC_CHEAT_COUNT && AC_CHEATS[i-1].code != nullptr)
+        {
+            std::string code = AC_CHEATS[i-1].code;
+            if (code == "list" || code == "help") return false;
+            if (code == "speed" || code == "camtype" || code == "camspeed") code += " ";
+            AcCheatListClose();
+            AcConsoleOpen(code);
+        }
+        return false;
+    }
+    if (event.type == EVENT_KEY_DOWN)
+    {
+        auto data = event.GetData<KeyEventData>();
+        if (data->key == KEY(ESCAPE) || data->slot == INPUT_SLOT_CMDLINE) { AcCheatListClose();  return false; }
+        int d = 0;
+        if (data->key == KEY(UP)) d = -1;
+        if (data->key == KEY(DOWN)) d = 1;
+        if (data->key == KEY(PAGEUP)) d = -8;
+        if (data->key == KEY(PAGEDOWN)) d = 8;
+        if (data->key == KEY(HOME)) d = -1000;
+        if (data->key == KEY(END)) d = 1000;
+        if (d != 0)
+        {
+            m_acCheatSel = Math::Min(Math::Max(m_acCheatSel + d, 0), AC_CHEAT_COUNT);
+            pl->SetSelect(m_acCheatSel);
+            pl->ShowSelect(false);
+        }
+        return false;   // (no key reaches the game or the menu under the list)
+    }
+    return true;
+}
+
 void CRobotMain::ExecuteCmd(const std::string& cmd)
 {
     if (cmd.empty()) return;
+
+    if (cmd == "list" || cmd == "help")   // Autocolobot: every cheat code on the screen
+    {
+        AcCheatListOpen();
+        return;
+    }
 
     if (m_phase == PHASE_SIMUL)
     {

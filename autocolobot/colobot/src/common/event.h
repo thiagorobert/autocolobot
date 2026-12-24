@@ -392,6 +392,8 @@ enum EventType
 
     EVENT_CMD               = 800,
     EVENT_SPEED             = 801,
+    EVENT_AC_CHEATLIST      = 802,   // Autocolobot: the list of cheat codes (console: list)
+    EVENT_AC_CHEATCLOSE     = 803,
 
     EVENT_DBG_STATS         = 850,
     EVENT_DBG_SPAWN_OBJ     = 851,
