@@ -100,8 +100,12 @@ case "${SMART:-}" in ''|0|1) ;; *) echo "SMART must be 0 or 1" >&2; exit 1;; esa
 if [ -n "${SMART:-}" ]; then
   for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
     sed -i "s/^int DrSmart() { return [01]; }/int DrSmart() { return $SMART; }/" "$SAVEDIR/ai/$f"; done
-  sed -i "s/^int ThLoose() { return [01]; }/int ThLoose() { return $SMART; }/" "$SAVEDIR/ai/cb_c_base.txt"
+  [ "$SMART" = 0 ] && sed -i "s/^int ThLoose() { return [012]; }/int ThLoose() { return 0; }/" "$SAVEDIR/ai/cb_c_base.txt"
 fi
+# THLOOSE=0|1|2: the thief and a loose enemy cell within reach (ThLoose(): 0 left alone, 1 taken at once, 2 taken unless the
+# builder is right there with its back open)
+case "${THLOOSE:-}" in ''|0|1|2) ;; *) echo "THLOOSE must be 0, 1 or 2" >&2; exit 1;; esac
+[ -n "${THLOOSE:-}" ] && sed -i "s/^int ThLoose() { return [012]; }/int ThLoose() { return $THLOOSE; }/" "$SAVEDIR/ai/cb_c_base.txt"
 # DRLOG=1: the drive's CBDR lines (DrLog(); log only, but the lines cost instructions: not for reference games)
 [ -n "${DRLOG:-}" ] && for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
   sed -i "s/^int DrLog() { return [01]; }/int DrLog() { return $DRLOG; }/" "$SAVEDIR/ai/$f"; done

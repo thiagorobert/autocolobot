@@ -40,6 +40,13 @@ int ThHeistStock() { return 0; }     // (12-22, round 8) 0 = no heist on the sto
                                      // cell for nothing (0 thefts in 60 games); 1 = the heist on both starts, as before
 int ThTarget() { return 1; }         // 1 = the enemy grabber's own cell first, loose cells / plant cell if it can't be
                                      // reached; 2 = loose cells and the plant cell only (never a unit's own cell)
+int ThLoose() { return 2; }          // (12-23, round 26) a loose charged cell of the enemy's within ThLooseR() of us during the
+                                     // heist: 0 = left alone while there is a builder to rob (before: the thief stood beside
+                                     // one for 8 s, the builder came back for it, and the thief went home with nothing);
+                                     // 1 = taken at once and carried home; 2 = taken unless the builder is right there with
+                                     // its back open (within ThLooseBusy() m and not hidden): then the builder's own cell first
+float ThLooseR() { return 15; }      // m
+float ThLooseBusy() { return 9; }    // m
 float ThHeistMax() { return 150; }   // game-s from the heist start: give up after this long
 float ThAbortR() { return 40; }      // m: an enemy armed unit that can fire this close ends the heist
 float ThBehind() { return 4.0; }     // m behind the victim's centre where we stop before the grab (its slot is 0.8 m
@@ -363,6 +370,23 @@ int object::thTakeLoot(object o)
   return 0;
 }
 
+// (round 26) take the loose cell o near us: the shared drive stops in front of an item, within the claw's reach
+// (the tailgate's steering ran over the cell and pushed it along). 1 = we hold it.
+int object::thTakeNear(object o)
+{
+  if (o == null) return 0;
+  point p = o.position;
+  if (drGoto(p) != 0) return 0;
+  o = search(PowerCell, p);
+  if (o == null) return 0;
+  if (distance2d(o.position, p) > 1.5) return 0;               // someone was quicker
+  grab();
+  if (load == null) return 0;
+  if (load.category == PowerCell) return 1;
+  drop();
+  return 0;
+}
+
 // (12-22, round 5) one control step of the tailgate on the victim v. Returns 0 = driving, 1 = we hold its cell,
 // 2 = the claw took something else (put down again), 3 = a grab that took nothing.
 // st[0] = time of the next obstacle scan, st[1] = the circles' number, st[2] = no grab before this time,
@@ -547,6 +571,7 @@ void object::thHeist(point home)
   float lo = -999;
   float tprev = abstime();
   float tlog = abstime() + 10;
+  float tloose = 0;
   point last = position;
   float tl = abstime() + 2;
   int nst = 0;
@@ -567,6 +592,32 @@ void object::thHeist(point home)
     if (a != null) { why = "armed cat=" + a.category + " d=" + round(distance2d(position, a.position)); break; }
     object v = null;
     if (ThTarget() == 1 and (ntry < ThTryMax() or ThTail() == 1)) v = thVictim();
+    if (v != null and ThLoose() > 0 and load == null and now > tloose)
+    {
+      // (round 26) a loose cell within easy reach: take it (the whole point of the thief), and home with it
+      tloose = now + 0.5;
+      object c = thLooseCell(eh);
+      if (c != null)
+      {
+        if (distance2d(position, c.position) < ThLooseR())
+        {
+          bool busy = false;
+          if (ThLoose() == 2 and distance2d(position, v.position) < ThLooseBusy() and tst[12] <= 0) busy = true;
+          if (!busy)
+          {
+            int lid = c.id;
+            float dl = distance2d(position, c.position);
+            motor(0, 0);
+            int got = thTakeNear(c);
+            message("CBC team=" + team + " heist take loose id=" + lid + " got=" + got + " d=" + thR1(dl) + " t=" + thR1(abstime())
+                    + " at=" + thXY(position));
+            if (got == 1) { nloot = nloot + 1; why = "loot"; break; }
+            tloose = abstime() + 6;                             // not this way: on with the builder for a while
+            continue;
+          }
+        }
+      }
+    }
     if (v == null)
     {
       // no grabber to rob: a loose cell in the enemy base, else the cell in its PowerPlant
