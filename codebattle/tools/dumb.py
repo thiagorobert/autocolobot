@@ -5,7 +5,8 @@
 
 From the engine's ACTR lines (every bot's position, motor wish, real speed and task, every ~0.1 game-s) and ACHIT
 lines (what a bot touches), per robot:
-  push    it wants to move (motor wish > 0.3) and stays within 0.5 m for more than 3 s
+  push    it wants to move (motor wish > 0.3) and stays within 0.5 m for more than 3 s (not counted: a robot the
+          Thieves have robbed of its cell, whose motor still "wants")
   repeat  the same failed way again: 3 or more pushes of at least 1 s at one spot (1.5 m), less than 30 s apart
           (counted once, with the time from the first push to the last; its pushes are not counted under "push")
   beside  it stays within 12 m of one enemy robot for more than 20 s, moves less than 8 m and never fires or
@@ -35,7 +36,7 @@ def okind(ty, oteam, team):
     return ('own ' if oteam == team else 'enemy ') + n
 
 def scan(path):
-    tr = collections.defaultdict(list); hits = collections.defaultdict(list); side = {}; res = None
+    tr = collections.defaultdict(list); hits = collections.defaultdict(list); side = {}; res = None; robbed = {}
     for line in open(path, errors='replace'):
         if 'ACTR' in line:
             m = RX.search(line)
@@ -50,6 +51,9 @@ def scan(path):
         elif 'CBTEAM' in line:
             m = re.search(r'team=(\d) side=(\w)', line)
             if m: side[int(m.group(1))] = m.group(2)
+        elif 'stole cell from=' in line:                           # a robbed robot cannot move: its motor's wish is no push
+            m = re.search(r'time: ([\d.]+), msg: .*stole cell from=(\d+)', line)
+            if m: robbed.setdefault(int(m.group(2)), float(m.group(1)) - 1)
         elif 'CBRESULT' in line:
             m = re.search(r'winner=(\d) reason=([\w-]+).* t=([\d.]+)', line)
             if m: res = (int(m.group(1)), m.group(2), float(m.group(3)))
@@ -76,7 +80,7 @@ def scan(path):
                 while b + 1 < n and math.hypot(ss[b + 1][1] - ss[a][1], ss[b + 1][2] - ss[a][2]) < 0.5: b += 1
                 while b > a and abs(ss[b][3]) <= 0.3: b -= 1
                 want = sum(ss[k + 1][0] - ss[k][0] for k in range(a, b) if abs(ss[k][3]) > 0.3)
-                if want >= 1.0: runs.append((a, b, want))
+                if want >= 1.0 and not (i in robbed and ss[a][0] >= robbed[i]): runs.append((a, b, want))
                 a = b + 1
         used = set()
         k = 0

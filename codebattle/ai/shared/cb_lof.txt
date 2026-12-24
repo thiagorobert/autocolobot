@@ -113,6 +113,10 @@ float lofBuildingR(int c)
   if (c == ResearchCenter or c == RepairCenter or c == NuclearPlant or c == AutoLab) return 6.0;
   if (c == Converter or c == PowerStation or c == PowerPlant or c == RadarStation or c == ExchangePost) return 5.0;
   if (c == Derrick or c == DefenseTower or c == PowerCaptor) return 3.6;
+  // (12-23, round 26) RuinBotFactory (no name in CBOT; cb_drive.txt has known it since round 8): what is left of a
+  // shot BotFactory. A unit from the factory rebuilt beside it drove straight into the ruin, again and again
+  // (38 s a time, three times in one stock game)
+  if (c == 606 and LofDoor() == 1) return 6.0;
   return 0;
 }
 
