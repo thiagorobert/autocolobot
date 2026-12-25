@@ -996,6 +996,28 @@ list over the game or the menus. One table, `AC_CHEATS` in `level/robotmain.cpp`
   103.10 s for 109.11 s), and one run in Chrome and one at CPU throttle 1.3. Left as they were: mission 3.3 (its
   shooter hops because the reactor makes it land every 6-9 s; with the capped jet it won later or ran out of time and
   hopped as often) and 4.3 (the grabber flies with the engine's `goto()`; the other flyer is the level's own).
+- **Round 45 (2026-12-25): Auto never waits for ever in silence.** Three things, none of them in the engine:
+  - *A program that knows it cannot go on says so*: `message("Auto gives up: <why>")`. The page reads the engine's
+    log (`autoSaid`, on `printErr`), stops Auto and shows "Auto has given up: <why>" with **Try again** (the level
+    from the start, Auto pressed). Test: `capture/scenarios/autogiveup.mjs`.
+  - *The watchdog*, for programs that do not know: while Auto drives, the page reads the object list once a second
+    (read only; the same trace with and without it) and when none of the player's units has moved 0.2 m for
+    `acweb.autoPlay.quietAfter` = 300 game-seconds it shows "Nothing has moved for 5 minutes. Auto is probably
+    stuck." with **Try again**. It only offers: Auto drives on, and the line goes as soon as a unit moves, Auto is
+    stopped or the level ends. 300 s is 5.5 times the longest quiet stretch of a winning run (54 s, mission 4.1; all
+    74 levels measured once, `quiet.py` over the runner's unit trace). The list has places, not headings: a unit
+    that only turns counts as still, and units that move without getting anywhere are not seen at all.
+    Test: `capture/scenarios/autoquiet.mjs` (`AUTO_QUIET=stuck` with a program that stops, `never` on a slow level).
+  - *Mission 3.3 builds another shooter.* Why the one shooter died: it flew into a gravity plant's zone, it cooled
+    only on ground a metre high while most of the plain lies half a metre under water (reactor out over water), and
+    it went home by `goto()` with a hot reactor. The new shooter steers itself (round the plants and the ship),
+    lands to cool on dry level ground away from the ants, shoots the ants at a plant from 42 m or more and
+    recharges in time; when it is lost the grabber takes the factory another cube and the new shooter a cell, and
+    when its cell runs dry out on the plain the grabber changes it. 12 of 12 seeds (before: seed 9 timed out), one
+    of them with the second shooter; with every shooter killed by a test it builds five in all and then gives up ("no power cell is left").
+    About one run in twelve still loses a shooter, mostly at the northern gravity plant, where the nearest
+    landing place is 80 m off.
+- **Mission 7.2** (round 45): the legged orga shooter walks to the pads, one burst per target. 75 levels.
 - **A program keeps to what the level teaches and allows**: the instructions of that exercise's help text (a loop
   where it teaches the loop, `motor()` where it teaches steering), only units the player can select, and an
   astronaut who walks (no jetpack in the exercises: `turn`, `move`, `grab`, `drop`).

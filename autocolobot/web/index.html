@@ -1603,10 +1603,23 @@
     const stuckEl = document.getElementById('autoStuck');
     let watch = null;
     A.stuck = false;
-    function stuckShow(text) { A.stuck = !!text; if (text) hintEl.classList.remove('shown', 'fade'); stuckEl.classList.toggle('shown', !!text); if (text) stuckEl.firstChild.textContent = text; }
+    function stuckShow(text) { A.stuck = !!text; if (!text) { A.gave = ''; A.quiet = false; } if (text) hintEl.classList.remove('shown', 'fade'); stuckEl.classList.toggle('shown', !!text); if (text) stuckEl.firstChild.textContent = text; }
+    // (round 45) A program that cannot go on says so itself: message("Auto gives up: <why>"), e.g. mission 3.3 when its
+    // shooter is lost and the level has nothing left to build another from. The engine logs every message (Module.print
+    // below hands the line over); Auto stops, the same line says why and offers "Try again".
+    A.gave = '';
+    A.gaveUp = function (why) {
+      if (!A.on || !A.level) return;
+      const level = A.level;
+      Module.ccall('acweb_auto', 'number', ['string'], ['']);
+      tick();
+      A.stuckAt = Module._acweb_gametime();
+      stuckShow('Auto has given up: ' + why);
+      A.gave = level;
+    };
     function stuckTick() {
       const rule = A.on ? STUCK[A.level] : null;
-      if (!rule) { watch = null; if (A.stuck && (!A.level || !STUCK[A.level] || Module._acweb_gametime() < A.stuckAt)) stuckShow(''); return; }   // (left, or restarted by hand)
+      if (!rule) { watch = null; if (A.stuck && (!A.level || (!STUCK[A.level] && A.gave !== A.level && !A.quiet) || Module._acweb_gametime() < A.stuckAt)) stuckShow(''); return; }   // (left, or restarted by hand)
       Module._acweb_objects();
       const objs = Module.acwebObjects, bot = objs.find(function (o) { return o.type === rule.type; }), t = Module._acweb_gametime();
       // (a stopped bot away from the crosses does no harm: Auto still wins; the game is lost only when the crosses left are under it)
@@ -1621,6 +1634,41 @@
       tick();
       A.stuckAt = t;
       stuckShow(rule.text);
+    }
+    // The watchdog (round 45). A robot that Auto's plan needs can be lost and leave the others waiting for ever. While
+    // Auto drives, the page looks at the player's units once a second (acweb_objects: a read of their places, nothing
+    // is written): when none of them has moved 0.2 m for A.quietAfter game-seconds (the clock stands in a pause or a
+    // menu) the line offers "Try again". It only offers: Auto's programs run on, and the line goes as soon as a unit
+    // moves, Auto is stopped or the level ends. The time is twice the longest quiet stretch of any winning run and more
+    // (README, "Auto"). The list has places, not headings: a unit that only turns counts as still.
+    A.quietAfter = 300;
+    A.quiet = false;
+    let quiet = null;
+    function isUnit(o) { return o.type === 300 || (o.type >= 100 && o.type <= 210); }
+    function quietTick() {
+      if (!A.on || !A.level || A.gave || (A.stuck && !A.quiet)) { quiet = null; if (A.quiet) stuckShow(''); return; }
+      Module._acweb_objects();
+      const objs = Module.acwebObjects, t = Module._acweb_gametime();
+      const team = objs.some(function (o) { return isUnit(o) && o.team === 1; }) ? 1 : 0;      // (a code battle: the blue team)
+      const units = objs.filter(function (o) { return isUnit(o) && o.team === team; });
+      let moved = !quiet || quiet.level !== A.level || t < quiet.t || units.length !== quiet.n;
+      for (let i = 0; !moved && i < units.length; i++) {
+        const u = units[i], p = quiet.pos[u.id];
+        moved = !p || Math.hypot(u.x - p[0], u.y - p[1], u.z - p[2]) > 0.2;
+      }
+      if (moved) {
+        quiet = { level: A.level, t: t, n: units.length, pos: {} };
+        for (const u of units) quiet.pos[u.id] = [u.x, u.y, u.z];
+        if (A.quiet) stuckShow('');
+        A.quietFor = 0;
+        return;
+      }
+      A.quietFor = t - quiet.t;
+      if (!A.quiet && t - quiet.t >= A.quietAfter) {
+        const min = Math.round(A.quietAfter / 60);
+        stuckShow('Nothing has moved for ' + (A.quietAfter % 60 || min < 2 ? Math.round(A.quietAfter) + ' seconds' : min + ' minutes') + '. Auto is probably stuck.');
+        A.quiet = true;
+      }
     }
     function uiButton(re) {      // a button of the game on the screen, by its name: its middle in CSS px, or null
       const r = canvas.getBoundingClientRect();
@@ -1658,8 +1706,14 @@
     };
     stuckEl.lastChild.addEventListener('click', function () { A.again(); });
     setInterval(tick, 300);
-    setInterval(function () { if (acweb.state === 'running' && typeof Module !== 'undefined' && Module._acweb_objects && Module._acweb_playing && Module._acweb_playing()) { tick(); stuckTick(); } else if (A.stuck) stuckShow(''); }, 1000);
+    setInterval(function () { if (acweb.state === 'running' && typeof Module !== 'undefined' && Module._acweb_objects && Module._acweb_playing && Module._acweb_playing()) { tick(); stuckTick(); quietTick(); } else if (A.stuck) stuckShow(''); }, 1000);
   })();
+  // a program of Auto that cannot go on: "msg: Auto gives up: <why>" in the engine's log (after this frame: the line
+  // comes from inside the engine's step)
+  function autoSaid(text) {
+    const m = /msg: Auto gives up: (.*)$/.exec(text);
+    if (m && acweb.autoPlay && acweb.autoPlay.gaveUp) setTimeout(function () { acweb.autoPlay.gaveUp(m[1]); }, 0);
+  }
   function fullscreenKeys(on) {
     const kb = navigator.keyboard;
     if (!on) {
@@ -1884,8 +1938,8 @@
       startGate();
     }],
     postRun: [function () { if (mode === 'play') hideLoading(); }],   // battle, duel: onLevelLoaded hides it
-    print: function (text) { console.log(text); addLog(text); trackPace(text); if (duel) trackDuel(text); },
-    printErr: function (text) { console.log(text); addLog(text); trackPace(text); if (duel) trackDuel(text); },
+    print: function (text) { console.log(text); addLog(text); trackPace(text); if (duel) trackDuel(text); autoSaid(text); },
+    printErr: function (text) { console.log(text); addLog(text); trackPace(text); if (duel) trackDuel(text); autoSaid(text); },   // (the engine's log comes this way)
     setStatus: function (text) {
       // The pack loader reports "Downloading data... (loaded/total)": loaded is in decoded bytes, total is
       // the Content-Length (compressed when the server compresses), so completion is loaded >= the raw size.
