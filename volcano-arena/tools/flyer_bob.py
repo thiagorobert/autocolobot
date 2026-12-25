@@ -56,7 +56,7 @@ def measure(rows, water, swing):
            'hmin': min(hs) - water, 'hmed': statistics.median(hs) - water, 'hmax': max(hs) - water}
     k = max(1, round(0.5 / dt)); best_up = best_dn = 0.0
     for i in range(len(hs) - k):
-        if ts[i + k] - ts[i] > 0.5 + 3 * dt: continue      # a gap (landed in between)
+        if ts[i + k] - ts[i] > 0.5 + 3 * dt or ts[i + k] <= ts[i]: continue      # a gap (landed in between) or a restart
         v = (hs[i + k] - hs[i]) / (ts[i + k] - ts[i])
         best_up = max(best_up, v); best_dn = min(best_dn, v)
     res['climb'] = best_up; res['sink'] = -best_dn
