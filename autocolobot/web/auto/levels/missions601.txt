@@ -36,7 +36,7 @@ extern void object::Auto()
 	turn(direction(converter.position));
 	Walk(converter.position, 0.6);
 	int g2 = drop();
-	message("auto: ore goto " + e + " grab " + g + " goto " + e2 + " drop " + g2 + " d " + distance2d(ore.position, converter.position) + " t " + abstime());
+	message("Auto: the titanium ore is in the converter.");
 	Walk(outside, 1.5);
 	cube = null;
 	while (cube == null)
@@ -45,7 +45,7 @@ extern void object::Auto()
 		cube = search(Titanium, converter.position);
 	}
 	wait(3);
-	message("auto: cube made t " + abstime());
+	message("Auto: a titanium cube is made.");
 	while (radar(TrackedShooter, 0, 360, 0, 12, 1, FilterNone) != null && distance2d(radar(TrackedShooter).position, factory.position) < 12) wait(1);
 	Walk(converter.position, 1.6);
 	Make(cube, TrackedGrabber, 0.6);
@@ -53,7 +53,7 @@ extern void object::Auto()
 	e = goto(beside);
 	turn(direction(ship.position));
 	move(distance2d(position, ship.position) - 4);
-	message("auto: me aboard t " + abstime());
+	message("Auto: the astronaut is aboard.");
 	// the TNT beside the ship: take off
 	while (true)
 	{
@@ -68,7 +68,7 @@ extern void object::Auto()
 	e = ship.takeoff();
 	while (e != 0)
 	{
-		message("auto: take-off refused " + e + " t " + abstime());
+		message("Auto: the ship does not take off yet.");
 		wait(3);
 		e = ship.takeoff();
 	}
@@ -93,7 +93,7 @@ void object::Make(object cube, int robot, float level)
 	out.y = factory.position.y + 14 * sin(factory.orientation + 60);
 	Walk(out, 1.5);
 	int f = factory.factory(robot);
-	message("auto: cube grab " + g + " drop " + g2 + " factory " + f + " t " + abstime());
+	message("Auto: the titanium cube is in the bot factory.");
 	object bot = null;
 	while (bot == null)
 	{
@@ -124,7 +124,7 @@ void object::Make(object cube, int robot, float level)
 	turn(direction(bot.position));
 	g2 = drop();
 	wait(0.5);
-	message("auto: cell goto " + e + " grab " + g + " goto " + e2 + " drop " + g2 + " in " + (bot.energyCell != null) + " t " + abstime());
+	message("Auto: the new robot has its power cell.");
 	move(-3);
 }
 
@@ -176,7 +176,7 @@ extern void object::Auto()
 	object station = radar(PowerStation);
 	int e = goto(station.position);
 	while (energyCell.energyLevel < 0.98) wait(1);
-	message("auto: shooter full t " + abstime() + " goto " + e);
+	message("Auto: the shooter's cell is full.");
 	point start;
 	start.x = 17.5;
 	start.y = -37.5;
@@ -197,7 +197,7 @@ extern void object::Auto()
 	// the spiders at the TNT run at anything within 30 m: let each come away from the TNT, then shoot
 	object tnt = radar(TNT);
 	object spider = null;
-	message("auto: shooter over the hill t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the shooter is over the hill.");
 	int shots = 0;
 	while (true)
 	{
@@ -225,9 +225,9 @@ extern void object::Auto()
 		aim(atan((spider.position.z - position.z - 1) / d) - pitch);
 		fire(0.3);
 		shots++;
-		message("auto: shot " + shots + " d " + d + " off the TNT " + off + " t " + abstime() + " shield " + shieldLevel);
+		message("Auto: the shooter fires at the spider.");
 	}
-	message("auto: spider gone t " + abstime() + " shots " + shots + " tnt " + sizeof(radarall(TNT)) + " cell " + energyCell.energyLevel + " shield " + shieldLevel);
+	message("Auto: the spider is gone.");
 	// out of the grabber's way
 	turn(90);
 	move(12);
@@ -252,7 +252,7 @@ void object::Drive(float x, float y)
 		}
 		if (abstime() - since > 6)
 		{
-			message("auto: held up t " + abstime() + " at " + position.x + " " + position.y + " to " + x + " " + y);
+			message("Auto: the robot is held up, it tries again.");
 			motor(-1, -0.4);
 			wait(1.5);
 			since = abstime();
@@ -268,7 +268,7 @@ void object::Drive(float x, float y)
 		if (abstime() - said > 30)
 		{
 			said = abstime();
-			message("auto: driving t " + abstime() + " at " + position.x + " " + position.y + " to " + x + " " + y + " cell " + energyCell.energyLevel + " shield " + shieldLevel);
+			message("Auto: the robot is on its way.");
 		}
 	}
 	motor(0, 0);
@@ -283,7 +283,7 @@ extern void object::Auto()
 	object station = radar(PowerStation);
 	int e = goto(station.position);
 	while (energyCell.energyLevel < 0.98) wait(1);
-	message("auto: grabber full t " + abstime() + " goto " + e);
+	message("Auto: the grabber's cell is full.");
 	// a spare cell for the way home (one cell does not last there and back): fill it on the station too
 	object spare = null;
 	object list[] = radarall(PowerCell);
@@ -295,7 +295,7 @@ extern void object::Auto()
 	int g0 = grab();
 	e = goto(station.position);
 	while (load != null && load.energyLevel < 0.98) wait(1);
-	message("auto: spare cell grab " + g0 + " full t " + abstime() + " goto " + e);
+	message("Auto: the grabber takes a spare power cell.");
 	// wait until the shooter has dealt with the spider at the TNT
 	object tnt = radar(TNT);
 	while (true)
@@ -322,7 +322,7 @@ extern void object::Auto()
 	wx[8] = 140;  wy[8] = 27.5;
 	wx[9] = 152.5;  wy[9] = 30;
 	for (int i = 0; i < 10; i++) Drive(wx[i], wy[i]);
-	message("auto: grabber over the hill t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the grabber is over the hill.");
 	// to the TNT, gently: it goes off at a bump
 	tnt = radar(TNT);
 	Drive(tnt.position.x - 6, tnt.position.y - 14);
@@ -332,18 +332,18 @@ extern void object::Auto()
 	int c3 = drop(Behind);
 	int c4 = grab();
 	int c5 = drop(EnergyCell);
-	message("auto: cells changed " + c1 + " " + c2 + " " + c3 + " " + c4 + " " + c5 + " cell " + energyCell.energyLevel);
+	message("Auto: the grabber has changed its power cell.");
 	turn(direction(tnt.position));
 	move(distance2d(position, tnt.position) - 2.5);
 	turn(direction(tnt.position));
 	int g = grab();
-	message("auto: TNT grab " + g + " t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the grabber has the TNT.");
 	// back up the same ramp it came down (the pit's other walls are steeper), and home over the hill
 	move(-4);
 	Drive(177.5, 60);
 	Drive(180, 57.5);
 	for (int i = 9; i >= 0; i--) Drive(wx[i], wy[i]);
-	message("auto: grabber back t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the grabber is back from the pit.");
 	object ship = radar(SpaceShip);
 	point deck;
 	deck.x = ship.position.x + 5;
@@ -351,7 +351,7 @@ extern void object::Auto()
 	e = goto(deck);
 	turn(direction(ship.position));
 	g = drop();
-	message("auto: deck goto " + e + " drop " + g + " t " + abstime());
+	message("Auto: the TNT is on the ship.");
 	move(-3);
 	deck.x = ship.position.x + 30;
 	deck.y = ship.position.y - 5;
@@ -377,7 +377,7 @@ void object::Drive(float x, float y)
 		}
 		if (abstime() - since > 15)
 		{
-			message("auto: held up t " + abstime() + " at " + position.x + " " + position.y + " to " + x + " " + y);
+			message("Auto: the robot is held up, it tries again.");
 			motor(-1, -0.4);
 			wait(1.5);
 			since = abstime();
@@ -393,7 +393,7 @@ void object::Drive(float x, float y)
 		if (abstime() - said > 30)
 		{
 			said = abstime();
-			message("auto: driving t " + abstime() + " at " + position.x + " " + position.y + " to " + x + " " + y + " cell " + energyCell.energyLevel + " shield " + shieldLevel);
+			message("Auto: the robot is on its way.");
 		}
 	}
 	motor(0, 0);
