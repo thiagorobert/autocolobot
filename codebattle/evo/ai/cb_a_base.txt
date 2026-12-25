@@ -68,6 +68,10 @@ float BzTowerBack() { return -10; }   // ... and metres back from home (negative
 // 45 s, and a rush flyer is over the builder at about 60 s. 1 = always, 2 = only once the enemy has a flyer (it is seen
 // while still in its factory). The cell is then not there for a first unit before the plant, nor for an answer flyer.
 int BzTowerFirst() { return 0; }
+// (round 47) 1 = a RepairCenter once the PowerStation stands and a unit of ours with a cell has lost more than
+// BzRepairSh() of its shield (the evolved teams' gene repair): the flyer that won its duel is mended and flies again
+int BzRepair() { return 0; }
+float BzRepairSh() { return 0.6; }
 
 extern void object::CB_A_Base()
 {
@@ -197,6 +201,17 @@ extern void object::CB_A_Base()
     {
       bzBuild(PowerStation, bzSlot(home, bx, by, 17, 12), home);
       continue;
+    }
+    if (BzRepair() == 1 and bzMine(PowerStation) != null and bzMine(RepairCenter) == null)
+    {
+      bool want = bzHurt();
+      if (EcoOn() == 1) { if (ecUnitPending()) want = false; }
+      if (want)
+      {
+        int rok = bzBuild(RepairCenter, bzSlot(home, bx, by, 0, 42), home);
+        message("CBA team=" + team + " repair centre built=" + rok + " t=" + round(abstime()));
+        continue;
+      }
     }
     if (BzTowers() > 0 and made >= BzTowerAfter() and !rush and EcoOn() == 1)
     {
@@ -658,6 +673,22 @@ void object::bzDeliver(string what, int eg, int ed, object fac)
           + " d=" + round(distance2d(position, fp) * 10) / 10);
 }
 
+// (round 47) a unit of ours (not the builder) with a cell and its shield under BzRepairSh()
+bool object::bzHurt()
+{
+  object[] l = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    int c = o.category;
+    if (c != WingedShooter and c != WheeledShooter and c != TrackedShooter and c != LeggedShooter) continue;
+    if (o.energyCell == null) continue;
+    if (o.shieldLevel < BzRepairSh()) return true;
+  }
+  return false;
+}
+
 // (round 47) the early tower: one job per call, 1 = did something. Only while a charged cell is at hand for it (loose
 // or in the claw); without one the usual order goes on and bzTowerCare() looks after the towers later.
 int object::bzTowerEarly(point home, float bx, float by)
@@ -681,8 +712,8 @@ int object::bzTowerEarly(point home, float bx, float by)
   {
     if (hold) { drop(); move(-2); }
     int ok = bzBuild(DefenseTower, bzSlot(home, bx, by, BzTowerLat(), BzTowerBack()), home);
-    message("CBA team=" + team + " early tower built=" + ok + " t=" + round(abstime()));
-    return 1;
+    if (ok == 1) message("CBA team=" + team + " early tower built=" + ok + " t=" + round(abstime()));
+    return ok;                                   // 0 (no Titanium yet, or held by a gun): the usual order goes on
   }
   if (!hold)
   {

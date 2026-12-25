@@ -151,7 +151,7 @@ float FleeJink() { return 35; }     // deg; 0 = straight
 float FleeFarT() { return 0; }      // s after a flyer's first hit, round the near points, before it leaves the base for the back slots
 float FleeFarSh() { return 0.5; }   // ... or at once with a shield under this
 float FleeBuildPad() { return 8; }  // m
-float FleeBuildAir() { return 60; } // m: the same for a flyer (it is over us 6 s later)
+float FleeBuildAir() { return 25; } // m: the same for a flyer (60 held every build on the short map: the enemy's base is 80 m away)
 float FleeBuildWait() { return 25; }   // s
 
 bool flArmed(int c)

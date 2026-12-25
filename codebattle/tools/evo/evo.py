@@ -103,8 +103,10 @@ def set_rules(rules, fly=None, phz=None):
             for t in TOWER_GENES:
                 if b[0] == t[0]: BASE[i] = t
     NEW['base'] = [g for g in NEW['base'] if g[0] != 'towerFirst'] + ([('towerFirst', 'i', 0, 2, 0)] if 'towers' in RULES else [])   # (round 47) the early tower
+    NEW['base'] = [g for g in NEW['base'] if g[0] not in ('repair', 'airHome')] + [('repair', 'i', 0, 1, 0), ('airHome', 'f', 0, 0.7, 0)]   # (round 47) the repair centre; the answer flyer stays home when hurt
     NEWDEF['base'] = {g[0]: g[4] for g in NEW['base']}
     NEW['flyer'] = [('homeE0', 'f', 0.06, 0.4, 0.12)] if 'flycost' in RULES else []
+    NEW['flyer'] = NEW['flyer'] + [('homeSh', 'f', 0, 0.7, 0)]         # (round 47) a hurt flyer stays home
     NEWDEF['flyer'] = {g[0]: g[4] for g in NEW['flyer']}
     # (round 40) one source for installer, engine and cache keys: the process environment carries this process's rules
     os.environ['COLOBOT_RULES'] = ','.join(sorted(RULES))
@@ -239,7 +241,7 @@ def words(g):
     if isinstance(g, str): return HAND[g] + ' (hand-written)'
     def one(t):
         c = ucat(t).replace('Shooter', '').lower()
-        if t['role'] == 'flyer': return f"{'rush ' if t['flrush'] else ''}flyer(alt {t['alt']:.0f}" + (f", reserve {t['homeE0'] * 100:.0f} %" if 'homeE0' in t else '') + ')'
+        if t['role'] == 'flyer': return f"{'rush ' if t['flrush'] else ''}flyer(alt {t['alt']:.0f}" + (f", reserve {t['homeE0'] * 100:.0f} %" if 'homeE0' in t else '') + (f", stays home under {t['homeSh'] * 100:.0f} % shield" if t.get('homeSh', 0) >= 0.05 else '') + ')'
         if t['role'] == 'guard': return f"{c} guard(leash {t['leash']:.0f}{', raids' if t['raid'] else ''})"
         if t['role'] == 'mortar': return f"phazer(fires from {t['range']:.0f} m, home below {t['homeE'] * 100:.0f} %)"
         x = f"{c} attacker(builder w{t['grabberW']:.0f}, factory w{t['wFactory']:.1f}, range {t['range']:.0f}"
@@ -258,9 +260,9 @@ def words(g):
     lp = ' + '.join(one(g['types'][i]) for i in p[g['loop']:])
     s = ('first unit before the PowerPlant; ' if g['rush'] else '') + (seq + ' > ' if seq else '') + 'then repeat [' + lp + ']'
     if g['towers']: s += f"; {g['towers']} tower(s) after {g['tower_after']} unit(s) at lat {g['tower_lat']:.0f} back {g['tower_back']:.0f}" + ({1: ', the first before the PowerPlant', 2: ', the first at once when the enemy has a flyer'}.get(g.get('towerFirst', 0), '') if 'towers' in RULES else '')
-    s += f"; station after {g['station_after']}" + ('' if g['air'] else '; no air answer') + ('' if g['flee'] else '; builder never flees')
+    s += f"; station after {g['station_after']}" + ('' if g['air'] else '; no air answer') + ('; a RepairCenter when a unit is hurt' if g.get('repair') else '') + (f"; the answer flyer stays home under {g['airHome'] * 100:.0f} % shield" if g.get('airHome', 0) >= 0.05 else '') + ('' if g['flee'] else '; builder never flees')
     b = lambda n: nv(g, 'base', n)
-    if g['flee'] and any(k[0] in g for k in NEW['base'] if k[0] != 'towerFirst'):
+    if g['flee'] and any(k[0] in g for k in NEW['base'] if k[0] not in ('towerFirst', 'repair', 'airHome')):
         s += (f"; builder leaves when a gun is within {b('fleeR'):.0f} m, to {b('fleeBack'):.0f} m back / {b('fleeLat'):.0f} m aside, back after {b('fleeMax'):.0f} s"
               + (', dodges to the other side' if b('fleeMode') else '') + ('' if b('fleeArm') else ', even with a unit waiting for its cell'))
     return s
@@ -410,6 +412,7 @@ def write_team(ai, k, g, name):
                           ('HkPadGuard', int(t['padGuard']))):
                 s = knob(s, kn, v)
             if 'flycost' in RULES and nv(t, 'flyer', 'homeE0') != 0.12: s = knob(s, 'HkHomeE0', fl(nv(t, 'flyer', 'homeE0')))
+            if nv(t, 'flyer', 'homeSh') >= 0.05: s = knob(s, 'HkHomeSh', fl(nv(t, 'flyer', 'homeSh')))
         open(os.path.join(ai, fn), 'w').write(s)
         progs.append((ucat(t), 'ai/' + fn))
     L, S = len(g['plan']), g['loop']
@@ -433,6 +436,11 @@ def write_team(ai, k, g, name):
         if b(gn) != NEWDEF['base'][gn]: s = knob(s, kn, fl(b(gn)))
     if b('fleeMode') == 1: s = patch(s, FLEE_GO, FLEE_DODGE)
     if 'towers' in RULES and b('towerFirst') and g['towers'] > 0: s = knob(s, 'BzTowerFirst', int(b('towerFirst')))   # (round 47)
+    if b('airHome') >= 0.05:                                       # (round 47) the answer flyer: the flyers' program with this team's stay-home shield
+        f = knob(open(os.path.join(ai, 'cb_b_flyer.txt')).read(), 'HkHomeSh', fl(b('airHome'))).replace('CB_B_Flyer', f'CB_X{k}_Ans')
+        open(os.path.join(ai, f'cb_x{k}_ans.txt'), 'w').write(f)
+        s = knob(s, 'BzAirProg', f'"ai/cb_x{k}_ans.txt"')
+    if b('repair'): s = knob(s, 'BzRepair', 1)                                                                          # (round 47)
     if b('fleeArm') == 0: s = patch(s, FLEE_ARM, '')
     if b('fleeArm') == 0: s = knob(s, 'FleeArm', 0)               # (round 47) the same switch in flFlee2()
     if has_mortar(g): s = patch(s, WAIT_OLD, WAIT_NEW, 2)
