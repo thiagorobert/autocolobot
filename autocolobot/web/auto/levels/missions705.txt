@@ -1,0 +1,348 @@
+# Mission 7.5: seven ants walk round the ship; none may be left at take-off. On the deck a thumper with half a
+# cell and four full cells; 70 m east a winged orga shooter that answers only once the unit the camera is on has
+# been to it. The level starts with the thumper selected; Auto selects the astronaut instead, who can walk there.
+# A thump turns every ant on its back for nearly a minute, and an ant on its back does not shoot.
+# - The thumper stays on the deck and thumps every 51 s, as long as its cell lasts.
+# - The astronaut (the ants do not shoot at him) takes the thumper's cell out and puts a full one from the deck
+#   in, walks to the orga shooter and back, changes the cell again after every blow as long as full ones are
+#   left, and takes off at the end.
+# - The orga shooter flies to the nearest ant, lands 14 m from it and shoots it from the ground, then the next.
+#   Should it be hit (the ants are up), it fights as in mission 6.6 from then on: from the ground at up to 40 m,
+#   backing off in the air from an ant that comes nearer than 33 m.
+# select=Me
+# limit=600
+@unit Thumper 1
+extern void object::Auto()
+{
+	errmode(0);
+	// a blow takes 7 s and the ants lie for 56 s or more after it: the next starts 44 s after the last ended
+	float last = -100;
+	bool said = false;
+	while (radar(AlienAnt) != null)
+	{
+		if (energyCell != null && energyCell.energyLevel >= 0.46 && abstime() - last >= 44)
+		{
+			if (thump() == 0)
+			{
+				last = abstime();
+				if (!said) message("Auto: the thumper has turned the ants over.");
+				said = true;
+			}
+		}
+		wait(0.3);
+	}
+}
+@unit Me 1
+// on foot to within `near` metres of a place; a few steps to one side when something is in the way
+void object::Walk(point p, float near)
+{
+	float since = abstime();
+	float checked = abstime();
+	point was = position;
+	float side = 70;
+	while (distance2d(position, p) > near && abstime() - since < 40)
+	{
+		if (abstime() - checked > 1.5)
+		{
+			if (distance2d(position, was) < 0.5 && abs(direction(p)) < 30)
+			{
+				turn(side);
+				motor(1, 1);
+				wait(1.3);
+				side = -side;
+			}
+			checked = abstime();
+			was = position;
+		}
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0.1;
+		motor(speed - t, speed + t);
+		wait(0.1);
+	}
+	motor(0, 0);
+}
+
+void object::To(float x, float y, float near)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	Walk(p, near);
+}
+
+// the nearest full cell that lies on the deck
+object object::Full()
+{
+	object ship = radar(SpaceShip);
+	object list[] = radarall(PowerCell);
+	object best = null;
+	for (int i = 0; i < sizeof(list); i++)
+	{
+		if (list[i].energyLevel > 0.9 && distance2d(list[i].position, ship.position) < 9)
+		{
+			if (best == null || distance2d(position, list[i].position) < distance2d(position, best.position)) best = list[i];
+		}
+	}
+	return best;
+}
+
+// take up the thing that lies at a place
+void object::Take(point p)
+{
+	Walk(p, 1.6);
+	int tries = 0;
+	while (load == null && tries < 30)
+	{
+		turn(direction(p));
+		if (grab() != 0)
+		{
+			float way = 0.3;
+			if (distance2d(position, p) < 0.5) way = -0.3;
+			motor(way, way);
+			wait(0.1);
+			motor(0, 0);
+		}
+		tries++;
+	}
+}
+
+// exactly onto a place near by (the hands reach a robot's cell only from straight behind it)
+void object::Stand(point p)
+{
+	for (int i = 0; i < 3; i++)
+	{
+		float d = distance2d(position, p);
+		if (d < 0.12) return;
+		if (d > 3) Walk(p, 1.5);
+		turn(direction(p));
+		move(distance2d(position, p));
+	}
+}
+
+// a full cell from the deck for the thumper's. The hands reach a robot's cell only from close behind it and
+// looking straight at it: 2.5 m from the thumper's middle, on the deck (a step further back the deck slopes away,
+// and they no longer reach up). First its old cell out and away to the east side of the deck, then a full one in:
+// what is put down beside the thumper would be in the way of the next change.
+bool object::Change(object bot)
+{
+	object ship = radar(SpaceShip);
+	point c = ship.position;
+	point spot;
+	spot.x = bot.position.x - 2.5 * cos(bot.orientation);
+	spot.y = bot.position.y - 2.5 * sin(bot.orientation);
+	if (load != null) drop();
+	if (bot.energyCell != null)
+	{
+		To(c.x + 4.6, c.y - 2, 0.8);       // (the deck is a ring round the hull: round its east side)
+		To(c.x + 1.2, c.y - 5.6, 0.8);
+		Stand(spot);
+		// (not while it thumps: its cell is still going down)
+		float before = -1;
+		while (bot.energyCell != null && bot.energyCell.energyLevel != before)
+		{
+			before = bot.energyCell.energyLevel;
+			wait(0.7);
+		}
+		// (the ants' last shots before they lay may have cost the full cells: then its own stays in)
+		if (Full() == null) return false;
+		int tries = 0;
+		while (bot.energyCell != null && tries < 8)
+		{
+			turn(direction(bot.position));
+			if (grab() != 0)
+			{
+				Stand(spot);
+				wait(0.5);
+			}
+			tries++;
+		}
+		if (bot.energyCell != null) return false;
+		To(c.x + 1.2, c.y - 5.6, 0.8);
+		To(c.x + 4.6, c.y - 2, 0.8);
+		turn(direction(c) + 180);
+		drop();
+	}
+	To(c.x + 4.6, c.y - 2, 0.8);
+	To(c.x + 4.4, c.y + 1.5, 0.8);
+	object full = Full();
+	if (full == null) return false;
+	Take(full.position);
+	if (load == null) return false;
+	To(c.x + 4.4, c.y + 1.5, 0.8);
+	To(c.x + 4.6, c.y - 2, 0.8);
+	To(c.x + 1.2, c.y - 5.6, 0.8);
+	int tries = 0;
+	while (bot.energyCell == null && tries < 8)
+	{
+		Stand(spot);
+		turn(direction(bot.position));
+		drop();
+		wait(0.3);
+		tries++;
+	}
+	To(c.x + 1.2, c.y - 5.6, 0.8);
+	To(c.x + 4.6, c.y - 2, 0.8);
+	return bot.energyCell != null;
+}
+
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	point c = ship.position;
+	object bot = radar(Thumper);
+	bool found = false;
+	while (radar(AlienAnt) != null)
+	{
+		if (bot == null)
+		{
+			message("Auto gives up: the thumper is lost.");
+			return;
+		}
+		// the thumper's cell is no longer good for two blows: a full one for it (first of all: with what it has at
+		// the start it thumps once, and the ants would be up again before the orga shooter is through)
+		if ((bot.energyCell == null || bot.energyCell.energyLevel < 0.86) && Full() != null)
+		{
+			if (Change(bot)) message("Auto: the thumper has a full cell.");
+			continue;
+		}
+		// the orga shooter answers once the unit the camera is on stands within 12 m of it: off the deck to the
+		// south, east to it, and back the same way
+		if (!found)
+		{
+			found = true;
+			To(c.x + 1.2, c.y - 5.6, 0.8);
+			To(c.x, c.y - 13, 1.5);
+			To(16, -9, 3);
+			To(50, 3.7, 2);
+			// (slowly now: just beyond, the ground falls away to a hollow that nobody walks out of)
+			point p;
+			p.x = 71;
+			p.y = 11;
+			while (radar(WingedOrgaShooter) == null && distance2d(position, p) > 8)
+			{
+				float a = direction(p);
+				motor(0.4 - a / 60, 0.4 + a / 60);
+				wait(0.05);
+			}
+			motor(0, 0);
+			if (radar(WingedOrgaShooter) != null) message("Auto: the orga shooter is found.");
+			p.x = 16;
+			p.y = -9;
+			turn(direction(p));
+			To(16, -9, 3);
+			To(c.x, c.y - 13, 1.5);
+			To(c.x + 1.2, c.y - 5.6, 0.8);
+			To(c.x + 4.6, c.y - 2, 0.8);
+			continue;
+		}
+		wait(0.5);
+	}
+	message("Auto: no ant is left.");
+	// (a moment for the last ant's remains, then take-off)
+	wait(15);
+	int e = ship.takeoff();
+	while (e != 0)
+	{
+		wait(3);
+		e = ship.takeoff();
+	}
+}
+@unit WingedOrgaShooter 1
+// fly to within `near` metres of a place, 6 m above the ground, and land
+void object::Hop(point p, float near)
+{
+	float start = abstime();
+	while (distance2d(position, p) > near && abstime() - start < 40 && temperature < 0.85)
+	{
+		float a = direction(p);
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (distance2d(position, p) < near + 10) speed = 0.3;
+		if (abs(a) > 60) speed = 0;
+		motor(speed - t, speed + t);
+		float ground = topo(position);
+		if (ground < 0) ground = 0;
+		jet((ground + 6 - position.z) / 3);
+		wait(0.05);
+	}
+	motor(0, 0);
+	jet(-1);
+	while (altitude > 0.2) wait(0.1);
+}
+
+extern void object::Auto()
+{
+	errmode(0);
+	// (it answers only once the unit the camera is on, the astronaut, has been within 12 m of it)
+	while (distance(position, radar(Me).position) > 11) wait(0.5);
+	wait(1);
+	float said = 0;
+	float whole = shieldLevel;
+	bool hit = false;
+	while (true)
+	{
+		object ant = radar(AlienAnt);
+		if (ant == null) break;
+		if (abstime() - said > 15)
+		{
+			said = abstime();
+			message("Auto: the orga shooter is at work, ants left: " + sizeof(radarall(AlienAnt)) + ".");
+		}
+		if (shieldLevel < whole - 0.01) hit = true;
+		float d = distance2d(position, ant.position);
+		if (!hit)
+		{
+			// the ants lie on their backs: close to the nearest, and shoot it from the ground
+			if (d > 16 || altitude > 0.3)
+			{
+				if (temperature > 0.5 && altitude < 0.3) { wait(0.3); continue; }   // (cool first)
+				Hop(ant.position, 14);
+				continue;
+			}
+			turn(direction(ant.position));
+			aim(atan((ant.position.z - position.z) / d) - pitch);
+			fire(0.5);
+			continue;
+		}
+		// they are up again: from the ground at whatever is within my 40 m, backing off in the air when it comes
+		// nearer than 33 m; nothing in reach: cool down, then up to 38 m from the nearest
+		if (d > 40)
+		{
+			motor(0, 0);
+			jet(-1);
+			if (temperature > 0.1) { wait(0.3); continue; }
+			Hop(ant.position, 38);
+			continue;
+		}
+		float a = direction(ant.position);
+		float t = a / 20;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 0;
+		if (d < 33 && temperature < 0.8) speed = -1;
+		motor(speed - t, speed + t);
+		if (speed < 0)
+		{
+			float ground = topo(position);
+			if (ground < 0) ground = 0;
+			jet((ground + 4 - position.z) / 2);
+		}
+		else jet(-1);
+		if (abs(a) < 6)
+		{
+			aim(atan((ant.position.z - position.z) / d), -a);
+			fire(0.1);
+		}
+		else wait(0.05);
+	}
+	motor(0, 0);
+	jet(-1);
+	message("Auto: the orga shooter has shot the last ant.");
+}

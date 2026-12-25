@@ -708,6 +708,8 @@ public:
     //! Autocolobot "Auto" (round 33): ready-made programs play the level for the player. The spec is text:
     //! "@unit <ObjectType> <n>" (the n-th unit of that type the player has, in the order they were made), then that
     //! unit's CBOT program up to the next "@unit". A unit that does not exist yet gets its program when it appears.
+    //! A head line "# select=<ObjectType>" (round 45) selects the first such unit the player has, once, at Auto's
+    //! first step, as the player's key would (SelectObject); without the line the selection is not touched.
     //! Nothing of it reaches the profile or a save; a win after Auto drove is not recorded as passed (AcAutoWatched).
     bool AcAutoStart(const std::string& spec);
     //! Stops Auto's programs and takes them away again: the player has the controls back.
@@ -742,6 +744,7 @@ protected:
     void            AcAutoFrame();
     std::map<int, float> m_acAutoAir;              // runner check: since when a unit that may not fly has been off the ground
     std::set<int>   m_acAutoRefused;               // units whose Auto program asked to fly and was refused (logged once each)
+    ObjectType      m_acAutoSelect = OBJECT_NULL;  // the head's "# select=<type>": the unit Auto selects at its first step (once)
     int             m_acAutoTeam = 0;              // Auto hands programs to this team's units only (the selected unit's team)
     bool            m_acAutoBattle = false;        // Auto pressed this code battle's Start (once): no Stop Auto after that
     void            AcAutoResult(const char* result);

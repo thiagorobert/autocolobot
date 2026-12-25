@@ -1554,6 +1554,7 @@
           body.appendChild(h);
           pre = document.createElement('pre');  body.appendChild(pre);
         } else if (pre) pre.textContent += line + '\n';
+        else if (/^# select=(\S+)/.test(line)) { const t = /^# select=(\S+)/.exec(line)[1];  intro.unshift('Auto first selects ' + (UNIT[t] || t.replace(/([a-z])([A-Z])/g, '$1 $2')).replace(/^The /, 'the ').replace(/^(?!the )/, 'the ').toLowerCase() + ', as you would with a key.'); }
         else if (/^#/.test(line) && !/^#\s*\w+=/.test(line)) intro.push(line.replace(/^#\s*/, ''));   // (the head's "# limit=400" lines are the runner's)
       }
       flush();

@@ -1017,7 +1017,17 @@ list over the game or the menus. One table, `AC_CHEATS` in `level/robotmain.cpp`
     of them with the second shooter; with every shooter killed by a test it builds five in all and then gives up ("no power cell is left").
     About one run in twelve still loses a shooter, mostly at the northern gravity plant, where the nearest
     landing place is 80 m off.
-- **Mission 7.2** (round 45): the legged orga shooter walks to the pads, one burst per target. 75 levels.
+- **Mission 7.2** (round 45): the legged orga shooter walks to the pads, one burst per target.
+- **Mission 7.5** (round 45) and the head line `# select=<ObjectType>`: the level starts with the thumper selected, and
+  its sleeping orga shooter wakes only for the unit the camera is on, which the player changes with one key. A program's
+  head may now say `# select=Me`: at Auto's first step (the first the player could act in) the engine selects the first
+  such unit the player has, through `CRobotMain::SelectObject` as the player's own choice goes; what the player could
+  not select is left alone with a log line ("ACAUTO select ... nothing selected"). Once, at the start; no switching
+  later. "Show code" says it in words at the top. Levels without the line are untouched: missions 1.1 and 4.1 play
+  step for step as before (5,939 and 168,174 steps, same sums). In 7.5 the thumper thumps from the deck, the astronaut
+  changes its cell if the ants' first shots left a full one, walks to the orga shooter (slowly at the end: beside it the
+  ground falls into a hollow nobody walks out of) and back, and the shooter shoots the seven ants while they lie.
+  12 of 12 seeds, 89 to 143 game-s. 76 levels.
 - **A program keeps to what the level teaches and allows**: the instructions of that exercise's help text (a loop
   where it teaches the loop, `motor()` where it teaches steering), only units the player can select, and an
   astronaut who walks (no jetpack in the exercises: `turn`, `move`, `grab`, `drop`).

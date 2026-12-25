@@ -7361,9 +7361,18 @@ bool CRobotMain::AcAutoStart(const std::string& spec)
     std::vector<AcAutoRule> rules;
     std::istringstream in(spec);
     std::string line;
+    ObjectType select = OBJECT_NULL;
     while (std::getline(in, line))
     {
-        if (line.compare(0, 6, "@unit ") == 0)
+        // "# select=<type>" in the head (round 45): the unit Auto selects first, as the player would with a key.
+        if (rules.empty() && line.compare(0, 9, "# select=") == 0)
+        {
+            std::string type = line.substr(9);
+            while (!type.empty() && (type.back() == ' ' || type.back() == '\r')) type.pop_back();
+            try { select = CLevelParserParam("type", type).AsObjectType(); } catch (...) { select = OBJECT_NULL; }
+            if (select == OBJECT_NULL) GetLogger()->Info("ACAUTO select: no such unit type '%s', nothing selected\n", type.c_str());
+        }
+        else if (line.compare(0, 6, "@unit ") == 0)
         {
             std::istringstream head(line.substr(6));
             std::string type;
@@ -7385,6 +7394,7 @@ bool CRobotMain::AcAutoStart(const std::string& spec)
     // close it: Auto closes it, as the player would.
     if (m_displayInfo != nullptr) StopDisplayInfo();
     m_acAutoRules = rules;
+    m_acAutoSelect = select;
     // the player's team: the selected unit's (a code battle's teams are 1 and 2; elsewhere everything is team 0)
     { CObject* sel = GetSelect();  m_acAutoTeam = sel != nullptr ? sel->GetTeam() : 0; }
     m_acAutoRefused.clear();
@@ -7423,6 +7433,26 @@ void CRobotMain::AcAutoFrame()
     // controls are locked then, but programs would run. Auto's units get theirs when the player could act.
     // (The film's lock is set by the ship's first update, so the level's first steps don't count either.)
     if (m_movieLock || m_acAutoSteps < 3) return;
+    // The head's "# select=<type>": once, at the first step the player could act, through the function the player's
+    // own choice of a unit goes through (SelectObject: it refuses what the player cannot select). The first unit of
+    // the type the player has; none, or refused: nothing happens but a line in the log.
+    if (m_acAutoSelect != OBJECT_NULL)
+    {
+        ObjectType type = m_acAutoSelect;
+        m_acAutoSelect = OBJECT_NULL;
+        CObject* found = nullptr;
+        for (CObject* obj : m_objMan->GetAllObjects())
+        {
+            if (obj->GetType() != type || obj->GetTeam() != m_acAutoTeam) continue;
+            if (!obj->Implements(ObjectInterfaceType::Controllable) || !dynamic_cast<CControllableObject*>(obj)->GetSelectable()) continue;
+            if (obj->Implements(ObjectInterfaceType::Destroyable) && dynamic_cast<CDestroyableObject*>(obj)->IsDying()) continue;
+            found = obj;
+            break;
+        }
+        bool done = found != nullptr && (found == GetSelect() || SelectObject(found, false));
+        GetLogger()->Info("ACAUTO select type=%d id=%d %s t=%.2f\n", static_cast<int>(type), found != nullptr ? found->GetID() : -1,
+                          done ? "selected" : "nothing selected (the player could not select such a unit now)", m_gameTime - m_acGameTime0);
+    }
     // A unit that is gone (shot, in a battle) frees its program for the next unit of the type that has none.
     for (AcAutoRule& rule : m_acAutoRules)
     {
