@@ -3036,6 +3036,34 @@ static void AcUnitTrace(CObjectManager* objMan, float gameTime)
     if (!on) return;
     static long long step = 0;
     if (step++ % 20 != 0) return;
+    // (round 44) once a game-s: one "ACOB" line per building and per ore, Titanium and cell (what a base has to make a
+    // unit and its cell from): held = the type of what holds the item (0 = it lies on the ground), busy = the
+    // building's own cell slot (-1 none, else the type in it: a PowerPlant's Titanium or finished cell)
+    if ((step - 1) % 200 == 0)
+    {
+        for (CObject* obj : objMan->GetAllObjects())
+        {
+            ObjectType ty = obj->GetType();
+            bool item = ty == OBJECT_STONE || ty == OBJECT_METAL || ty == OBJECT_POWER;
+            bool bld = ty == OBJECT_DERRICK || ty == OBJECT_FACTORY || ty == OBJECT_STATION || ty == OBJECT_CONVERT
+                    || ty == OBJECT_TOWER || ty == OBJECT_RESEARCH || ty == OBJECT_ENERGY;
+            if (!item && !bld) continue;
+            int held = 0, slot = -1;
+            if (item && obj->Implements(ObjectInterfaceType::Transportable))
+            {
+                CObject* tr = dynamic_cast<CTransportableObject*>(obj)->GetTransporter();
+                if (tr != nullptr) held = static_cast<int>(tr->GetType());
+            }
+            if (bld && obj->Implements(ObjectInterfaceType::Powered))
+            {
+                CObject* power = dynamic_cast<CPoweredObject*>(obj)->GetPower();
+                if (power != nullptr) slot = static_cast<int>(power->GetType());
+            }
+            Math::Vector p = obj->GetPosition();
+            GetLogger()->Info("ACOB t=%.2f id=%d type=%d team=%d x=%.2f y=%.2f held=%d slot=%d\n", gameTime, obj->GetID(),
+                              static_cast<int>(ty), obj->GetTeam(), p.x / 4.0f, p.z / 4.0f, held, slot);
+        }
+    }
     for (CObject* obj : objMan->GetAllObjects())
     {
         if (!obj->Implements(ObjectInterfaceType::TaskExecutor) || !obj->Implements(ObjectInterfaceType::Movable)) continue;
@@ -3065,13 +3093,21 @@ static void AcUnitTrace(CObjectManager* objMan, float gameTime)
             CObject* cargo = dynamic_cast<CCarrierObject*>(obj)->GetCargo();
             if (cargo != nullptr) load = static_cast<int>(cargo->GetType());
         }
-        GetLogger()->Info("ACTR t=%.2f id=%d type=%d team=%d x=%.2f y=%.2f h=%.2f a=%.0f mot=%.2f,%.2f v=%.2f task=%s ph=%d try=%d pp=%d/%d coll=%d load=%d g=%.2f my=%.2f\n",
+        // (round 44) e = the energy level of the unit's own cell (0-1; -1 = no cell in its slot)
+        float cellE = -1.0f;
+        if (obj->Implements(ObjectInterfaceType::Powered))
+        {
+            CObject* power = dynamic_cast<CPoweredObject*>(obj)->GetPower();
+            if (power != nullptr && power->Implements(ObjectInterfaceType::PowerContainer))
+                cellE = dynamic_cast<CPowerContainerObject*>(power)->GetEnergyLevel();
+        }
+        GetLogger()->Info("ACTR t=%.2f id=%d type=%d team=%d x=%.2f y=%.2f h=%.2f a=%.0f mot=%.2f,%.2f v=%.2f task=%s ph=%d try=%d pp=%d/%d coll=%d load=%d g=%.2f my=%.2f e=%.2f\n",
                           gameTime, obj->GetID(), static_cast<int>(obj->GetType()), obj->GetTeam(), pos.x / 4.0f, pos.z / 4.0f,
                           pos.y / 4.0f, obj->GetRotationY() * 180.0f / Math::PI, mot.x, mot.z, lin.x / 4.0f, name, ph, tr, pi, pt,
                           physics->GetCollision() ? 1 : 0, load,
                           // (round 41) g = the ground under the unit (same scale as h; the sea floor under water),
                           // my = the vertical motor wish (a flyer's jet())
-                          CRobotMain::GetInstancePointer()->GetTerrain()->GetFloorLevel(pos) / 4.0f, mot.y);
+                          CRobotMain::GetInstancePointer()->GetTerrain()->GetFloorLevel(pos) / 4.0f, mot.y, cellE);
     }
 }
 
