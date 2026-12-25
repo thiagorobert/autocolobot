@@ -1836,3 +1836,69 @@ Skyrush and beats the champion 7 of 8 (its answer flyer shoots the rush flyer do
 (7/8, 7/8, 6/8). Games: `evo/games/evo44-*`. On a page built by `web/build.sh duel` an evolved game needs its rules
 written into the page: `tools/evo/make_lan.py <built page> <out dir> <game.json>...` (without it the browser plays the
 default rules and the game differs from Node's).
+
+## 4zzzzz. Round 47 (12-25, brief-72): the builder leaves under fire, answers to the early flyer, the guard's patrol
+
+**The builder leaves when it is shot at** (`ai/shared/cb_flee.txt`, `flFlee2()`; `FLEE2=0` at install = as before).
+Before, a builder looked for danger only between two jobs and never during a drive or a 15-second build: of 553 times
+under fire it was lost in 52 %, and it stood still for 306 of those seconds. Now:
+- A watch runs inside its own driving (`drDrive()` in `cb_drive.txt` asks `flWatch()` every 0.4 s) and before every
+  build. It leaves when its shield falls, or when an enemy gun with a cell is in reach and points at it.
+- It goes to a friendly armed unit or tower if there is one, else behind its base, in short legs with a turn
+  (`FleeLeg()`, `FleeJink()`; `FLEEJINK=<deg>` at install). It comes back when no gun is in reach; a flyer that only
+  circles is waited out for `FleeQuiet()` 5 s, a ground gun in reach keeps it away up to `FleeMax()`.
+- No build is begun with a gun in reach or a flyer within `FleeBuildAir()` 25 m (`flBuildHold()`).
+- The unit trace carries the shield (`ACTR ... sh=`); `tools/builder.py <dir>` counts the times under fire, what the
+  builder was doing, how it ended, and Titanium and cells per team-minute (`--by strategy`, `--list`).
+
+| 200 stock games, both sides traced | Before | After |
+|---|---|---|
+| Builders lost per game | 1.47 | 1.44 |
+| Times under fire; lost in | 553; 52 % | 659; 41 % |
+| Seconds it stood still under fire | 306 | 144 |
+| Times under fire inside a build (lost) | 23 (18) | 16 (11) |
+| Titanium / cells per team-minute | 0.72 / 0.33 | 0.68 / 0.31 |
+| Seconds away from work per team-game | 14 | 33 |
+
+It saves few builders: a flyer takes 16 shield points a second from a standing builder and 10 from a driving one, a
+wheeled gun about 50. The Thieves pay most (cells 0.27 -> 0.23 a minute, 49 s away per game).
+
+**What can hit a flyer** (measured on 200 traced games): a gun on the ground beside the builder never hit the flyer
+that attacked it (0 of about 2,900 flyer-seconds within 40 m): the flyer is 15 to 25 degrees up and ground guns reach
+about 12. Ground guns shot 17 of 96 lost flyers, all at take-off, on landing or with a flat cell. No ground where
+units go is higher than the base, so a shooter placed 35 to 45 m off the base does not reach a flyer over it either.
+The answer has to come from the air.
+
+**Answers as genes** (`tools/evo/evo.py`, `evo/ai/cb_a_base.txt`, both flyer programs):
+- `repair` (0/1): a RepairCenter once the PowerStation stands and an armed unit of the team has lost 40 % of its
+  shield. A flyer under 35 % lands there and flies again at 90 %.
+- `airHome` (team, 0-0.7) and `homeSh` (a flyer type, 0-0.7): below this share of its shield a flyer does not leave:
+  it goes to the RepairCenter if there is one, else it waits on the ground at the base and fights only what comes
+  within 75 m (`HkHomeSh()`, `HkHomeR()`; 0 = as before; stock teams: off).
+- `towerFirst` (0/1/2, trial rule towers only): the first tower before the PowerPlant, or as soon as an enemy flyer
+  is seen.
+Every evolved team already orders a flyer when it sees an enemy flyer and has a spare cell (`ecGuard()`); the `air`
+gene only steers later production. A team that rushes has no spare cell, so it gets no answer flyer.
+
+Hand trials, 24 games each against run 5's four top teams (16 on the short map, 8 on the long one), wins:
+
+| Kind | Wins of 24 | Short map of 16 | Long map of 8 |
+|---|---|---|---|
+| Column with a RepairCenter | 16 | 14 | 2 |
+| Column as it is | 15 | 14 | 1 |
+| Column, its answer flyer stays home under 50 % | 13 | 12 | 1 |
+| Evo141 with a tower once a flyer is seen | 8 | 4 | 4 |
+| Column with a tower once a flyer is seen | 3 | 2 | 1 |
+| Bank as it is (rushes) | 3 | | |
+
+The long map was lost because the answer flyer won its first air duel with a tenth of its shield, flew on and fell to
+the next flyer; with the RepairCenter it is mended and wins the second duel too. The early tower loses: it takes the
+cell and the Titanium of the first unit, and once a flyer is over the base the builder cannot stand 15 s to build it.
+
+**The guard's patrol** (`ai/cb_b_guard.txt`, `HkPatrol()`; `PATROL=0` at install = as before): at its post the guard
+moves every `HkPatrolStand()` 20 s between the post and two spots `HkPatrolStep()` 12 m along the bank, behind the
+edge and clear of buildings. 200 stock games: its longest stand on one spot fell from 814 s to 67 s, stands of two
+minutes or more from 19 to 0; Hawk won 39 of 80 (40 without); 197 of 200 games end with the same winner.
+
+**Tools for a run**: `EVO_RUNDIR=<dir>` (the games' temp folder), `EVO_HANDMADE=<dir>` (every `*.json` genome in it
+is a founder), `EVO_KEEPTRACE=<dir>` (one game in ten keeps its traced log).
