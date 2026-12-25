@@ -221,7 +221,11 @@ def cmd_play(a):
 def usable(a):
     """Every finished game in this checkout's log dir that the channel could show -> (games, skipped, played)."""
     d = logdir(a)
-    games, skipped, played = [], {'no result': 0, 'draw': 0, 'script errors': 0, 'too short': 0, 'too long': 0}, 0
+    games, skipped, played = [], {'no result': 0, 'draw': 0, 'script errors': 0, 'too short': 0, 'too long': 0, 'stuck robot': 0}, 0
+    # (int17) games not to show: <log dir>/stuck.txt, one "<variant>-<seed>" a line (a robot that looked stuck for 10 s
+    # or more: live/stuck_screen.py writes it from the games' unit traces with codebattle/tools/dumb.py)
+    sf = os.path.join(d, 'stuck.txt')
+    stuck = set(open(sf).read().split()) if os.path.isfile(sf) else set()
     for name in sorted(os.listdir(d)):
         m = re.match(r'(.+)-(\d+)\.log$', name)
         if not m or (a.variants and not re.search(a.variants, m.group(1))):
@@ -230,7 +234,8 @@ def usable(a):
         f = facts(os.path.join(d, name))
         played += 1
         why = ('no result' if f['line'] is None else 'draw' if f['winner'] not in (1, 2) else 'script errors' if f['errors']
-               else 'too short' if f['end'] < a.min else 'too long' if f['end'] > a.max else None)
+               else 'too short' if f['end'] < a.min else 'too long' if f['end'] > a.max
+               else 'stuck robot' if name[:-4] in stuck else None)
         if why:
             skipped[why] += 1
             continue
