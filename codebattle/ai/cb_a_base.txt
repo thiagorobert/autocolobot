@@ -347,7 +347,7 @@ int object::bzGetCell(point home)
   object st = bzMine(PowerStation);
   if (bzCarrying(PowerCell) and st != null)
   {
-    drGoto(st.position);                           // a station also charges the cell in the claw
+    drPadGoto(st);                                 // a station also charges the cell in the claw; (round 39) cb_drive.txt
     float tq = abstime() + 15;
     while (abstime() < tq)
     {
@@ -455,7 +455,7 @@ void object::bzCharge(float lim)
   if (st == null) return;
   float e0 = energyCell.energyLevel;
   float t0 = abstime();
-  drGoto(st.position);
+  drPadGoto(st);                                 // (round 39) cb_drive.txt: a taken pad: wait beside its way out
   float tq = abstime() + 25;
   while (abstime() < tq)
   {

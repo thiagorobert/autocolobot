@@ -124,6 +124,9 @@ extern void object::CB_B_Guard()
   bool rskipped = false;                         // this window's raid was skipped on shield (logged once)
   int nrskip = 0;                                // raid windows skipped on shield
   int nstuck = 0;                                // unstick manoeuvres (drove but moved < 1.5 m in 4 s)
+  point goal = position;                         // (round 39) where the last drive was headed, for the stuck rule
+  float sm[];                                    // ... and its memory (cb_lof.txt, lofUnstick)
+  for (int i = 0; i < 4; i = i + 1) sm[i] = 0;
   bool posted = false;                           // reached the post once (logged "atpost")
   bool wpLogged = false;                         // first detour waypoint logged
   bool firstArmed = false;                       // first burst at an armed enemy logged ("firstshot", log-only)
@@ -165,8 +168,7 @@ extern void object::CB_B_Guard()
         nstuck = nstuck + 1;
         if (nstuck <= 6) message("CBB guard " + id + " team=" + team + " stuck at=" + round(position.x) + ","
                                  + round(position.y) + " raid=" + raid);
-        motor(-1, -1); wait(1);
-        turn(60 + rand() * 60);
+        lofUnstick(goal, sm);                    // (round 39) cb_lof.txt: the second time there, another way
         motor(0, 0);
       }
       last = position;
@@ -252,6 +254,7 @@ extern void object::CB_B_Guard()
     if (t == null and raid == 1) { motor(0, 0); wait(0.5); continue; }   // raid target skipped for a while (lof)
     if (t == null)
     {
+      goal = post;
       float dp = distance2d(position, post);
       if (dp > 4)
       {   // 2b: around our own buildings (a straight drive from the factory jammed us against our Converter)
@@ -286,6 +289,7 @@ extern void object::CB_B_Guard()
       continue;
     }
     point tp = t.position;
+    goal = tp;
     int tc = t.category;
     float d = distance2d(position, tp);
     bool atPost = distance2d(position, post) < 5;
@@ -850,6 +854,7 @@ void object::hkDrive(point tp)
 
 void object::hkBackOff(point tp)
 {
+  if (lofBehind()) { hkSidestep(); return; }      // (round 39) cb_lof.txt: pinned from behind
   turn(direction(tp));                           // keep it in front, reverse away from it
   motor(-1, -1);
   wait(1.0);
@@ -867,7 +872,14 @@ int object::hkRecharge()
 {
   object st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
   if (st == null) return 0;
-  goto(st.position);
+  int ge = goto(st.position);
+  if (ge == 212 and LofUnstuck() == 1 and distance2d(position, st.position) <= 22)
+  {   // (round 39) the pad is taken: wait beside the way out of the one on it, then ask again (cb_lof.txt)
+    lofPadWait(st);
+    st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+    if (st == null or energyCell == null) return 1;
+    goto(st.position);
+  }
   float tq = abstime() + 15;
   while (abstime() < tq)
   {

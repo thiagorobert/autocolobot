@@ -148,6 +148,9 @@ extern void object::CB_A_Shooter()
   float rw[];                                    // the two waypoints (x, y, x, y), filled by bzRoutePlan
   for (int i = 0; i < 4; i = i + 1) rw[i] = 0;
   float overRest = 0;                            // (round 30) no climb over the bank before this time
+  point goal = position;                         // (round 39) where the last target stood, for the stuck rule
+  float sm[];                                    // ... and its memory (cb_lof.txt, lofUnstick)
+  for (int i = 0; i < 4; i = i + 1) sm[i] = 0;
   bool homing = false;                           // (round 28) on a trip to our PowerStation, until the cell is at 60 %
 
   while (true)
@@ -167,8 +170,7 @@ extern void object::CB_A_Shooter()
     {
       if (drove and distance2d(position, last) < 1.5)
       {
-        motor(-1, -1); wait(1);
-        turn(60 + rand() * 60);
+        lofUnstick(goal, sm);                    // (round 39) cb_lof.txt: the second time there, another way
         motor(0, 0);
       }
       last = position;
@@ -204,6 +206,7 @@ extern void object::CB_A_Shooter()
     object t = bzTarget(skip);
     if (t == null) { motor(0, 0); wait(0.5); continue; }
     point tp = t.position;
+    goal = tp;
     int tc = t.category;
     float d = distance2d(position, tp);
 
@@ -685,6 +688,7 @@ void object::bzDrive(point tp)
 
 void object::bzBackOff(point tp)
 {
+  if (lofBehind()) { bzSidestep(); return; }      // (round 39) cb_lof.txt: pinned from behind
   turn(direction(tp));                           // keep it in front, reverse away from it
   motor(-1, -1);
   wait(1.0);
@@ -821,6 +825,8 @@ int object::bzSlopeGo(point s, object t, float up, float range)
   point start = position;
   point last = position;
   float tq = abstime() + BzSlopeTime();
+  float sm[];
+  for (int i = 0; i < 4; i = i + 1) sm[i] = 0;
   float tmove = abstime() + 3;
   while (abstime() < tq)
   {
@@ -837,7 +843,7 @@ int object::bzSlopeGo(point s, object t, float up, float range)
     }
     if (abstime() > tmove)
     {   // stuck (bank, rock, building): back up, turn, carry on
-      if (distance2d(position, last) < 1.5) { motor(-1, -1); wait(1); turn(60 + rand() * 60); }
+      if (distance2d(position, last) < 1.5) lofUnstick(s, sm);
       last = position;
       tmove = abstime() + 3;
     }
@@ -982,6 +988,8 @@ int object::bzHomeDrive(object st, float near, float tmax)
   float tq = abstime() + tmax;
   point last = position;
   float tmove = abstime() + 3;
+  float sm[];
+  for (int i = 0; i < 4; i = i + 1) sm[i] = 0;
   while (abstime() < tq)
   {
     if (st == null) { motor(0, 0); return 1; }
@@ -990,7 +998,7 @@ int object::bzHomeDrive(object st, float near, float tmax)
     if (distance2d(position, sp) < near) { motor(0, 0); return 1; }
     if (abstime() > tmove)
     {   // stuck (bank, rock, building): back up, turn, carry on
-      if (distance2d(position, last) < 1.5) { motor(-1, -1); wait(1); turn(60 + rand() * 60); }
+      if (distance2d(position, last) < 1.5) lofUnstick(sp, sm);
       last = position;
       tmove = abstime() + 3;
     }
@@ -1032,6 +1040,13 @@ int object::bzRecharge()
   object st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
   if (st == null) return 0;
   int ge = goto(st.position);
+  if (ge == 212 and LofUnstuck() == 1 and distance2d(position, st.position) <= BzHomeNear())
+  {   // (round 39) the pad is taken: wait beside the way out of the one on it, then ask again (cb_lof.txt)
+    lofPadWait(st);
+    st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+    if (st == null or energyCell == null) return 1;
+    ge = goto(st.position);
+  }
   if (ge != 0 and BzHome() == 1)
   {
     float hd = distance2d(position, st.position);
