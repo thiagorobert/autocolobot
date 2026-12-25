@@ -249,6 +249,22 @@ if [ "${CELLFIRST:-}" = 0 ]; then
   for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
     sed -i "s/^int EcoCellFirst() { return 1; }/int EcoCellFirst() { return 0; }/" "$SAVEDIR/ai/$f"; done
 fi
+# BUILDSAFE=1 (a trial, off by default: 272 games of the best eight end with 448 builders lost against 456 and the
+# same table): a builder does not begin a build while an armed enemy with a cell is within 50 m (cb_eco.txt,
+# EcoBuildSafe()).
+case "${BUILDSAFE:-}" in ''|0|1) ;; *) echo "BUILDSAFE must be 0 or 1" >&2; exit 1;; esac
+if [ "${BUILDSAFE:-}" = 1 ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int EcoBuildSafe() { return 0; }/int EcoBuildSafe() { return 1; }/" "$SAVEDIR/ai/$f"; done
+fi
+# FIRSTCELL=1 (a trial, off by default: with it every team opens alike and one flyer team wins 90 % of the table):
+# every team gives the start's spare cell to its first unit before it builds the PowerPlant, not only a team with
+# the rush opening (cb_eco.txt, EcoFirstCell()).
+case "${FIRSTCELL:-}" in ''|0|1) ;; *) echo "FIRSTCELL must be 0 or 1" >&2; exit 1;; esac
+if [ "${FIRSTCELL:-}" = 1 ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int EcoFirstCell() { return 0; }/int EcoFirstCell() { return 1; }/" "$SAVEDIR/ai/$f"; done
+fi
 # RALLYMATE=0: a flyer waits at the rally point for a second flyer for up to 45 s whether one is in the making or not,
 # as before round 44 (cb_b_flyer.txt, HkRallyMate()). Rewritten in every flyer program made further down too.
 case "${RALLYMATE:-}" in ''|0|1) ;; *) echo "RALLYMATE must be 0 or 1" >&2; exit 1;; esac

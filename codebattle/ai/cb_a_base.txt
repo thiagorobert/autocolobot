@@ -159,7 +159,9 @@ extern void object::CB_A_Base()
         }
       }
     }
-    if (!rush and bzMine(PowerPlant) == null) { bzBuild(PowerPlant, bzSlot(home, bx, by,  17, 35), home); continue; }
+    bool early = false;                          // (round 44) the spare cell to the first unit before the plant (cb_eco.txt)
+    if (EcoOn() == 1 and bzMine(PowerPlant) == null) early = ecEarly(made, home);
+    if (!rush and !early and bzMine(PowerPlant) == null) { bzBuild(PowerPlant, bzSlot(home, bx, by,  17, 35), home); continue; }
     if (!researched(ResearchShooter)) { bzResearch(ResearchShooter, home, bx, by); continue; }
     bool lowE = false;
     if (energyCell != null) { if (energyCell.energyLevel < 0.45) lowE = true; }
@@ -438,6 +440,8 @@ int object::bzBuild(int cat, point slot, point home)
     // before its ruin is there. A trip begun in that time ended in a building beside the ruin, and every later
     // delivery to it ran into the ruin (4 games in 200). EcoRuin2() 0 = as before
     if (EcoOn() == 1 and EcoRuin2() == 1 and k < 3) { if (ecNearRuin(p, 8)) continue; }
+    // (round 44) not with a gun in reach: wait here with the Titanium (cb_eco.txt, ecGunNear())
+    if (EcoOn() == 1) { if (ecGunNear()) { wait(1); return 0; } }
     if (drop() != 0) continue;
     move(-1);
     // (12-22, round 5) build() stands for 13 s: not with a thief on its way (cb_eco.txt's guard uses the Titanium)

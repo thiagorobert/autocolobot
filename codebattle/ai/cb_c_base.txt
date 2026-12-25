@@ -1039,6 +1039,8 @@ int object::thBuild(int cat, point slot, point home)
     // before its ruin is there. A trip begun in that time ended in a building beside the ruin, and every later
     // delivery to it ran into the ruin (4 games in 200). EcoRuin2() 0 = as before
     if (EcoOn() == 1 and EcoRuin2() == 1 and k < 3) { if (ecNearRuin(p, 8)) continue; }
+    // (round 44) not with a gun in reach: wait here with the Titanium (cb_eco.txt, ecGunNear())
+    if (EcoOn() == 1) { if (ecGunNear()) { wait(1); return 0; } }
     if (drop() != 0) continue;
     move(-1);
     int err = build(cat);

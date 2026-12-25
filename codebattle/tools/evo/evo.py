@@ -600,14 +600,23 @@ class Evo:
             if 'latephazer' in RULES:
                 pop += [seeded(k) for k in ('siege', 'siege-late')]
                 how += ['founder: a shooter and a Phazer in turn', 'founder: two shooters, then Phazers']
-            while len(pop) < self.npop: pop.append(rgenome(rng))
+            kept = []                                              # (round 44) EVO_FOUNDERS=<state.json>:<id>,<id>,...: teams of an
+            if os.environ.get('EVO_FOUNDERS'):                     # earlier run among the founders, under their old names; they
+                src, ids = os.environ['EVO_FOUNDERS'].rsplit(':', 1)   # take the random founders' places, then the last seeded ones';
+                old = {g['id']: g for g in json.load(open(src))['pop']}    # new teams are numbered from 100
+                kept = [{k: v for k, v in old[int(i)].items() if k not in ('fit', 'fit_raw', 'novelty', 'parts', 'vs', 'parents', 'born', 'name')} for i in ids.split(',')]
+                pop, how = pop[:self.npop - len(kept)], how[:self.npop - len(kept)]
+            while len(pop) + len(kept) < self.npop: pop.append(rgenome(rng))
             how += ['founder: random'] * (len(pop) - len(how))
             if phazer:                                             # its own random stream: the other genes stay as without the switch
                 r2 = random.Random(20261224)
                 for g, i in ((g, i) for g in pop[len([h for h in how if h != 'founder: random']):] for i in range(3)):
                     if r2.random() < 0.25: g['types'][i] = rtype(r2, 'mortar')
-            self.s = dict(gen=0, next_id=0, pop=[], hof=[], history=[], phazer=bool(phazer))
+            self.s = dict(gen=0, next_id=100 if kept else 0, pop=[], hof=[], history=[], phazer=bool(phazer))
             for g, h in zip(pop, how): self.adopt(g, [], 0, h)
+            for g in kept:
+                nid = self.s['next_id']; self.s['next_id'] = g['id']; self.adopt(g, [], 0, 'founder: Evo%d of the run before' % g['id']); self.s['next_id'] = nid
+            pop += kept
             self.s['pop'] = pop
             self.save()
         self.phazer = bool(self.s.get('phazer'))

@@ -468,7 +468,14 @@ object object::ecFree(int cat, point home)
     point p = o.position;
     if (distance2d(p, home) > EcoZone()) continue;
     if (ecNearMine(BotFactory, p, 6)) continue;
-    if (ecNearMine(PowerPlant, p, 5)) continue;
+    if (ecNearMine(PowerPlant, p, 5))
+    {   // (round 44) the plant's own Titanium or cell; but with EcoCellFirst() a Titanium lying beside an EMPTY plant
+        // is free (one dropped there before the plant stood was never seen again: a robbed team lost 45 s)
+      if (EcoCellFirst() == 0 or cat != Titanium) continue;
+      object pl = ecMine(PowerPlant);
+      if (pl == null) continue;
+      if (pl.energyCell != null or distance2d(p, pl.position) < 2) continue;
+    }
     if (cat == TitaniumOre and ecNearMine(Converter, p, 2.5)) continue;   // the ore in the Converter
     if (ecInRuin(p)) continue;
     if (cat == PowerCell) { if (o.energyLevel < 0.9) continue; }
@@ -569,6 +576,39 @@ int object::ecStrayCare(point home, string tag)
   grab();
   if (load == null) return 0;
   return 2;
+}
+
+// (round 44, a trial, off) The start's spare cell goes to the first unit before the PowerPlant is built. Only a
+// team with the "rush" opening does that: its first unit has its cell 42 s into a quick start, every other team's at
+// 77 s (Hawk 61 s), because their builder builds the plant while the finished unit stands beside the spare cell.
+// With EcoFirstCell() 1 the bases ask ecEarly() before they build the plant: true while no unit of ours has been
+// powered yet and a charged cell lies loose at home or is in our claw. Tried on the table of the best eight
+// (272 games): every team then opens alike and one flyer team wins 90 %, so it stays off (FIRSTCELL=1 at install).
+int EcoFirstCell() { return 0; }
+bool object::ecEarly(int made, point home)
+{
+  if (EcoFirstCell() == 0 or made != 0) return false;
+  if (ecFree(PowerCell, home) != null) return true;
+  return ecHoldsCell();
+}
+
+// (round 44, a trial, off) build() holds the builder for 13-16 s and no rule can call it away (round 40: Fort's builder was shot while
+// it put up its second tower). So a build is not begun while an armed enemy with a cell is within EcoBuildR() m of
+// the builder: it waits at the slot with the Titanium in its claw, and the flee rule, which runs between the bases'
+// jobs, takes it away if the gun comes on. Tried on the table of the best eight: 448 builders lost against 456 in 272
+// games and the same table, so it stays off (EcoBuildSafe() 1, BUILDSAFE=1 at install).
+int EcoBuildSafe() { return 0; }
+float EcoBuildR() { return 50; }
+bool object::ecGunNear()
+{
+  if (EcoBuildSafe() == 0) return false;
+  object[] e = radarall(Any, 0, 360, 0, EcoBuildR(), 1, FilterEnemy);
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    if (e[i] == null) continue;
+    if (ecArmedCat(e[i].category) and e[i].energyCell != null) return true;
+  }
+  return false;
 }
 
 // (round 44) a PowerStation (or a tower) is not begun while a unit is in the factory or waits for its cell: the
