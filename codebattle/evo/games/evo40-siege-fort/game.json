@@ -1,0 +1,131 @@
+{
+ "name": "evo40-siege-fort",
+ "label": "Siege v Fort (round 40)",
+ "start": "quick",
+ "seed": 1001,
+ "rules": [
+  "flycost",
+  "latephazer",
+  "outboth",
+  "towers"
+ ],
+ "fly": [
+  1.0,
+  2.0
+ ],
+ "phz": 0.0,
+ "a": {
+  "rush": 1,
+  "station_after": 1,
+  "air": 1,
+  "flee": 0,
+  "towers": 0,
+  "tower_after": 0,
+  "tower_lat": 24,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "flyer",
+    "alt": 18.01,
+    "flrush": 0,
+    "rushGrabberW": 10.26,
+    "padGuard": 1
+   },
+   {
+    "role": "flyer",
+    "alt": 14,
+    "flrush": 0,
+    "rushGrabberW": 10.07,
+    "padGuard": 1
+   },
+   {
+    "role": "mortar",
+    "range": 37.41,
+    "homeE": 0.29
+   }
+  ],
+  "plan": [
+   1,
+   1,
+   2
+  ],
+  "loop": 2,
+  "id": 52,
+  "name": "Siege",
+  "parents": [
+   41,
+   31
+  ],
+  "born": 5,
+  "fleeMax": 31.93,
+  "fleeLat": -16.21,
+  "fleeStay": 38.64
+ },
+ "b": {
+  "rush": 1,
+  "station_after": 0,
+  "air": 1,
+  "flee": 1,
+  "towers": 2,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "attack",
+    "chassis": "WheeledShooter",
+    "grabberW": 8.6,
+    "wArmedFar": 1.86,
+    "wFactory": 4.01,
+    "wPower": 4.25,
+    "wConverter": 4.7,
+    "wBuilding": 0.66,
+    "wTower": 3.05,
+    "distBias": 41.43,
+    "range": 37.79,
+    "openRange": 0,
+    "rechargeE": 0.38,
+    "rallyN": 4,
+    "rallyWait": 83.65,
+    "flankX": 0,
+    "flankY": 45.7,
+    "overMax": 12.13,
+    "route": 0,
+    "routeFar": 49.93,
+    "routeSideW": 1.61
+   },
+   {
+    "role": "flyer",
+    "alt": 16.33,
+    "flrush": 0,
+    "rushGrabberW": 12,
+    "padGuard": 1,
+    "homeE0": 0.11
+   },
+   {
+    "role": "guard",
+    "chassis": "TrackedShooter",
+    "leash": 70,
+    "raid": 1,
+    "raidE": 0.5,
+    "postRange": 45
+   }
+  ],
+  "plan": [
+   1,
+   2,
+   1,
+   1
+  ],
+  "loop": 0,
+  "id": 36,
+  "name": "Fort",
+  "parents": [
+   22
+  ],
+  "born": 3,
+  "fleeBack": 48.22
+ },
+ "a_words": "first unit before the PowerPlant; flyer(alt 14) > flyer(alt 14) > then repeat [phazer(fires from 37 m, home below 29 %)]; station after 1; builder never flees",
+ "b_words": "first unit before the PowerPlant; then repeat [flyer(alt 16, reserve 11 %) + tracked guard(leash 70, raids) + flyer(alt 16, reserve 11 %) + flyer(alt 16, reserve 11 %)]; 2 tower(s) after 1 unit(s) at lat 0 back -10; station after 0; builder leaves when a gun is within 30 m, to 48 m back / -20 m aside, back after 30 s"
+}
