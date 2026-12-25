@@ -103,10 +103,13 @@
     const BED = 102, WIN = 100, LOSE = 101;   // the pack's extras (sound/synth.py)
 
     // ---- assets ----------------------------------------------------------------------------------
+    // The page's fetch that goes on across a broken connection (index.html: netFetch; a few tries, then the error).
+    // A pack or a music that does not come leaves the game silent, never stopped: nothing waits for either.
+    const netFetch = function (url, o) { return window.acweb && acweb.fetch ? acweb.fetch(url, o) : fetch(url); };
     function fetchPack() {
       if (!manifest || !manifest.pack || packState !== 'none') return;
       packState = 'loading';
-      fetch((manifest.base || '') + manifest.pack).then(function (r) {
+      netFetch((manifest.base || '') + manifest.pack, { size: (manifest.bytes && manifest.bytes.pack) || 0 }).then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.arrayBuffer();
       }).then(function (buf) {
@@ -288,7 +291,7 @@
       const file = manifest.music.duel || manifest.music[Object.keys(manifest.music)[0]];
       if (!file) return;
       musicState = 'loading'; stats.music = 'loading';
-      fetch((manifest.base || '') + file).then(function (r) {
+      netFetch((manifest.base || '') + file).then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.arrayBuffer();
       }).then(function (buf) { stats.musicBytes = buf.byteLength; return ctx.decodeAudioData(buf); }).then(function (b) {

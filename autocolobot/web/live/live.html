@@ -251,6 +251,31 @@
   const $ = function (id) { return document.getElementById(id); };
   const params = new URLSearchParams(location.search);
   const BUILD = window.ACLIVE || { commit: null, stage: 'stage.html', schedule: null, share: null };
+  // (brief 71) A broken connection must not end the page: what it needs is tried again after 1, 2, 4, 8 and 15 s, and
+  // at once when the browser says "online" again. (The stage does the same for its own files: index.html, netFetch.)
+  const NET_PAUSES = [1, 2, 4, 8, 15];
+  const netPause = function (i) {
+    return new Promise(function (done) {
+      const fin = function () { clearTimeout(t); window.removeEventListener('online', fin); done(); };
+      const t = setTimeout(fin, NET_PAUSES[i] * 1000);
+      window.addEventListener('online', fin);
+    });
+  };
+  const again = async function (what) {
+    for (let i = 0; ; i++) {
+      try { return await what(); } catch (e) { if ((e && e.http) || i >= NET_PAUSES.length) throw e; await netPause(i); }
+    }
+  };
+  if (!window.LiveSchedule) {          // the table's script is a plain tag read before this one
+    const tag = Array.from(document.scripts).find(function (t) { return /live-schedule/.test(t.getAttribute('src') || ''); });
+    await again(function () {
+      return new Promise(function (ok, no) {
+        const e = document.createElement('script');
+        e.src = tag.src; e.onload = ok; e.onerror = function () { e.remove(); no(new Error('not loaded: ' + tag.src)); };
+        document.head.appendChild(e);
+      });
+    });
+  }
   const esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   const clock = function (ms) { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -263,7 +288,11 @@
   }
   if (BUILD.share) $('backdrop').style.backgroundImage = 'url(' + BUILD.share + ')';
 
-  const table = BUILD.schedule || await (await fetch('schedule.json')).json();
+  const table = BUILD.schedule || await again(async function () {
+    const r = await fetch('schedule.json');
+    if (!r.ok) { const e = new Error('HTTP ' + r.status + ' for schedule.json'); e.http = true; throw e; }
+    return r.json();
+  });
   const sched = LiveSchedule.create(table);
   const SPEED = table.speed, PICK_MS = table.pick * 1000;
   const HOW = { wipe: 'wiped out', ko: 'knocked out', 'ko-energy': 'out of energy', 'ko-eco': 'left without an economy', timeout: 'beaten on points' };
@@ -339,6 +368,15 @@
     f.setAttribute('allow', 'autoplay; fullscreen; gamepad');
     f.title = 'The match';
     f.src = stageUrl(S.m);
+    // The stage's page itself did not come (a broken connection: the frame then holds the browser's error page,
+    // without the stage's acweb): asked for again, as above.
+    let tries = 0;
+    f.addEventListener('load', function () {
+      if (!f.isConnected || !S || S.frame !== f || stageApi() || tries >= NET_PAUSES.length) return;
+      const m = S.m;
+      live.frameRetries = (live.frameRetries || 0) + 1;
+      netPause(tries++).then(function () { if (f.isConnected && S && S.frame === f && S.m === m && !stageApi()) f.src = stageUrl(m); });
+    });
     $('frameBox').appendChild(f);
     S.frame = f; S.joined = true; S.waiting = false;
     live.frames++;
