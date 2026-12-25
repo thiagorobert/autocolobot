@@ -20,6 +20,11 @@ int FlCalm() { return 1; }
 float FlSink() { return 3.0; }      // m/s: the fastest it comes down on its own (a landing is not this rule's)
 float FlClimb() { return 12.0; }    // m/s: the fastest climb (jet 0.8, as before)
 float FlOver() { return 4.5; }      // m over the height aimed at before it comes down
+// (round 42, the 200 games) The old rule's flyers swung round want: they fired from 14.0 m in the middle and from under
+// 12 m a tenth of the time (short map). A flyer that holds want exactly never dips, fires from 15.4 m (never under
+// 13.5), ground guns reach it less, and Hawk won 47 of 80 instead of 39. So the height aimed at is want less
+// FlTrim(): TRIM=<m> at install (0 = want itself).
+float FlTrim() { return 1.5; }
 
 float flSurf(float x, float y)
 {
@@ -51,7 +56,7 @@ void object::flHold(float want)
   if (h > s) s = h;
   h = flSurf(position.x + 25 * c, position.y + 25 * n);
   if (h > s) s = h;
-  float err = s + want - position.z;
+  float err = s + want - FlTrim() - position.z;
   float vs = 0;
   if (err > 0.5)
   {
