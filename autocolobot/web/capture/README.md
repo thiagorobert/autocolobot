@@ -278,6 +278,14 @@ Playwright's Firefox, desktop or `--phone 1` (412x915):
   (`?dettrace=1`, seed 1001) are those of the uncut run (`base`). `requests` and `sentOverSize` show what was asked
   for again (with `ranges` about 1.0 to 1.1 times the file, with `s3` the cut part more).
 - `netchange` and `linkdown` change the network for real and only run inside a network namespace:
-  `~/orchestrator/topics/autocolobot-graphics/tools/livecheck/netns node netcut.mjs ...` (rootlesskit + slirp4netns,
-  no sudo; the script's server and the browser are both inside).
+  `~/orchestrator/topics/autocolobot-graphics/tools/livecheck/netns node netcut.mjs --h2 1 ...` (rootlesskit +
+  slirp4netns, no sudo; the script's server and the browser are both inside). **`--h2 1` is needed for them:**
+  Chrome ends the running downloads of an HTTP/2 connection when the network changes (`ERR_NETWORK_CHANGED`, what
+  thiago.pub's visitors get), but leaves HTTP/1.1 downloads alone (without `--h2` the two cases pass with no
+  interruption at all, also when the files come through the namespace's interface: `--base` with a
+  `--server-only` server outside). Firefox does not cut on an interface appearing; with the link down it cuts
+  downloads that come through that link.
+- Read on 2026-12-25 (duel, Chrome, `--serve s3 --h2 1`, in the namespace): int18's page ends at "Could not load the
+  engine / Failed to fetch" 6 s in; this page runs after 25 s with 4 interruptions (the interface appears and goes:
+  both files cut twice) and after 33 s with the link down for 10 s; the same 400 steps.
 - Out: `netcut.json`, `<case>.png`; one JSON line per case; exit 1 if a case failed.
