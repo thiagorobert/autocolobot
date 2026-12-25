@@ -1022,13 +1022,13 @@ void CAutoCam::IntroFrame(float realDt, float gameTime)
             m_keys.push_back({followLook, followDist, m_basePitch, ArcAzimuth(0.0f), ARC_LIFT});
         if (m_keepOn)
         {
-            // (round 41) the second shot opens on the bots at the start, from 1.6 times as far and 40 deg to the side
+            // (round 41) the second shot opens on the bots at the start, from a quarter farther off and 30 deg to the side
             // (never beyond where a tank can be made out), and closes in to the last key
             Key last = m_keys.back();
             Key open = last;
-            open.dist = std::min(1.6f * last.dist, 0.8f * READ_BOT);
+            open.dist = std::min(1.25f * last.dist, 0.8f * READ_BOT);
             open.pitch = last.pitch + 8.0f * deg;
-            open.az = last.az + 40.0f * deg;
+            open.az = last.az + 30.0f * deg;
             m_keys.back() = open;
             m_keys.push_back(last);
         }
