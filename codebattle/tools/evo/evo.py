@@ -654,12 +654,23 @@ class Evo:
         class _S:
             def __fspath__(s): return next((f for f in stopf if os.path.exists(f)), stopf[0])
         stop = _S()
+        import threading
+        lock = threading.Lock(); active = [0]
+        def limit():                                               # (round 40) EVO_JOBSFILE: a file with the number of games at a time, read before every game
+            try: return max(1, int(open(os.environ['EVO_JOBSFILE']).read().strip()))
+            except Exception: return self.jobs
         def one(j):
             if os.path.exists(stop): return None
             k, a, b, start, seed = j
             while os.getloadavg()[0] > float(os.environ.get('EVO_MAXLOAD', '13')) and not os.path.exists(stop): time.sleep(20)
+            while True:
+                with lock:
+                    if active[0] < limit(): active[0] += 1; break
+                time.sleep(5)
             try: r = play(self.dir, a, b, start, seed, cost=True)
             except Exception as e: r = dict(winner=0, reason='crash', t=None, err=1, built={}, lost={}, line=str(e)[:200])
+            finally:
+                with lock: active[0] -= 1
             r['key'] = k; r['a'] = a if isinstance(a, str) else a['id']; r['b'] = b if isinstance(b, str) else b['id']
             return r
         with ThreadPoolExecutor(self.jobs) as ex:
