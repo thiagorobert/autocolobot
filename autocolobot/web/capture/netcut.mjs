@@ -5,7 +5,8 @@
 //
 //   node netcut.mjs --site <built dir> --out <dir> --playwright <dir with playwright-core>
 //                   [--browser chrome|firefox] [--phone 1] [--cases a,b,..] [--page duel|play|battle|live]
-//                   [--serve s3|ranges|plain] [--kbps 0] [--chrome <binary>] [--steps 400]
+//                   [--serve s3|ranges|plain] [--kbps 0] [--chrome <binary>] [--steps 400] [--steps-wait 40]
+//                   (--page battle --steps 67638 --steps-wait 300: the whole battle of seed 1001, README's sum)
 //                   [--h2 1]   the server speaks HTTP/2 over TLS (a certificate of its own, made with openssl), as
 //                              thiago.pub does. Chrome ends the running downloads of an HTTP/2 connection when
 //                              the network changes (ERR_NETWORK_CHANGED), not those of HTTP/1.1: netchange needs it.
@@ -233,11 +234,12 @@ async function runCase(name) {
   const secs = Math.round((Date.now() - t0) / 100) / 10;
   const running = !!st && st.state === 'running' && (st.level || !needLevel);
   // the first simulation steps, and the sound's fate
-  if (running && kind !== 'play') { const t1 = Date.now(); while (steps.length < STEPS && Date.now() - t1 < 40000) await sleep(200); }
+  if (running && kind !== 'play') { const t1 = Date.now(); while (steps.length < STEPS && Date.now() - t1 < Number(args['steps-wait'] || 40) * 1000) await sleep(200); }
   if (running && c.sound) { await page.mouse.click(200, 200).catch(() => {}); const t1 = Date.now(); while (Date.now() - t1 < 45000) { st = await read(); if (st && st.sound && st.sound.state === 'error') break; await sleep(500); } }
   const after = await read();
   await page.screenshot({ path: path.join(out, name + '.png') }).catch(() => {});
-  const sum = steps.length ? crypto.createHash('sha1').update(steps.join('\n')).digest('hex').slice(0, 12) : null;
+  // (the sum of README's reference traces: md5 over the "ACDET ..." lines without their particle part, 12 digits)
+  const sum = steps.length ? crypto.createHash('md5').update(steps.map((l) => 'ACDET ' + l + '\n').join('')).digest('hex').slice(0, 12) : null;
   const per = (f) => hits.filter((h) => f && h.path.includes(f));
   const bytes = (f) => per(f).reduce((a, h) => a + h.sent, 0);
   const r = {
