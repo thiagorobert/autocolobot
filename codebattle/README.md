@@ -1630,3 +1630,31 @@ Wins of 80: Hawk 34 -> 38, Skyrush 40 -> 40, Rush 49 -> 49, Thieves 34 -> 32, Bl
 Left, all armed units: a unit leaving the charging pad pushes into the teammate waiting for it (6), forward and back
 at the river bank (6), Hawk's guard against its own PowerStation or RepairCenter (3), a lump of ore pushed along (2),
 a factory ruin (1). Also left: a thief and a new builder standing off for up to 85 s (long-quick-RC, seed 1001).
+
+## 4y. Round 39 (12-24, brief-64): armed units that got stuck
+
+The 19 episodes round 38 left were all armed units. Their causes, each read on a trace, and what the units do now
+(shared code, the same for every team; `UNSTUCK2=0` or `UNSTUCK=0` at install = as before):
+
+| Cause | Where | Now |
+|---|---|---|
+| A unit that comes home to a taken charging pad stopped where `goto()` refused it (212), 14 m before the pad on the straight way back to the fight; the charged unit drove out into it (12 s), then the waiting one pushed forward (20 s). The builder did the same 2 m in front of the pad | `shared/cb_lof.txt` `lofPadWait()`, `shared/cb_drive.txt` `drPadWait()` / `drPadGoto()` | It waits 8 m from the pad at a right angle to the line pad - itself, on the side without a building, until the pad is free (40 s at most) |
+| The stuck rule backed off 1 s and turned 60-120 deg at random; the next drive step turned straight back, so the unit drove at the same step of the river bank, ruin, lump of ore or standing teammate again (20-50 s) | `cb_lof.txt` `lofUnstick()`, `lofSideTrip()`, called by every drive loop of Blitz's shooter and Hawk's guard | With a thing right ahead or a step in the ground, and in any case the second time at one place, it takes another way: lines 4-20 m to either side (on a bank: straight up it), the one with the gentlest steepest metre, away from the building it stands at; the other side when the first leg ends in something |
+| From the pad of its own PowerStation or RepairCenter the guard's way led through the building's tower (3.75 / 2.75 m behind the pad's middle); `lofAround()` knew one circle round the pad's middle, in which the unit stood (38 and 72 s) | `cb_lof.txt` `lofAround()` | On the pad the circle is the tower's |
+| Backing off from a flyer overhead (1 s in reverse, again and again) a unit backed into a lump of ore (52 s) or its factory (10 s) | `cb_lof.txt` `lofBehind()`, `bzBackOff()`, `hkBackOff()` | With something right behind it steps to the side |
+
+The same 200 games (`tools/dumb.py --list`, kinds push / repeat / dither / beside / trail):
+
+| | Round 38 | Round 39 |
+|---|---|---|
+| Stuck episodes of 10 s or more | 19 in 13 games | 4 in 4 games |
+| All stuck episodes | 107 in 51 games, 861 s | 75 in 43 games, 412 s |
+| Wins of 80: Hawk / Skyrush / Rush / Thieves / Blitz | 38 / 40 / 49 / 32 / 41 | 39 / 40 / 51 / 29 / 41 |
+| Script errors, timeouts | 0, 1 | 0, 1 |
+
+Left: three firefights the counter reads as "forward and back" (a unit that backs off from a flyer or an enemy and
+comes forward again, firing); one unit between two factory ruins in a 25-minute game (38 s). A wheeled unit still
+drives at a bank step twice (16 s on the short map, seed 1003) before it takes the other way: the step is not seen
+by `lofUphill()` at the first try. A new unit under a flyer that is too high for its gun backs away in 1-s steps
+without firing (20-25 s, `bzBackOff`): 5 of r37's 20 long-map table candidates still show it; it is the fight's
+rule, not changed here. Log: `CBPAD id= ... wait at=` and `CBSIDE id= n= at= side= cost=`.
