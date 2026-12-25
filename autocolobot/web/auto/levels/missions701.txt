@@ -924,6 +924,10 @@ extern void object::Auto()
 		wait(4);
 		motor(0, 0);
 	}
+	// (two ants live 50 m north of the third wreck and go for a recycler they see within 40 m: back south)
+	Track(P(86, 108), 2);
+	Track(P(85, 99), 2);
+	Track(P(79, 89), 2);
 }
 // drive to a place by the tracks alone (turn() never ends when the arm is against something)
 void object::Track(point p, float near)
