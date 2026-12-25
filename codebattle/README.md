@@ -1694,3 +1694,27 @@ rule, not changed here. Log: `CBPAD id= ... wait at=` and `CBSIDE id= n= at= sid
 
 Not done: r31's variety README section is not on this branch (only `codebattle/variety/` was brought over); the
 anti-air gun elevation of r24 is not ported; the per-team tune table for `install_cb.sh` was tried outside git only.
+
+## 4zz. Round 40 (12-24/25, brief-65): an evolution on the stuck fixes, the late Phazer, a circle
+
+- **Shared code** (every team). `shared/cb_flee.txt`: the builder also leaves when it is hit, or a thing of ours within
+  14 m of it is hit, whatever the range (`flHit()`; each waiting loop keeps the six floats, CBOT has no memory between
+  calls; `FLEEHIT=0` at install = as before). It cannot act while the builder is inside `build()`.
+  `cb_a_shooter.txt` `bzFinish()`: no enemy builder on the map and the enemy's BotFactory within 75 m: the factory is
+  the target and the trip home waits while the cell covers the unit's share of it (`FINISH=0`). 40 games each (20
+  pairings, both maps, seed 1001), 0 script errors: finish changes no winner (used 30 times, mean length 305 -> 298 s);
+  leaving when hit changes 4 (Hawk 4 -> 7, Rush 10 -> 9, Skyrush 11 -> 9 of 16) and builders lost go 55 -> 63.
+- **Trial rule `latephazer`** (engine `common/acrules.h`, not public). `COLOBOT_PHAZER_RESEARCH=0` (the run's): a team
+  has the Phazer while a finished ResearchCenter of its own stands; an evolved base builds it after the PowerPlant.
+  `=<k>`: the research itself, k x 30 s on a full cell. The duel page must hand the variable on (`web/index.html`).
+  Six Phazer teams x 20 games against the stock teams (`tools/evo/phzeval.py`): no rule 79 of 120 with 9 wins under
+  2 minutes; k=1 21; k=0 25, where teams that open with a shooter win 10 and 11 of 20 and Phazer-first teams 1.
+- **`evo.py`.** Movement genes start at the hand-written values and move by a twentieth of their range
+  (`EVO_NEWRANDOM=1` = as round 32); 30 s stuck costs a game's full 0.2. `evo/ai/` has round 39's stuck rules.
+  One source for a process's rules (the environment; the duel's defaults when a run names none). `EVO_JOBSFILE`.
+- **`tools/evo/circle.py`**: the best teams against each other and the stock teams, every circle of three.
+- **Run 4** (`evo/runs/run4/`: flycost, outboth, towers, latephazer; 16 teams, 7 generations, 3,686 games, 0 script
+  errors). Three rush teams stand above the rest (wheels that fire from the river bank 84 %, an all-flyer rush 77 %,
+  two flyers then a Phazer 75 % of 96 table games). One circle of evolved teams holds on 8 games a pairing:
+  a wheeled team beats flyers with towers 6 of 8, which beat flyers-then-Phazers 7 of 8, which beat the wheels 6 of 8.
+  Games: `evo/games/evo40-*`.
