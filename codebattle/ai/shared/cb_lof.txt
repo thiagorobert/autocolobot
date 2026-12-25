@@ -96,6 +96,222 @@ point object::lofSpot(object t, float up, point anchor, float leash)
   return best;
 }
 
+// ---------------------------------------------------------------- (12-24, round 39) armed units that got stuck
+// Three things a viewer saw armed units do for 10 s and more (200 games, tools/dumb.py):
+// 1. A unit that came home to a taken charging pad stopped where goto() refused it (212), mostly 14 m before the
+//    pad on the straight way back to the fight; the one on the pad, charged, drove out into it and pushed for 12 s,
+//    then the waiting one's 15 s were over and it pushed forward. Now it waits beside that way (lofPadWait): 8 m
+//    from the pad at a right angle to the line pad - itself, on the side free of buildings, until the pad is free.
+// 2. The stuck rule (back 1 s, turn 60-120 deg at random) was followed by a turn straight back at the target, so the
+//    unit drove at the same step of the river bank (or ruin, lump of ore, standing teammate) again and again, 20-50 s.
+//    Now, when a thing stands right ahead or the ground ahead has a step (0.45 m in one metre), and in any case the
+//    second time within 40 s and 10 m, it takes another way (lofUnstick -> lofSideTrip): it reads the ground with topo() on
+//    lines parallel to its own, 4-16 m to either side, takes the one with the gentlest steepest metre (the nearest
+//    one, and one free of objects, among equals), drives to it and up; each further time it looks farther out.
+// 3. From the pad of our PowerStation or RepairCenter the way to the post led through the building's own tower
+//    (3.75 / 2.75 m behind the pad's middle), and lofAround() saw one circle round the pad's middle, in which the unit
+//    itself stood: Hawk's guard ground along the tower for 38 and 72 s. On the pad the circle is now the tower's.
+// LofUnstuck() 0 = all three as before (UNSTUCK2=0 or UNSTUCK=0 at install).
+int LofUnstuck() { return 1; }
+float LofPadSide() { return 8; }   // m from the pad's middle to the waiting spot
+float LofPadMax() { return 40; }   // game-s it waits there at most
+
+bool lofIsBot(int c)
+{
+  if (c == WheeledShooter or c == TrackedShooter or c == LeggedShooter or c == WingedShooter) return true;
+  if (c == WheeledGrabber or c == TrackedGrabber or c == LeggedGrabber or c == WingedGrabber) return true;
+  return false;
+}
+
+// is another robot on the pad at sp?
+bool object::lofPadTaken(point sp)
+{
+  object[] l = radarall(Any, 0, 360, 0, distance2d(position, sp) + 4);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (!lofIsBot(o.category)) continue;
+    if (distance2d(o.position, sp) < 3) return true;
+  }
+  return false;
+}
+
+void object::lofPadWait(object st)
+{
+  if (st == null) return;
+  point sp = st.position;
+  float d = distance2d(position, sp);
+  if (d < 3) return;
+  float ux = (position.x - sp.x) / d;           // from the pad toward us: the way out of the one on it
+  float uy = (position.y - sp.y) / d;
+  object[] l = radarall(Any, 0, 360, 0, d + 20);
+  point best = position;
+  float bc = 100000;
+  for (int sg = -1; sg <= 1; sg = sg + 2)
+  {
+    point c = sp;
+    c.x = sp.x - uy * sg * LofPadSide() + ux * 2;
+    c.y = sp.y + ux * sg * LofPadSide() + uy * 2;
+    float cost = distance2d(position, c);
+    if (abs(topo(c) - topo(sp)) > 1) cost = cost + 1000;
+    for (int i = 0; i < sizeof(l); i = i + 1)
+    {
+      object o = l[i];
+      if (o == null) continue;
+      float dd = distance2d(o.position, c);
+      float R = lofBuildingR(o.category);
+      if (R > 0) { if (dd < R + 2) cost = cost + 1000; }
+      else if (dd < 3.5) cost = cost + 100;        // a robot or a loose thing on the spot
+    }
+    if (cost < bc) { bc = cost; best = c; }
+  }
+  message("CBPAD id=" + id + " team=" + team + " wait at=" + round(best.x) + "," + round(best.y) + " d=" + round(d)
+          + " cost=" + round(bc) + " t=" + round(abstime()));
+  float tq = abstime() + 10;
+  point last = position;
+  float tmove = abstime() + 3;
+  while (abstime() < tq and distance2d(position, best) > 2)
+  {
+    if (abstime() > tmove)
+    {
+      if (distance2d(position, last) < 1.5) break;   // something in the way: wait here
+      last = position;
+      tmove = abstime() + 3;
+    }
+    lofDrive(best);
+  }
+  motor(0, 0);
+  turn(direction(sp));
+  tq = abstime() + LofPadMax();
+  while (abstime() < tq)
+  {
+    if (energyCell == null) return;
+    if (radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly) == null) return;
+    if (!lofPadTaken(sp)) return;
+    wait(0.5);
+  }
+}
+
+// 4. Backing off from a flyer overhead (bzBackOff, hkBackOff: one second in reverse, again and again) a unit backed
+//    into a lump of ore (52 s) or its own factory (10 s) and stayed pinned there. lofBehind() = something stands
+//    right behind us; the callers then step to the side instead.
+bool object::lofBehind()
+{
+  if (LofUnstuck() == 0) return false;
+  object[] l = radarall(Any, 180, 120, 0, 10);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    float dd = distance2d(position, o.position);
+    float R = lofBuildingR(o.category);
+    if (R > 0) { if (dd < R - 1.5) return true; }
+    else if (dd < 3.5) return true;
+  }
+  return false;
+}
+
+// the steepest metre (rise per metre) of the 12 m from c along (ux, uy)
+float lofRise(point c, float ux, float uy)
+{
+  point p = c;
+  float h0 = topo(c);
+  float worst = 0;
+  for (int s = 1; s <= 12; s = s + 1)
+  {
+    p.x = c.x + ux * s;
+    p.y = c.y + uy * s;
+    float h = topo(p);
+    if (h - h0 > worst) worst = h - h0;
+    h0 = h;
+  }
+  return worst;
+}
+
+// stuck for the n-th time in a row at one place on the way to tp (we have backed off already): another way
+void object::lofSideTrip(point tp, float n)
+{
+  float d = distance2d(position, tp);
+  if (d < 6) { turn(60 + rand() * 60); motor(0, 0); return; }
+  float ux = (tp.x - position.x) / d;
+  float uy = (tp.y - position.y) / d;
+  int kmin = n - 1;
+  if (kmin < 1) kmin = 1;
+  if (kmin > 3) kmin = 3;
+  point best = position;
+  float bc = 100000;
+  float bL = 0;
+  for (int k = kmin; k <= kmin + 2; k = k + 1)
+  {
+    for (int sg = -1; sg <= 1; sg = sg + 2)
+    {
+      float L = sg * k * 4;
+      point c = position;
+      c.x = position.x - uy * L;
+      c.y = position.y + ux * L;
+      float cost = lofRise(c, ux, uy) * 40 + k * 4;
+      if (abs(topo(c) - position.z) > 2.5) cost = cost + 60;   // the way there is no level one
+      if (radar(Any, direction(c), 50, 0, k * 4 + 3) != null) cost = cost + 12;
+      if (cost < bc) { bc = cost; best = c; bL = L; }
+    }
+  }
+  message("CBSIDE id=" + id + " team=" + team + " n=" + n + " at=" + round(position.x) + "," + round(position.y)
+          + " side=" + bL + " cost=" + round(bc) + " t=" + round(abstime()));
+  float tq = abstime() + abs(bL) / 3 + 2;
+  while (abstime() < tq and distance2d(position, best) > 2) lofDrive(best);
+  point up = best;                               // ... and on, parallel to the old line
+  up.x = best.x + ux * 14;
+  up.y = best.y + uy * 14;
+  tq = abstime() + 5;
+  point last = position;
+  float tmove = abstime() + 1.5;
+  while (abstime() < tq and distance2d(position, up) > 3)
+  {
+    if (abstime() > tmove)
+    {
+      if (distance2d(position, last) < 0.7) break;
+      last = position;
+      tmove = abstime() + 1.2;
+    }
+    lofDrive(up);
+  }
+}
+
+// the stuck rule of every drive loop: back off, then turn at random (nothing plain in the way, first time) or take another way.
+// mem = where it got stuck last (x, y), when, and how often in a row; the caller keeps it (4 floats, all 0 at first)
+void object::lofUnstick(point tp, float[] mem)
+{
+  point at = position;
+  bool seen = false;                             // what stops us is plain: a thing right ahead, or a step in the ground
+  if (LofUnstuck() == 1)
+  {
+    if (radar(Any, 0, 90, 0, 4.5) != null) seen = true;
+    float d = distance2d(at, tp);
+    if (!seen and d > 6) { if (lofRise(at, (tp.x - at.x) / d, (tp.y - at.y) / d) >= 0.45) seen = true; }
+  }
+  motor(-1, -1); wait(1);
+  bool again = false;
+  if (LofUnstuck() == 1)
+  {
+    point m = at;
+    m.x = mem[0];
+    m.y = mem[1];
+    if (mem[3] > 0 and abstime() - mem[2] < 40 and distance2d(at, m) < 10) again = true;
+    else if (seen) { again = true; mem[0] = at.x; mem[1] = at.y; mem[3] = 1; }
+  }
+  if (!again)
+  {
+    mem[0] = at.x; mem[1] = at.y; mem[2] = abstime(); mem[3] = 1;
+    turn(60 + rand() * 60);
+    motor(0, 0);
+    return;
+  }
+  mem[2] = abstime();
+  mem[3] = mem[3] + 1;
+  lofSideTrip(tp, mem[3]);
+}
+
 // one steering step towards p (the stock steer-while-driving formula), 0.6 s
 // (12-22, round 4) Round a building in the way. The ground shooters steer straight at their point (bzDrive, hkDrive,
 // lofDrive); with a building between, they pushed into it until the stuck rule turned them away at random (Rush's
@@ -157,6 +373,8 @@ point object::lofAround(point tp)
   int best = -1;
   float bt = 1000;
   float bR = 0;
+  float bcx = 0;
+  float bcy = 0;
   for (int i = 0; i < sizeof(bl); i = i + 1)
   {
     object o = bl[i];
@@ -164,6 +382,17 @@ point object::lofAround(point tp)
     float R = lofBuildingR(o.category);
     if (R == 0) continue;
     point c = o.position;
+    if (LofUnstuck() == 1 and (o.category == PowerStation or o.category == RepairCenter))
+    {   // (round 39) we stand on its pad: what is in the way is its tower, behind the pad on the building's axis
+      if (distance2d(position, c) < R)
+      {
+        float off = 3.75;
+        R = 2.9;
+        if (o.category == RepairCenter) { off = 2.75; R = 3.2; }
+        c.x = c.x - off * cos(o.orientation);
+        c.y = c.y - off * sin(o.orientation);
+      }
+    }
     if (distance2d(c, tp) < R) continue;         // tp is at or in this building: not ours to round
     float cx = c.x - position.x;
     float cy = c.y - position.y;
@@ -173,12 +402,11 @@ point object::lofAround(point tp)
     if (perp >= R) continue;
     float te = t - sqrt(R * R - perp * perp);    // where the line enters the circle
     if (te > LofAvoidLook()) continue;
-    if (te < bt) { bt = te; best = i; bR = R; }
+    if (te < bt) { bt = te; best = i; bR = R; bcx = cx; bcy = cy; }
   }
   if (best < 0) return tp;
-  point c = bl[best].position;
-  float cx = c.x - position.x;
-  float cy = c.y - position.y;
+  float cx = bcx;
+  float cy = bcy;
   float side = 1;                                // 1 = pass with it on our left
   if (cx * dy - cy * dx > 0) side = -1;
   float dc = sqrt(cx * cx + cy * cy);
@@ -220,6 +448,8 @@ int object::lofReposition(object t, float up, point anchor, float leash)
   float tq = abstime() + LofTime();
   point last = position;
   float tmove = abstime() + 3;
+  float sm[];
+  for (int i = 0; i < 4; i = i + 1) sm[i] = 0;
   while (abstime() < tq)
   {
     if (t == null) { motor(0, 0); return 0; }
@@ -229,7 +459,7 @@ int object::lofReposition(object t, float up, point anchor, float leash)
     if (distance2d(position, s) < 3) { motor(0, 0); return 1; }
     if (abstime() > tmove)
     {   // stuck (bank, rock, building): back up, turn, carry on
-      if (distance2d(position, last) < 1.5) { motor(-1, -1); wait(1); turn(60 + rand() * 60); }
+      if (distance2d(position, last) < 1.5) lofUnstick(s, sm);
       last = position;
       tmove = abstime() + 3;
     }
