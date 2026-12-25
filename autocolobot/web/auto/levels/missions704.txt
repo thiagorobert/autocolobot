@@ -1,7 +1,8 @@
 # Mission 7.4 (New Policies): the black box lies 166 m south-east among seven ants that shoot at everything
 # within 40 m; a thumper and the box have to be at the ship. One cube, ore, four cells and a winged grabber.
 # - The winged grabber brings the cube and four pieces of ore to the base south of the ship (flying costs a cell
-#   in three minutes: the astronaut gives it the fourth cell on the way), then waits on level ground 120 m from the box (it slides on a slope). After the thump it fetches the box.
+#   in three minutes: the astronaut gives it the fourth cell on the way), then waits on level ground 120 m from
+#   the box (on a slope it slides). After the thump it fetches the box.
 # - The astronaut builds the converter, makes cubes of the ore, builds the research center (thumper) and the
 #   factory, and has two thumpers built, with a cell from the deck for each.
 # - The first thumper drives to 52 m from the box and thumps: every ant within 100 m lies on its back for nearly
@@ -131,9 +132,7 @@ bool object::Cube(object converter)
 				message("Auto gives up: the winged grabber is lost.");
 				return false;
 			}
-			object o2 = radar(TitaniumOre);
-			if (o2 != null) message("DBG ore " + o2.position.x + " " + o2.position.y + " d=" + distance2d(o2.position, Depot(1)));
-			wait(5);
+			wait(1);
 		}
 	}
 	// (from the factory: north of the converter, not over it)

@@ -1039,7 +1039,7 @@ list over the game or the menus. One table, `AC_CHEATS` in `level/robotmain.cpp`
   thumpers built, a cell from the deck in each. The first drives to 52 m from the black box and thumps; the grabber,
   waiting on level ground (a winged robot slides down a slope when it stands), sees the thumper's cell fall, flies
   in and takes the box from among the ants on their backs; the second thumper comes aboard, as the mission wants one
-  at the ship. 12 of 12 seeds, 626 to 693 game-s, no robot lost. 78 levels.
+  at the ship. 12 of 12 seeds, 624 to 691 game-s, no robot lost. 78 levels.
 - **A program keeps to what the level teaches and allows**: the instructions of that exercise's help text (a loop
   where it teaches the loop, `motor()` where it teaches steering), only units the player can select, and an
   astronaut who walks (no jetpack in the exercises: `turn`, `move`, `grab`, `drop`).
