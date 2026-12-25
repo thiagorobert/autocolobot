@@ -14,7 +14,8 @@
 //              Speed, gun, shield and price are stock. The duel's programs learn the drain at install (FLYDRAIN=<k>).
 //     latephazer (round 40) the Phazer comes late: no team starts with the Phazer's research (the duel's "all" cheat gives
 //              every other one). A team that wants a PhazerShooter builds a ResearchCenter (one Titanium) and runs the
-//              research on a full cell (stock: 30 s; COLOBOT_PHAZER_RESEARCH=<k> = k x 30 s). The programs do it after the
+//              research on a full cell (stock: 30 s; COLOBOT_PHAZER_RESEARCH=<k> = k x 30 s; 0 = no research step:
+//              a team has the Phazer while a finished ResearchCenter of its own stands). The programs do it after the
 //              PowerPlant stands (tools/evo/evo.py).
 // outboth is in the scripts (codebattle/rules/ai/cb_referee.txt; the engine's part is produce()'s team argument).
 // (int17) The duel and the live page set flycost and outboth by default: codebattle/rules/default.

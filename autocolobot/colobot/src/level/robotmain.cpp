@@ -6756,6 +6756,17 @@ bool CRobotMain::IsResearchDone(ResearchType type, int team)
         if (AcRule("latephazer")) m_researchDone[team] &= ~RESEARCH_PHAZER;
     }
 
+    // Autocolobot trial rule latephazer with COLOBOT_PHAZER_RESEARCH=0: the price is the ResearchCenter alone. A team
+    // has the Phazer while a finished ResearchCenter of its own stands (and loses it with the building).
+    if (type == RESEARCH_PHAZER && team != 0 && AcRule("latephazer") && AcRuleNum("COLOBOT_PHAZER_RESEARCH", 1.0f) == 0.0f)
+    {
+        for (CObject* obj : m_objMan->GetAllObjects())
+        {
+            if (obj->GetType() == OBJECT_RESEARCH && obj->GetTeam() == team && obj->GetActive() && !obj->GetLock()) return true;
+        }
+        return false;
+    }
+
     return (m_researchDone[team] & type) != 0;
 }
 

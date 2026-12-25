@@ -94,7 +94,7 @@ KNOWN_RULES = ('outboth', 'towers', 'flycost', 'latephazer')
 TOWER_GENES = [('towers', 'c', [0, 0, 1, 2]), ('tower_after', 'c', [0, 1, 2]), ('tower_lat', 'c', [-24, -12, 0, 12, 24]), ('tower_back', 'c', [-10, 0, 8])]
 def set_rules(rules, fly=None, phz=None):
     RULES.clear(); RULES.update(r for r in rules if r)
-    if phz: PHZ[0] = float(phz)
+    if phz is not None: PHZ[0] = float(phz)
     bad = RULES - set(KNOWN_RULES)
     if bad: sys.exit('unknown rules: ' + ','.join(sorted(bad)))
     if fly: FLY[:] = [float(fly[0]), float(fly[1])]
@@ -161,6 +161,10 @@ def seeded(kind):
         g.update(towers=2, tower_after=0, tower_lat=12, tower_back=8); g['types'][0].update(chassis='LeggedShooter')
     elif kind == 'fort-wheels':
         g.update(towers=2, tower_after=0, tower_lat=12, tower_back=8)
+    elif kind in ('siege', 'siege-late'):                         # (round 40, rule latephazer) shooters first, Phazers behind them
+        g['types'][2] = {'role': 'mortar', 'range': 44, 'homeE': 0.15}
+        if kind == 'siege': g['plan'] = [0, 2]; g['loop'] = 0
+        else: g['plan'] = [0, 0, 2]; g['loop'] = 2
     elif kind == 'crossing':                                       # one tower toward the river, where the enemy comes up the bank
         g.update(towers=1, tower_after=0, tower_lat=0, tower_back=-10)   # -16 is on the bank's slope: the build fails (err 126)
     return g
@@ -593,6 +597,9 @@ class Evo:
             if 'towers' in RULES:
                 pop += [seeded(k) for k in ('fort-legs', 'fort-wheels', 'crossing')]
                 how += ['founder: two towers first, then walkers', 'founder: two towers first, then wheels', 'founder: a tower toward the river first']
+            if 'latephazer' in RULES:
+                pop += [seeded(k) for k in ('siege', 'siege-late')]
+                how += ['founder: a shooter and a Phazer in turn', 'founder: two shooters, then Phazers']
             while len(pop) < self.npop: pop.append(rgenome(rng))
             how += ['founder: random'] * (len(pop) - len(how))
             if phazer:                                             # its own random stream: the other genes stay as without the switch
