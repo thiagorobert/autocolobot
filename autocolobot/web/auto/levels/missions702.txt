@@ -1,0 +1,63 @@
+# Mission 7.2 "Shooting Drill #2": the legged orga shooter walks to the four pads inside the fence and from each
+# shoots the target robots that stand before it, one short burst each (its cell is half empty: no shot is wasted on
+# a target that is gone, and it walks the short way round). Then the astronaut, who waited on the deck, takes off.
+# limit=400
+@unit LeggedOrgaShooter 1
+void object::To(float x, float y)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	turn(direction(p));
+	move(distance2d(position, p));
+}
+
+// the target robot that stands at a place: turn to it, aim at it, a short burst, until it is gone
+void object::Shoot(float x, float y)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	for (int tries = 0; tries < 8; tries++)
+	{
+		object bot = search(TargetBot, p);
+		if (bot == null) return;
+		if (distance2d(bot.position, p) > 2) return;
+		float d = distance2d(position, bot.position);
+		turn(direction(bot.position));
+		aim(atan((bot.position.z - position.z) / d) - pitch);
+		fire(0.3);
+		wait(0.7);    // (the shot is under way)
+	}
+}
+
+extern void object::Auto()
+{
+	errmode(0);
+	To(0, 21);
+	Shoot(7, 42.5);
+	Shoot(-3, 42.5);
+	Shoot(17, 42.5);
+	Shoot(-13, 42.5);
+	To(-21, 21);
+	Shoot(-47, 32.5);
+	Shoot(-47, 17.5);
+	To(-21, -21);
+	Shoot(-47, -7.5);
+	Shoot(-47, -22.5);
+	To(22, -4);                 // (not the fourth pad itself: from there the last target is 39 m off, the shot flies 40)
+	Shoot(37, 2.5);
+	Shoot(47, 12.5);
+	Shoot(57, -12.5);
+	if (radar(TargetBot) == null) message("Auto: every target is hit.");
+	else message("Auto gives up: the orga shooter's cell is empty and targets are left.");
+}
+@unit Me 1
+extern void object::Auto()
+{
+	while (radar(TargetBot) != null) wait(2);
+	wait(5);
+	object ship = radar(SpaceShip);
+	errmode(0);
+	while (ship.takeoff() != 0) wait(2);
+}
