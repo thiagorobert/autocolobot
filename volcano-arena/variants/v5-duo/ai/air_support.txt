@@ -19,11 +19,19 @@
 // Queens dead: full speed, hunts the nearest ant (v5-pace cleanup, steered step by step instead of goto()).
 // Targets above the gun (2026-12-08, v5-duo smoke game: a stray on a ridge beyond the rim sat 6-13 m ABOVE
 // the hovering flyer, out of the gun's +10 deg reach, for a 25-game-min tail): while engaging, the flyer
-// holds at least 6 m above its target (hold_over), and climbs instead of firing when the target is above
+// holds at least 6 m above its target (cruise), and climbs instead of firing when the target is above
 // the gun's reach.
+// Height (2026-12-24, round 41, human via the Chief: the flyer "keeps going up and down, up and down"): see
+// cruise() at the end. Before, it held 7-14 m over the ground under it and 20/40 m ahead with three fixed jet
+// settings: over the lagoon that ground is the sea floor, in the band it crept up at 0.75 m/s and at the top
+// fell at 6 m/s (a 4 m sawtooth every 8-10 game-s, 10 direction changes a minute on the way to the cone), and
+// since turn() sets the jet to 0 the rule did nothing in the branches that turn every step (the cleanup flew at
+// one fixed height). Now: water counts as ground, the height aimed at is CRUISE() m over the HIGHEST surface
+// within 45 m all round (so it changes slowly and does not depend on the heading), the jet is in proportion to
+// the error, it holds still inside a band, sinks slowly and climbs at once; the jet is set after the turn.
 // Unstick (2026-12-08, vegetation with solid trees, human via the Chief; and a v5-duo smoke game where the
-// cleanup flight pressed against a far ridge until its energy ran out): the altitude hold looks 20 and 40 m
-// ahead along the heading (climbs before a ridge), and a watchdog, as in volcano_tank.txt: while flying to
+// cleanup flight pressed against a far ridge until its energy ran out): the height rule looks 45 m all round
+// (climbs before a ridge), and a watchdog, as in volcano_tank.txt: while flying to
 // a point with less than 3 m of progress for STUCK_T() game s, it climbs while backing off for 1.5 s, then
 // flies 2 s at +-70 deg (alternating), then resumes. Hovering and firing do not count as stuck.
 // Log: "UNSTK <id> try=<n> idle=<s> pos=<x>,<y>" and "UNSTK <id> done dur=<s> tries=<n>".
@@ -44,6 +52,7 @@ float BULLET() { return 50.0; }    // PARTIGUN1 speed 200 world/s = 50 CBOT/s (2
 float STUCK_T() { return 6.0; }    // game s without 3 m of progress while flying somewhere
 float ARENA_R() { return 600.0; }  // ants farther than this from the plateau centre are walk-off strays
 float PWR_MIN() { return 0.25; }   // recharge below this energy level ...
+float CRUISE() { return 10.0; }    // cruise height over the highest surface (ground or water) within 45 m
 float PWR_PERM() { return 0.0001; } // ... or 0.10 + this x m to the station (escort ~0.04/game-min at 12.5 m/s)
 
 extern void object::AirSupport()
@@ -76,7 +85,6 @@ extern void object::AirSupport()
   while (true)
   {
     if (introactive()) { motor(0, 0); wait(0.5); continue; }
-    hold_altitude(10);
     // --- unstick watchdog (see header) ---
     if (!moving or distance2d(position, anchor) > 3)
     {
@@ -150,15 +158,15 @@ extern void object::AirSupport()
       {
         turn(direction(tgt.position));
         motor(1, 1);
-        if (distance2d(position, tgt.position) > 150) wait(1);
-        else wait(0.5);
+        if (distance2d(position, tgt.position) > 150) fly_wait(1);
+        else fly_wait(0.5);
         moving = true;
         goal = tgt.position;
       }
       else
       {
         motor(0, 0);
-        wait(0.5);
+        fly_wait(0.5);
       }
       ncln = ncln + 1;
       continue;
@@ -172,7 +180,7 @@ extern void object::AirSupport()
         speedfactor(1);
         turn(direction(far_ant.position));
         motor(1, 1);
-        wait(0.5);
+        fly_wait(0.5);
         moving = true;
         goal = far_ant.position;
         ncon = ncon + 1;
@@ -187,7 +195,7 @@ extern void object::AirSupport()
     {
       // no tank left (the game is lost anyway): hold position
       motor(0, 0);
-      wait(0.5);
+      fly_wait(0.5);
       continue;
     }
     point c;
@@ -221,7 +229,7 @@ extern void object::AirSupport()
       motor(0, 0);
       float qd = direction(qp);
       if (qd > 20 or qd < -20) turn(qd);
-      wait(0.5);
+      fly_wait(0.5);
       nhov = nhov + 1;
       continue;
     }
@@ -244,7 +252,7 @@ extern void object::AirSupport()
     }
     if (sd > 8 or sd < -8) turn(sd);
     motor(1, 1);
-    wait(0.5);
+    fly_wait(0.5);
     moving = true;
     goal = s;
     nesc = nesc + 1;
@@ -315,10 +323,9 @@ void object::recharge_fly()
   int n = 0;
   while (distance2d(position, st.position) > 15 and abstime() - t0 < 600)
   {
-    hold_altitude(10);
     turn(direction(st.position));
     motor(1, 1);
-    wait(0.5);
+    fly_wait(0.5);
     if (distance2d(position, anchor) > 3)
     {
       anchor = position;
@@ -337,8 +344,7 @@ void object::recharge_fly()
   float tw = abstime();
   while (pad_busy(st) and abstime() - tw < 120)
   {
-    hold_altitude(10);
-    wait(1);
+    fly_wait(1);
   }
   if (abstime() - tw > 1) message("ACPWR " + id + " waited=" + round(abstime() - tw));
   goto(st.position);
@@ -380,44 +386,80 @@ void object::unstick_fly(int n, point g)
   turn(direction(g) + side);
   motor(1, 1);
   wait(2);
-  jet(0.05);
+  jet(0);
 }
 
-// Highest terrain under the flyer and 20 / 40 m ahead along its heading (climb before a ridge, not into it).
-float object::ground_ahead()
+// The surface at (x, y): the ground, or the water where the ground lies under it (topo() and position.z are
+// heights over the water level).
+float object::surf(float x, float y)
 {
-  float g = topo(position);
   point a;
-  a.x = position.x + 20 * cos(orientation);
-  a.y = position.y + 20 * sin(orientation);
+  a.x = x;
+  a.y = y;
+  a.z = 0;
   float h = topo(a);
-  if (h > g) g = h;
-  a.x = position.x + 40 * cos(orientation);
-  a.y = position.y + 40 * sin(orientation);
-  h = topo(a);
-  if (h > g) g = h;
+  if (h < 0) h = 0;
+  return h;
+}
+
+// The highest surface under the flyer and on two rings round it (20 and 45 m, 8 points each). All round, not
+// ahead: the height aimed at then stays the same while the flyer turns on the spot in a fight, and a ridge is
+// seen 45 m (3.6 s at full speed) before the flyer is over it, from any side.
+float object::surf_around()
+{
+  float g = surf(position.x, position.y);
+  for (int i = 0; i < 8; i = i + 1)
+  {
+    float c = cos(i * 45);
+    float s = sin(i * 45);
+    float h = surf(position.x + 20 * c, position.y + 20 * s);
+    if (h > g) g = h;
+    h = surf(position.x + 45 * c, position.y + 45 * s);
+    if (h > g) g = h;
+  }
   return g;
 }
 
-void object::hold_altitude(float want)
+// The height rule: sets the jet for the next step. Aims at CRUISE() m over surf_around(), and at least minz
+// (0 = none; in a fight 6 m over the target). err = aim - own height.
+//  - holds still (jet 0) while 0.5 m too low to 2.5 m too high: no hunting inside the band;
+//  - too low: climbs at 0.6 x (err - 0.5) m/s, at most 6: up a steady slope that is one steady climb;
+//  - too high: sinks at 0.15 x err m/s (0.6 to 3; calm = while shooting: at most 1), so a long way down is one
+//    move that slows down as it arrives (the start on the ring's crest to the lagoon: 40 m);
+//  - less than 4 m over the surface under it or 12 / 25 m ahead: climbs hard (jet 0.8, the old rule's climb).
+// jet(1) is 15 m/s up, jet(-1) 15 m/s down. Call it AFTER turn(): turn() and move() set the jet to 0.
+void object::cruise(float minz, bool calm)
 {
-  float alt = position.z - ground_ahead();
-  if (alt < want - 3) { jet(0.8); }
-  else if (alt > want + 4) { jet(-0.4); }
-  else { jet(0.05); }
+  float near = surf(position.x, position.y);
+  float h = surf(position.x + 12 * cos(orientation), position.y + 12 * sin(orientation));
+  if (h > near) near = h;
+  h = surf(position.x + 25 * cos(orientation), position.y + 25 * sin(orientation));
+  if (h > near) near = h;
+  if (position.z - near < 4) { jet(0.8); return; }
+  float want = surf_around() + CRUISE();
+  if (minz > want) want = minz;
+  float err = want - position.z;
+  float vs = 0;
+  if (err > 0.5)
+  {
+    vs = 0.6 * (err - 0.5);
+    if (vs > 6) vs = 6;
+  }
+  else if (err < -2.5)
+  {
+    vs = 0.15 * err;
+    if (vs > -0.6) vs = -0.6;
+    if (vs < -3) vs = -3;
+    if (calm and vs < -1) vs = -1;
+  }
+  jet(vs / 15);
 }
 
-// hold_altitude(10), but at least 6 m above the target point p (CBOT z is relative to the water level, as topo)
-void object::hold_over(point p)
+// one step of flight: the height rule, then wait
+void object::fly_wait(float t)
 {
-  float ground = ground_ahead();
-  float want = 10;
-  float over = p.z + 6 - ground;
-  if (over > want) want = over;
-  float alt = position.z - ground;
-  if (alt < want - 3) { jet(0.8); }
-  else if (alt > want + 4) { jet(-0.4); }
-  else { jet(0.05); }
+  cruise(0, false);
+  wait(t);
 }
 
 // 0 = no shot (gone / blocked / backed off), 1 = burst fired, 2 = burst fired and the ant is dead
@@ -429,7 +471,6 @@ int object::engage(object t)
   {
     if (t == null) return 0;
     point p = t.position;
-    hold_over(p);
     point v = t.velocity;
     float dh = distance2d(position, p);
     float dz = (p.z + 0.5) - (position.z + GUNH());
@@ -440,6 +481,7 @@ int object::engage(object t)
     {
       turn(direction(p));
       motor(-1, -1);
+      cruise(p.z + 6, true);
       wait(0.5);
       motor(0, 0);
       continue;
@@ -452,10 +494,11 @@ int object::engage(object t)
     q.y = p.y + v.y * tf;
     float qh = distance2d(position, q);
     turn(direction(q));
+    cruise(p.z + 6, true);   // at least 6 m over the target (it may stand on a ridge above the flyer)
     float av = atan2(dz, qh) - pitch;
     if (av > 10)
     {
-      // above the gun's reach: climb (hold_over then keeps us above it)
+      // above the gun's reach: climb (cruise() then keeps us above it)
       jet(1);
       wait(0.6);
       continue;
