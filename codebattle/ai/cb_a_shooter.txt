@@ -148,6 +148,7 @@ extern void object::CB_A_Shooter()
   float rw[];                                    // the two waypoints (x, y, x, y), filled by bzRoutePlan
   for (int i = 0; i < 4; i = i + 1) rw[i] = 0;
   float overRest = 0;                            // (round 30) no climb over the bank before this time
+  bool finning = false;                          // (round 40) bzFinish's log line, once
   point goal = position;                         // (round 39) where the last target stood, for the stuck rule
   float sm[];                                    // ... and its memory (cb_lof.txt, lofUnstick)
   for (int i = 0; i < 4; i = i + 1) sm[i] = 0;
@@ -178,7 +179,13 @@ extern void object::CB_A_Shooter()
       tcheck = abstime() + 4;
     }
     if (energyCell == null) { motor(0, 0); wait(1); continue; }
-    if (homing or energyCell.energyLevel < bzHomeNeed(0.12))   // (round 28) energyLevel < 0.12 before
+    // (round 40) the enemy's builder is gone and its factory stands near: the factory is the target and the unit does
+    // not turn for home while its cell covers its share of what is left of the factory (bzFinish, below)
+    object fin = null;
+    if (BzFinish() == 1 and !homing) fin = bzFinish();
+    if (fin != null and !finning) message("CBA unit " + id + " team=" + team + " finish factory e=" + round(energyCell.energyLevel * 100) + " fs=" + round(fin.shieldLevel * 100) + " d=" + round(distance2d(position, fin.position)) + " t=" + round(abstime()));
+    finning = fin != null;
+    if (homing or (fin == null and energyCell.energyLevel < bzHomeNeed(0.12)))   // (round 28) energyLevel < 0.12 before
     {
       // a trip home, once begun, is finished: the level to go home at falls as the station comes nearer, and a unit
       // 16 m from its station turned back toward the enemy, then home again 12 s later (seen by the video review)
@@ -204,6 +211,7 @@ extern void object::CB_A_Shooter()
     int skip = -1;
     if (abstime() < skipUntil) skip = skipId;
     object t = bzTarget(skip);
+    if (fin != null and fin.id != skip) t = fin;
     if (t == null) { motor(0, 0); wait(0.5); continue; }
     point tp = t.position;
     goal = tp;
@@ -969,6 +977,43 @@ float BzHomeTime() { return 60; }   // game-s: the longest drive home in one go
 float BzHomeE0() { return 0.08; }
 float BzHomeEm() { return 0.0016; }
 float BzHomeEmSlow() { return 0.0022; }
+
+// (12-24, round 40) Under the rule "outboth" a team with its factory standing gets a new builder after 30 s. Units
+// killed the builder and drove home for a recharge with the factory standing, three times in one game (round 32's video
+// review, both runs: "an attack that is never finished"). Now: no enemy builder on the map, the enemy's BotFactory
+// within BzFinishR() m, no armed enemy with a cell within 45 m (self-defence stays first), and the cell covers this
+// unit's share of the factory: BzFinishK() of a cell for a whole factory, divided among our armed units with a cell
+// within 50 m of it. Then the factory is the target and the trip home waits. FINISH=0 at install = as before.
+int BzFinish() { return 1; }
+float BzFinishR() { return 75; }
+float BzFinishK() { return 0.5; }
+float BzFinishMin() { return 0.04; }
+
+object object::bzFinish()
+{
+  if (energyCell == null) return null;
+  if (radar(WheeledGrabber, 0, 360, 0, 1000, 1, FilterEnemy) != null) return null;
+  object f = radar(BotFactory, 0, 360, 0, BzFinishR(), 1, FilterEnemy);
+  if (f == null) return null;
+  object[] e = radarall(Any, 0, 360, 0, 45, 1, FilterEnemy);
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    if (e[i] == null) continue;
+    if (!bzIsArmed(e[i].category)) continue;
+    if (e[i].energyCell != null) return null;
+  }
+  int mates = 1;
+  object[] m = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(m); i = i + 1)
+  {
+    if (m[i] == null) continue;
+    if (!bzIsArmed(m[i].category)) continue;
+    if (m[i].energyCell == null) continue;
+    if (distance2d(m[i].position, f.position) < 50) mates = mates + 1;
+  }
+  if (energyCell.energyLevel < BzFinishMin() + BzFinishK() * f.shieldLevel / mates) return null;
+  return f;
+}
 
 float object::bzHomeNeed(float base)
 {

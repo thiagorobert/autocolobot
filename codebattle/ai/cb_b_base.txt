@@ -59,6 +59,8 @@ extern void object::CB_B_Base()
   est[4] = 0;                                    // ... and which of its two points the builder runs to under a flyer
   est[5] = 0;                                    // 1 = cb_eco.txt puts the Titanium in but does not order yet
   float tlog = abstime() + 30;
+  float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+  fm[0] = -1;
   while (true)
   {
     wait(0.1);                                   // every pass yields (no busy loop)
@@ -73,7 +75,7 @@ extern void object::CB_B_Base()
       tlog = abstime() + 30;
     }
     hkSelfCare(home);
-    hkFleeHome(home);
+    hkFleeHome(home, fm);
     if (EcoOn() == 1)                            // (12-22, round 5) a thief about: cb_eco.txt's answer (a guard first)
     {
       int gcat = WheeledShooter;
@@ -148,9 +150,9 @@ int object::hkCountGround()
 // the grabber's flee rule (12-10: moved to the shared block ai/shared/cb_flee.txt, appended by install_cb.sh, so
 // Blitz's grabber follows the same rule; same constants as Hawk's 12-09 code: an armed enemy within 30 m -> the
 // back of the base (-20, 48) while one is within 35 m, max 30 s). Called between jobs and inside the long waits.
-void object::hkFleeHome(point home)
+void object::hkFleeHome(point home, float[] fm)
 {
-  if (HkFlee()) flFlee(home, "CBB");
+  if (HkFlee()) flFlee(home, "CBB", fm);
 }
 
 // ---------------------------------------------------------------- queries
@@ -251,10 +253,12 @@ int object::hkGetTitanium(point home)
     // ore from our Derrick (one every ~20 s)
     object ore = null;
     tq = abstime() + 40;
+    float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+    fm[0] = -1;
     while (ore == null and abstime() < tq)
     {
       ore = hkFreeItem(TitaniumOre, home);
-      if (ore == null) { hkFleeHome(home); wait(1); }
+      if (ore == null) { hkFleeHome(home, fm); wait(1); }
     }
     if (ore == null) return 0;
     if (hkTake(ore) == 0) return 0;
@@ -270,11 +274,13 @@ int object::hkGetTitanium(point home)
   point cp = conv.position;
   object t = null;
   tq = abstime() + 35;
+  float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+  fm[0] = -1;
   while (t == null and abstime() < tq)
   {
     if (hkMine(Converter) == null) return 0;
     t = hkTiAt(cp, 3);
-    if (t == null) { hkFleeHome(home); wait(0.5); }
+    if (t == null) { hkFleeHome(home, fm); wait(0.5); }
   }
   if (t == null) return 0;
   return hkTake(t);
@@ -336,12 +342,14 @@ int object::hkGetCell(point home)
       move(-2.5);
     }
     float tw = abstime() + 40;
+    float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+    fm[0] = -1;
     while (!ready and abstime() < tw)
     {
       plant = hkMine(PowerPlant);
       if (plant == null) return 0;
       if (plant.energyCell != null) { if (plant.energyCell.category == PowerCell) ready = true; }
-      if (!ready) { hkFleeHome(home); wait(0.5); }
+      if (!ready) { hkFleeHome(home, fm); wait(0.5); }
     }
     if (!ready) return 0;
   }
@@ -544,12 +552,14 @@ int object::hkProduce(int cat, string prog, point home, int[] fo)
 
   hkGetCell(home);
   float tw = abstime() + 45;
+  float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+  fm[0] = -1;
   while (abstime() < tw)
   {
     fac = hkMine(BotFactory);
     if (fac == null) return 0;
     if (!fac.busy()) break;
-    hkFleeHome(home);
+    hkFleeHome(home, fm);
     wait(0.5);
   }
   return hkServeCell(fp, home);

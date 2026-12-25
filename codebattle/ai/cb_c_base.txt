@@ -123,6 +123,8 @@ extern void object::CB_C_Base()
   est[0] = -1000;
   est[1] = -1000;
   float tlog = abstime() + 30;
+  float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+  fm[0] = -1;
   while (true)
   {
     wait(0.1);                                   // every pass yields (no busy loop)
@@ -134,7 +136,7 @@ extern void object::CB_C_Base()
       tlog = abstime() + 30;
     }
     thSelfCare(home);
-    thFleeHome(home);
+    thFleeHome(home, fm);
     if (thMine(Converter) == null)  { thBuild(Converter,  thSlot(home, bx, by,   0,  2), home); continue; }
     if (thMine(BotFactory) == null) { thBuild(BotFactory, thSlot(home, bx, by, -17, 12), home); continue; }
     // (12-22, round 5) with a charged cell at home (the loot, the quick start's own) the first unit comes before the
@@ -766,9 +768,9 @@ void object::thHeist(point home)
 }
 
 // the grabber's flee rule (12-10): Hawk's, from the shared block ai/shared/cb_flee.txt (appended by install_cb.sh)
-void object::thFleeHome(point home)
+void object::thFleeHome(point home, float[] fm)
 {
-  if (ThFlee()) flFlee(home, "CBC");
+  if (ThFlee()) flFlee(home, "CBC", fm);
 }
 
 // ---------------------------------------------------------------- queries
@@ -873,10 +875,12 @@ int object::thGetTitanium(point home)
     // ore from our Derrick (one every ~20 s)
     object ore = null;
     tq = abstime() + 40;
+    float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+    fm[0] = -1;
     while (ore == null and abstime() < tq)
     {
       ore = thFreeItem(TitaniumOre, home);
-      if (ore == null) { thFleeHome(home); wait(1); }
+      if (ore == null) { thFleeHome(home, fm); wait(1); }
     }
     if (ore == null) return 0;
     if (thTake(ore) == 0) return 0;
@@ -912,11 +916,13 @@ int object::thGetTitanium(point home)
   }
   object t = null;
   tq = abstime() + 35;
+  float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+  fm[0] = -1;
   while (t == null and abstime() < tq)
   {
     if (thMine(Converter) == null) return 0;
     t = thTiAt(cp, 3);
-    if (t == null) { thFleeHome(home); wait(0.5); }
+    if (t == null) { thFleeHome(home, fm); wait(0.5); }
   }
   if (t == null) return 0;
   return thTake(t);
@@ -978,12 +984,14 @@ int object::thGetCell(point home)
       move(-2.5);
     }
     float tw = abstime() + 40;
+    float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+    fm[0] = -1;
     while (!ready and abstime() < tw)
     {
       plant = thMine(PowerPlant);
       if (plant == null) return 0;
       if (plant.energyCell != null) { if (plant.energyCell.category == PowerCell) ready = true; }
-      if (!ready) { thFleeHome(home); wait(0.5); }
+      if (!ready) { thFleeHome(home, fm); wait(0.5); }
     }
     if (!ready) return 0;
   }
@@ -1184,12 +1192,14 @@ int object::thProduce(int cat, point home, int[] fo)
 
   thGetCell(home);
   float tw = abstime() + 45;
+  float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+  fm[0] = -1;
   while (abstime() < tw)
   {
     fac = thMine(BotFactory);
     if (fac == null) return 0;
     if (!fac.busy()) break;
-    thFleeHome(home);
+    thFleeHome(home, fm);
     wait(0.5);
   }
   return thServeCell(fp, home);

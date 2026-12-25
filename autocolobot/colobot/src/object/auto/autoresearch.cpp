@@ -20,6 +20,8 @@
 
 #include "object/auto/autoresearch.h"
 
+#include "common/acrules.h"
+
 #include "common/global.h"
 #include "common/make_unique.h"
 
@@ -132,6 +134,7 @@ Error CAutoResearch::StartAction(int param)
     if ( m_research == RESEARCH_TANK   )  time *= 0.3f;
     if ( m_research == RESEARCH_FLY    )  time *= 0.3f;
     if ( m_research == RESEARCH_ATOMIC )  time *= 2.0f;
+    if ( m_research == RESEARCH_PHAZER && AcRule("latephazer") )  time *= AcRuleNum("COLOBOT_PHAZER_RESEARCH", 1.0f);   // Autocolobot trial rule
 
     SetBusy(true);
     InitProgressTotal(time);

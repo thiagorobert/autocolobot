@@ -82,11 +82,19 @@ def nv(d, kind, name): return d.get(name, NEWDEF[kind][name])               # a 
 #   towers   DefenseTowers hurt enemy robots (engine, COLOBOT_RULES=towers); the tower genes are switched on
 #   flycost  winged robots take longer to build and drain their cell faster in the air (engine; the flyers' program is
 #            rules/ai/cb_b_flyer.txt, written by install_cb.sh); the flyer's reserve becomes a gene (homeE0)
-RULES = set(); FLY = [2.0, 2.0]                                 # the rules of this process; flycost's build and drain factors
-KNOWN_RULES = ('outboth', 'towers', 'flycost')
+# (round 40) NEW_FROM_DEFAULT: the movement genes (NEW) of founders and newcomers are the hand-written values (absent =
+# default), and a mutation moves one by a twentieth of its range (the on/off ones a third as often). Run 3 drew them at
+# random over the whole range and its teams were stuck twice as long as the hand-written ones. EVO_NEWRANDOM=1 = as run 3.
+NEW_FROM_DEFAULT = os.environ.get('EVO_NEWRANDOM', '') != '1'
+#   latephazer (round 40) the Phazer needs its research (engine, COLOBOT_RULES=latephazer; COLOBOT_PHAZER_RESEARCH=<k> x 30 s):
+#            a team with a Phazer in its plan builds the PowerPlant, then a ResearchCenter, and researches on a full
+#            cell before it orders the first one (LATE_PHAZER below). The rule switches the Phazer on as --phazer does.
+RULES = set(); FLY = [2.0, 2.0]; PHZ = [1.0]                               # the rules of this process; flycost's build and drain factors
+KNOWN_RULES = ('outboth', 'towers', 'flycost', 'latephazer')
 TOWER_GENES = [('towers', 'c', [0, 0, 1, 2]), ('tower_after', 'c', [0, 1, 2]), ('tower_lat', 'c', [-24, -12, 0, 12, 24]), ('tower_back', 'c', [-10, 0, 8])]
-def set_rules(rules, fly=None):
+def set_rules(rules, fly=None, phz=None):
     RULES.clear(); RULES.update(r for r in rules if r)
+    if phz: PHZ[0] = float(phz)
     bad = RULES - set(KNOWN_RULES)
     if bad: sys.exit('unknown rules: ' + ','.join(sorted(bad)))
     if fly: FLY[:] = [float(fly[0]), float(fly[1])]
@@ -99,11 +107,13 @@ def set_rules(rules, fly=None):
     # (round 40) one source for installer, engine and cache keys: the process environment carries this process's rules
     os.environ['COLOBOT_RULES'] = ','.join(sorted(RULES))
     if 'flycost' in RULES: os.environ['COLOBOT_FLY_BUILD'] = '%g' % FLY[0]; os.environ['COLOBOT_FLY_DRAIN'] = '%g' % FLY[1]
-def rtag(): return ','.join(sorted(RULES)) + (';fly=%g,%g' % tuple(FLY) if 'flycost' in RULES else '')
+    if 'latephazer' in RULES: os.environ['COLOBOT_PHAZER_RESEARCH'] = '%g' % PHZ[0]
+def rtag(): return ','.join(sorted(RULES)) + (';fly=%g,%g' % tuple(FLY) if 'flycost' in RULES else '') + (';phz=%g' % PHZ[0] if 'latephazer' in RULES else '')
 def rules_env(env):
     """The engine's and the installer's variables for this process's rules."""
     env['COLOBOT_RULES'] = ','.join(sorted(RULES))
     if 'flycost' in RULES: env['COLOBOT_FLY_BUILD'] = '%g' % FLY[0]; env['COLOBOT_FLY_DRAIN'] = '%g' % FLY[1]
+    if 'latephazer' in RULES: env['COLOBOT_PHAZER_RESEARCH'] = '%g' % PHZ[0]
     return env
 
 def rgene(rng, g):
@@ -114,7 +124,7 @@ def rgene(rng, g):
 def rtype(rng, role=None):
     role = role or rng.choice(['attack', 'attack', 'attack', 'guard', 'flyer', 'flyer'])
     t = {'role': role}
-    for g in ROLE[role] + NEW[role]: t[g[0]] = rgene(rng, g)
+    for g in ROLE[role] + (NEW[role] if not NEW_FROM_DEFAULT else []): t[g[0]] = rgene(rng, g)
     return t
 
 def rgenome(rng):
@@ -123,7 +133,8 @@ def rgenome(rng):
     n = rng.randint(1, 5)
     g['plan'] = [rng.randint(0, 2) for _ in range(n)]
     g['loop'] = rng.randint(0, n - 1)
-    for k in NEW['base']: g[k[0]] = rgene(rng, k)                  # drawn last: the old genes' draws stay what they were
+    if not NEW_FROM_DEFAULT:
+        for k in NEW['base']: g[k[0]] = rgene(rng, k)              # drawn last: the old genes' draws stay what they were
     return g
 
 def seeded(kind):
@@ -163,11 +174,12 @@ def mutate(rng, g, rate=0.15, phazer=False):
     g = copy.deepcopy(g)
     def mg(d, spec):
         for s in spec:
-            if rng.random() > rate: continue
+            small = NEW_FROM_DEFAULT and len(s) > 4                # (round 40) a movement gene: a small step from where it is
+            if rng.random() > (rate * (0.33 if small and s[1] == 'i' else 1)): continue
             cur = d.get(s[0], s[4] if len(s) > 4 else None)        # a new gene the team does not carry yet: its default
             if s[1] == 'c': d[s[0]] = rng.choice(s[2])
             elif s[1] == 'i': d[s[0]] = min(s[3], max(s[2], cur + rng.choice([-1, 1])))
-            else: d[s[0]] = round(min(s[3], max(s[2], cur + rng.gauss(0, 0.2 * (s[3] - s[2])))), 2)
+            else: d[s[0]] = round(min(s[3], max(s[2], cur + rng.gauss(0, (0.05 if small else 0.2) * (s[3] - s[2])))), 2)
     mg(g, BASE + NEW['base'])
     for i, t in enumerate(g['types']):
         if rng.random() < 0.06:                                     # a new kind of unit
@@ -264,7 +276,7 @@ FLEE_GO = '''  drGoto(safe);
   string why = "time";
   while (abstime() < tq)
   {
-    if (radar(cats, 0, 360, 0, FleeStay(), 1, FilterEnemy) == null) { why = "clear"; break; }
+    if (radar(cats, 0, 360, 0, stay, 1, FilterEnemy) == null) { why = "clear"; break; }
     wait(1);
   }
 '''
@@ -279,7 +291,7 @@ FLEE_DODGE = '''  point r32ep = en.position;
   string why = "time";
   while (abstime() < tq)
   {
-    object r32e = radar(cats, 0, 360, 0, FleeStay(), 1, FilterEnemy);
+    object r32e = radar(cats, 0, 360, 0, stay, 1, FilterEnemy);
     if (r32e == null) { why = "clear"; break; }
     r32ep = r32e.position;
     if (distance2d(position, r32ep) < FleeR() and distance2d(r32alt, r32ep) > distance2d(position, r32ep) + 10)
@@ -291,6 +303,19 @@ FLEE_DODGE = '''  point r32ep = en.position;
     wait(1);
   }
 '''
+# (round 40) rule latephazer, a team with a Phazer in its plan: when the next unit of the plan is a Phazer and the research
+# is not done, the PowerPlant comes first (also for a team that builds its first unit before it), then bzResearch()
+# (a ResearchCenter for one Titanium, a full cell into it, 30 s x COLOBOT_PHAZER_RESEARCH). The thief's guard is never a Phazer.
+LATE_AT = '    if (bzMine(BotFactory) == null) { bzBuild(BotFactory, bzSlot(home, bx, by, -17, 12), home); continue; }\n'
+LATE_PHAZER = LATE_AT + '''    if (BzPlanCat(made) == PhazerShooter and !researched(ResearchPhazerShooter))
+    {
+      if (bzMine(PowerPlant) == null) { bzBuild(PowerPlant, bzSlot(home, bx, by,  17, 35), home); continue; }
+      bzResearch(ResearchPhazerShooter, home, bx, by);
+      continue;
+    }
+'''
+LATE_G_AT = '      if (BzPlan() == 1) { gcat = BzPlanCat(made); gprog = BzPlanProg(made); }\n'
+LATE_G = LATE_G_AT + '      if (gcat == PhazerShooter and !researched(ResearchPhazerShooter)) { gcat = WheeledShooter; gprog = BzUnitProg(); }\n'
 # a PhazerShooter in the game (--phazer): a builder must know it as "a unit of ours waiting for its cell" (the team that
 # builds it; two copies, the base's and the shared pass's) and as an armed enemy (every team's alarm, cb_eco.txt)
 WAIT_OLD = 'and o.category != LeggedShooter and o.category != WheeledGrabber) continue;'
@@ -403,6 +428,9 @@ def write_team(ai, k, g, name):
     if b('fleeMode') == 1: s = patch(s, FLEE_GO, FLEE_DODGE)
     if b('fleeArm') == 0: s = patch(s, FLEE_ARM, '')
     if has_mortar(g): s = patch(s, WAIT_OLD, WAIT_NEW, 2)
+    if has_mortar(g) and 'latephazer' in RULES:
+        s = patch(patch(s, LATE_AT, LATE_PHAZER), LATE_G_AT, LATE_G)
+        s = patch(s, '  float tq = abstime() + 50;\n  while (!researched(what) and abstime() < tq)', '  float tq = abstime() + 1;\n  while (!researched(what) and abstime() < tq)')   # it does not stand there for the 30 s
     open(os.path.join(ai, f'cb_x{k}_base.txt'), 'w').write(s)
     return f'cb_x{k}_base.txt'
 
@@ -652,7 +680,8 @@ class Evo:
             else: pts = 0.0
             d = (r.get('dumb') or {}).get(str(me))
             if d:
-                pts -= 0.2 * min(1.0, (d[0] + d[1]) / 60.0)
+                if NEW_FROM_DEFAULT: pts -= 0.2 * min(1.0, d[0] / 30.0) + 0.1 * min(1.0, d[1] / 60.0)   # (round 40) stuck: 30 s = the full 0.2
+                else: pts -= 0.2 * min(1.0, (d[0] + d[1]) / 60.0)
                 c = cost[g['id']]; c[0] += d[0]; c[1] += d[1]; c[2] += d[2]; c[3] += d[3]; c[4] += 1
             ok = opp if isinstance(opp, str) else ('hof%d' % opp['id'] if grp == 'hof' else 'evo%d' % opp['id'])
             sc[g['id']].setdefault(ok, []).append(pts)
@@ -777,13 +806,13 @@ def main():
     state = os.path.abspath(opt('--state', '/workspace/autocolobot-evo'))
     os.makedirs(state, exist_ok=True)
     rf = os.path.join(state, 'rules.json')                         # (run 3) the state dir's trial rules
-    if os.path.exists(rf): d = json.load(open(rf)); set_rules(d['rules'], d.get('fly'))
+    if os.path.exists(rf): d = json.load(open(rf)); set_rules(d['rules'], d.get('fly'), d.get('phz'))
     elif opt('--rules'):
-        set_rules(opt('--rules').split(','), opt('--fly').split(',') if opt('--fly') else None)
-        if a[0] == 'run': json.dump(dict(rules=sorted(RULES), fly=FLY), open(rf, 'w'))
+        set_rules(opt('--rules').split(','), opt('--fly').split(',') if opt('--fly') else None, opt('--phz'))
+        if a[0] == 'run': json.dump(dict(rules=sorted(RULES), fly=FLY, phz=PHZ[0]), open(rf, 'w'))
     if opt('--game') and not RULES:
         gm0 = json.load(open(opt('--game')))
-        if gm0.get('rules'): set_rules(gm0['rules'], gm0.get('fly'))
+        if gm0.get('rules'): set_rules(gm0['rules'], gm0.get('fly'), gm0.get('phz'))
     if not RULES and not os.path.exists(rf) and not opt('--rules'):   # (round 40) no rules named: the duel's defaults (int17) or the environment's
         er = [r for r in os.environ.get('COLOBOT_RULES', '').split(',') if r]
         if er: set_rules(er, [os.environ.get('COLOBOT_FLY_BUILD', '1'), os.environ.get('COLOBOT_FLY_DRAIN', '1')])
@@ -794,7 +823,7 @@ def main():
         try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError: sys.exit('another evo.py run holds ' + state + '/lock')
         lock.write(str(os.getpid())); lock.flush()
-        Evo(state, int(opt('--pop', '16')), int(opt('--jobs', '8')), '--phazer' in a).loop(int(opt('--gens', '-1')))
+        Evo(state, int(opt('--pop', '16')), int(opt('--jobs', '8')), '--phazer' in a or 'latephazer' in RULES).loop(int(opt('--gens', '-1')))
     elif cmd == 'lineage':
         lineage(state, a[-1])
     elif cmd == 'game':
@@ -815,7 +844,7 @@ def main():
                 for k in ('fit', 'fit_raw', 'novelty', 'parts', 'vs'): g.pop(k, None)
                 if nm: g['name'] = nm
         d = os.path.join(CB, 'evo', 'games', opt('--name')); os.makedirs(d, exist_ok=True)
-        json.dump(dict(name=opt('--name'), label=opt('--label', ''), start=opt('--start', 'quick'), seed=int(opt('--seed', '1001')), rules=sorted(RULES), fly=FLY,
+        json.dump(dict(name=opt('--name'), label=opt('--label', ''), start=opt('--start', 'quick'), seed=int(opt('--seed', '1001')), rules=sorted(RULES), fly=FLY, phz=PHZ[0],
                        a=ga, b=gb, a_words=words(ga), b_words=words(gb)), open(os.path.join(d, 'game.json'), 'w'), indent=1)
         print(d)
     elif cmd == 'show':

@@ -55,7 +55,7 @@ if [ -z "${COLOBOT_RULES+x}" ]; then
 fi
 [ "$COLOBOT_RULES" = none ] && COLOBOT_RULES=
 for r in ${COLOBOT_RULES//,/ }; do
-  case "$r" in flycost|outboth|towers) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers)" >&2; exit 1;; esac
+  case "$r" in flycost|outboth|towers|latephazer) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers, latephazer)" >&2; exit 1;; esac
 done
 # flycost (round 24b; the engine's switch): the flyers' program is the copy that knows the drain (rules/ai/cb_b_flyer.txt;
 # Rush's and Skyrush's flyers are made from it below).
@@ -222,6 +222,17 @@ if [ "${UNSTUCK2:-}" = 0 ] || [ "${UNSTUCK:-}" = 0 ]; then
     sed -i "s/^int LofUnstuck() { return 1; }/int LofUnstuck() { return 0; }/" "$SAVEDIR/ai/$f"; done
   for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
     sed -i "s/^int DrPad() { return 1; }/int DrPad() { return 0; }/" "$SAVEDIR/ai/$f"; done
+fi
+# (12-24, round 40) FLEEHIT=0: the builder leaves only for a gun within FleeR(), as before round 40 (cb_flee.txt, FleeHit()).
+# FINISH=0: armed units go home on the old rule even when the enemy has no builder left (cb_a_shooter.txt, BzFinish()).
+case "${FLEEHIT:-}" in ''|0|1) ;; *) echo "FLEEHIT must be 0 or 1" >&2; exit 1;; esac
+if [ "${FLEEHIT:-}" = 0 ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int FleeHit() { return 1; }/int FleeHit() { return 0; }/" "$SAVEDIR/ai/$f"; done
+fi
+case "${FINISH:-}" in ''|0|1) ;; *) echo "FINISH must be 0 or 1" >&2; exit 1;; esac
+if [ "${FINISH:-}" = 0 ]; then
+  sed -i "s/^int BzFinish() { return 1; }/int BzFinish() { return 0; }/" "$SAVEDIR/ai/cb_a_shooter.txt"
 fi
 AIR=${AIR:-}
 case "$AIR" in ''|0|1) ;; *) echo "AIR must be 0 or 1" >&2; exit 1;; esac

@@ -19,6 +19,8 @@
 
 #include "level/robotmain.h"
 
+#include "common/acrules.h"
+
 #include "CBot/CBot.h"
 
 #include "app/app.h"
@@ -6740,6 +6742,7 @@ bool CRobotMain::IsBuildingEnabled(ObjectType type)
 
 bool CRobotMain::IsResearchEnabled(ResearchType type)
 {
+    if (type == RESEARCH_PHAZER && AcRule("latephazer")) return true;   // Autocolobot trial rule (common/acrules.h)
     return (m_researchEnable & type) != 0;
 }
 
@@ -6749,6 +6752,8 @@ bool CRobotMain::IsResearchDone(ResearchType type, int team)
     {
         // Initialize with defaults
         m_researchDone[team] = m_researchDone[0];
+        // Autocolobot trial rule latephazer (common/acrules.h): every team has to do the Phazer's research itself
+        if (AcRule("latephazer")) m_researchDone[team] &= ~RESEARCH_PHAZER;
     }
 
     return (m_researchDone[team] & type) != 0;
@@ -6760,6 +6765,8 @@ void CRobotMain::MarkResearchDone(ResearchType type, int team)
     {
         // Initialize with defaults
         m_researchDone[team] = m_researchDone[0];
+        // Autocolobot trial rule latephazer (common/acrules.h): every team has to do the Phazer's research itself
+        if (AcRule("latephazer")) m_researchDone[team] &= ~RESEARCH_PHAZER;
     }
 
     m_researchDone[team] |= type;

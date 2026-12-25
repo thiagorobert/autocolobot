@@ -23,7 +23,7 @@ def main():
     tmp = tempfile.mkdtemp()
     for gf in sys.argv[3:]:
         g = json.load(open(gf)); name = g['name']
-        evo.set_rules(g.get('rules') or [], g.get('fly'))           # the game's trial rules: its programs and the page's engine variables
+        evo.set_rules(g.get('rules') or [], g.get('fly'), g.get('phz'))           # the game's trial rules: its programs and the page's engine variables
         save = os.path.join(tmp, name, 'codebattle', 'save'); os.makedirs(os.path.dirname(save))
         evo.assemble(os.path.join(tmp, 'state'), save, g['start'], g['a'], g['b'])
         files = {}
