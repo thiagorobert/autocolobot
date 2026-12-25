@@ -813,6 +813,15 @@ viewer is the page's own files, once.
   two teams never twice in a row, the same map never; one team in two matches running 86 times of 564 (77 of them
   Blitz, which is in 5 of the 7 long-map games either side can win); 107 games are shown twice, never less than 7.4 h apart; at most three wins of
   one colour in a row. A match lasts 38 to 270 s (mean 110), a slot 160 s.
+  int18 (2026-12-25, the calm flyers; both duel rules of int17): `--close <power>` gives a game more of the table's
+  slots the closer it was when played (its weight is 2 x the weaker side's part of the games played, to that power;
+  0 = every game alike, as before). Nothing else about the choice changes, and every match is a game that was played.
+  The table: 1,128 games played with the unit trace (44 games x 12 seeds, 36 more seeds of the 14 with both outcomes,
+  48 more of Hawk v Thieves and Rush v Hawk on the long map), 922 usable (148 over 720 game-s, 58 with a robot stuck
+  for 10 s or more), 12 games that go both ways (int17: 5), so no guest matches; `table --max 720 --natural 0.12
+  --close 2`: 380 matches of 259 games, 25.0 h, Blue 190, Red 190, 190 on each map. 235 of the 380 are the three
+  games that were 45 to 55 % when played (Hawk v Thieves on the long map, Hawk v Rush and Skyrush v Rush on the
+  river). No evolved team is on it: their four games went one way (12:0, 12:0, 0:12, 1:10).
   `schedule.json` (version 2) is `games` (each once: variant, seed, both teams' names and one line on how they play,
   `end`, the winner, the referee's whole `CBRESULT` line), `order` (the cycle: indices into `games`) and `stats` (what
   was played, what was left out and why, the counts per game, team and pairing). `report` prints a table's numbers.
