@@ -1,0 +1,754 @@
+# Mission 8.2 (Storm Shelter): the black box lies 187 m north of the ship, beyond a ridge, and lightning strikes
+# every few seconds: a robot in the open is lost within a minute. The ship draws the lightning off everything
+# within 50 m of it, and so does a power captor. Lightning does not go for the astronaut, but with the box in his
+# hands the jetpack is off and the ridge is too steep to walk.
+# - A chain of 6 power captors from the ship to the box, each on flat ground within 50 m of the one before.
+# - A winged grabber brings a titanium cube from the deck to each site, always under the chain that stands; between
+#   trips it waits beside the newest captor: lightning that strikes the captor fills the cell of a robot within 5 m.
+#   Then it fetches the box. The other winged grabber goes only if the first is lost.
+# - The astronaut flies ahead to each site, builds the captor on the cube, and at the end waits aboard and takes
+#   off when the box is there.
+# limit=1500
+@unit WingedGrabber 2
+// where the power captors go: flat ground, each within 50 m of the one before (the ship before the first)
+point object::Site(int k)
+{
+	point p;
+	if (k == 1) { p.x = 37; p.y = -107; }
+	if (k == 2) { p.x = 50; p.y = -82; }
+	if (k == 3) { p.x = 58; p.y = -59; }
+	if (k == 4) { p.x = 62; p.y = -32; }
+	if (k == 5) { p.x = 52; p.y = -2; }
+	if (k == 6) { p.x = 46; p.y = 42; }
+	return p;
+}
+// the first site that has no captor yet (7: all stand)
+int object::Next()
+{
+	for (int k = 1; k <= 6; k++)
+	{
+		object c = search(PowerCaptor, Site(k));
+		if (c == null || distance2d(c.position, Site(k)) > 8) return k;
+	}
+	return 7;
+}
+// the cube that lies at a site
+object object::Cube(int k)
+{
+	object c = search(Titanium, Site(k));
+	if (c == null || distance2d(c.position, Site(k)) > 8) return null;
+	return c;
+}
+// in the air to within `near` metres of a place: 5 m over the highest ground just ahead (near the ship: over the
+// deck); down to cool the reactor when it is hot (it cools in 5 s on the ground), then on
+void object::Fly(point p, float near, float floor, bool land)
+{
+	float since = abstime();
+	while (distance2d(position, p) > near && abstime() - since < 200)
+	{
+		if (temperature > 0.75)
+		{
+			// (not onto a captor's feet: on, if one is near)
+			object near = search(PowerCaptor, position);
+			if (near == null || distance2d(position, near.position) > 10 || temperature > 0.93)
+			{
+				motor(0, 0);
+				jet(-1);
+				float down = abstime();
+				while (altitude > 0.1 && abstime() - down < 8) wait(0.1);
+				while (temperature > 0.02 && abstime() - down < 20) wait(0.2);
+			}
+		}
+		float a = direction(p);
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 50) speed = 0;
+		float d = distance2d(position, p);
+		if (land && d < near + 14) speed = speed * 0.3;            // (slowly at the end: a flyer brakes badly)
+		if (land && d < near + 3) speed = speed * 0.4;
+		float ground = topo(position);
+		for (int i = 1; i <= 3; i++)
+		{
+			point q;
+			q.x = position.x + 6 * i * cos(orientation);
+			q.y = position.y + 6 * i * sin(orientation);
+			float g = topo(q);
+			if (g > ground) ground = g;
+		}
+		if (floor > ground && d < 30) ground = floor;
+		float up = (ground + 5 - position.z) / 3;
+		if (up > 0.5 && altitude < 2) speed = speed * 0.3;       // (first up, at a wall)
+		motor(speed - t, speed + t);
+		jet(up);
+		wait(0.05);
+	}
+	motor(0, 0);
+	if (land)
+	{
+		jet(-1);
+		float down = abstime();
+		while (altitude > 0.1 && abstime() - down < 8) wait(0.1);
+	}
+}
+// a place 7 m west of a captor: the way along the chain passes there, clear of the mast (0: beside the ship)
+point object::Pass(int k)
+{
+	point p;
+	if (k == 0)
+	{
+		object ship = radar(SpaceShip);
+		p.x = ship.position.x + 18;
+		p.y = ship.position.y - 4;
+		return p;
+	}
+	p = Site(k);
+	p.x = p.x - 7;
+	return p;
+}
+// along the chain of captors from one to another, always within 50 m of one that stands
+void object::Along(int from, int to)
+{
+	int k = from;
+	while (k != to)
+	{
+		if (k < to) k++;
+		else k--;
+		if (k > 0 && (temperature > 0.3 || k == to))
+		{
+			// (down beside the captor, clear of its feet: at the end of the way, and to cool the reactor)
+			Fly(Pass(k), 2, 0, true);
+			float down = abstime();
+			while (temperature > 0.02 && abstime() - down < 12) wait(0.2);
+		}
+		else Fly(Pass(k), 5, 0, false);
+	}
+}
+// the last metres, slowly and 1 m over the ground, and down exactly on a place (a winged robot does not drive)
+void object::Creep(point p, float near)
+{
+	float since = abstime();
+	while (distance2d(position, p) > near && abstime() - since < 25)
+	{
+		float a = direction(p);
+		float t = a / 40;
+		if (t > 0.6) t = 0.6;
+		if (t < -0.6) t = -0.6;
+		float speed = 0.05 + distance2d(position, p) / 12;
+		if (speed > 0.35) speed = 0.35;
+		if (abs(a) > 25) speed = 0;
+		motor(speed - t, speed + t);
+		jet((topo(position) + 1 - position.z) / 1.5);
+		wait(0.05);
+	}
+	motor(0, 0);
+	jet(-1);
+	float down = abstime();
+	while (altitude > 0.1 && abstime() - down < 8) wait(0.1);
+}
+// down beside a captor, 4 m west of its mast and under its arms: lightning that strikes it fills the cell of every
+// robot within 5 m
+void object::Park(int k)
+{
+	point p = Site(k);
+	p.x = p.x - 4;
+	Fly(Pass(k), 2, 0, true);
+	Creep(p, 0.6);
+}
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	object box = radar(BlackBox);
+	float deck = position.z;
+	point home;
+	home.x = ship.position.x + 3.25;
+	home.y = ship.position.y - 3.25;
+	int at = 0;                // where I am: 0 at the ship, k beside captor k
+	while (true)
+	{
+		int k = Next();
+		if (k > 6) break;
+		if (Cube(k) != null && load == null)
+		{
+			// (a cube lies there: the astronaut is building)
+			if (at > 0 && energyCell.energyLevel < 0.6 && k > 1 && at == k - 1) wait(1);
+			wait(1);
+			continue;
+		}
+		if (energyCell.energyLevel < 0.5 && k > 1)
+		{
+			Along(at, k - 1);
+			at = k - 1;
+			Park(at);
+			message("Auto: the winged grabber waits beside a captor for lightning to fill its cell.");
+			float since = abstime();
+			while (energyCell.energyLevel < 0.9 && abstime() - since < 400) wait(0.5);
+			continue;
+		}
+		if (load == null)
+		{
+			if (at != 0)
+			{
+				Along(at, 0);
+				Fly(home, 1.2, deck, true);
+				at = 0;
+			}
+			// a cube from the deck: the one furthest east
+			object list[] = radarall(Titanium);
+			object cube = null;
+			for (int i = 0; i < sizeof(list); i++)
+			{
+				if (distance2d(list[i].position, ship.position) < 9 && (cube == null || list[i].position.x > cube.position.x)) cube = list[i];
+			}
+			if (cube == null)
+			{
+				message("Auto gives up: no titanium cube is left on the deck.");
+				return;
+			}
+			goto(cube.position);
+			grab();
+			if (load == null) wait(1);
+			continue;
+		}
+		// out with the cube: along the chain, down 4 m before the site, the cube onto it
+		Fly(Pass(0), 4, deck, false);
+		Along(0, k - 1);
+		at = k;
+		point s = Site(k);
+		// (the arm puts it down 1.5 m ahead)
+		point q;
+		float d = distance2d(position, s);
+		q.x = s.x - 1.5 * (s.x - position.x) / d;
+		q.y = s.y - 1.5 * (s.y - position.y) / d;
+		int tries = 0;
+		while (load != null && tries < 6)
+		{
+			Fly(q, 2.5, 0, true);
+			Creep(q, 0.3);
+			turn(direction(s));
+			d = distance2d(position, s);
+			if (d > 0.8 && d < 2.2) drop();
+			if (load != null)
+			{
+				Fly(Pass(k - 1), 10, 0, false);
+				tries++;
+			}
+		}
+		object c = Cube(k);
+		// (out of the builder's way)
+		at = k - 1;
+		if (at == 0)
+		{
+			Fly(Pass(0), 4, deck, false);
+			Fly(home, 1.2, deck, true);
+		}
+		else Park(at);
+		// (the astronaut builds on it: the next cube when this captor stands)
+		float since = abstime();
+		while (Next() <= k && abstime() - since < 120) wait(0.5);
+	}
+	// the chain stands: the black box
+	Along(at, 6);
+	if (energyCell.energyLevel < 0.6)
+	{
+		// (the way home with the box is the longest: a full cell first)
+		Park(6);
+		message("Auto: the winged grabber waits beside a captor for lightning to fill its cell.");
+		float since = abstime();
+		while (energyCell.energyLevel < 0.9 && abstime() - since < 400) wait(0.5);
+	}
+	// (to the box from the south: east of it stands a ruin)
+	point south;
+	south.x = box.position.x - 4;
+	south.y = box.position.y - 16;
+	while (load == null)
+	{
+		point there = box.position;
+		Fly(south, 3, 0, true);
+		Fly(there, 7, 0, true);
+		goto(there);
+		if (grab() == 0 && load != null) message("Auto: the winged grabber has the black box.");
+		else wait(1);
+	}
+	// (home: from there straight to the fifth captor, clear of the sixth's feet)
+	Fly(south, 4, 0, false);
+	Along(5, 0);
+	Fly(home, 1.2, deck, true);
+	// (down on the deck, to the north of me: there is room; another way when something stands there)
+	point free;
+	free.x = position.x;
+	free.y = position.y + 4;
+	turn(direction(free));
+	int turns = 0;
+	while (load != null && turns < 16)
+	{
+		if (drop() != 0) turn(45);
+		turns++;
+	}
+	message("Auto: the black box is aboard.");
+}
+@unit WingedGrabber 1
+// where the power captors go: flat ground, each within 50 m of the one before (the ship before the first)
+point object::Site(int k)
+{
+	point p;
+	if (k == 1) { p.x = 37; p.y = -107; }
+	if (k == 2) { p.x = 50; p.y = -82; }
+	if (k == 3) { p.x = 58; p.y = -59; }
+	if (k == 4) { p.x = 62; p.y = -32; }
+	if (k == 5) { p.x = 52; p.y = -2; }
+	if (k == 6) { p.x = 46; p.y = 42; }
+	return p;
+}
+// the first site that has no captor yet (7: all stand)
+int object::Next()
+{
+	for (int k = 1; k <= 6; k++)
+	{
+		object c = search(PowerCaptor, Site(k));
+		if (c == null || distance2d(c.position, Site(k)) > 8) return k;
+	}
+	return 7;
+}
+// the cube that lies at a site
+object object::Cube(int k)
+{
+	object c = search(Titanium, Site(k));
+	if (c == null || distance2d(c.position, Site(k)) > 8) return null;
+	return c;
+}
+// in the air to within `near` metres of a place: 5 m over the highest ground just ahead (near the ship: over the
+// deck); down to cool the reactor when it is hot (it cools in 5 s on the ground), then on
+void object::Fly(point p, float near, float floor, bool land)
+{
+	float since = abstime();
+	while (distance2d(position, p) > near && abstime() - since < 200)
+	{
+		if (temperature > 0.75)
+		{
+			// (not onto a captor's feet: on, if one is near)
+			object near = search(PowerCaptor, position);
+			if (near == null || distance2d(position, near.position) > 10 || temperature > 0.93)
+			{
+				motor(0, 0);
+				jet(-1);
+				float down = abstime();
+				while (altitude > 0.1 && abstime() - down < 8) wait(0.1);
+				while (temperature > 0.02 && abstime() - down < 20) wait(0.2);
+			}
+		}
+		float a = direction(p);
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 50) speed = 0;
+		float d = distance2d(position, p);
+		if (land && d < near + 14) speed = speed * 0.3;            // (slowly at the end: a flyer brakes badly)
+		if (land && d < near + 3) speed = speed * 0.4;
+		float ground = topo(position);
+		for (int i = 1; i <= 3; i++)
+		{
+			point q;
+			q.x = position.x + 6 * i * cos(orientation);
+			q.y = position.y + 6 * i * sin(orientation);
+			float g = topo(q);
+			if (g > ground) ground = g;
+		}
+		if (floor > ground && d < 30) ground = floor;
+		float up = (ground + 5 - position.z) / 3;
+		if (up > 0.5 && altitude < 2) speed = speed * 0.3;       // (first up, at a wall)
+		motor(speed - t, speed + t);
+		jet(up);
+		wait(0.05);
+	}
+	motor(0, 0);
+	if (land)
+	{
+		jet(-1);
+		float down = abstime();
+		while (altitude > 0.1 && abstime() - down < 8) wait(0.1);
+	}
+}
+// a place 7 m west of a captor: the way along the chain passes there, clear of the mast (0: beside the ship)
+point object::Pass(int k)
+{
+	point p;
+	if (k == 0)
+	{
+		object ship = radar(SpaceShip);
+		p.x = ship.position.x + 18;
+		p.y = ship.position.y - 4;
+		return p;
+	}
+	p = Site(k);
+	p.x = p.x - 7;
+	return p;
+}
+// along the chain of captors from one to another, always within 50 m of one that stands
+void object::Along(int from, int to)
+{
+	int k = from;
+	while (k != to)
+	{
+		if (k < to) k++;
+		else k--;
+		if (k > 0 && (temperature > 0.3 || k == to))
+		{
+			// (down beside the captor, clear of its feet: at the end of the way, and to cool the reactor)
+			Fly(Pass(k), 2, 0, true);
+			float down = abstime();
+			while (temperature > 0.02 && abstime() - down < 12) wait(0.2);
+		}
+		else Fly(Pass(k), 5, 0, false);
+	}
+}
+// the last metres, slowly and 1 m over the ground, and down exactly on a place (a winged robot does not drive)
+void object::Creep(point p, float near)
+{
+	float since = abstime();
+	while (distance2d(position, p) > near && abstime() - since < 25)
+	{
+		float a = direction(p);
+		float t = a / 40;
+		if (t > 0.6) t = 0.6;
+		if (t < -0.6) t = -0.6;
+		float speed = 0.05 + distance2d(position, p) / 12;
+		if (speed > 0.35) speed = 0.35;
+		if (abs(a) > 25) speed = 0;
+		motor(speed - t, speed + t);
+		jet((topo(position) + 1 - position.z) / 1.5);
+		wait(0.05);
+	}
+	motor(0, 0);
+	jet(-1);
+	float down = abstime();
+	while (altitude > 0.1 && abstime() - down < 8) wait(0.1);
+}
+// down beside a captor, 4 m west of its mast and under its arms: lightning that strikes it fills the cell of every
+// robot within 5 m
+void object::Park(int k)
+{
+	point p = Site(k);
+	p.x = p.x - 4;
+	Fly(Pass(k), 2, 0, true);
+	Creep(p, 0.6);
+}
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	object box = radar(BlackBox);
+	float deck = position.z;
+	point home;
+	home.x = ship.position.x + 3.25;
+	home.y = ship.position.y - 3.25;
+	// the spare: only when the other winged grabber is lost
+	while (radar(WingedGrabber) != null)
+	{
+		if (Next() > 6 && distance2d(box.position, ship.position) < 7.5 && load == null && box.position.z < deck + 0.5) return;
+		wait(1);
+	}
+	message("Auto: the second winged grabber takes over.");
+	int at = 0;                // where I am: 0 at the ship, k beside captor k
+	while (true)
+	{
+		int k = Next();
+		if (k > 6) break;
+		if (Cube(k) != null && load == null)
+		{
+			// (a cube lies there: the astronaut is building)
+			if (at > 0 && energyCell.energyLevel < 0.6 && k > 1 && at == k - 1) wait(1);
+			wait(1);
+			continue;
+		}
+		if (energyCell.energyLevel < 0.5 && k > 1)
+		{
+			Along(at, k - 1);
+			at = k - 1;
+			Park(at);
+			message("Auto: the winged grabber waits beside a captor for lightning to fill its cell.");
+			float since = abstime();
+			while (energyCell.energyLevel < 0.9 && abstime() - since < 400) wait(0.5);
+			continue;
+		}
+		if (load == null)
+		{
+			if (at != 0)
+			{
+				Along(at, 0);
+				Fly(home, 1.2, deck, true);
+				at = 0;
+			}
+			// a cube from the deck: the one furthest east
+			object list[] = radarall(Titanium);
+			object cube = null;
+			for (int i = 0; i < sizeof(list); i++)
+			{
+				if (distance2d(list[i].position, ship.position) < 9 && (cube == null || list[i].position.x > cube.position.x)) cube = list[i];
+			}
+			if (cube == null)
+			{
+				message("Auto gives up: no titanium cube is left on the deck.");
+				return;
+			}
+			goto(cube.position);
+			grab();
+			if (load == null) wait(1);
+			continue;
+		}
+		// out with the cube: along the chain, down 4 m before the site, the cube onto it
+		Fly(Pass(0), 4, deck, false);
+		Along(0, k - 1);
+		at = k;
+		point s = Site(k);
+		// (the arm puts it down 1.5 m ahead)
+		point q;
+		float d = distance2d(position, s);
+		q.x = s.x - 1.5 * (s.x - position.x) / d;
+		q.y = s.y - 1.5 * (s.y - position.y) / d;
+		int tries = 0;
+		while (load != null && tries < 6)
+		{
+			Fly(q, 2.5, 0, true);
+			Creep(q, 0.3);
+			turn(direction(s));
+			d = distance2d(position, s);
+			if (d > 0.8 && d < 2.2) drop();
+			if (load != null)
+			{
+				Fly(Pass(k - 1), 10, 0, false);
+				tries++;
+			}
+		}
+		object c = Cube(k);
+		// (out of the builder's way)
+		at = k - 1;
+		if (at == 0)
+		{
+			Fly(Pass(0), 4, deck, false);
+			Fly(home, 1.2, deck, true);
+		}
+		else Park(at);
+		// (the astronaut builds on it: the next cube when this captor stands)
+		float since = abstime();
+		while (Next() <= k && abstime() - since < 120) wait(0.5);
+	}
+	// the chain stands: the black box
+	Along(at, 6);
+	if (energyCell.energyLevel < 0.6)
+	{
+		// (the way home with the box is the longest: a full cell first)
+		Park(6);
+		message("Auto: the winged grabber waits beside a captor for lightning to fill its cell.");
+		float since = abstime();
+		while (energyCell.energyLevel < 0.9 && abstime() - since < 400) wait(0.5);
+	}
+	// (to the box from the south: east of it stands a ruin)
+	point south;
+	south.x = box.position.x - 4;
+	south.y = box.position.y - 16;
+	while (load == null)
+	{
+		point there = box.position;
+		Fly(south, 3, 0, true);
+		Fly(there, 7, 0, true);
+		goto(there);
+		if (grab() == 0 && load != null) message("Auto: the winged grabber has the black box.");
+		else wait(1);
+	}
+	// (home: from there straight to the fifth captor, clear of the sixth's feet)
+	Fly(south, 4, 0, false);
+	Along(5, 0);
+	Fly(home, 1.2, deck, true);
+	// (down on the deck, to the north of me: there is room; another way when something stands there)
+	point free;
+	free.x = position.x;
+	free.y = position.y + 4;
+	turn(direction(free));
+	int turns = 0;
+	while (load != null && turns < 16)
+	{
+		if (drop() != 0) turn(45);
+		turns++;
+	}
+	message("Auto: the black box is aboard.");
+}
+@unit Me 1
+// where the power captors go: flat ground, each within 50 m of the one before (the ship before the first)
+point object::Site(int k)
+{
+	point p;
+	if (k == 1) { p.x = 37; p.y = -107; }
+	if (k == 2) { p.x = 50; p.y = -82; }
+	if (k == 3) { p.x = 58; p.y = -59; }
+	if (k == 4) { p.x = 62; p.y = -32; }
+	if (k == 5) { p.x = 52; p.y = -2; }
+	if (k == 6) { p.x = 46; p.y = 42; }
+	return p;
+}
+// the first site that has no captor yet (7: all stand)
+int object::Next()
+{
+	for (int k = 1; k <= 6; k++)
+	{
+		object c = search(PowerCaptor, Site(k));
+		if (c == null || distance2d(c.position, Site(k)) > 8) return k;
+	}
+	return 7;
+}
+// the cube that lies at a site
+object object::Cube(int k)
+{
+	object c = search(Titanium, Site(k));
+	if (c == null || distance2d(c.position, Site(k)) > 8) return null;
+	return c;
+}
+// in the air to within `near` metres of a place: 5 m over the highest ground just ahead (near the ship: over the
+// deck); down to cool the reactor when it is hot (it cools in 5 s on the ground), then on
+void object::Fly(point p, float near, float floor, bool land)
+{
+	float since = abstime();
+	while (distance2d(position, p) > near && abstime() - since < 200)
+	{
+		if (temperature > 0.75)
+		{
+			// (not onto a captor's feet: on, if one is near)
+			object near = search(PowerCaptor, position);
+			if (near == null || distance2d(position, near.position) > 10 || temperature > 0.93)
+			{
+				motor(0, 0);
+				jet(-1);
+				float down = abstime();
+				while (altitude > 0.1 && abstime() - down < 8) wait(0.1);
+				while (temperature > 0.02 && abstime() - down < 20) wait(0.2);
+			}
+		}
+		float a = direction(p);
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 50) speed = 0;
+		float d = distance2d(position, p);
+		if (land && d < near + 14) speed = speed * 0.3;            // (slowly at the end: a flyer brakes badly)
+		if (land && d < near + 3) speed = speed * 0.4;
+		float ground = topo(position);
+		for (int i = 1; i <= 3; i++)
+		{
+			point q;
+			q.x = position.x + 6 * i * cos(orientation);
+			q.y = position.y + 6 * i * sin(orientation);
+			float g = topo(q);
+			if (g > ground) ground = g;
+		}
+		if (floor > ground && d < 30) ground = floor;
+		float up = (ground + 5 - position.z) / 3;
+		if (up > 0.5 && altitude < 2) speed = speed * 0.3;       // (first up, at a wall)
+		motor(speed - t, speed + t);
+		jet(up);
+		wait(0.05);
+	}
+	motor(0, 0);
+	if (land)
+	{
+		jet(-1);
+		float down = abstime();
+		while (altitude > 0.1 && abstime() - down < 8) wait(0.1);
+	}
+}
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	object box = radar(BlackBox);
+	point home = position;
+	float deck = position.z;
+	// (off the deck to the south-east, not through the ship or the grabber)
+	point p;
+	p.x = home.x + 8;
+	p.y = home.y - 9;
+	Fly(p, 3, deck, false);
+	for (int k = 1; k <= 6; k++)
+	{
+		if (Next() > k) continue;
+		// to the east side of the site (the grabber comes from the west), and wait for the cube
+		point s = Site(k);
+		p = s;
+		p.x = s.x + 6.5;
+		Fly(p, 1, 0, true);
+		object cube = null;
+		while (cube == null)
+		{
+			wait(0.5);
+			if (radar(WingedGrabber) == null)
+			{
+				message("Auto gives up: both winged grabbers are lost.");
+				return;
+			}
+			cube = Cube(k);
+			if (cube != null)
+			{
+				object bot = search(WingedGrabber, cube.position);
+				if (bot != null && distance2d(bot.position, cube.position) < 9) cube = null;
+			}
+		}
+		point c = cube.position;
+		int b = 1;
+		int tries = 0;
+		while (b != 0 && tries < 40)
+		{
+			turn(direction(c));
+			float d = distance2d(position, c);
+			if (d > 5.5)
+			{
+				motor(0.4, 0.4);
+				wait(0.1);
+				motor(0, 0);
+				continue;
+			}
+			b = build(PowerCaptor);
+			if (b != 0) wait(1);
+			tries++;
+		}
+		if (b != 0)
+		{
+			message("Auto gives up: the power captor cannot be built here.");
+			return;
+		}
+		message("Auto: power captor " + k + " of 6 stands.");
+		// (up and clear of it)
+		p.x = s.x + 9;
+		p.y = s.y;
+		Fly(p, 2, 0, false);
+	}
+	// back aboard, from the south
+	p.x = home.x;
+	p.y = home.y - 12;
+	Fly(p, 3, deck, false);
+	Fly(home, 1, deck, true);
+	// the box lies on the deck (in the grabber's arm it is higher up)
+	bool there = false;
+	while (!there)
+	{
+		wait(1);
+		if (radar(WingedGrabber) == null)
+		{
+			message("Auto gives up: both winged grabbers are lost.");
+			return;
+		}
+		if (distance2d(box.position, ship.position) < 7.5 && box.position.z < deck + 0.5)
+		{
+			wait(2);
+			there = distance2d(box.position, ship.position) < 7.5 && box.position.z < deck + 0.5;
+		}
+	}
+	int e = ship.takeoff();
+	while (e != 0)
+	{
+		wait(3);
+		e = ship.takeoff();
+	}
+}

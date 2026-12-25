@@ -1027,7 +1027,13 @@ list over the game or the menus. One table, `AC_CHEATS` in `level/robotmain.cpp`
   step for step as before (5,939 and 168,174 steps, same sums). In 7.5 the thumper thumps from the deck, the astronaut
   changes its cell if the ants' first shots left a full one, walks to the orga shooter (slowly at the end: beside it the
   ground falls into a hollow nobody walks out of) and back, and the shooter shoots the seven ants while they lie.
-  12 of 12 seeds, 89 to 143 game-s. 76 levels.
+  12 of 12 seeds, 89 to 143 game-s.
+- **Mission 8.2** (round 45): lightning takes a robot in the open within a minute, and nothing but the ship and a
+  power captor keeps it off (50 m round each). The astronaut, whom lightning does not go for, builds a chain of six
+  captors from the ship to the black box; a winged grabber carries the titanium cube for each from the deck, always
+  under the chain that stands, fills its cell beside a captor that is struck, then fetches the box (the astronaut
+  cannot fly with it and the ridge is too steep to walk). The second grabber goes only if the first is lost.
+  12 of 12 seeds, 431 to 639 game-s, no robot lost. 77 levels.
 - **A program keeps to what the level teaches and allows**: the instructions of that exercise's help text (a loop
   where it teaches the loop, `motor()` where it teaches steering), only units the player can select, and an
   astronaut who walks (no jetpack in the exercises: `turn`, `move`, `grab`, `drop`).
