@@ -214,11 +214,14 @@ if [ "${UNSTUCK:-}" = 0 ]; then
   sed -i "s/^int ThStopHome() { return 1; } /int ThStopHome() { return 0; } /" "$SAVEDIR/ai/cb_c_base.txt"
 fi
 # (12-24, round 39) UNSTUCK2=0 (or UNSTUCK=0): armed units as before round 39 (cb_lof.txt, LofUnstuck()): no waiting
-# beside a taken charging pad, no other way after a second stuck at one place, no tower seen from a pad
+# beside a taken charging pad (units: LofUnstuck(); builders: cb_drive.txt, DrPad()), no other way round what stops
+# a unit, no tower seen from a pad, no look behind when backing off
 case "${UNSTUCK2:-}" in ''|0|1) ;; *) echo "UNSTUCK2 must be 0 or 1" >&2; exit 1;; esac
 if [ "${UNSTUCK2:-}" = 0 ] || [ "${UNSTUCK:-}" = 0 ]; then
   for f in cb_a_shooter.txt cb_b_guard.txt; do
     sed -i "s/^int LofUnstuck() { return 1; }/int LofUnstuck() { return 0; }/" "$SAVEDIR/ai/$f"; done
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int DrPad() { return 1; }/int DrPad() { return 0; }/" "$SAVEDIR/ai/$f"; done
 fi
 AIR=${AIR:-}
 case "$AIR" in ''|0|1) ;; *) echo "AIR must be 0 or 1" >&2; exit 1;; esac

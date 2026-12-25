@@ -106,7 +106,7 @@ point object::lofSpot(object t, float up, point anchor, float leash)
 //    unit drove at the same step of the river bank (or ruin, lump of ore, standing teammate) again and again, 20-50 s.
 //    Now, when a thing stands right ahead or the ground ahead has a step (0.45 m in one metre), and in any case the
 //    second time within 40 s and 10 m, it takes another way (lofUnstick -> lofSideTrip): it reads the ground with topo() on
-//    lines parallel to its own, 4-16 m to either side, takes the one with the gentlest steepest metre (the nearest
+//    lines parallel to its own (on a bank: straight up it), 4-20 m to either side, takes the one with the gentlest steepest metre (the nearest
 //    one, and one free of objects, among equals), drives to it and up; each further time it looks farther out.
 // 3. From the pad of our PowerStation or RepairCenter the way to the post led through the building's own tower
 //    (3.75 / 2.75 m behind the pad's middle), and lofAround() saw one circle round the pad's middle, in which the unit
@@ -171,11 +171,18 @@ void object::lofPadWait(object st)
   float tq = abstime() + 10;
   point last = position;
   float tmove = abstime() + 3;
+  float sm[];
+  for (int i = 0; i < 4; i = i + 1) sm[i] = 0;
   while (abstime() < tq and distance2d(position, best) > 2)
   {
     if (abstime() > tmove)
     {
-      if (distance2d(position, last) < 1.5) break;   // something in the way: wait here
+      if (distance2d(position, last) < 1.5)
+      {   // something in the way: round it once, then wait where we are
+        if (sm[3] > 0) break;
+        lofUnstick(best, sm);
+        sm[3] = 1;
+      }
       last = position;
       tmove = abstime() + 3;
     }
@@ -199,7 +206,14 @@ void object::lofPadWait(object st)
 bool object::lofBehind()
 {
   if (LofUnstuck() == 0) return false;
-  object[] l = radarall(Any, 180, 120, 0, 10);
+  return lofThingAt(180, 120);
+}
+
+// a thing within reach in the sector of focus deg round ang (0 = ahead, 180 = behind): a robot or loose thing within
+// 3.5 m, or a building whose walls we are at (its lofAround radius less 1.5 m)
+bool object::lofThingAt(float ang, float focus)
+{
+  object[] l = radarall(Any, ang, focus, 0, 10);
   for (int i = 0; i < sizeof(l); i = i + 1)
   {
     object o = l[i];
@@ -229,6 +243,23 @@ float lofRise(point c, float ux, float uy)
   return worst;
 }
 
+// the way straight uphill at c (x, y: unit vector) and how steep it is there (z: rise per metre, over 4 m)
+point lofUphill(point c)
+{
+  point a = c;
+  point b = c;
+  a.x = c.x + 2; b.x = c.x - 2;
+  float gx = (topo(a) - topo(b)) / 4;
+  a.x = c.x; b.x = c.x;
+  a.y = c.y + 2; b.y = c.y - 2;
+  float gy = (topo(a) - topo(b)) / 4;
+  point r = c;
+  r.z = sqrt(gx * gx + gy * gy);
+  r.x = 0; r.y = 0;
+  if (r.z > 0.01) { r.x = gx / r.z; r.y = gy / r.z; }
+  return r;
+}
+
 // stuck for the n-th time in a row at one place on the way to tp (we have backed off already): another way
 void object::lofSideTrip(point tp, float n)
 {
@@ -236,34 +267,73 @@ void object::lofSideTrip(point tp, float n)
   if (d < 6) { turn(60 + rand() * 60); motor(0, 0); return; }
   float ux = (tp.x - position.x) / d;
   float uy = (tp.y - position.y) / d;
+  // on a bank the lines run straight up it, not at the slant of our way: a wheeled unit that meets the bank's step
+  // at a slant slides along it (seen at x = -35 to -27 on the stock map's north bank, the target far to the east)
+  point g = lofUphill(position);
+  if (g.z > 0.25) { if (g.x * ux + g.y * uy > 0.25) { ux = g.x; uy = g.y; } }
   int kmin = n - 1;
   if (kmin < 1) kmin = 1;
   if (kmin > 3) kmin = 3;
-  point best = position;
-  float bc = 100000;
-  float bL = 0;
-  for (int k = kmin; k <= kmin + 2; k = k + 1)
+  // a building we stand at: its side costs more, and the trip is 8 m at least
+  float bside = 0;
+  object[] bl = radarall(Any, 0, 360, 0, 10);
+  for (int i = 0; i < sizeof(bl); i = i + 1)
   {
-    for (int sg = -1; sg <= 1; sg = sg + 2)
-    {
-      float L = sg * k * 4;
-      point c = position;
-      c.x = position.x - uy * L;
-      c.y = position.y + ux * L;
-      float cost = lofRise(c, ux, uy) * 40 + k * 4;
-      if (abs(topo(c) - position.z) > 2.5) cost = cost + 60;   // the way there is no level one
-      if (radar(Any, direction(c), 50, 0, k * 4 + 3) != null) cost = cost + 12;
-      if (cost < bc) { bc = cost; best = c; bL = L; }
-    }
+    object o = bl[i];
+    if (o == null) continue;
+    float R = lofBuildingR(o.category);
+    if (R == 0) continue;
+    point m = o.position;
+    if (distance2d(position, m) >= R) continue;
+    if ((m.y - position.y) * ux - (m.x - position.x) * uy > 0) bside = 1; else bside = -1;
+    if (kmin < 2) kmin = 2;
   }
-  message("CBSIDE id=" + id + " team=" + team + " n=" + n + " at=" + round(position.x) + "," + round(position.y)
-          + " side=" + bL + " cost=" + round(bc) + " t=" + round(abstime()));
-  float tq = abstime() + abs(bL) / 3 + 2;
-  while (abstime() < tq and distance2d(position, best) > 2) lofDrive(best);
+  point best = position;
+  float bL = 0;
+  float ban = 0;                                 // the side whose first leg ended at once in something
+  for (int tr = 0; tr < 2; tr = tr + 1)
+  {
+    float bc = 100000;
+    for (int k = kmin; k <= kmin + 2; k = k + 1)
+    {
+      for (int sg = -1; sg <= 1; sg = sg + 2)
+      {
+        float L = sg * k * 4;
+        point c = position;
+        c.x = position.x - uy * L;
+        c.y = position.y + ux * L;
+        float cost = lofRise(c, ux, uy) * 80 + k * 4;
+        if (sg == bside) cost = cost + 30;
+        if (sg == ban) cost = cost + 1000;
+        if (abs(topo(c) - position.z) > 2.5) cost = cost + 60;   // the way there is no level one
+        if (radar(Any, direction(c), 50, 0, k * 4 + 3) != null) cost = cost + 12;
+        if (cost < bc) { bc = cost; best = c; bL = L; }
+      }
+    }
+    message("CBSIDE id=" + id + " team=" + team + " n=" + n + " at=" + round(position.x) + "," + round(position.y)
+            + " side=" + bL + " cost=" + round(bc) + " t=" + round(abstime()));
+    float tq = abstime() + abs(bL) / 3 + 2;
+    point l0 = position;
+    float tm0 = abstime() + 3;                   // (a tracked unit turns on the spot for up to 2 s first)
+    bool stall = false;
+    while (abstime() < tq and distance2d(position, best) > 2)
+    {
+      if (abstime() > tm0)
+      {
+        if (distance2d(position, l0) < 0.7) { stall = true; break; }
+        l0 = position;
+        tm0 = abstime() + 2;
+      }
+      lofDrive(best);
+    }
+    if (!stall) break;
+    motor(-1, -1); wait(0.7);
+    if (bL > 0) ban = 1; else ban = -1;
+  }
   point up = best;                               // ... and on, parallel to the old line
   up.x = best.x + ux * 14;
   up.y = best.y + uy * 14;
-  tq = abstime() + 5;
+  float tq = abstime() + 5;
   point last = position;
   float tmove = abstime() + 1.5;
   while (abstime() < tq and distance2d(position, up) > 3)
@@ -286,9 +356,16 @@ void object::lofUnstick(point tp, float[] mem)
   bool seen = false;                             // what stops us is plain: a thing right ahead, or a step in the ground
   if (LofUnstuck() == 1)
   {
-    if (radar(Any, 0, 90, 0, 4.5) != null) seen = true;
+    if (lofThingAt(0, 180)) seen = true;
     float d = distance2d(at, tp);
-    if (!seen and d > 6) { if (lofRise(at, (tp.x - at.x) / d, (tp.y - at.y) / d) >= 0.45) seen = true; }
+    if (!seen and d > 6)
+    {
+      float ux = (tp.x - at.x) / d;
+      float uy = (tp.y - at.y) / d;
+      point g = lofUphill(at);
+      if (g.z >= 0.4 and g.x * ux + g.y * uy > 0.25) seen = true;
+      else if (lofRise(at, ux, uy) >= 0.45) seen = true;
+    }
   }
   motor(-1, -1); wait(1);
   bool again = false;

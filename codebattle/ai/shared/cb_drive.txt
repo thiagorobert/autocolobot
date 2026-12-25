@@ -547,3 +547,77 @@ int object::drGoto(point p)
   if (DrLog() == 1) message("CBDR team=" + team + " fallback goto at=" + round(position.x * 10) / 10 + "," + round(position.y * 10) / 10 + " p=" + round(p.x * 10) / 10 + "," + round(p.y * 10) / 10);
   return goto(p);
 }
+
+// (12-24, round 39) The builder's turn at a taken charging pad. drGoto() stops it 2 m in front of the pad, on the way
+// out of the unit that charges there: the unit, charged, pushed into it (10-12 s), and in r37's table candidates the
+// builder itself pushed toward the pad for 54 and 69 s. Now it waits 8 m from the pad at a right angle to the line
+// pad - itself (the side with no building), until the pad is free or DrPadMax() s have passed. Blitz's shooter and
+// Hawk's guard do the same (cb_lof.txt, lofPadWait). DrPad() 0 = as before (UNSTUCK2=0 or UNSTUCK=0 at install).
+int DrPad() { return 1; }
+float DrPadMax() { return 40; }
+
+bool object::drPadTaken(point sp)
+{
+  object[] l = radarall(Any, 0, 360, 0, distance2d(position, sp) + 4);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (!drIsBot(o.category)) continue;
+    if (distance2d(o.position, sp) < 3) return true;
+  }
+  return false;
+}
+
+void object::drPadWait(object st)
+{
+  if (DrPad() == 0 or st == null) return;
+  point sp = st.position;
+  float d = distance2d(position, sp);
+  if (d < 1.5) return;
+  if (!drPadTaken(sp)) return;
+  float ux = (position.x - sp.x) / d;
+  float uy = (position.y - sp.y) / d;
+  object[] l = radarall(Any, 0, 360, 0, d + 20);
+  point best = position;
+  float bc = 100000;
+  for (int sg = -1; sg <= 1; sg = sg + 2)
+  {
+    point c = sp;
+    c.x = sp.x - uy * sg * 8 + ux * 2;
+    c.y = sp.y + ux * sg * 8 + uy * 2;
+    float cost = distance2d(position, c);
+    if (abs(topo(c) - topo(sp)) > 1) cost = cost + 1000;
+    for (int i = 0; i < sizeof(l); i = i + 1)
+    {
+      object o = l[i];
+      if (o == null) continue;
+      float r = drCatR(o.category);
+      if (r == 0) continue;
+      if (distance2d(o.position, c) < r + 3.5) cost = cost + 100;
+    }
+    if (cost < bc) { bc = cost; best = c; }
+  }
+  message("CBPAD id=" + id + " team=" + team + " builder wait at=" + round(best.x) + "," + round(best.y) + " d=" + round(d)
+          + " t=" + round(abstime()));
+  drGoto(best);
+  float tq = abstime() + DrPadMax();
+  while (abstime() < tq)
+  {
+    if (energyCell == null) return;
+    if (!drPadTaken(sp)) return;
+    wait(0.5);
+  }
+}
+
+// to the pad of st, by way of the waiting spot when it is taken. A unit that reached the pad while we were on our
+// way left us 2 m in front of it, in its way out (25 s, long map, seed 1001): then to the waiting spot after all.
+void object::drPadGoto(object st)
+{
+  drPadWait(st);
+  if (st == null) return;
+  point sp = st.position;
+  drGoto(sp);
+  if (DrPad() == 0) return;
+  if (distance2d(position, sp) > 1.5 and drPadTaken(sp)) { drPadWait(st); drGoto(sp); }
+}
