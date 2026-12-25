@@ -1,0 +1,349 @@
+// cb_v_mortar.txt - round 31 sample: the PhazerShooter as a mortar and as flak (programs only, stock engine and rules).
+//
+// What the engine gives this unit (measured in round 31, README section 4w):
+//   - its shot is a ray track with weight: it leaves at 50 m/s and falls at 50 m/s2, so it flies an arc. Flat it
+//     reaches about 15 m; aimed up by the arc's angle it reaches 50 m, over a river bank or a building;
+//   - the cannon rises to +45 deg (a fireball cannon stops at +10), so it reaches a flyer overhead;
+//   - on the level's damage (x10) one 0.1-s burst that lands kills a robot; a burst costs 1.7 % of a cell;
+//   - the body is the big tracked one: 2.5 m/s (wheels 5, tracks 3.75), shield as every robot.
+// So the program is: find the best target, drive until the arc reaches it, stop, turn, aim along the arc at where the
+// target will be, fire one short burst, look again. No shot while one of ours stands where the shot lands.
+// Log: "CBUNIT side=V ...", "CBV mortar <id> ..." every 30 s and for each kill.
+
+float VmV() { return 50; }        // m/s, the shot's speed
+float VmG() { return 50; }        // m/s2, its fall
+float VmGunH() { return 2.0; }    // m, the muzzle above position.z
+float VmRange() { return 44; }    // m, the farthest it stops to fire from (the arc ends at 50)
+float VmNear() { return 2.0; }    // m, how far under a target the top of the arc may pass and still be tried
+float VmWater() { return 0.6; }   // m (heights count from the water level): ground lower than this is the river
+float VmFireE() { return 0.06; }  // no burst below this cell level
+float VmHomeE() { return 0.15; }  // below this it drives home to recharge
+int VmEscort() { return 0; }      // 1 = the Thumper's escort (the team "Quake"): while the enemy has a building a thump can
+                                  // flatten, it shoots robots with guns only; it guards home until our Thumper has its cell,
+                                  // then keeps within 14 m of it. Buildings are the Thumper's, the builder comes last.
+
+extern void object::CB_V_Mortar()
+{
+  errmode(0);
+  ipf(7000);
+  vmLeave();
+  message("CBUNIT side=V team=" + team + " id=" + id + " cat=" + category);
+  float tlog = abstime() + 15;
+  int nfire = 0; int nkill = 0; int nfriend = 0; int nfar = 0; int nhold = 0;
+  point last = position;
+  float tcheck = abstime() + 4;
+  bool drove = false;
+  point post = position;                          // where it stands guard in escort mode
+  int skip = -1; float skipT = 0; int miss = 0; int missId = -1;
+  while (true)
+  {
+    if (abstime() > tlog)
+    {
+      float e = 0; if (energyCell != null) e = energyCell.energyLevel;
+      message("CBV mortar " + id + " team=" + team + " t=" + round(abstime()) + " at=" + round(position.x) + "," + round(position.y)
+              + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100) + " fired=" + nfire + " kills=" + nkill + " friend=" + nfriend + " far=" + nfar + " hold=" + nhold);
+      tlog = abstime() + 30;
+    }
+    if (energyCell == null) { motor(0, 0); wait(0.5); continue; }
+    if (energyCell.energyLevel < VmHomeE())
+    {
+      if (radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly) != null) { vmHome(); continue; }
+      if (energyCell.energyLevel < VmFireE()) { motor(0, 0); wait(2); continue; }
+    }
+    if (abstime() > skipT) skip = -1;
+    int mode = 0;                                 // 0 = free, 1 = guard home, 2 = with our Thumper
+    if (VmEscort() == 1) mode = vmEscortMode();
+    object t = vmTarget(skip, mode);
+    float d = 1000;
+    if (t != null) d = distance2d(position, t.position);
+    if (mode > 0 and d > 60)
+    {   // nothing with a gun near: to the post, or after the Thumper
+      point gp = post; float keep = 6;
+      if (mode == 2)
+      {
+        object th = radar(Thumper, 0, 360, 0, 1000, 1, FilterFriendly);
+        if (th != null) { gp = th.position; keep = 14; }
+      }
+      if (distance2d(position, gp) > keep)
+      {
+        vmDrive(gp);
+        if (abstime() > tcheck)
+        {
+          if (distance2d(position, last) < 1.0) { motor(-1, -1); wait(1.2); turn(50 + rand() * 80); }
+          last = position; tcheck = abstime() + 4;
+        }
+      }
+      else { motor(0, 0); wait(0.4); tcheck = abstime() + 4; last = position; }
+      continue;
+    }
+    if (t == null) { motor(0, 0); wait(0.5); continue; }
+    int tid = t.id; int tc = t.category;
+    point tp = t.position;
+    float dz = tp.z + vmAimUp(tc) - (position.z + VmGunH());
+    float el = vmBall(d, dz);
+    if (d > VmRange() or el > 90)
+    {   // not in reach of the arc: close in
+      if (vmIsFlyer(tc))
+      {   // a flyer the arc cannot reach: its top (12.5 m up) is 25 m out, so keep it 20-30 m away and never under us
+        if (d < 18) { float bd = direction(tp); if (abs(bd) > 20) turn(bd); motor(-1, -1); wait(0.6); nfar = nfar + 1; continue; }
+        if (d < 30) { motor(0, 0); float bd = direction(tp); if (abs(bd) > 5) turn(bd); wait(0.2); nfar = nfar + 1; continue; }
+      }
+      if (mode == 1 and vmWetAhead(tp)) { motor(0, 0); float bd = direction(tp); if (abs(bd) > 10) turn(bd); wait(0.3); nhold = nhold + 1; tcheck = abstime() + 4; last = position; continue; }
+      if (mode == 0 and vmAirNear() and vmWetAhead(tp))
+      {   // an enemy flyer about: not down into the river, where the arc reaches nothing above the bank
+        motor(0, 0); float bd = direction(tp); if (abs(bd) > 10) turn(bd); wait(0.3); nhold = nhold + 1;
+        tcheck = abstime() + 4; last = position;
+        continue;
+      }
+      vmDrive(tp);
+      drove = true;
+      if (abstime() > tcheck)
+      {
+        if (distance2d(position, last) < 1.0) { motor(-1, -1); wait(1.2); turn(50 + rand() * 80); }
+        last = position; tcheck = abstime() + 4;
+      }
+      continue;
+    }
+    motor(0, 0);
+    int r = vmShoot(t);
+    if (r == 1)
+    {
+      nfire = nfire + 1;
+      wait(0.35);                                 // the arc's flight: up to 1 s at 45 m; look again before the next burst
+      if (t == null) { nkill = nkill + 1; miss = 0; message("CBV mortar " + id + " team=" + team + " kill tid=" + tid + " cat=" + tc + " d=" + round(d) + " t=" + round(abstime())); }
+      else
+      {
+        if (missId != tid) { missId = tid; miss = 0; }
+        miss = miss + 1;
+        if (miss >= 6 and d > 12)
+        {   // six bursts and it still stands: something is in the way of the arc; move in and to the side
+          miss = 0;
+          turn(direction(tp) + 40); motor(1, 1); wait(2.5); motor(0, 0);
+        }
+      }
+    }
+    else if (r == 3) { nfriend = nfriend + 1; skip = tid; skipT = abstime() + 3; wait(0.3); }
+    else if (r == 2) { nfar = nfar + 1; vmDrive(tp); }
+    else wait(0.5);
+    tcheck = abstime() + 4; last = position;
+  }
+}
+
+// the arc's angle (deg above the horizon) that lands on a point d m away and dz m above the muzzle: the flattest one;
+// 99 = out of reach
+float vmBall(float d, float dz)
+{
+  float k = VmG() / (2 * VmV() * VmV());
+  for (float th = -20; th <= 45; th = th + 0.5)
+  {
+    float c = cos(th);
+    float y = d * tan(th) - k * d * d / (c * c);
+    if (y >= dz) return th;
+  }
+  // the top of the steepest arc passes just under it (a flyer at 14 m): a shot counts within 1.25 m of a body
+  float y45 = d - 2 * k * d * d;
+  if (y45 >= dz - VmNear()) return 45;
+  return 99;
+}
+
+bool vmIsFlyer(int c) { return c == WingedShooter or c == WingedOrgaShooter or c == WingedGrabber or c == WingedSniffer; }
+bool vmIsArmed(int c)
+{
+  if (c == WheeledShooter or c == TrackedShooter or c == WingedShooter or c == LeggedShooter) return true;
+  return c == PhazerShooter;
+}
+bool vmIsGrabber(int c) { return c == WheeledGrabber or c == TrackedGrabber or c == WingedGrabber or c == LeggedGrabber; }
+bool vmIsBuilding(int c)
+{
+  if (c == BotFactory or c == PowerStation or c == Converter or c == RepairCenter or c == DefenseTower) return true;
+  return c == ResearchCenter or c == PowerPlant;
+}
+bool vmIsBot(int c)
+{
+  if (vmIsArmed(c) or vmIsGrabber(c)) return true;
+  return c == Thumper or c == Shielder or c == Recycler or c == Subber;
+}
+float vmAimUp(int c)
+{
+  if (vmIsBuilding(c)) return 2.5;
+  if (vmIsFlyer(c)) return 0.5;
+  return 0.8;
+}
+float vmWeight(int c, float d)
+{
+  if (vmIsArmed(c)) { if (d < 60) return 6.0; return 2.0; }
+  if (vmIsGrabber(c)) return 3.0;
+  if (c == BotFactory) return 2.5;
+  if (c == PowerStation or c == PowerPlant) return 1.5;
+  if (c == Converter) return 1.2;
+  if (vmIsBuilding(c)) return 0.8;
+  if (vmIsBot(c)) return 2.0;
+  return 0;
+}
+
+// the enemy has a flyer
+bool object::vmAirNear()
+{
+  return radar(WingedShooter, 0, 360, 0, 1000, 1, FilterEnemy) != null;
+}
+// is the ground 7 m ahead toward tp under the river while we stand dry?
+bool object::vmWetAhead(point tp)
+{
+  if (topo(position) < VmWater()) return false;
+  float d = distance2d(position, tp);
+  if (d < 1) return false;
+  point a;
+  a.x = position.x + (tp.x - position.x) / d * 7; a.y = position.y + (tp.y - position.y) / d * 7; a.z = 0;
+  return topo(a) < VmWater();
+}
+
+// escort mode: 0 = free (nothing left for a thump, or no builder of ours to make a Thumper), 1 = guard home, 2 = with the Thumper
+int object::vmEscortMode()
+{
+  int cats[];
+  cats[0] = BotFactory; cats[1] = Converter; cats[2] = PowerStation; cats[3] = PowerPlant; cats[4] = RepairCenter;
+  if (radar(cats, 0, 360, 0, 1000, 1, FilterEnemy) == null) return 0;
+  object th = radar(Thumper, 0, 360, 0, 1000, 1, FilterFriendly);
+  if (th != null) { if (th.energyCell != null) return 2; }
+  if (radar(WheeledGrabber, 0, 360, 0, 1000, 1, FilterFriendly) != null) return 1;
+  if (th != null) return 1;
+  return 0;
+}
+
+object object::vmTarget(int skip, int mode)
+{
+  object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+  object best = null;
+  float bs = 0;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    if (o.id == skip) continue;
+    float d = distance2d(position, o.position);
+    if (mode > 0 and !vmIsArmed(o.category)) continue;
+    float s = vmWeight(o.category, d) / (d + 25);
+    if (s > bs) { bs = s; best = o; }
+  }
+  return best;
+}
+
+// 1 = fired, 2 = out of the arc's or the cannon's reach, 3 = one of ours stands where the shot lands or right ahead
+int object::vmShoot(object t)
+{
+  point p = t.position;
+  float dir = direction(p);
+  if (abs(dir) > 3) turn(dir);
+  if (t == null) return 0;
+  p = t.position;
+  point v = t.velocity;
+  int tc = t.category;
+  float d = distance2d(position, p);
+  float tf = d / (VmV() * 0.9) + 0.15;            // flight time (the arc is a little longer than the ground line) + the reaction
+  point q;
+  q.x = p.x + v.x * tf; q.y = p.y + v.y * tf; q.z = p.z + v.z * tf;
+  dir = direction(q);
+  if (abs(dir) > 2) turn(dir);
+  d = distance2d(position, q);
+  float dz = q.z + vmAimUp(tc) - (position.z + VmGunH());
+  float el = vmBall(d, dz);
+  if (el > 90) return 2;
+  float need = el - pitch;
+  if (need > 44 or need < -19) return 2;
+  // friends: where it lands, and right in front of the muzzle while the arc is still low
+  object[] f = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(f); i = i + 1)
+  {
+    object o = f[i];
+    if (o == null) continue;
+    if (o.id == id) continue;
+    int c = o.category;
+    if (!vmIsBot(c) and !vmIsBuilding(c)) continue;
+    float keep = 5; if (vmIsBuilding(c)) keep = 8;
+    if (distance2d(o.position, q) < keep) return 3;
+    float od = distance2d(position, o.position);
+    if (od < d and od < 14 and abs(direction(o.position)) < 25 and el < 15) return 3;
+  }
+  aim(need);
+  if (energyCell == null) return 0;
+  if (energyCell.energyLevel < VmFireE()) return 0;
+  if (fire(0.1) != 0) return 0;
+  return 1;
+}
+
+// one 0.6-s step toward tp, steering round what stands close ahead
+void object::vmDrive(point tp)
+{
+  int obs[];
+  obs[0] = BotFactory; obs[1] = PowerStation; obs[2] = Converter; obs[3] = RepairCenter; obs[4] = ResearchCenter;
+  obs[5] = PowerPlant; obs[6] = Derrick; obs[7] = WheeledShooter; obs[8] = TrackedShooter; obs[9] = LeggedShooter;
+  obs[10] = WheeledGrabber; obs[11] = PhazerShooter; obs[12] = Thumper; obs[13] = TitaniumOre; obs[14] = Titanium;
+  obs[15] = PowerCell; obs[16] = DefenseTower;
+  object ob = radar(obs, 0, 90, 0, 9);
+  if (ob != null)
+  {
+    if (distance2d(ob.position, tp) > 6)
+    {
+      if (direction(ob.position) > 0) motor(1, 0.1); else motor(0.1, 1);
+      wait(0.6);
+      return;
+    }
+  }
+  float dir = direction(tp);
+  if (abs(dir) > 60) { motor(0, 0); turn(dir); dir = direction(tp); }
+  float l = 1; float r = 1;
+  if (dir > 0) l = 1 - dir / 45; else r = 1 + dir / 45;
+  if (l < -1) l = -1;
+  if (r < -1) r = -1;
+  motor(l, r);
+  wait(0.6);
+}
+
+// home to our PowerStation, recharge to 90 %
+void object::vmHome()
+{
+  float tq = abstime() + 150;
+  point last = position;
+  float tmove = abstime() + 4;
+  message("CBV mortar " + id + " team=" + team + " home e=" + round(energyCell.energyLevel * 100) + " t=" + round(abstime()));
+  while (abstime() < tq)
+  {
+    object st = radar(PowerStation, 0, 360, 0, 1000, 1, FilterFriendly);
+    if (st == null) { motor(0, 0); return; }
+    if (energyCell == null) { motor(0, 0); return; }
+    point sp = st.position;
+    float d = distance2d(position, sp);
+    if (d < 1.5) break;
+    if (d < 12)
+    {
+      motor(0, 0);
+      if (goto(sp) == 0) break;
+      float dir = direction(sp);
+      if (abs(dir) > 20) turn(dir);
+      motor(0.6, 0.6); wait(0.5);
+    }
+    else vmDrive(sp);
+    if (abstime() > tmove)
+    {
+      if (distance2d(position, last) < 1.0) { motor(-1, -1); wait(1.2); turn(50 + rand() * 80); }
+      last = position; tmove = abstime() + 4;
+    }
+  }
+  motor(0, 0);
+  tq = abstime() + 20;
+  while (abstime() < tq)
+  {
+    if (energyCell == null) return;
+    if (energyCell.energyLevel > 0.9) return;
+    wait(0.5);
+  }
+}
+
+void object::vmLeave()
+{
+  while (energyCell == null) wait(0.5);
+  float tq = abstime() + 12;
+  while (radar(Any, 180, 45, 0, 6) != null and abstime() < tq) wait(0.25);
+  move(-9);
+  turn(180);
+}

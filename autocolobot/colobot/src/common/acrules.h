@@ -14,6 +14,7 @@
 //              Speed, gun, shield and price are stock. The duel's programs learn the drain at install (FLYDRAIN=<k>).
 // outboth is in the scripts (codebattle/rules/ai/cb_referee.txt; the engine's part is produce()'s team argument).
 // (int17) The duel and the live page set flycost and outboth by default: codebattle/rules/default.
+// Log only, any rule set: COLOBOT_KILLLOG=1 writes one ACKILL line per destroyed object (who, by whom).
 #pragma once
 
 #include <cstdlib>

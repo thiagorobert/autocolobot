@@ -27,6 +27,7 @@ ap.add_argument('--query', default=''); ap.add_argument('--until', default='300'
 ap.add_argument('--ask', action='append', default=[], choices=['claude', 'astra']); ap.add_argument('--runs', type=int, default=2)
 ap.add_argument('--yes', action='store_true'); ap.add_argument('--ledger'); ap.add_argument('--detector')
 ap.add_argument('--node', default=os.environ.get('NODE', 'node')); ap.add_argument('--skip-record', action='store_true')
+ap.add_argument('--prompt', help='a prompt file for this game (round 32): prompt.txt plus what success looks like here')
 a = ap.parse_args()
 out = os.path.abspath(a.out); os.makedirs(out, exist_ok=True)
 clip = os.path.join(out, 'clip')
@@ -38,7 +39,7 @@ if not a.skip_record:
     if run([sys.executable, os.path.join(HERE, 'stills.py'), 'sheets', '--clip', clip + '-small.mp4', '--out', os.path.join(out, 'sheets')]).returncode:
         sys.exit('watch: no contact sheets')
 ans = os.path.join(out, 'answers'); os.makedirs(ans, exist_ok=True)
-prompt = os.path.join(HERE, 'prompt.txt')
+prompt = a.prompt or os.path.join(HERE, 'prompt.txt')
 for who in a.ask:
     for n in range(1, a.runs + 1):
         tag = '%s-run%d' % (who, n)

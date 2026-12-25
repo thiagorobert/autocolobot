@@ -167,7 +167,23 @@ def scan(path):
                     last = k
                 elif a is not None: close(a, last); a = None
             close(a, last)
+    scan.teams = {i: ss[0][9] for i, ss in tr.items()}        # (round 32) robot id -> team of the last log scanned, for per_team()
     return game, res, eps, cross
+
+def per_team(path):
+    """(round 32, for tools/evo/evo.py) what one game cost each team: {team: [stuck and aimless s, slow or failed crossing s,
+    attempts at the far bank, attempts that got over]}. The kinds are main()'s first and third groups."""
+    game, res, eps, cross = scan(path)
+    tm = scan.teams; out = {1: [0.0, 0.0, 0, 0], 2: [0.0, 0.0, 0, 0]}
+    for e in eps:
+        k = e[1].split(' | ')[0]; t = tm.get(e[4])
+        if t not in out: continue
+        if k in ('push', 'repeat', 'dither', 'beside', 'trail'): out[t][0] += e[3]
+        elif k == 'cross': out[t][1] += e[3]
+    for c in cross:
+        t = tm.get(c[1])
+        if t in out: out[t][2] += 1; out[t][3] += c[6] == 'got over'
+    return {t: [round(v[0], 1), round(v[1], 1), v[2], v[3]] for t, v in out.items()}
 
 def crossings(game, i, ss, zone, who, res, eps, cross):
     """(round 30) the unit's attempts at the far bank; appends to cross (game, id, chassis, who, t0, dur, outcome, slide, noprog,
