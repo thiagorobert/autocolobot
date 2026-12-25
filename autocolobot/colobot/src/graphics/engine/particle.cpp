@@ -840,7 +840,15 @@ void CParticle::FrameParticle(float rTime)
 
         if (m_particle[i].sheet == SH_WORLD)
         {
-            float h = rTime*m_particle[i].windSensitivity*PartRand()*2.0f;
+            // Autocolobot (2026-12-25): a part that flies off an exploding object carries that object (ExploStart ties
+            // each part to a PARTIPART, COldObject::PartiFrame puts the part where the particle is), and goto()'s
+            // obstacle map and flight avoidance read every object's crash spheres, dying or not. So a part's wind
+            // drift may not come from the display's generator, which differs between a game with a window and a
+            // headless one (a dying alien egg was 0.001 units off in Chrome for its 20 s): it takes the draw as
+            // before, so every other particle looks the same, and drifts by the draw's mean. Original: PartRand().
+            float draw = PartRand();
+            if (m_particle[i].type == PARTIPART) draw = 0.5f;
+            float h = rTime*m_particle[i].windSensitivity*draw*2.0f;
             m_particle[i].pos += wind*h;
         }
 
