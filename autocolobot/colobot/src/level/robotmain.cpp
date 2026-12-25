@@ -7480,6 +7480,9 @@ void CRobotMain::AcAutoFrame()
             else if (++n == rule.nth) found = obj;
         }
         if (found == nullptr || found->GetLock()) continue;   // (locked: still in the factory)
+        // A unit that sleeps until the player comes near (proxyActivate) is not the player's yet: its program
+        // waits for it to wake, as the player's own would. It keeps its number among the units of its type.
+        if (found->GetProxyActivate()) continue;
         CProgramStorageObject* storage = dynamic_cast<CProgramStorageObject*>(found);
         CProgrammableObject* programmable = dynamic_cast<CProgrammableObject*>(found);
         Program* program = storage->AddProgram();

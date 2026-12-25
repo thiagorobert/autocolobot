@@ -1048,6 +1048,13 @@ list over the game or the menus. One table, `AC_CHEATS` in `level/robotmain.cpp`
   organic matter from the nest over the south-east pass (the nest's ants go for robots that shoot or drive, not for
   a winged grabber). The astronaut builds auto-lab and factory, has the orga shooter's plans made and a legged orga
   shooter built, gives it a deck cell; it walks aboard. 12 of 12 seeds, 650 to 667 game-s, no robot lost. 79 levels.
+- **A sleeping unit takes no program** (round 45, engine): a unit the level keeps asleep until the player comes near
+  (`proxyActivate`) is not the player's yet, so Auto binds its `@unit` program only once it is awake; it keeps its
+  number among the units of its type. Before, the program ran on the sleeping unit (it could move and shoot from
+  the first step). `auto/tests/sleeping.mjs --engine <colobot-node.js> --data <data dir>` plays mission 7.5 twice
+  with a one-line program on the sleeping shooter: with the astronaut walking there it binds late and speaks, with
+  nobody going it never binds. Replayed on 12 seeds each: 4.4, 5.1, 6.3, 7.1, 7.5, 8.2 (all levels with a sleeping
+  robot of Auto's), all won; the duel's battle traces are unchanged.
 - **A program keeps to what the level teaches and allows**: the instructions of that exercise's help text (a loop
   where it teaches the loop, `motor()` where it teaches steering), only units the player can select, and an
   astronaut who walks (no jetpack in the exercises: `turn`, `move`, `grab`, `drop`).
