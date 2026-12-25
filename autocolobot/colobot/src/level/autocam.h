@@ -106,6 +106,8 @@ private:
     float TankProgress(int* nCombat) const;    // share of the start distance to the enemy closed (0..1)
     float TankEnemyDist(int* nCombat) const;   // tank centroid -> enemy (queens) distance; -1 if none
     bool UpdateFlyerRig(float dt, float dtReal);   // true = cut (switched to a far flyer)
+    bool UnitShown() const;                    // (round 41) a unit is in the picture, near enough to be made out
+    void CountUnitShown(float dtReal);         // ... counted every frame
 
     struct Key
     {
@@ -149,6 +151,19 @@ private:
     Math::Vector m_fLook, m_fLookVel;
     float m_fRadius = 0.0f, m_fAz = 0.0f, m_fPitch = 0.0f, m_fLift = 0.0f;
     bool m_fInit = false;
+    float m_fLookY = 0.0f;        // (round 41) the flyer rig's look-at height, followed slowly
+    // (round 41) a unit is always in the picture
+    bool m_keepOn = true;         // COLOBOT_AUTOCAM_KEEP (0 = off)
+    int m_keepId = -1;            // the bot the camera is holding on to (-1 = none)
+    float m_keepUntil = 0.0f;     // ... until this real-clock time
+    float m_keepK = 0.0f;         // flyer phase: 1 = look at the flyer itself, 0 = the usual look-at ahead of it
+    int m_keeps = 0;              // how often the rule stepped in (log)
+    int m_unitSeen = 0, m_unitTotal = 0;   // frames with a unit in the picture / frames, since the last ACCAM line
+    float m_emptyRun = 0.0f;      // real s without one, running
+    float m_emptyMax = 0.0f;      // ... the longest since the last ACCAM line
+    float m_emptyReal = 0.0f;     // ... in all (the intro reports and clears it)
+    bool m_introCutDone = false;  // the intro's cut to the start has been made
+    int m_introAntId = -1;        // the ant whose group the intro's first shot ends on
     bool m_fSnap = false;         // flyer switched far away: cut
     int m_flySeen = 0, m_flyTotal = 0, m_focSeen = 0, m_focTotal = 0;
 
