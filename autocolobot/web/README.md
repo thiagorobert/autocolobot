@@ -815,13 +815,16 @@ viewer is the page's own files, once.
   one colour in a row. A match lasts 38 to 270 s (mean 110), a slot 160 s.
   int18 (2026-12-25, the calm flyers; both duel rules of int17): `--close <power>` gives a game more of the table's
   slots the closer it was when played (its weight is 2 x the weaker side's part of the games played, to that power;
-  0 = every game alike, as before). Nothing else about the choice changes, and every match is a game that was played.
+  0 = every game alike, as before), and the guest matches now count in their map's quota and in the cycle's length
+  (in int17 they came on top). Nothing else about the choice changes, and every match is a game that was played.
   The table: 1,128 games played with the unit trace (44 games x 12 seeds, 36 more seeds of the 14 with both outcomes,
   48 more of Hawk v Thieves and Rush v Hawk on the long map), 922 usable (148 over 720 game-s, 58 with a robot stuck
-  for 10 s or more), 12 games that go both ways (int17: 5), so no guest matches; `table --max 720 --natural 0.12
-  --close 2`: 380 matches of 259 games, 25.0 h, Blue 190, Red 190, 190 on each map. 235 of the 380 are the three
-  games that were 45 to 55 % when played (Hawk v Thieves on the long map, Hawk v Rush and Skyrush v Rush on the
-  river). No evolved team is on it: their four games went one way (12:0, 12:0, 0:12, 1:10).
+  for 10 s or more); `table --max 720 --close 2 --guests "evo-fleet:15,evo-vanguard:15,evo-dart:15,evo-champions:15"`:
+  388 matches of 280 games, 25.2 h, Blue 192, Red 196, 194 on each map. 333 even matches of nine games either side
+  wins (int17: five); 203 of them are the three games that were 45 to 55 % when played (Hawk v Thieves on the long
+  map, Hawk v Rush and Skyrush v Rush on the river). The 40 % floor lifts the other six, 130 matches: their weaker
+  side won 15 to 32 % of the games played and wins 42 to 56 % of the matches shown, so the table is not a measure
+  of the teams' odds. 55 guest matches of the evolved teams' four games at their played odds (12:0, 12:0, 0:12, 1:10).
   `schedule.json` (version 2) is `games` (each once: variant, seed, both teams' names and one line on how they play,
   `end`, the winner, the referee's whole `CBRESULT` line), `order` (the cycle: indices into `games`) and `stats` (what
   was played, what was left out and why, the counts per game, team and pairing). `report` prints a table's numbers.

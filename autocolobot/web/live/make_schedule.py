@@ -282,7 +282,7 @@ def select(a, by, quota, rnd):
             nb, nr = len(by[v][1]) * a.uses, len(by[v][2]) * a.uses
             cap[v] = min(nb + nr, int(min(nb, nr) / a.share))
         n = dict.fromkeys(vs, 0)
-        left = quota
+        left = max(quota - getattr(a, 'guest_maps', {}).get(mp, 0), 0)   # (int18) a map's guest matches count in its quota
         while left > 0:                           # one more slot at a time to the variant with the fewest so far
             open_ = [v for v in vs if n[v] < cap[v]]
             if not open_:
@@ -499,6 +499,12 @@ def cmd_table(a):
             out[v] = by.pop(v)
     a.played_odds = natural
     # as many matches per map as make the cycle --hours long (or as the games worth showing allow)
+    # (int18) the guest matches are chosen first and count in their map's quota and in the cycle's length, so that
+    # the maps still take turns and the cycle keeps its --hours (in int17 they came on top)
+    guests = guest_matches(a, out, natural, random.Random(a.shuffle + 1)) if a.guests else []
+    a.guest_maps = {}
+    for g in guests:
+        a.guest_maps[g['map']] = a.guest_maps.get(g['map'], 0) + 1
     quota, picked, full = 0, [], True
     while True:
         nxt, ok = select(a, by, quota + 1, random.Random(a.shuffle))
@@ -506,10 +512,9 @@ def cmd_table(a):
             full = False
             break
         quota, picked = quota + 1, nxt
-        if sum(slot_s(a, g) for g in picked) >= a.hours * 3600:
+        if sum(slot_s(a, g) for g in picked + guests) >= a.hours * 3600:
             break
     rnd = random.Random(a.shuffle)
-    guests = guest_matches(a, out, natural, random.Random(a.shuffle + 1)) if a.guests else []
     order, bad = arrange(a, picked + guests, rnd)
     bad['two guest matches in a row'] = sum(bool(g.get('guest') and order[(i + 1) % len(order)].get('guest')) for i, g in enumerate(order))
     used = sorted({(g['variant'], g['seed']): g for g in order}.values(), key=lambda g: (g['variant'], g['seed']))

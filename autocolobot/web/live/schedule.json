@@ -3,6 +3,782 @@
  "games": [
   {
    "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 217.266,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=215.3 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=2 fly=2 gr=1 bld=4 live=3 e=0.5 pw=3 weak=0 noeco=0 built=2 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2101,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 219.243,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=217.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=2 fly=2 gr=1 bld=4 live=2 e=0.1 pw=3 weak=1 noeco=0 built=2 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2102,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 220.244,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=218.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=2 fly=2 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=2 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2103,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 221.27,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=219.3 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=2 fly=2 gr=1 bld=4 live=2 e=0.4 pw=3 weak=1 noeco=0 built=2 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2104,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 181.182,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=179.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=2 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2105,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 178.203,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=176.2 T1 sh=1 fly=1 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=2 fly=2 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 score1=19 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2106,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 182.183,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=180.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=2 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2107,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 221.245,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=219.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=1 bld=4 live=1 e=0 pw=1 weak=0 noeco=0 built=2 wf=0 score1=6 score2=18",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2108,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 220.244,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=218.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=2 fly=2 gr=1 bld=4 live=2 e=0.4 pw=3 weak=1 noeco=0 built=2 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2109,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 226.25,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=224.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=2 fly=2 gr=1 bld=4 live=2 e=0.1 pw=3 weak=1 noeco=0 built=2 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2111,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 216.24,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=214.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=2 fly=2 gr=1 bld=4 live=2 e=0.1 pw=3 weak=1 noeco=0 built=2 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "seed": 2112,
+   "variant": "evo-champions",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 133.13,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=131.1 T1 sh=2 fly=2 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2101,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 132.129,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=130.1 T1 sh=2 fly=2 gr=1 bld=4 live=2 e=0.2 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2102,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 178.203,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=176.2 T1 sh=2 fly=2 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 | T2 sh=1 fly=1 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=38 score2=19",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2103,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 177.202,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=175.2 T1 sh=2 fly=2 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 | T2 sh=1 fly=1 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=38 score2=19",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2105,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 219.268,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=217.3 T1 sh=2 fly=2 gr=1 bld=4 live=1 e=0.1 pw=3 weak=2 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=38 score2=6",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2106,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 179.204,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=177.2 T1 sh=2 fly=2 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 | T2 sh=1 fly=1 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=38 score2=19",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2107,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 129.126,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=127.1 T1 sh=2 fly=2 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2109,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 225.273,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=223.3 T1 sh=2 fly=2 gr=1 bld=4 live=2 e=0.3 pw=3 weak=1 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=38 score2=6",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2110,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Dart",
+    "style": "Evolved: low flyers, straight at the enemy builder"
+   },
+   "end": 223.267,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=221.3 T1 sh=2 fly=2 gr=1 bld=4 live=2 e=0.4 pw=3 weak=1 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=38 score2=6",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "seed": 2111,
+   "variant": "evo-dart",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 520.718,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=518.7 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=6 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2101,
+   "variant": "evo-fleet",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 282.324,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=280.3 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.3 pw=3 weak=0 noeco=0 built=4 wf=0 score1=6 score2=48",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2102,
+   "variant": "evo-fleet",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 287.305,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=285.3 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=1 bld=4 live=2 e=0.6 pw=2 weak=0 noeco=0 built=3 wf=0 score1=6 score2=28",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2104,
+   "variant": "evo-fleet",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 211.226,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=209.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=1 bld=3 live=1 e=0.2 pw=2 weak=0 noeco=1 built=2 wf=0 score1=6 score2=25",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2105,
+   "variant": "evo-fleet",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 284.336,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=282.3 T1 sh=3 fly=3 gr=1 bld=4 live=2 e=0.2 pw=3 weak=1 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=48 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2106,
+   "variant": "evo-fleet",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 222.246,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=220.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=3 e=0.5 pw=3 weak=0 noeco=0 built=2 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2107,
+   "variant": "evo-fleet",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 214.243,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=212.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=3 e=0.5 pw=3 weak=0 noeco=0 built=3 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2108,
+   "variant": "evo-fleet",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 220.254,
+   "feature": true,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=218.3 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=2 e=0.5 pw=3 weak=1 noeco=0 built=3 wf=0 score1=6 score2=38",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2109,
+   "variant": "evo-fleet",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 263.325,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=wipe t=261.3 T1 sh=0 fly=0 gr=0 bld=0 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=3 fly=0 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=4 wf=0 score1=0 score2=48",
+   "map": "stock",
+   "reason": "wipe",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2110,
+   "variant": "evo-fleet",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 213.228,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=211.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=1 bld=3 live=1 e=0.2 pw=2 weak=0 noeco=1 built=2 wf=0 score1=6 score2=25",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2111,
+   "variant": "evo-fleet",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Fleet",
+    "style": "Evolved: economy first, then flyers only"
+   },
+   "end": 214.229,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=2 reason=ko-eco kod=T1:weak0,noeco1 t=212.2 T1 sh=0 fly=0 gr=1 bld=2 live=0 e=0 pw=1 weak=0 noeco=1 built=2 wf=0 | T2 sh=1 fly=0 gr=1 bld=3 live=1 e=0.2 pw=2 weak=0 noeco=1 built=2 wf=0 score1=12 score2=25",
+   "map": "stock",
+   "reason": "ko-eco",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2112,
+   "variant": "evo-fleet",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 95.093,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko-eco kod=T2:weak0,noeco1 t=93.1 T1 sh=1 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=1 bld=2 live=0 e=0 pw=1 weak=0 noeco=1 built=1 wf=0 score1=28 score2=12",
+   "map": "stock",
+   "reason": "ko-eco",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2101,
+   "variant": "evo-vanguard",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 95.093,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=93.1 T1 sh=1 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=28 score2=16",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2102,
+   "variant": "evo-vanguard",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 150.156,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=148.2 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=6",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2104,
+   "variant": "evo-vanguard",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 96.094,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=94.1 T1 sh=1 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=28 score2=16",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2108,
+   "variant": "evo-vanguard",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": true,
+    "name": "Vanguard",
+    "style": "Evolved: a wheeled shooter first, then a flyer and a flank"
+   },
+   "end": 154.155,
+   "feature": false,
+   "guest": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=152.2 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=9",
+   "map": "stock",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2111,
+   "variant": "evo-vanguard",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 548.784,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=546.8 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=5 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=3 e=0.5 pw=3 weak=0 noeco=0 built=4 wf=0 score1=6 score2=38",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2103,
+   "variant": "long-quick-B1",
+   "winner": 2
+  },
+  {
+   "blue": {
     "evolved": false,
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
@@ -67,6 +843,26 @@
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
    },
+   "end": 396.553,
+   "feature": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=394.6 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=3 fly=0 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=4 wf=0 score1=6 score2=48",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2113,
+   "variant": "long-quick-B1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
    "end": 571.831,
    "feature": false,
    "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=569.8 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=5 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=5 wf=0 score1=9 score2=48",
@@ -98,6 +894,26 @@
     "style": "Ground rush: wheeled shooters, straight across the river"
    },
    "seed": 2115,
+   "variant": "long-quick-B1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 580.835,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko-eco kod=T1:weak0,noeco1 t=578.8 T1 sh=0 fly=0 gr=1 bld=2 live=0 e=0 pw=1 weak=0 noeco=1 built=5 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=5 wf=0 score1=12 score2=48",
+   "map": "long",
+   "reason": "ko-eco",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2116,
    "variant": "long-quick-B1",
    "winner": 2
   },
@@ -227,26 +1043,6 @@
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
    },
-   "end": 552.822,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=550.8 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=4 wf=0 score1=9 score2=38",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Blitz",
-    "style": "Ground rush: wheeled shooters, straight across the river"
-   },
-   "seed": 2131,
-   "variant": "long-quick-B1",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
    "end": 688.027,
    "feature": false,
    "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=686 T1 sh=3 fly=1 gr=1 bld=5 live=4 e=0.7 pw=4 weak=0 noeco=0 built=5 wf=0 | T2 sh=1 fly=1 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=5 wf=0 score1=51 score2=16",
@@ -287,26 +1083,6 @@
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
    },
-   "end": 543.794,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko-eco kod=T1:weak0,noeco1 t=541.8 T1 sh=0 fly=0 gr=1 bld=2 live=0 e=0 pw=1 weak=0 noeco=1 built=6 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=4 e=0.4 pw=4 weak=0 noeco=0 built=4 wf=0 score1=12 score2=48",
-   "map": "long",
-   "reason": "ko-eco",
-   "red": {
-    "evolved": false,
-    "name": "Blitz",
-    "style": "Ground rush: wheeled shooters, straight across the river"
-   },
-   "seed": 2137,
-   "variant": "long-quick-B1",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
    "end": 624.932,
    "feature": false,
    "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=622.9 T1 sh=3 fly=2 gr=1 bld=4 live=3 e=0.3 pw=3 weak=0 noeco=0 built=6 wf=0 | T2 sh=1 fly=1 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=5 wf=0 score1=48 score2=19",
@@ -327,9 +1103,9 @@
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
    },
-   "end": 574.824,
+   "end": 549.8,
    "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=572.8 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=5 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=5 wf=0 score1=9 score2=48",
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=547.8 T1 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=6 wf=0 | T2 sh=4 fly=1 gr=1 bld=4 live=4 e=0.3 pw=4 weak=0 noeco=0 built=5 wf=0 score1=3 score2=58",
    "map": "long",
    "reason": "ko",
    "red": {
@@ -337,27 +1113,7 @@
     "name": "Blitz",
     "style": "Ground rush: wheeled shooters, straight across the river"
    },
-   "seed": 2139,
-   "variant": "long-quick-B1",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 565.855,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko-eco kod=T1:weak0,noeco1 t=563.9 T1 sh=0 fly=0 gr=1 bld=3 live=0 e=0 pw=1 weak=0 noeco=1 built=4 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=5 wf=0 score1=15 score2=48",
-   "map": "long",
-   "reason": "ko-eco",
-   "red": {
-    "evolved": false,
-    "name": "Blitz",
-    "style": "Ground rush: wheeled shooters, straight across the river"
-   },
-   "seed": 2141,
+   "seed": 2142,
    "variant": "long-quick-B1",
    "winner": 2
   },
@@ -378,6 +1134,46 @@
     "style": "Ground rush: wheeled shooters, straight across the river"
    },
    "seed": 2144,
+   "variant": "long-quick-B1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 567.832,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=565.8 T1 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=6 wf=0 | T2 sh=4 fly=1 gr=1 bld=4 live=4 e=0.2 pw=4 weak=0 noeco=0 built=5 wf=0 score1=3 score2=58",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2145,
+   "variant": "long-quick-B1",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "end": 573.867,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko-eco kod=T1:weak0,noeco1 t=571.9 T1 sh=1 fly=0 gr=1 bld=3 live=0 e=0 pw=1 weak=0 noeco=1 built=4 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=5 wf=0 score1=25 score2=48",
+   "map": "long",
+   "reason": "ko-eco",
+   "red": {
+    "evolved": false,
+    "name": "Blitz",
+    "style": "Ground rush: wheeled shooters, straight across the river"
+   },
+   "seed": 2146,
    "variant": "long-quick-B1",
    "winner": 2
   },
@@ -1364,206 +2160,6 @@
   {
    "blue": {
     "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 249.331,
-   "feature": true,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=247.3 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=3 wf=0 score1=9 score2=38",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2103,
-   "variant": "long-quick-BW",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 345.449,
-   "feature": true,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=343.4 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=2 fly=0 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=3 wf=0 score1=9 score2=38",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2106,
-   "variant": "long-quick-BW",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 485.723,
-   "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=483.7 T1 sh=4 fly=3 gr=1 bld=4 live=4 e=0.3 pw=4 weak=0 noeco=0 built=5 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=58 score2=6",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2111,
-   "variant": "long-quick-BW",
-   "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 585.85,
-   "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=583.8 T1 sh=3 fly=1 gr=1 bld=5 live=3 e=0.4 pw=3 weak=0 noeco=0 built=5 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=51 score2=9",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2115,
-   "variant": "long-quick-BW",
-   "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 259.355,
-   "feature": true,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=257.4 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=2 wf=0 score1=9 score2=38",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2116,
-   "variant": "long-quick-BW",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 261.357,
-   "feature": true,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=259.4 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=3 wf=0 score1=9 score2=48",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2119,
-   "variant": "long-quick-BW",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 262.358,
-   "feature": true,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=260.4 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=3 wf=0 score1=9 score2=48",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2123,
-   "variant": "long-quick-BW",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 334.473,
-   "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=332.5 T1 sh=3 fly=2 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=1 fly=1 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=48 score2=16",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2133,
-   "variant": "long-quick-BW",
-   "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 526.714,
-   "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=524.7 T1 sh=3 fly=2 gr=1 bld=4 live=4 e=0.8 pw=4 weak=0 noeco=0 built=5 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=48 score2=6",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2135,
-   "variant": "long-quick-BW",
-   "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 367.495,
-   "feature": true,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=365.5 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=5 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=4 e=0.4 pw=4 weak=0 noeco=0 built=3 wf=0 score1=9 score2=48",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2147,
-   "variant": "long-quick-BW",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
@@ -1580,26 +2176,6 @@
    "seed": 2102,
    "variant": "long-quick-RB",
    "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Rush",
-    "style": "A tracked shooter before the power plant"
-   },
-   "end": 580.83,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=578.8 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=3 fly=1 gr=1 bld=5 live=4 e=0.7 pw=4 weak=0 noeco=0 built=4 wf=0 score1=9 score2=51",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2104,
-   "variant": "long-quick-RB",
-   "winner": 2
   },
   {
    "blue": {
@@ -1627,9 +2203,9 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 532.764,
+   "end": 269.336,
    "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=530.8 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=2 fly=1 gr=1 bld=5 live=2 e=0.1 pw=2 weak=0 noeco=0 built=4 wf=0 score1=9 score2=41",
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=267.3 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=3 fly=2 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 score1=9 score2=48",
    "map": "long",
    "reason": "ko",
    "red": {
@@ -1637,7 +2213,7 @@
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
    },
-   "seed": 2109,
+   "seed": 2107,
    "variant": "long-quick-RB",
    "winner": 2
   },
@@ -1660,6 +2236,26 @@
    "seed": 2110,
    "variant": "long-quick-RB",
    "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 267.334,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=265.3 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=3 fly=2 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 score1=9 score2=48",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2112,
+   "variant": "long-quick-RB",
+   "winner": 2
   },
   {
    "blue": {
@@ -1767,6 +2363,26 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
+   "end": 505.747,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=503.7 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=4 fly=2 gr=1 bld=5 live=4 e=0.5 pw=4 weak=0 noeco=0 built=4 wf=0 score1=6 score2=61",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2134,
+   "variant": "long-quick-RB",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
    "end": 384.551,
    "feature": true,
    "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=382.5 T1 sh=3 fly=1 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=4 wf=0 | T2 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=48 score2=3",
@@ -1800,6 +2416,26 @@
    "seed": 2137,
    "variant": "long-quick-RB",
    "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 569.824,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko-eco kod=T1:weak0,noeco1 t=567.8 T1 sh=1 fly=1 gr=1 bld=2 live=0 e=0 pw=1 weak=0 noeco=1 built=5 wf=0 | T2 sh=3 fly=1 gr=1 bld=5 live=4 e=0.7 pw=4 weak=0 noeco=0 built=4 wf=0 score1=22 score2=51",
+   "map": "long",
+   "reason": "ko-eco",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2138,
+   "variant": "long-quick-RB",
+   "winner": 2
   },
   {
    "blue": {
@@ -1907,46 +2543,6 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 569.834,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=567.8 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=5 wf=0 | T2 sh=3 fly=1 gr=1 bld=5 live=4 e=0.7 pw=4 weak=0 noeco=0 built=4 wf=0 score1=9 score2=51",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2151,
-   "variant": "long-quick-RB",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Rush",
-    "style": "A tracked shooter before the power plant"
-   },
-   "end": 530.757,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=528.8 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=2 fly=1 gr=1 bld=5 live=2 e=0.1 pw=2 weak=0 noeco=0 built=4 wf=0 score1=9 score2=41",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2153,
-   "variant": "long-quick-RB",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Rush",
-    "style": "A tracked shooter before the power plant"
-   },
    "end": 563.814,
    "feature": false,
    "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=561.8 T1 sh=3 fly=1 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=6 wf=0 | T2 sh=0 fly=0 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=48 score2=12",
@@ -1960,6 +2556,26 @@
    "seed": 2155,
    "variant": "long-quick-RB",
    "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 419.575,
+   "feature": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=417.6 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=3 fly=2 gr=1 bld=5 live=4 e=0.5 pw=4 weak=0 noeco=0 built=3 wf=0 score1=6 score2=51",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2161,
+   "variant": "long-quick-RB",
+   "winner": 2
   },
   {
    "blue": {
@@ -2027,6 +2643,26 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
+   "end": 400.586,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko-eco kod=T1:weak0,noeco1 t=398.6 T1 sh=0 fly=0 gr=1 bld=2 live=0 e=0 pw=1 weak=0 noeco=1 built=3 wf=0 | T2 sh=3 fly=2 gr=1 bld=5 live=4 e=0.7 pw=4 weak=0 noeco=0 built=3 wf=0 score1=12 score2=51",
+   "map": "long",
+   "reason": "ko-eco",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2180,
+   "variant": "long-quick-RB",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
    "end": 321.421,
    "feature": false,
    "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=319.4 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=3 fly=2 gr=1 bld=4 live=4 e=0.7 pw=4 weak=0 noeco=0 built=3 wf=0 score1=9 score2=48",
@@ -2038,26 +2674,6 @@
     "style": "Economy first, a guard at home, then flyers"
    },
    "seed": 2185,
-   "variant": "long-quick-RB",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Rush",
-    "style": "A tracked shooter before the power plant"
-   },
-   "end": 532.764,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=530.8 T1 sh=1 fly=1 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=3 fly=2 gr=1 bld=5 live=3 e=0.1 pw=3 weak=0 noeco=0 built=5 wf=0 score1=19 score2=51",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2193,
    "variant": "long-quick-RB",
    "winner": 2
   },
@@ -2087,9 +2703,29 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 285.381,
+   "end": 322.422,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=320.4 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=3 fly=2 gr=1 bld=4 live=4 e=0.7 pw=4 weak=0 noeco=0 built=3 wf=0 score1=9 score2=48",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2196,
+   "variant": "long-quick-RB",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 339.492,
    "feature": true,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=283.4 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 score1=6 score2=48",
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=337.5 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=4 e=0.6 pw=4 weak=0 noeco=0 built=3 wf=0 score1=9 score2=48",
    "map": "long",
    "reason": "ko",
    "red": {
@@ -2097,7 +2733,7 @@
     "name": "Skyrush",
     "style": "A flyer before the power plant"
    },
-   "seed": 2103,
+   "seed": 2101,
    "variant": "long-quick-RW",
    "winner": 2
   },
@@ -2107,17 +2743,17 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 288.398,
+   "end": 399.58,
    "feature": true,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=286.4 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 score1=9 score2=48",
+   "line": "CBRESULT winner=2 reason=wipe t=397.6 T1 sh=0 fly=0 gr=0 bld=0 live=0 e=0 pw=0 weak=0 noeco=0 built=5 wf=0 | T2 sh=4 fly=1 gr=1 bld=4 live=4 e=0.3 pw=4 weak=0 noeco=0 built=4 wf=0 score1=0 score2=58",
    "map": "long",
-   "reason": "ko",
+   "reason": "wipe",
    "red": {
     "evolved": false,
     "name": "Skyrush",
     "style": "A flyer before the power plant"
    },
-   "seed": 2106,
+   "seed": 2107,
    "variant": "long-quick-RW",
    "winner": 2
   },
@@ -2167,9 +2803,9 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 292.397,
+   "end": 391.528,
    "feature": true,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=290.4 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 score1=6 score2=48",
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=389.5 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=6 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=4 e=0.5 pw=4 weak=0 noeco=0 built=3 wf=0 score1=6 score2=48",
    "map": "long",
    "reason": "ko",
    "red": {
@@ -2177,9 +2813,29 @@
     "name": "Skyrush",
     "style": "A flyer before the power plant"
    },
-   "seed": 2111,
+   "seed": 2114,
    "variant": "long-quick-RW",
    "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 481.709,
+   "feature": false,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=479.7 T1 sh=3 fly=1 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=6 wf=0 | T2 sh=1 fly=1 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=48 score2=16",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2115,
+   "variant": "long-quick-RW",
+   "winner": 1
   },
   {
    "blue": {
@@ -2207,9 +2863,9 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 663.94,
+   "end": 509.751,
    "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=661.9 T1 sh=2 fly=1 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=6 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=5 wf=0 score1=38 score2=6",
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=507.7 T1 sh=3 fly=1 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=7 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=48 score2=6",
    "map": "long",
    "reason": "ko",
    "red": {
@@ -2217,29 +2873,9 @@
     "name": "Skyrush",
     "style": "A flyer before the power plant"
    },
-   "seed": 2119,
+   "seed": 2117,
    "variant": "long-quick-RW",
    "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Rush",
-    "style": "A tracked shooter before the power plant"
-   },
-   "end": 327.466,
-   "feature": true,
-   "line": "CBRESULT winner=2 reason=ko-eco kod=T1:weak0,noeco1 t=325.5 T1 sh=0 fly=0 gr=1 bld=2 live=0 e=0 pw=1 weak=0 noeco=1 built=4 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.3 pw=3 weak=0 noeco=0 built=3 wf=0 score1=12 score2=48",
-   "map": "long",
-   "reason": "ko-eco",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2126,
-   "variant": "long-quick-RW",
-   "winner": 2
   },
   {
    "blue": {
@@ -2267,9 +2903,9 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 255.337,
+   "end": 252.344,
    "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=253.3 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=3 wf=0 score1=9 score2=48",
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=250.3 T1 sh=1 fly=1 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 | T2 sh=3 fly=1 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=3 wf=0 score1=16 score2=48",
    "map": "long",
    "reason": "ko",
    "red": {
@@ -2277,7 +2913,7 @@
     "name": "Skyrush",
     "style": "A flyer before the power plant"
    },
-   "seed": 2138,
+   "seed": 2134,
    "variant": "long-quick-RW",
    "winner": 2
   },
@@ -2287,9 +2923,9 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 396.538,
-   "feature": true,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=394.5 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=6 wf=0 | T2 sh=4 fly=1 gr=1 bld=4 live=3 e=0.3 pw=4 weak=1 noeco=0 built=4 wf=0 score1=6 score2=58",
+   "end": 656.943,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=654.9 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=6 wf=0 | T2 sh=3 fly=0 gr=1 bld=4 live=3 e=0.4 pw=3 weak=0 noeco=0 built=6 wf=0 score1=6 score2=48",
    "map": "long",
    "reason": "ko",
    "red": {
@@ -2297,7 +2933,47 @@
     "name": "Skyrush",
     "style": "A flyer before the power plant"
    },
-   "seed": 2144,
+   "seed": 2135,
+   "variant": "long-quick-RW",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 367.446,
+   "feature": true,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=365.4 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=1 bld=4 live=1 e=0 pw=1 weak=0 noeco=0 built=3 wf=0 score1=9 score2=18",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2142,
+   "variant": "long-quick-RW",
+   "winner": 2
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
+   },
+   "end": 543.77,
+   "feature": false,
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=541.8 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=7 wf=0 | T2 sh=3 fly=0 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=5 wf=0 score1=6 score2=48",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "seed": 2143,
    "variant": "long-quick-RW",
    "winner": 2
   },
@@ -2318,6 +2994,26 @@
     "style": "Economy first, a guard at home, then flyers"
    },
    "seed": 2102,
+   "variant": "long-quick-WB",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 262.358,
+   "feature": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=260.4 T1 sh=3 fly=1 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=48 score2=9",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2104,
    "variant": "long-quick-WB",
    "winner": 1
   },
@@ -2407,6 +3103,26 @@
     "name": "Skyrush",
     "style": "A flyer before the power plant"
    },
+   "end": 468.604,
+   "feature": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=466.6 T1 sh=2 fly=0 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=4 wf=0 | T2 sh=1 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=6 wf=0 score1=38 score2=19",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2112,
+   "variant": "long-quick-WB",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
    "end": 260.356,
    "feature": true,
    "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=258.4 T1 sh=3 fly=1 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=48 score2=9",
@@ -2447,6 +3163,26 @@
     "name": "Skyrush",
     "style": "A flyer before the power plant"
    },
+   "end": 348.457,
+   "feature": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=346.5 T1 sh=3 fly=1 gr=1 bld=4 live=4 e=0.5 pw=4 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=48 score2=3",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2117,
+   "variant": "long-quick-WB",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
    "end": 249.331,
    "feature": true,
    "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=247.3 T1 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=9",
@@ -2467,17 +3203,37 @@
     "name": "Skyrush",
     "style": "A flyer before the power plant"
    },
-   "end": 362.495,
+   "end": 251.338,
    "feature": true,
-   "line": "CBRESULT winner=1 reason=ko-eco kod=T2:weak0,noeco1 t=360.5 T1 sh=3 fly=1 gr=1 bld=4 live=4 e=0.4 pw=4 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=1 bld=2 live=0 e=0 pw=1 weak=0 noeco=1 built=5 wf=0 score1=48 score2=12",
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=249.3 T1 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=9",
    "map": "long",
-   "reason": "ko-eco",
+   "reason": "ko",
    "red": {
     "evolved": false,
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
    },
-   "seed": 2128,
+   "seed": 2133,
+   "variant": "long-quick-WB",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 377.495,
+   "feature": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=375.5 T1 sh=2 fly=0 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=38 score2=6",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2134,
    "variant": "long-quick-WB",
    "winner": 1
   },
@@ -2527,26 +3283,6 @@
     "name": "Skyrush",
     "style": "A flyer before the power plant"
    },
-   "end": 257.349,
-   "feature": true,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=255.3 T1 sh=2 fly=1 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=38 score2=9",
-   "map": "long",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2137,
-   "variant": "long-quick-WB",
-   "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
    "end": 693.047,
    "feature": false,
    "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=691 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=5 wf=0 | T2 sh=3 fly=1 gr=1 bld=5 live=3 e=0.4 pw=3 weak=0 noeco=0 built=6 wf=0 score1=9 score2=51",
@@ -2587,9 +3323,9 @@
     "name": "Skyrush",
     "style": "A flyer before the power plant"
    },
-   "end": 243.301,
-   "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=241.3 T1 sh=2 fly=1 gr=1 bld=4 live=3 e=0.3 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=6",
+   "end": 353.496,
+   "feature": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=351.5 T1 sh=3 fly=1 gr=1 bld=4 live=4 e=0.5 pw=4 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=1 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=48 score2=3",
    "map": "long",
    "reason": "ko",
    "red": {
@@ -2597,7 +3333,27 @@
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
    },
-   "seed": 2142,
+   "seed": 2141,
+   "variant": "long-quick-WB",
+   "winner": 1
+  },
+  {
+   "blue": {
+    "evolved": false,
+    "name": "Skyrush",
+    "style": "A flyer before the power plant"
+   },
+   "end": 264.36,
+   "feature": true,
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=262.4 T1 sh=3 fly=1 gr=1 bld=4 live=3 e=0.1 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=48 score2=9",
+   "map": "long",
+   "reason": "ko",
+   "red": {
+    "evolved": false,
+    "name": "Hawk",
+    "style": "Economy first, a guard at home, then flyers"
+   },
+   "seed": 2146,
    "variant": "long-quick-WB",
    "winner": 1
   },
@@ -2620,26 +3376,6 @@
    "seed": 2101,
    "variant": "quick-A1",
    "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Blitz",
-    "style": "Ground rush: wheeled shooters, straight across the river"
-   },
-   "end": 331.455,
-   "feature": true,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=329.5 T1 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=38 score2=9",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2102,
-   "variant": "quick-A1",
-   "winner": 1
   },
   {
    "blue": {
@@ -2760,26 +3496,6 @@
    "seed": 2111,
    "variant": "quick-A1",
    "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Blitz",
-    "style": "Ground rush: wheeled shooters, straight across the river"
-   },
-   "end": 462.661,
-   "feature": true,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=460.7 T1 sh=2 fly=1 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=4 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=38 score2=9",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2112,
-   "variant": "quick-A1",
-   "winner": 1
   },
   {
    "blue": {
@@ -2920,26 +3636,6 @@
    "seed": 2127,
    "variant": "quick-A1",
    "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Blitz",
-    "style": "Ground rush: wheeled shooters, straight across the river"
-   },
-   "end": 323.438,
-   "feature": true,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=321.4 T1 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=38 score2=9",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2129,
-   "variant": "quick-A1",
-   "winner": 1
   },
   {
    "blue": {
@@ -3844,92 +4540,12 @@
   {
    "blue": {
     "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 134.131,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=132.1 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 score1=9 score2=38",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2101,
-   "variant": "quick-BW",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 206.206,
-   "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=204.2 T1 sh=1 fly=1 gr=1 bld=4 live=1 e=0.1 pw=2 weak=1 noeco=0 built=1 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=28 score2=9",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2103,
-   "variant": "quick-BW",
-   "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 174.17,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=172.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 score1=6 score2=38",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2112,
-   "variant": "quick-BW",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "end": 248.242,
-   "feature": true,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=246.2 T1 sh=1 fly=1 gr=0 bld=3 live=1 e=0.1 pw=1 weak=0 noeco=0 built=1 wf=0 | T2 sh=1 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=4 wf=0 score1=19 score2=16",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "seed": 2145,
-   "variant": "quick-BW",
-   "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 181.182,
+   "end": 180.181,
    "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=179.2 T1 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=6",
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=178.2 T1 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=6",
    "map": "stock",
    "reason": "ko",
    "red": {
@@ -3937,29 +4553,9 @@
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
    },
-   "seed": 2102,
+   "seed": 2104,
    "variant": "quick-RB",
    "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Rush",
-    "style": "A tracked shooter before the power plant"
-   },
-   "end": 186.201,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=184.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=2 e=0.5 pw=3 weak=1 noeco=0 built=2 wf=0 score1=6 score2=38",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2105,
-   "variant": "quick-RB",
-   "winner": 2
   },
   {
    "blue": {
@@ -4027,9 +4623,9 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 179.18,
+   "end": 184.199,
    "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=177.2 T1 sh=2 fly=0 gr=1 bld=4 live=2 e=0.1 pw=2 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=6",
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=182.2 T1 sh=2 fly=0 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=1 wf=0 score1=38 score2=9",
    "map": "stock",
    "reason": "ko",
    "red": {
@@ -4037,7 +4633,7 @@
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
    },
-   "seed": 2124,
+   "seed": 2114,
    "variant": "quick-RB",
    "winner": 1
   },
@@ -4047,29 +4643,9 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 360.493,
-   "feature": true,
-   "line": "CBRESULT winner=1 reason=wipe t=358.5 T1 sh=2 fly=1 gr=1 bld=4 live=3 e=0.2 pw=3 weak=0 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=0 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=38 score2=0",
-   "map": "stock",
-   "reason": "wipe",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2127,
-   "variant": "quick-RB",
-   "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Rush",
-    "style": "A tracked shooter before the power plant"
-   },
-   "end": 184.194,
+   "end": 190.225,
    "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=182.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=2 fly=1 gr=1 bld=4 live=2 e=0.5 pw=3 weak=1 noeco=0 built=2 wf=0 score1=6 score2=38",
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=188.2 T1 sh=2 fly=0 gr=1 bld=4 live=3 e=0.6 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=9",
    "map": "stock",
    "reason": "ko",
    "red": {
@@ -4077,9 +4653,9 @@
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
    },
-   "seed": 2129,
+   "seed": 2130,
    "variant": "quick-RB",
-   "winner": 2
+   "winner": 1
   },
   {
    "blue": {
@@ -4107,66 +4683,6 @@
     "name": "Rush",
     "style": "A tracked shooter before the power plant"
    },
-   "end": 237.295,
-   "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=235.3 T1 sh=2 fly=0 gr=1 bld=4 live=3 e=0.5 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=6",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2139,
-   "variant": "quick-RB",
-   "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Rush",
-    "style": "A tracked shooter before the power plant"
-   },
-   "end": 364.487,
-   "feature": true,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=362.5 T1 sh=2 fly=1 gr=1 bld=4 live=2 e=0.1 pw=3 weak=1 noeco=0 built=3 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=38 score2=6",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2140,
-   "variant": "quick-RB",
-   "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Rush",
-    "style": "A tracked shooter before the power plant"
-   },
-   "end": 257.295,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=255.3 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=3 fly=2 gr=1 bld=4 live=2 e=0.3 pw=3 weak=1 noeco=0 built=3 wf=0 score1=6 score2=48",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2142,
-   "variant": "quick-RB",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Rush",
-    "style": "A tracked shooter before the power plant"
-   },
    "end": 196.255,
    "feature": false,
    "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=194.3 T1 sh=2 fly=1 gr=1 bld=4 live=3 e=0.5 pw=3 weak=0 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=9",
@@ -4184,12 +4700,12 @@
   {
    "blue": {
     "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
+    "name": "Rush",
+    "style": "A tracked shooter before the power plant"
    },
-   "end": 133.13,
+   "end": 256.348,
    "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=131.1 T1 sh=2 fly=1 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=9",
+   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=254.3 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=3 fly=2 gr=1 bld=4 live=2 e=0.3 pw=3 weak=1 noeco=0 built=3 wf=0 score1=9 score2=48",
    "map": "stock",
    "reason": "ko",
    "red": {
@@ -4197,69 +4713,9 @@
     "name": "Hawk",
     "style": "Economy first, a guard at home, then flyers"
    },
-   "seed": 2106,
-   "variant": "quick-WB",
-   "winner": 1
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "end": 244.238,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=242.2 T1 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=1 fly=1 gr=0 bld=3 live=1 e=0.1 pw=1 weak=0 noeco=0 built=1 wf=0 score1=6 score2=19",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2109,
-   "variant": "quick-WB",
+   "seed": 2148,
+   "variant": "quick-RB",
    "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "end": 198.198,
-   "feature": false,
-   "line": "CBRESULT winner=2 reason=ko kod=T1:weak0,noeco0 t=196.2 T1 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=1 fly=1 gr=1 bld=4 live=1 e=0.1 pw=2 weak=1 noeco=0 built=1 wf=0 score1=9 score2=28",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2126,
-   "variant": "quick-WB",
-   "winner": 2
-  },
-  {
-   "blue": {
-    "evolved": false,
-    "name": "Skyrush",
-    "style": "A flyer before the power plant"
-   },
-   "end": 175.171,
-   "feature": false,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=173.2 T1 sh=2 fly=1 gr=1 bld=4 live=1 e=0 pw=2 weak=1 noeco=0 built=2 wf=0 | T2 sh=0 fly=0 gr=0 bld=2 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 score1=38 score2=6",
-   "map": "stock",
-   "reason": "ko",
-   "red": {
-    "evolved": false,
-    "name": "Hawk",
-    "style": "Economy first, a guard at home, then flyers"
-   },
-   "seed": 2135,
-   "variant": "quick-WB",
-   "winner": 1
   },
   {
    "blue": {
@@ -5184,37 +5640,37 @@
  ],
  "name": "autocolobot live",
  "order": [
-  145, 82, 136, 106, 148, 88, 144, 107, 151, 110, 130, 104, 134, 102, 131, 114, 150, 89, 141, 105, 147, 94, 251, 53, 229, 47, 187, 15, 242, 37,
-  163, 2, 238, 25, 186, 0, 243, 54, 207, 117, 180, 28, 230, 43, 210, 93, 234, 55, 172, 4, 253, 59, 232, 5, 223, 36, 159, 57, 248, 8,
-  175, 33, 245, 7, 174, 26, 255, 40, 258, 45, 166, 64, 247, 18, 221, 29, 189, 14, 256, 51, 176, 13, 240, 63, 173, 12, 239, 52, 171, 48,
-  220, 19, 178, 42, 216, 24, 222, 66, 161, 74, 196, 61, 183, 127, 157, 50, 233, 17, 182, 46, 252, 3, 170, 67, 254, 44, 199, 118, 184, 30,
-  201, 123, 169, 31, 228, 99, 195, 103, 132, 111, 133, 120, 165, 21, 214, 16, 185, 49, 251, 83, 212, 20, 154, 119, 156, 39, 238, 25, 229, 11,
-  162, 23, 219, 15, 167, 22, 146, 87, 246, 58, 164, 6, 236, 27, 149, 101, 234, 59, 188, 37, 250, 38, 159, 35, 232, 60, 158, 116, 139, 78,
-  215, 54, 172, 70, 144, 79, 209, 100, 152, 92, 194, 41, 237, 34, 160, 13, 206, 69, 177, 64, 240, 95, 145, 28, 257, 36, 163, 121, 208, 63,
-  217, 29, 187, 128, 161, 62, 239, 61, 211, 84, 140, 81, 193, 53, 213, 32, 186, 7, 249, 42, 174, 71, 179, 65, 218, 90, 142, 56, 254, 86,
-  192, 47, 155, 125, 203, 50, 181, 76, 130, 96, 221, 44, 180, 127, 200, 26, 241, 30, 173, 77, 205, 49, 176, 115, 166, 45, 135, 112, 150, 98,
-  235, 51, 169, 129, 183, 55, 170, 12, 227, 23, 178, 75, 202, 31, 164, 10, 243, 33, 189, 117, 182, 57, 143, 108, 137, 97, 225, 43, 167, 1,
-  224, 52, 168, 6, 230, 22, 162, 9, 226, 34, 160, 73, 138, 113, 139, 83, 216, 35, 157, 20, 220, 85, 132, 103, 228, 41, 154, 40, 204, 126,
-  177, 62, 244, 27, 237, 60, 191, 124, 198, 32, 171, 72, 190, 38, 236, 91, 215, 66, 222, 21, 188, 65, 218, 39, 217, 48, 155, 125, 179, 24,
-  213, 80, 257, 58, 181, 68, 197, 122, 165, 56, 231, 67, 184, 119, 158, 46, 185, 116, 153, 109
+  184, 135, 175, 128, 0, 71, 199, 82, 15, 162, 193, 86, 270, 119, 178, 136, 179, 143, 183, 64, 202, 147, 11, 69, 212, 134, 172, 85, 255, 41,
+  226, 93, 238, 83, 197, 152, 25, 117, 34, 132, 253, 95, 231, 58, 236, 118, 10, 124, 23, 164, 198, 99, 259, 89, 176, 116, 6, 61, 200, 154,
+  21, 70, 201, 45, 235, 100, 35, 126, 185, 150, 16, 84, 211, 57, 271, 80, 209, 91, 275, 101, 225, 159, 1, 125, 27, 120, 5, 39, 260, 73,
+  12, 149, 187, 142, 182, 110, 7, 92, 222, 137, 169, 90, 239, 51, 279, 79, 207, 141, 177, 76, 192, 138, 166, 106, 247, 65, 32, 133, 171, 66,
+  219, 54, 250, 63, 224, 160, 30, 131, 0, 87, 188, 60, 246, 129, 31, 97, 272, 74, 18, 155, 205, 72, 266, 94, 33, 111, 9, 151, 228, 77,
+  193, 165, 174, 144, 189, 59, 263, 52, 217, 102, 25, 107, 186, 145, 181, 140, 218, 71, 268, 50, 212, 103, 34, 113, 23, 109, 6, 98, 269, 46,
+  197, 81, 17, 148, 2, 123, 170, 62, 223, 48, 236, 67, 24, 162, 232, 91, 276, 78, 168, 112, 1, 105, 278, 45, 199, 101, 245, 95, 194, 56,
+  259, 69, 214, 70, 257, 38, 19, 75, 222, 57, 240, 83, 7, 114, 20, 158, 215, 80, 251, 93, 206, 161, 233, 61, 273, 68, 203, 157, 230, 96,
+  261, 121, 166, 88, 234, 85, 29, 150, 202, 104, 12, 156, 219, 82, 265, 64, 209, 37, 18, 90, 221, 146, 180, 115, 32, 73, 237, 51, 210, 100,
+  33, 153, 190, 60, 11, 86, 243, 36, 196, 92, 179, 117, 3, 84, 218, 77, 256, 39, 207, 99, 35, 152, 216, 59, 266, 120, 28, 79, 188, 52,
+  260, 58, 213, 47, 275, 63, 200, 149, 16, 97, 242, 55, 195, 87, 27, 122, 173, 108, 4, 89, 227, 49, 258, 74, 205, 163, 14, 78, 254, 105,
+  211, 50, 239, 72, 191, 139, 167, 111, 22, 103, 229, 43, 248, 98, 208, 53, 17, 66, 244, 44, 13, 76, 204, 161, 19, 96, 274, 94, 220, 42,
+  241, 102, 214, 62, 262, 104, 267, 40, 215, 88, 264, 75, 20, 130, 31, 68, 252, 67, 8, 121, 26, 65, 249, 46, 203, 81, 277, 127
  ],
  "pick": 30,
  "post": 20,
  "pre": 30,
  "speed": 2,
  "stats": {
-  "blue wins": 190,
+  "blue wins": 192,
   "distinct": 747,
-  "games": 259,
-  "hours": 25.01,
+  "games": 280,
+  "hours": 25.15,
   "kinds": {
    "even": {
-    "blue wins": 190,
-    "matches": 380
+    "blue wins": 166,
+    "matches": 333
    },
    "guest": {
-    "blue wins": 0,
-    "matches": 0
+    "blue wins": 26,
+    "matches": 55
    }
   },
   "left out": {
@@ -5297,6 +5753,15 @@
      2
     ],
     "red wins": 2,
+    "why": "one-sided"
+   },
+   "long-quick-BW": {
+    "blue wins": 4,
+    "different games": [
+     4,
+     23
+    ],
+    "red wins": 24,
     "why": "one-sided"
    },
    "long-quick-CA": {
@@ -5425,6 +5890,15 @@
     "red wins": 1,
     "why": "one-sided"
    },
+   "quick-BW": {
+    "blue wins": 42,
+    "different games": [
+     31,
+     3
+    ],
+    "red wins": 6,
+    "why": "one-sided"
+   },
    "quick-CA": {
     "blue wins": 12,
     "different games": [
@@ -5497,6 +5971,15 @@
     "red wins": 12,
     "why": "one-sided"
    },
+   "quick-WB": {
+    "blue wins": 6,
+    "different games": [
+     3,
+     37
+    ],
+    "red wins": 41,
+    "why": "one-sided"
+   },
    "quick-WC": {
     "blue wins": 12,
     "different games": [
@@ -5507,44 +5990,59 @@
     "why": "one-sided"
    }
   },
-  "matches": 380,
+  "matches": 388,
   "not had": {
    "a game again too soon": 0,
-   "a team twice in a row": 242,
+   "a team twice in a row": 165,
    "same map": 0,
    "same teams": 0,
    "two guest matches in a row": 0
   },
   "pairings": {
+   "Blitz / Fleet, river map": {
+    "Blitz": 14,
+    "Fleet": 1,
+    "matches": 15
+   },
    "Blitz / Hawk, long map": {
-    "Blitz": 13,
-    "Hawk": 12,
-    "matches": 25
+    "Blitz": 15,
+    "Hawk": 14,
+    "matches": 29
    },
    "Blitz / Hawk, river map": {
-    "Blitz": 14,
-    "Hawk": 16,
-    "matches": 30
+    "Blitz": 11,
+    "Hawk": 12,
+    "matches": 23
+   },
+   "Blitz / Vanguard, river map": {
+    "Blitz": 0,
+    "Vanguard": 10,
+    "matches": 10
+   },
+   "Dart / Rush, river map": {
+    "Dart": 15,
+    "Rush": 0,
+    "matches": 15
+   },
+   "Dart / Vanguard, river map": {
+    "Dart": 15,
+    "Vanguard": 0,
+    "matches": 15
    },
    "Hawk / Rush, long map": {
-    "Hawk": 15,
-    "Rush": 13,
-    "matches": 28
+    "Hawk": 17,
+    "Rush": 15,
+    "matches": 32
    },
    "Hawk / Rush, river map": {
-    "Hawk": 44,
-    "Rush": 40,
-    "matches": 84
+    "Hawk": 28,
+    "Rush": 36,
+    "matches": 64
    },
    "Hawk / Skyrush, long map": {
-    "Hawk": 14,
-    "Skyrush": 16,
-    "matches": 30
-   },
-   "Hawk / Skyrush, river map": {
-    "Hawk": 4,
-    "Skyrush": 4,
-    "matches": 8
+    "Hawk": 10,
+    "Skyrush": 14,
+    "matches": 24
    },
    "Hawk / Thieves, long map": {
     "Hawk": 54,
@@ -5552,18 +6050,18 @@
     "matches": 96
    },
    "Rush / Skyrush, long map": {
-    "Rush": 5,
-    "Skyrush": 6,
-    "matches": 11
+    "Rush": 6,
+    "Skyrush": 7,
+    "matches": 13
    },
    "Rush / Skyrush, river map": {
-    "Rush": 37,
-    "Skyrush": 31,
-    "matches": 68
+    "Rush": 27,
+    "Skyrush": 25,
+    "matches": 52
    }
   },
   "played": 1128,
-  "red wins": 190,
+  "red wins": 196,
   "skipped": {
    "draw": 0,
    "no result": 0,
@@ -5574,34 +6072,98 @@
   },
   "teams": {
    "Blitz": {
-    "matches": 55,
-    "wins": 27
+    "matches": 77,
+    "wins": 40
+   },
+   "Dart": {
+    "matches": 30,
+    "wins": 30
+   },
+   "Fleet": {
+    "matches": 15,
+    "wins": 1
    },
    "Hawk": {
-    "matches": 301,
-    "wins": 159
+    "matches": 268,
+    "wins": 135
    },
    "Rush": {
-    "matches": 191,
-    "wins": 95
+    "matches": 176,
+    "wins": 84
    },
    "Skyrush": {
-    "matches": 117,
-    "wins": 57
+    "matches": 89,
+    "wins": 46
    },
    "Thieves": {
     "matches": 96,
     "wins": 42
+   },
+   "Vanguard": {
+    "matches": 25,
+    "wins": 10
    }
   },
   "usable": 922,
   "variants": {
+   "evo-champions": {
+    "blue": "Vanguard",
+    "blue wins": 0,
+    "games": 11,
+    "guest": true,
+    "map": "stock",
+    "matches": 15,
+    "played": {
+     "blue wins": 0,
+     "red wins": 12
+    },
+    "red": "Dart"
+   },
+   "evo-dart": {
+    "blue": "Dart",
+    "blue wins": 15,
+    "games": 9,
+    "guest": true,
+    "map": "stock",
+    "matches": 15,
+    "played": {
+     "blue wins": 12,
+     "red wins": 0
+    },
+    "red": "Rush"
+   },
+   "evo-fleet": {
+    "blue": "Fleet",
+    "blue wins": 1,
+    "games": 11,
+    "guest": true,
+    "map": "stock",
+    "matches": 15,
+    "played": {
+     "blue wins": 1,
+     "red wins": 10
+    },
+    "red": "Blitz"
+   },
+   "evo-vanguard": {
+    "blue": "Vanguard",
+    "blue wins": 10,
+    "games": 5,
+    "guest": true,
+    "map": "stock",
+    "matches": 10,
+    "played": {
+     "blue wins": 12,
+     "red wins": 0
+    },
+    "red": "Blitz"
+   },
    "long-quick-B1": {
     "blue": "Hawk",
-    "blue wins": 12,
-    "games": 20,
+    "blue wins": 14,
+    "games": 22,
     "map": "long",
-    "matches": 25,
+    "matches": 29,
     "played": {
      "blue wins": 7,
      "red wins": 24
@@ -5620,24 +6182,12 @@
     },
     "red": "Thieves"
    },
-   "long-quick-BW": {
-    "blue": "Hawk",
-    "blue wins": 4,
-    "games": 10,
-    "map": "long",
-    "matches": 10,
-    "played": {
-     "blue wins": 4,
-     "red wins": 24
-    },
-    "red": "Skyrush"
-   },
    "long-quick-RB": {
     "blue": "Rush",
-    "blue wins": 13,
-    "games": 26,
+    "blue wins": 15,
+    "games": 28,
     "map": "long",
-    "matches": 28,
+    "matches": 32,
     "played": {
      "blue wins": 11,
      "red wins": 35
@@ -5646,10 +6196,10 @@
    },
    "long-quick-RW": {
     "blue": "Rush",
-    "blue wins": 5,
-    "games": 11,
+    "blue wins": 6,
+    "games": 13,
     "map": "long",
-    "matches": 11,
+    "matches": 13,
     "played": {
      "blue wins": 7,
      "red wins": 39
@@ -5658,10 +6208,10 @@
    },
    "long-quick-WB": {
     "blue": "Skyrush",
-    "blue wins": 10,
-    "games": 15,
+    "blue wins": 14,
+    "games": 19,
     "map": "long",
-    "matches": 20,
+    "matches": 24,
     "played": {
      "blue wins": 23,
      "red wins": 6
@@ -5670,10 +6220,10 @@
    },
    "quick-A1": {
     "blue": "Blitz",
-    "blue wins": 14,
-    "games": 24,
+    "blue wins": 11,
+    "games": 21,
     "map": "stock",
-    "matches": 30,
+    "matches": 23,
     "played": {
      "blue wins": 32,
      "red wins": 15
@@ -5682,58 +6232,34 @@
    },
    "quick-BR": {
     "blue": "Hawk",
-    "blue wins": 37,
+    "blue wins": 23,
     "games": 38,
     "map": "stock",
-    "matches": 71,
+    "matches": 55,
     "played": {
      "blue wins": 24,
      "red wins": 23
     },
     "red": "Rush"
    },
-   "quick-BW": {
-    "blue": "Hawk",
-    "blue wins": 2,
-    "games": 4,
-    "map": "stock",
-    "matches": 4,
-    "played": {
-     "blue wins": 42,
-     "red wins": 6
-    },
-    "red": "Skyrush"
-   },
    "quick-RB": {
     "blue": "Rush",
-    "blue wins": 6,
-    "games": 13,
+    "blue wins": 4,
+    "games": 9,
     "map": "stock",
-    "matches": 13,
+    "matches": 9,
     "played": {
      "blue wins": 38,
      "red wins": 10
     },
     "red": "Hawk"
    },
-   "quick-WB": {
-    "blue": "Skyrush",
-    "blue wins": 2,
-    "games": 4,
-    "map": "stock",
-    "matches": 4,
-    "played": {
-     "blue wins": 6,
-     "red wins": 41
-    },
-    "red": "Hawk"
-   },
    "quick-WR": {
     "blue": "Skyrush",
-    "blue wins": 31,
+    "blue wins": 25,
     "games": 46,
     "map": "stock",
-    "matches": 68,
+    "matches": 52,
     "played": {
      "blue wins": 25,
      "red wins": 23
