@@ -2699,10 +2699,10 @@
   function duelRulesText() {
     const r = BUILD.rules && BUILD.rules.COLOBOT_RULES ? BUILD.rules.COLOBOT_RULES.split(',') : [];
     const t = [];
-    if (r.includes('outboth')) t.push('A team is out only when it has lost both its builder and its robot factory. While the factory stands, a lost builder is replaced after 30 seconds.');
+    if (r.includes('outboth')) t.push('A team is out only when it has lost both its builder and its factory; a lost builder is replaced after 30 seconds while the factory stands.');
     else t.push('A team is out when it has lost its builder.');
     const d = Number(BUILD.rules && BUILD.rules.COLOBOT_FLY_DRAIN);
-    if (r.includes('flycost') && d > 1) t.push('Flying robots use their battery ' + (d === 2 ? 'twice' : d + ' times') + ' as fast in the air, so they go home to recharge more often.');
+    if (r.includes('flycost') && d > 1) t.push('Flying robots use their battery ' + (d === 2 ? 'twice' : d + ' times') + ' as fast in the air.');   // (short: at 915x412 a fourth line pushed the box 5 px into the result card)
     return t.join(' ');
   }
   if (duel && window.AcCam && params.get('freecam') !== '0') {
