@@ -242,6 +242,23 @@ case "${FINISH:-}" in ''|0|1) ;; *) echo "FINISH must be 0 or 1" >&2; exit 1;; e
 if [ "${FINISH:-}" = 0 ]; then
   sed -i "s/^int BzFinish() { return 1; }/int BzFinish() { return 0; }/" "$SAVEDIR/ai/cb_a_shooter.txt"
 fi
+# (12-25, round 47) FLEE2=0: the builder's flight as round 44 played it (cb_flee.txt, FleeV2()): only teams with the flee
+# switch leave, they stand at the back slot, and a build is begun whatever stands around.
+case "${FLEE2:-}" in ''|0|1) ;; *) echo "FLEE2 must be 0 or 1" >&2; exit 1;; esac
+if [ "${FLEE2:-}" = 0 ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int FleeV2() { return 1; }/int FleeV2() { return 0; }/" "$SAVEDIR/ai/$f"; done
+fi
+# PATROL=0: Hawk's guard (and the evolved teams' guards) stands at its post as before round 47 (cb_b_guard.txt, HkPatrol()).
+case "${PATROL:-}" in ''|0|1) ;; *) echo "PATROL must be 0 or 1" >&2; exit 1;; esac
+if [ "${PATROL:-}" = 0 ]; then
+  sed -i "s/^int HkPatrol() { return 1; }/int HkPatrol() { return 0; }/" "$SAVEDIR/ai/cb_b_guard.txt"
+fi
+# FLEEJINK=<deg>: the zigzag of its legs (0 = straight)
+if [ -n "${FLEEJINK:-}" ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^float FleeJink() { return 35; }/float FleeJink() { return ${FLEEJINK}; }/" "$SAVEDIR/ai/$f"; done
+fi
 # (12-25, round 44) CELLFIRST=0: a unit is ordered with the first Titanium and its cell made from the next, as before
 # round 44 (cb_eco.txt, EcoCellFirst()).
 case "${CELLFIRST:-}" in ''|0|1) ;; *) echo "CELLFIRST must be 0 or 1" >&2; exit 1;; esac
@@ -317,6 +334,8 @@ PY
 }
 case "${LONGFIX:-1}" in 0|1) ;; *) echo "LONGFIX must be 0 or 1" >&2; exit 1;; esac
 if [ "$MAP" = long ] && [ "${LONGFIX:-1}" = 1 ]; then
+  # (round 47) cb_flee.txt's watch: the builders start 85 m from the river
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do mapset $f 'float FlHomeY() { return 40; }' 'float FlHomeY() { return 85; }'; done
   # Hawk's guard picks its post at the plateau's edge by what it sees of the ground in front of the base: on the
   # stock map that ground is the river (0-16 m from the map's axis, the edge within 10 m of it); here it is 45 m out
   mapset cb_b_guard.txt 'for (float v = hv; v >= 10; v = v - 1)' 'for (float v = hv; v >= 55; v = v - 1)'

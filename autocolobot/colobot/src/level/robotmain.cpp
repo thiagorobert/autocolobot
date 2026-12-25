@@ -3101,13 +3101,16 @@ static void AcUnitTrace(CObjectManager* objMan, float gameTime)
             if (power != nullptr && power->Implements(ObjectInterfaceType::PowerContainer))
                 cellE = dynamic_cast<CPowerContainerObject*>(power)->GetEnergyLevel();
         }
-        GetLogger()->Info("ACTR t=%.2f id=%d type=%d team=%d x=%.2f y=%.2f h=%.2f a=%.0f mot=%.2f,%.2f v=%.2f task=%s ph=%d try=%d pp=%d/%d coll=%d load=%d g=%.2f my=%.2f e=%.2f\n",
+        // (round 47) sh = the unit's shield (0-1; -1 = it has none)
+        float shieldL = -1.0f;
+        if (obj->Implements(ObjectInterfaceType::Shielded)) shieldL = dynamic_cast<CShieldedObject*>(obj)->GetShield();
+        GetLogger()->Info("ACTR t=%.2f id=%d type=%d team=%d x=%.2f y=%.2f h=%.2f a=%.0f mot=%.2f,%.2f v=%.2f task=%s ph=%d try=%d pp=%d/%d coll=%d load=%d g=%.2f my=%.2f e=%.2f sh=%.2f\n",
                           gameTime, obj->GetID(), static_cast<int>(obj->GetType()), obj->GetTeam(), pos.x / 4.0f, pos.z / 4.0f,
                           pos.y / 4.0f, obj->GetRotationY() * 180.0f / Math::PI, mot.x, mot.z, lin.x / 4.0f, name, ph, tr, pi, pt,
                           physics->GetCollision() ? 1 : 0, load,
                           // (round 41) g = the ground under the unit (same scale as h; the sea floor under water),
                           // my = the vertical motor wish (a flyer's jet())
-                          CRobotMain::GetInstancePointer()->GetTerrain()->GetFloorLevel(pos) / 4.0f, mot.y, cellE);
+                          CRobotMain::GetInstancePointer()->GetTerrain()->GetFloorLevel(pos) / 4.0f, mot.y, cellE, shieldL);
     }
 }
 

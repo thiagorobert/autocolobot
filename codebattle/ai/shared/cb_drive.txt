@@ -309,11 +309,31 @@ int object::drDrive(point p, float tol, bool stop, int skip)
   int sid = -1;
   int tries = 0;
   float wide = 0;
+  float wm[];                                                  // (round 47) cb_flee.txt's watch while we drive: a builder was
+  wm[0] = -1;                                                  // burned in 4 s by a flyer and looked for guns only between jobs
+  float twatch = abstime() + 0.4;
   while (true)
   {
     float d = distance2d(position, p);
     if (d < tol) break;
     float now = abstime();
+    if (skip != -2 and now > twatch)                           // skip -2 = this drive is a leg of the flight itself
+    {
+      twatch = now + 0.4;
+      if (flWatch(wm))
+      {   // it left and is back (somewhere else): the trip starts anew from here
+        now = abstime();
+        n = drScan(ox, oy, orr, oid);
+        tscan = now + 1.0;
+        tq = now + 12 + distance2d(position, p) / 2.5;
+        mark = position;
+        tmark = now + 1.5;
+        sid = -1;
+        side = 0;
+        wide = 0;
+        continue;
+      }
+    }
     if (now > tq) { motor(0, 0); return 1; }
     if (now > tmark)
     {

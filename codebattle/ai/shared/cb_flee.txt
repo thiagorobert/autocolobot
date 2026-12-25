@@ -105,3 +105,308 @@ void object::flFlee(point home, string who, float[] mem)
           + " at=" + round(position.x) + "," + round(position.y));
   mem[0] = -1;                                   // the next look starts anew
 }
+
+// ================================================================ (12-25, round 47) the builder under fire: flFlee2()
+// What the old rule did not do (round 44's video review, 0.76-0.96 sure: a builder "works on under a flyer's fire until
+// it burns", twice in one game; 200 stock games traced, tools/builder.py): a team whose gene said "never flees" stood;
+// a team that fled drove to its back slot and STOOD there while the gun was within 35 m (a flyer follows, and a builder
+// loses 16 shield points a second standing under a flyer, 10 driving); and a build() of 13-16 s was begun whatever
+// stood around. Now, for every team (FleeV2() 1; FLEE2=0 at install = the rule above, as round 44 played it):
+//   leaves   when its shield falls (flHit), or when an enemy gun with a cell has it in reach and points at it within
+//            FleeAim() deg (flGun). With the team's flee switch on (the gene "flee"), as before also for any gun
+//            with a cell within FleeR(), whatever it points at.
+//   away     it does not stand: it drives in legs of FleeLeg() m, each FleeJink() deg to one side and the other of
+//            its course (a flyer leads its shots along the target's speed of the moment), to a friend that can shoot
+//            the gun (a flyer or a DefenseTower of ours with a cell; against a ground gun any armed unit of ours),
+//            else, from a ground gun, to the back slot farther from it and on to the other slot while the fire
+//            lasts (out of its reach and its line), and from a flyer, which no builder outruns, round two points
+//            just behind home (cb_eco.txt's, round 8), so that it is back at work in a few seconds; when the shots
+//            still land after FleeFarT() s, or its shield is under FleeFarSh(), to the back slots as well (200
+//            stock games: near points only, as many builders lost as before; back slots at once, a tenth fewer
+//            builders lost and an eighth fewer cells made).
+//   back     when FleeCalm() s have passed without a hit and without a gun pointing at it in reach, and no ground gun
+//            with a cell has it in reach (FleeMax() s at most). A flyer that points at it and has not hit it for
+//            FleeQuiet() s does not keep it away either ("not a coward"): it goes back to work, and for FleeGrace() s
+//            only a hit sends it off again. (The old rule's stay, with the flee switch on:
+//            while a gun is within FleeStay(), FleeMax() s at most, standing at the slot when nothing points at it.)
+//   brave    a unit of ours waits for its cell and we have no armed unit: the cell comes first, as before, but only
+//            while the builder's shield is FleeBrave() or more (round 44: Bank's second builder carried a cell to a
+//            burning factory and burned at its door).
+//   builds   flBuildHold(): no build() is begun while a gun with a cell is within its reach + FleeBuildPad() m. It
+//            waits at the slot with the Titanium, leaves if the rule above says so, and after FleeBuildWait() s it
+//            builds all the same unless a gun points at it (an enemy parked 45 m away must not stop a base for good).
+// Log: "... grabber flees ... why=hit|gun|near" and "... grabber flee end why=clear|quiet|time dur= legs=".
+int FleeV2() { return 1; }
+float FleeAirR() { return 38; }     // m, horizontal: a flyer opens fire at 34
+float FleeGunR() { return 46; }     // m: a ground shooter opens at 34-45
+float FleePhzR() { return 52; }     // m: a Phazer shells from 45-50
+float FleeAim() { return 20; }      // deg
+float FleeCalm() { return 3; }      // s
+float FleeQuiet() { return 5; }     // s
+float FleeGrace() { return 20; }    // s
+float FleeBrave() { return 0.5; }
+int FleeArm() { return 1; }         // 0 = no "brave" exception (the gene fleeArm)
+float FleeLeg() { return 7; }       // m
+float FleeJink() { return 35; }     // deg; 0 = straight
+float FleeFarT() { return 0; }      // s after a flyer's first hit, round the near points, before it leaves the base for the back slots
+float FleeFarSh() { return 0.5; }   // ... or at once with a shield under this
+float FleeBuildPad() { return 8; }  // m
+float FleeBuildAir() { return 60; } // m: the same for a flyer (it is over us 6 s later)
+float FleeBuildWait() { return 25; }   // s
+
+bool flArmed(int c)
+{
+  return c == WheeledShooter or c == TrackedShooter or c == WingedShooter or c == LeggedShooter or c == PhazerShooter;
+}
+
+float flReach(int c)
+{
+  if (c == WingedShooter) return FleeAirR();
+  if (c == PhazerShooter) return FleePhzR();
+  return FleeGunR();
+}
+
+// the nearest enemy gun with a cell that has us: in its reach (+ pad) and pointing at us within aim deg (aim >= 180:
+// wherever it points); near > 0: or any within near m
+object object::flGun(float near, float pad, float aim)
+{
+  float rr = 70;
+  if (near > rr) rr = near;
+  if (pad > 0) rr = 110;
+  object[] e = radarall(Any, 0, 360, 0, rr, 1, FilterEnemy);
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    if (!flArmed(o.category)) continue;
+    if (o.energyCell == null) continue;
+    float d = distance2d(position, o.position);
+    if (near > 0 and d < near) return o;
+    float pd = pad;
+    if (pad > 0 and o.category == WingedShooter) pd = FleeBuildAir();
+    if (d > flReach(o.category) + pd) continue;
+    if (aim >= 180) return o;
+    float a = atan2(position.y - o.position.y, position.x - o.position.x) - o.orientation;
+    while (a > 180) a = a - 360;
+    while (a < -180) a = a + 360;
+    if (abs(a) < aim) return o;
+  }
+  return null;
+}
+
+// a ground gun of the enemy's with a cell has us within its reach + pad m
+bool object::flGround(float pad)
+{
+  object[] e = radarall(Any, 0, 360, 0, FleePhzR() + pad, 1, FilterEnemy);
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    if (!flArmed(o.category) or o.category == WingedShooter) continue;
+    if (o.energyCell == null) continue;
+    if (distance2d(position, o.position) <= flReach(o.category) + pad) return true;
+  }
+  return false;
+}
+
+// where to run: lap 0, 1, 2, ... (the next point each time one is reached)
+point object::flRefuge(point home, object en, int lap, bool far)
+{
+  point ep = position;
+  bool air = false;
+  if (en != null) { ep = en.position; air = en.category == WingedShooter; }
+  object[] f = radarall(Any, 0, 360, 0, 90, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(f); i = i + 1)
+  {
+    object o = f[i];
+    if (o == null) continue;
+    int c = o.category;
+    bool can = c == WingedShooter or c == DefenseTower;
+    if (!air and flArmed(c)) can = true;
+    if (!can) continue;
+    if (o.energyCell == null) continue;
+    if (o.energyCell.energyLevel < 0.1) continue;
+    if (c == WingedShooter and o.position.z - topo(o.position) > 3 and distance2d(o.position, home) > 60) continue;   // away on its own raid
+    // behind the friend as the gun sees it, 6 m off, and from one side of that point to the other while it lasts
+    point fp = o.position;
+    float dx = fp.x - ep.x;
+    float dy = fp.y - ep.y;
+    float dl = sqrt(dx * dx + dy * dy);
+    if (dl < 1) { dx = 1; dy = 0; dl = 1; }
+    float sd = 5;
+    if (lap % 2 == 1) sd = -5;
+    point p = fp;
+    p.x = fp.x + 6 * dx / dl - sd * dy / dl;
+    p.y = fp.y + 6 * dy / dl + sd * dx / dl;
+    return p;
+  }
+  float bx = home.x;
+  float by = home.y;
+  float bl = sqrt(bx * bx + by * by);
+  if (bl < 1) { bx = 0; by = -1; bl = 1; }
+  bx = bx / bl;
+  by = by / bl;
+  float lx = 1;
+  float ly = 0;
+  if (abs(bx) > abs(by)) { lx = 0; ly = 1; }
+  point s1 = home;
+  s1.x = home.x + FleeLat() * lx + FleeBack() * bx;
+  s1.y = home.y + FleeLat() * ly + FleeBack() * by;
+  point s2 = home;
+  s2.x = home.x - FleeLat() * lx + FleeBack() * bx;
+  s2.y = home.y - FleeLat() * ly + FleeBack() * by;
+  if (air and !far)
+  {
+    s1.x = home.x + 14 * lx + 6 * bx;
+    s1.y = home.y + 14 * ly + 6 * by;
+    s2.x = home.x - 2 * lx + 16 * bx;
+    s2.y = home.y - 2 * ly + 16 * by;
+  }
+  if (distance2d(s2, ep) > distance2d(s1, ep)) { point sw = s1; s1 = s2; s2 = sw; }
+  if (lap % 2 == 1) return s2;
+  return s1;
+}
+
+void object::flFlee2(point home, string who, float[] mem, bool pre)
+{
+  if (EcoOn() == 1) { if (ecGuardNoFac(home, who)) return; }
+  bool hit = flHit(mem);
+  float now = abstime();
+  bool grace = false;
+  if (sizeof(mem) > 6) { if (now < mem[6]) grace = true; }
+  object en = null;
+  string why = "hit";
+  bool stay = false;                             // the old rule's flight: stays while a gun is within FleeStay()
+  if (!grace)
+  {
+    en = flGun(0, 0, FleeAim());
+    if (en != null and !hit) why = "gun";
+    if (en == null and pre)
+    {
+      en = flGun(FleeR(), -1000, 0);
+      if (en != null) { stay = true; if (!hit) why = "near"; }
+    }
+  }
+  if (!hit and en == null) return;
+  if (en == null) en = flGun(1000, 0, 180);      // hit, and nobody in reach points at us: the nearest gun, however far
+  if (en == null) return;
+  if (EcoOn() == 1 and FleeArm() == 1)
+  {
+    if (shieldLevel >= FleeBrave()) { if (ecUnitPending() and ecAlarm()) return; }
+  }
+  message(who + " team=" + team + " grabber flees d=" + round(distance(position, en.position)) + " cat="
+          + en.category + " at=" + round(position.x) + "," + round(position.y) + " why=" + why);
+  float t0 = now;
+  float tHit = now;
+  float tDanger = now;
+  int lap = 0;
+  int legs = 0;
+  int zig = 1;
+  bool far = stay;
+  bool wasHit = hit;                             // it has been hit in this flight, and when first
+  float tFirst = now;
+  point dest = flRefuge(home, en, lap, far);
+  string end = "clear";
+  while (true)
+  {
+    now = abstime();
+    if (flHit(mem)) { tHit = now; tDanger = now; if (!wasHit) { wasHit = true; tFirst = now; } }
+    object g = flGun(0, 0, FleeAim());
+    if (g != null) { tDanger = now; en = g; }
+    bool danger = now - tDanger <= FleeCalm();
+    // a ground gun with a cell in its reach, wherever it points, keeps us away too (FleeMax() s at most): it kills
+    // in 2 s, and a builder that came back after FleeQuiet() s drove into its fire (200 stock games: 160 builders
+    // lost to wheeled guns against 138 with the old rule). The quiet rule is for flyers, which pass over.
+    bool ground = flGround(4);
+    if (!danger)
+    {
+      bool held = ground;
+      if (stay) { if (flGun(FleeStay(), -1000, 0) != null) held = true; }
+      if (!held) break;
+      if (now - t0 > FleeMax()) { end = "time"; break; }
+    }
+    else if (now - tHit > FleeQuiet() and !stay and !ground) { end = "quiet"; break; }
+    else if (now - tHit > FleeQuiet() and now - t0 > FleeMax()) { end = "time"; break; }
+    if (!far and (shieldLevel < FleeFarSh() or (wasHit and now - tFirst >= FleeFarT())))
+    {   // the shots keep landing: out of the base, to the back slots
+      far = true;
+      lap = 0;
+      dest = flRefuge(home, en, lap, far);
+    }
+    float dd = distance2d(position, dest);
+    if (dd < 4)
+    {
+      if (!danger) { motor(0, 0); wait(0.5); continue; }
+      lap = lap + 1;
+      dest = flRefuge(home, en, lap, far);
+      dd = distance2d(position, dest);
+    }
+    float h = atan2(dest.y - position.y, dest.x - position.x);
+    float len = FleeLeg();
+    if (dd < len) len = dd;
+    point w = position;
+    w.x = position.x + len * cos(h + zig * FleeJink());
+    w.y = position.y + len * sin(h + zig * FleeJink());
+    if (!danger or dd < len + 0.1 or abs(topo(w) - topo(position)) > 1.2)
+    {   // straight when nothing shoots, on the last leg, and where the jink would take us onto a slope
+      w.x = position.x + len * cos(h);
+      w.y = position.y + len * sin(h);
+    }
+    zig = 0 - zig;
+    legs = legs + 1;
+    if (drDrive(w, 2.5, false, -2) != 0) { lap = lap + 1; dest = flRefuge(home, en, lap, far); }
+  }
+  motor(0, 0);
+  message(who + " team=" + team + " grabber flee end why=" + end + " dur=" + round(abstime() - t0) + " legs=" + legs
+          + " at=" + round(position.x) + "," + round(position.y));
+  mem[0] = -1;
+  if (end == "quiet") mem[6] = abstime() + FleeGrace();
+}
+
+// the watch inside the builder's own driving (cb_drive.txt, drDrive(), every 0.4 s): a hit or a gun pointing at it
+// in reach takes it off its trip at once; true = it left and came back. The drive does not know the base's home, so
+// the map's is written here (the builders start at 0, -/+FlHomeY(); install_cb.sh writes the long map's 85).
+float FlHomeY() { return 40; }
+bool object::flWatch(float[] mem)
+{
+  if (FleeV2() == 0) return false;
+  point home = position;
+  home.x = 0;
+  home.y = FlHomeY();
+  if (team == 1) home.y = 0 - FlHomeY();
+  float t = abstime();
+  flFlee2(home, "CBF", mem, false);
+  return abstime() - t > 0.3;
+}
+
+// the bases' one call (their own switch says whether the old "any gun within FleeR()" part is on)
+void object::flRule(point home, string who, float[] mem, bool on)
+{
+  if (FleeV2() == 1) { flFlee2(home, who, mem, on); return; }
+  if (on) flFlee(home, who, mem);
+}
+
+// true = do not begin the build now (the caller returns with the Titanium in its claw and comes again)
+bool object::flBuildHold(point home, string who, bool on)
+{
+  if (FleeV2() == 0)
+  {
+    if (EcoOn() == 1) { if (ecGunNear()) { wait(1); return true; } }
+    return false;
+  }
+  float fm[];
+  fm[0] = -1;
+  float tq = abstime() + FleeBuildWait();
+  bool said = false;
+  while (flGun(0, FleeBuildPad(), 180) != null)
+  {
+    if (!said) message(who + " team=" + team + " build waits: a gun is near t=" + round(abstime()));
+    said = true;
+    point was = position;
+    flFlee2(home, who, fm, on);
+    if (distance2d(position, was) > 3) return true;
+    if (abstime() > tq) { if (flGun(0, 0, FleeAim()) == null) break; }
+    wait(0.5);
+  }
+  return false;
+}

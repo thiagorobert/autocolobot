@@ -102,6 +102,8 @@ def set_rules(rules, fly=None, phz=None):
         for i, b in enumerate(BASE):
             for t in TOWER_GENES:
                 if b[0] == t[0]: BASE[i] = t
+    NEW['base'] = [g for g in NEW['base'] if g[0] != 'towerFirst'] + ([('towerFirst', 'i', 0, 2, 0)] if 'towers' in RULES else [])   # (round 47) the early tower
+    NEWDEF['base'] = {g[0]: g[4] for g in NEW['base']}
     NEW['flyer'] = [('homeE0', 'f', 0.06, 0.4, 0.12)] if 'flycost' in RULES else []
     NEWDEF['flyer'] = {g[0]: g[4] for g in NEW['flyer']}
     # (round 40) one source for installer, engine and cache keys: the process environment carries this process's rules
@@ -255,10 +257,10 @@ def words(g):
     seq = ' > '.join(one(g['types'][i]) for i in p[:g['loop']])
     lp = ' + '.join(one(g['types'][i]) for i in p[g['loop']:])
     s = ('first unit before the PowerPlant; ' if g['rush'] else '') + (seq + ' > ' if seq else '') + 'then repeat [' + lp + ']'
-    if g['towers']: s += f"; {g['towers']} tower(s) after {g['tower_after']} unit(s) at lat {g['tower_lat']:.0f} back {g['tower_back']:.0f}"
+    if g['towers']: s += f"; {g['towers']} tower(s) after {g['tower_after']} unit(s) at lat {g['tower_lat']:.0f} back {g['tower_back']:.0f}" + ({1: ', the first before the PowerPlant', 2: ', the first at once when the enemy has a flyer'}.get(g.get('towerFirst', 0), '') if 'towers' in RULES else '')
     s += f"; station after {g['station_after']}" + ('' if g['air'] else '; no air answer') + ('' if g['flee'] else '; builder never flees')
     b = lambda n: nv(g, 'base', n)
-    if g['flee'] and any(k[0] in g for k in NEW['base']):
+    if g['flee'] and any(k[0] in g for k in NEW['base'] if k[0] != 'towerFirst'):
         s += (f"; builder leaves when a gun is within {b('fleeR'):.0f} m, to {b('fleeBack'):.0f} m back / {b('fleeLat'):.0f} m aside, back after {b('fleeMax'):.0f} s"
               + (', dodges to the other side' if b('fleeMode') else '') + ('' if b('fleeArm') else ', even with a unit waiting for its cell'))
     return s
@@ -430,7 +432,9 @@ def write_team(ai, k, g, name):
     for gn, kn in (('fleeR', 'FleeR'), ('fleeStay', 'FleeStay'), ('fleeMax', 'FleeMax'), ('fleeLat', 'FleeLat'), ('fleeBack', 'FleeBack')):
         if b(gn) != NEWDEF['base'][gn]: s = knob(s, kn, fl(b(gn)))
     if b('fleeMode') == 1: s = patch(s, FLEE_GO, FLEE_DODGE)
+    if 'towers' in RULES and b('towerFirst') and g['towers'] > 0: s = knob(s, 'BzTowerFirst', int(b('towerFirst')))   # (round 47)
     if b('fleeArm') == 0: s = patch(s, FLEE_ARM, '')
+    if b('fleeArm') == 0: s = knob(s, 'FleeArm', 0)               # (round 47) the same switch in flFlee2()
     if has_mortar(g): s = patch(s, WAIT_OLD, WAIT_NEW, 2)
     if has_mortar(g) and 'latephazer' in RULES:
         s = patch(patch(s, LATE_AT, LATE_PHAZER), LATE_G_AT, LATE_G)
@@ -508,7 +512,7 @@ def play(state, a, b, start, seed, trace=False, keep=None, cost=False):
     r['dumb'] = {team: [stuck and aimless s, slow or failed crossing s, attempts at the far bank, got over]}."""
     trace = trace or cost
     key = f"{ghash(a)}-{ghash(b)}-{start}-{seed}"
-    run = os.path.join('/tmp/duelevo-run', f"{os.getpid()}-{key}")
+    run = os.path.join(os.environ.get('EVO_RUNDIR', '/tmp/duelevo-run'), f"{os.getpid()}-{key}")   # (round 47) EVO_RUNDIR: a run's own folder
     shutil.rmtree(run, ignore_errors=True)
     save = os.path.join(run, 'codebattle', 'save')
     os.makedirs(run)
@@ -534,8 +538,9 @@ def play(state, a, b, start, seed, trace=False, keep=None, cost=False):
     if keep:
         os.makedirs(keep, exist_ok=True)
         shutil.copy(log, os.path.join(keep, key + '.log'))
-        shutil.rmtree(os.path.join(keep, key + '-save'), ignore_errors=True)
-        shutil.copytree(save, os.path.join(keep, key + '-save'))
+        if not os.environ.get('EVO_KEEPTRACE'):
+            shutil.rmtree(os.path.join(keep, key + '-save'), ignore_errors=True)
+            shutil.copytree(save, os.path.join(keep, key + '-save'))
     shutil.rmtree(run, ignore_errors=True)
     return r
 
@@ -606,6 +611,14 @@ class Evo:
                 old = {g['id']: g for g in json.load(open(src))['pop']}    # new teams are numbered from 100
                 kept = [{k: v for k, v in old[int(i)].items() if k not in ('fit', 'fit_raw', 'novelty', 'parts', 'vs', 'parents', 'born', 'name')} for i in ids.split(',')]
                 pop, how = pop[:self.npop - len(kept)], how[:self.npop - len(kept)]
+            hand = []                                              # (round 47) EVO_HANDMADE=<dir>: every *.json genome in it is a
+            if os.environ.get('EVO_HANDMADE'):                     # founder, in the place of the seeded and random ones; with
+                hd = os.environ['EVO_HANDMADE']                    # EVO_FOUNDERS the first generation may then be larger than --pop
+                for fn in sorted(os.listdir(hd)):
+                    if not fn.endswith('.json'): continue
+                    hg = json.load(open(os.path.join(hd, fn)))
+                    hand.append(({k: v for k, v in hg.items() if k not in ('fit', 'fit_raw', 'novelty', 'parts', 'vs', 'parents', 'born', 'name', 'id')}, 'founder: hand-made, ' + fn[:-5]))
+                pop, how = [h[0] for h in hand], [h[1] for h in hand]
             while len(pop) + len(kept) < self.npop: pop.append(rgenome(rng))
             how += ['founder: random'] * (len(pop) - len(how))
             if phazer:                                             # its own random stream: the other genes stay as without the switch
@@ -676,7 +689,9 @@ class Evo:
                 with lock:
                     if active[0] < limit(): active[0] += 1; break
                 time.sleep(5)
-            try: r = play(self.dir, a, b, start, seed, cost=True)
+            kd = os.environ.get('EVO_KEEPTRACE')                   # (round 47) EVO_KEEPTRACE=<dir>: one game in ten keeps its traced log there
+            kd = kd if kd and int(hashlib.sha1(k.encode()).hexdigest(), 16) % 10 == 0 else None
+            try: r = play(self.dir, a, b, start, seed, cost=True, keep=kd)
             except Exception as e: r = dict(winner=0, reason='crash', t=None, err=1, built={}, lost={}, line=str(e)[:200])
             finally:
                 with lock: active[0] -= 1
