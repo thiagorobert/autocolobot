@@ -1,6 +1,6 @@
 # Duel co-evolution: progress
 
-Updated 2026-12-24 21:46. Generation 3 (finished: 3). Games in the cache: 1480. Code 35a97c1158. Rules: flycost,latephazer,outboth,towers;fly=1,2;phz=0. This run: 552 games, 1093 games/hour with 8 jobs.
+Updated 2026-12-24 22:17. Generation 3 (finished: 3). Games in the cache: 2034. Code 35a97c1158. Rules: flycost,latephazer,outboth,towers;fly=1,2;phz=0. STOPPED by the STOP file inside generation 3.
 
 Stop: `touch <state>/STOP` (it finishes the running games, then exits). Resume: remove STOP and run `evo.py run` again.
 
