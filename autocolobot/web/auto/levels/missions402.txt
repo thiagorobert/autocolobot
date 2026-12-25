@@ -1,0 +1,1047 @@
+# Mission 4.2: seven worms on five islands in the lava, 160 to 360 m from the ship, are to go. On the deck four
+# cubes and four cells, a wheeled and a winged grabber. A worm crawls towards any robot within 60 m of it and
+# puts a virus into what it gets close to (4 m); it is on the surface only half of the time, and one shot ends it.
+# - The astronaut builds a factory on the first cube and gives each of three winged shooters its cell.
+# - The wheeled grabber feeds the factory the other three cubes and orders the shooters.
+# - Each shooter flies to its islands (east and west; south and south-west; the far north-west), lands
+#   30 m from the worms on dry, level ground, shoots them from the ground when they show, and hops on before
+#   one can creep up to it. A cell is enough for its own islands and a little more.
+# - The reactor lasts half a minute in the air and there is no landing in the lava: no flight is longer than
+#   220 m, the long ways have a stop to cool (at home, on the small island in the west).
+# - The astronaut waits aboard and takes off when the last worm is gone.
+# limit=600
+@unit Me 1
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	// 1. a cube from the deck to the factory's place, the factory on it
+	wait(1.5);                                  // (the wheeled grabber first, it stands in my way)
+	Fetch(Titanium);
+	Walk(At(3, 12), 1);                         // (north off the deck and round it)
+	Walk(At(-14, 12), 1);
+	Carry(Site(0), 1);
+	if (Build(Site(0), BotFactory)) message("Auto: the factory stands.");
+	object factory = radar(BotFactory);
+	// 2. a cell into each of the three shooters as it stands ready in the factory
+	for (int i = 0; i < 3; i++)
+	{
+		Fetch(PowerCell);
+		point out;
+		out.x = factory.position.x + 14 * cos(factory.orientation + 60);
+		out.y = factory.position.y + 14 * sin(factory.orientation + 60);
+		Walk(out, 1.5);
+		Insert(WingedShooter);
+	}
+	// 3. aboard; off as soon as the ship lets me (it does not while a worm lives)
+	Go(At(-4, 23), 4);
+	Go(At(-1, 6.5), 1.5);
+	while (altitude > 0.05) wait(0.2);
+	Walk(At(-6.2, 3.5), 0.8);
+	Walk(At(-6.2, -1), 0.8);
+	Walk(At(0, -3.25), 0.8);
+	int e = ship.takeoff();
+	while (e != 0)
+	{
+		wait(3);
+		e = ship.takeoff();
+	}
+}
+// where the factory stands
+point object::Site(int i)
+{
+	return At(-24, -10);                        // factory
+}
+// the cell in the hands into the robot that stands in the factory without one: from right behind it
+void object::Insert(int kind)
+{
+	object factory = radar(BotFactory);
+	object bot = null;
+	while (bot == null)
+	{
+		wait(1);
+		object list[] = radarall(kind);
+		for (int i = 0; i < sizeof(list); i++)
+		{
+			if (list[i].energyCell == null && distance2d(list[i].position, factory.position) < 5) bot = list[i];
+		}
+	}
+	wait(8);
+	point behind;
+	behind.x = bot.position.x - 9 * cos(bot.orientation);
+	behind.y = bot.position.y - 9 * sin(bot.orientation);
+	goto(behind);
+	turn(direction(bot.position));
+	Walk(bot.position, 1.6);
+	turn(direction(bot.position));
+	drop();
+	wait(0.5);
+	if (bot.energyCell != null) message("Auto: the new robot has its cell.");
+	move(-3);
+}
+// a place given from the ship: metres east, metres north
+point object::At(float east, float north)
+{
+	object ship = radar(SpaceShip);
+	point p;
+	p.x = ship.position.x + east;
+	p.y = ship.position.y + north;
+	return p;
+}
+// up onto the deck by jetpack and a thing of that kind into the hands (cubes stand north-east, cells north-west)
+void object::Fetch(int kind)
+{
+	float side = 1;
+	if (kind == PowerCell) side = -1;
+	while (load == null)
+	{
+		if (position.z < topo(At(0, 0)) - 2)
+		{
+			Round(At(-4, 23));
+			Go(At(-1, 6.5), 1.5);
+		}
+		else if (position.y < At(0, 1).y)
+		{
+			// (at the start: from the deck's south part round the ship's core)
+			Walk(At(6.2 * side, -1), 0.8);
+			Walk(At(6.2 * side, 3.5), 0.8);
+		}
+		while (altitude > 0.05) wait(0.2);
+		Walk(At(3.1 * side, 5.5), 0.5);
+		Grasp(kind);
+		if (load == null) wait(2);
+	}
+}
+// what is in the hands to a place and down
+void object::Carry(point to, float near)
+{
+	Walk(to, near);
+	int tries = 0;
+	while (load != null && tries < 30)
+	{
+		drop();
+		if (load != null) wait(0.5);
+		tries++;
+	}
+	move(-2);
+}
+// build on the cube lying at a place: wait for it, stand 6 m from it on the ship's side
+bool object::Build(point site, int what)
+{
+	object ship = radar(SpaceShip);
+	point c;
+	float since = abstime();
+	while (true)
+	{
+		object cube = search(Titanium, site);
+		if (cube != null)
+		{
+			c = cube.position;
+			bool clear = true;
+			object bot = search(WheeledGrabber, c);
+			if (bot != null) clear = (distance2d(bot.position, c) > 5);
+			if (distance2d(c, site) < 5 && clear) break;
+		}
+		if (abstime() - since > 150) return false;
+		wait(0.5);
+	}
+	int b = 1;
+	int busy = 0;
+	float far = 6;
+	while (b != 0 && far > 4)
+	{
+		float d = distance2d(ship.position, c);
+		point stop;
+		stop.x = c.x + (ship.position.x - c.x) * far / d;
+		stop.y = c.y + (ship.position.y - c.y) * far / d;
+		Go(stop, 0.8);
+		while (altitude > 0.05) wait(0.2);
+		turn(direction(c));
+		while (distance2d(position, c) > far + 0.2)
+		{
+			motor(0.4, 0.4);                        // (build() wants the cube within about 6.5 m)
+			wait(0.1);
+		}
+		motor(0, 0);
+		b = build(what);
+		if (b == 128 && busy < 90)
+		{
+			// (something within the building's ground: a worm crossing the site; it moves on)
+			busy++;
+			wait(1);
+		}
+		else far = far - 0.5;
+	}
+	return b == 0;
+}
+// by jetpack round the ship to the side a place lies on, 37 m out
+void object::Round(point target)
+{
+	object ship = radar(SpaceShip);
+	float want = atan2(target.y - ship.position.y, target.x - ship.position.x);
+	while (true)
+	{
+		float have = atan2(position.y - ship.position.y, position.x - ship.position.x);
+		float off = want - have;
+		while (off > 180) off -= 360;
+		while (off < -180) off += 360;
+		if (abs(off) < 62) break;
+		float a = have + 40;
+		if (off < 0) a = have - 40;
+		Go(At(37 * cos(a), 37 * sin(a)), 4);
+	}
+}
+// the nearest thing of that kind into the hands (they reach about one metre)
+void object::Grasp(int kind)
+{
+	int tries = 0;
+	while (load == null && tries < 40)
+	{
+		object thing = radar(kind, 0, 360, 0, 4);
+		if (thing == null) return;
+		turn(direction(thing.position));
+		if (grab() != 0)
+		{
+			float way = 0.3;
+			if (distance2d(position, thing.position) < 0.5) way = -0.3;     // (my hands reach about one metre)
+			motor(way, way);
+			wait(0.1);
+			motor(0, 0);
+		}
+		tries++;
+	}
+}
+// on foot to a place, round what stands in the way
+void object::Walk(point p, float near)
+{
+	float since = abstime();
+	float checked = abstime();
+	point was = position;
+	float side = 70;
+	while (distance2d(position, p) > near && abstime() - since < 30)
+	{
+		// (something in the way: a few steps to one side, then on)
+		if (abstime() - checked > 1.5)
+		{
+			if (distance2d(position, was) < 0.5 && abs(direction(p)) < 30)
+			{
+				turn(side);
+				motor(1, 1);
+				wait(1.3);
+				side = -side;
+			}
+			checked = abstime();
+			was = position;
+		}
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0.1;
+		motor(speed - t, speed + t);
+		wait(0.1);
+	}
+	motor(0, 0);
+}
+// to a place: by jetpack when it is far, on foot when it is near
+void object::Go(point t, float near)
+{
+	while (distance2d(position, t) > near || altitude > 0.2) Step(t, near);
+	motor(0, 0);
+}
+// a tenth of a second of that
+void object::Step(point t, float near)
+{
+	float d = distance2d(position, t);
+	bool fly = false;
+	if (altitude > 0.5) fly = (temperature < 0.85 && d > 2);        // (in the air: stay up until there or hot)
+	else fly = (temperature < 0.3 && d > 5);                        // (on the ground: up only when cool)
+	if (d < near || (!fly && altitude > 0.5))
+	{
+		motor(0, 0);
+		jet(-1);
+		wait(0.1);
+		return;
+	}
+	// steer at the place, slowly when it is near or far off the nose
+	float a = direction(t);
+	float turn = a / 30;
+	if (turn > 1) turn = 1;
+	if (turn < -1) turn = -1;
+	float speed = 1;
+	if (abs(a) > 40) speed = 0.1;
+	if (d < 6) speed = 0.4;
+	motor(speed - turn, speed + turn);
+	if (fly) jet((topo(position) + 4 - position.z) / 2);
+	else jet(-1);
+	wait(0.1);
+}
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	errmode(0);
+	move(5);                                    // (out of the astronaut's way)
+	wait(2);
+	// three times: a cube from the deck into the factory, a winged shooter ordered
+	for (int i = 0; i < 3; i++)
+	{
+		if (i > 0) goto(At(3.2, -1.5));
+		object cube = radar(Titanium, 0, 360, 0, 9);
+		turn(direction(cube.position));
+		move(distance2d(position, cube.position) - 2.5);
+		turn(direction(cube.position));
+		grab();
+		move(-3);
+		object factory = null;
+		while (factory == null)
+		{
+			wait(1);
+			factory = radar(BotFactory);
+		}
+		// (the factory free: the robot before this one has its cell and is out)
+		bool free = false;
+		while (!free)
+		{
+			wait(1);
+			free = true;
+			object list[] = radarall(WingedShooter);
+			for (int k = 0; k < sizeof(list); k++)
+			{
+				if (distance2d(list[k].position, factory.position) < 16) free = false;
+			}
+			object me = radar(Me, 0, 360, 0, 1000);
+			if (distance2d(me.position, factory.position) < 16) free = false;
+		}
+		wait(2);
+		Feed(factory);
+		if (factory.factory(WingedShooter) == 0) message("Auto: the factory builds a winged shooter.");
+	}
+	goto(At(-50, 14));
+}
+// a place given from the ship: metres east, metres north
+point object::At(float east, float north)
+{
+	object ship = radar(SpaceShip);
+	point p;
+	p.x = ship.position.x + east;
+	p.y = ship.position.y + north;
+	return p;
+}
+// the cube in the arm into the factory, by its door
+void object::Feed(object factory)
+{
+	point out;
+	out.x = factory.position.x + 10 * cos(factory.orientation);
+	out.y = factory.position.y + 10 * sin(factory.orientation);
+	goto(out);
+	goto(factory.position);
+	drop();
+	move(-8);
+}
+@unit WingedShooter 1
+extern void object::Auto()
+{
+	while (energyCell == null) wait(1);
+	wait(5);
+	errmode(0);
+	// out by the factory's door, then my islands
+	object factory = radar(BotFactory);
+	point door;
+	door.x = factory.position.x + 13 * cos(factory.orientation);
+	door.y = factory.position.y + 13 * sin(factory.orientation);
+	goto(door);
+	point a;
+	a.x = 154;
+	a.y = 95;
+	Clear(a);
+	message("Auto: no worm left on the east island.");
+	// (the west is too far for one flight: a stop at home)
+	a.x = -8;
+	a.y = -48;
+	Rest(a, 0);
+	a.x = -128;
+	a.y = 80;
+	Clear(a);
+	message("Auto: no worm left on the small island in the west.");
+	// what is left anywhere (a shooter lost, a worm missed), as far as the cell goes
+	while (true)
+	{
+		object w = radar(AlienWorm, 0, 360, 0, 1000);
+		if (w != null)
+		{
+			if (energyCell.energyLevel > distance2d(position, w.position) * 0.0012 + 0.2) Clear(w.position);
+		}
+		wait(2);
+	}
+}
+
+// fly to a place where worms are and shoot them from the ground, until none shows for half a minute
+void object::Clear(point place)
+{
+	Travel(place, 60);
+	point c = place;
+	object w = radar(AlienWorm, 0, 360, 0, 90);
+	if (w != null) c = w.position;
+	int round = 0;
+	Hop(Spot(c, 30, round));
+	float landed = abstime();
+	float quiet = abstime();
+	point stood = position;
+	point next = Spot(c, 30, round + 1);        // (worked out while I stand: there is no time for it when I slide)
+	while (abstime() - quiet < 32)
+	{
+		if (distance2d(position, stood) > 1 || topo(position) < 0.8)
+		{
+			// (sliding: up at once and to the other spot)
+			round++;
+			Hop(next);
+			landed = abstime();
+			stood = position;
+			next = Spot(c, 30, round + 1);
+			continue;
+		}
+		w = radar(AlienWorm, 0, 360, 0, 75);
+		if (w == null)
+		{
+			// (none on the surface: not long on one spot, they creep up under the ground)
+			if (abstime() - landed > 20)
+			{
+				round++;
+				Hop(next);
+				landed = abstime();
+				stood = position;
+				next = Spot(c, 30, round + 1);
+			}
+			wait(0.5);
+			continue;
+		}
+		quiet = abstime();
+		c = w.position;
+		float d = distance2d(position, c);
+		if (d < 13 || d > 45 || abstime() - landed > 22)
+		{
+			round++;
+			Hop(Spot(c, 30, round));
+			landed = abstime();
+			stood = position;
+			next = Spot(c, 30, round + 1);
+			continue;
+		}
+		Shoot(w);
+	}
+}
+
+// fly to a place (or to level ground that far from it) and stand there until the reactor is cool
+void object::Rest(point c, float r)
+{
+	Travel(c, r + 30);
+	if (r > 0) Hop(Spot(c, r, 0));
+	else Hop(c);
+	while (temperature > 0.02) wait(0.2);
+}
+
+// one burst at a worm from the ground
+void object::Shoot(object w)
+{
+	point p = w.position;
+	turn(direction(p));
+	float d = distance2d(position, p);
+	aim(atan2(p.z - position.z - 1, d));
+	fire(0.3);
+}
+
+// a place to land about that far from a centre: dry and level ground (a landed flyer slides down a slope,
+// and the lava is the end of a robot), on my side first
+point object::Spot(point c, float r, int round)
+{
+	float a0 = atan2(position.y - c.y, position.x - c.x);
+	if (distance2d(position, c) < 1) a0 = 0;
+	point best = position;
+	float least = 1000;
+	for (int ring = 0; ring < 5; ring++)
+	{
+		float rr = r;
+		if (ring == 1) rr = r + 6;
+		if (ring == 2) rr = r - 6;
+		if (ring == 3) rr = r + 12;
+		if (ring == 4) rr = r + 18;
+		for (int k = 0; k < 18; k++)
+		{
+			int step = (k + 1) / 2;
+			if (k % 2 == 1) step = -step;
+			float a = a0 + 20 * (step + 2 * (round % 3));
+			point q;
+			q.x = c.x + rr * cos(a);
+			q.y = c.y + rr * sin(a);
+			float s = Slope(q);
+			if (abs(topo(q) - topo(c)) > 3) s = s + 2;      // (a worm far above or below is hard to hit)
+			if (s < 0.3) return q;
+			if (s < least)
+			{
+				least = s;
+				best = q;
+			}
+		}
+	}
+	return best;
+}
+// how much the ground rises or falls within 3 m of a place (1000: lava within 9 m)
+float object::Slope(point q)
+{
+	float h = topo(q);
+	float most = 0;
+	for (int k = 0; k < 8; k++)
+	{
+		point e;
+		e.x = q.x + 3 * cos(45 * k);
+		e.y = q.y + 3 * sin(45 * k);
+		float d = abs(topo(e) - h);
+		if (d > most) most = d;
+		e.x = q.x + 5 * cos(45 * k);
+		e.y = q.y + 5 * sin(45 * k);
+		if (topo(e) < 0.8) most = 1000;
+		e.x = q.x + 9 * cos(45 * k);
+		e.y = q.y + 9 * sin(45 * k);
+		if (topo(e) < 0.5) most = 1000;
+	}
+	if (h < 1) most = 1000;
+	return most;
+}
+
+// fly towards a place until that near, with a stop on dry ground when the reactor is hot
+void object::Travel(point p, float near)
+{
+	while (altitude < 0.2 && temperature > 0.02) wait(0.2);         // (off with a cool reactor)
+	while (distance2d(position, p) > near)
+	{
+		if (temperature > 0.72 && distance2d(position, p) > near + 60)
+		{
+			motor(0, 0);
+			bool found = false;
+			for (int r = 0; r < 4 && !found; r++)
+			{
+				for (int k = 0; k < 12 && !found; k++)
+				{
+					point q;
+					q.x = position.x + 15 * r * cos(30 * k);
+					q.y = position.y + 15 * r * sin(30 * k);
+					if (Slope(q) < 0.3)
+					{
+						found = true;
+						Hop(q);
+						while (temperature > 0.05) wait(0.2);
+					}
+				}
+			}
+		}
+		Fly(p, 24, 1);                              // (one height over hills and lava alike)
+	}
+}
+
+
+// fly to a place and come down there
+void object::Hop(point p)
+{
+	while (distance2d(position, p) > 1.5)
+	{
+		float d = distance2d(position, p);
+		float height = topo(position) + 12;
+		if (height < 12) height = 12;
+		if (d < 20) height = topo(p) + 2 + d * 0.5;
+		float speed = d / 22;
+		if (speed > 1) speed = 1;
+		if (speed < 0.1) speed = 0.1;
+		Fly(p, height, speed);
+	}
+	motor(0, 0);
+	float t0 = abstime();
+	while (altitude > 0.1 && abstime() - t0 < 5)
+	{
+		jet(-1);
+		wait(0.05);
+	}
+	jet(-1);
+	wait(0.4);
+	jet(0);
+}
+// a tenth of a second towards a place at that height
+void object::Fly(point p, float height, float speed)
+{
+	float a = direction(p);
+	float t = a / 40;
+	if (t > 1) t = 1;
+	if (t < -1) t = -1;
+	if (speed > 1) speed = 1;
+	if (abs(a) > 50) speed = 0;
+	motor(speed - t, speed + t);
+	float up = (height - position.z) / 2;
+	if (up < -0.25) up = -0.25;                 // (down gently: a dive goes on below the height asked for, into the lava)
+	jet(up);
+	wait(0.1);
+}
+@unit WingedShooter 2
+extern void object::Auto()
+{
+	while (energyCell == null) wait(1);
+	wait(5);
+	errmode(0);
+	// out by the factory's door, then my islands
+	object factory = radar(BotFactory);
+	point door;
+	door.x = factory.position.x + 13 * cos(factory.orientation);
+	door.y = factory.position.y + 13 * sin(factory.orientation);
+	goto(door);
+	point a;
+	a.x = -32;
+	a.y = -223;
+	Clear(a);
+	message("Auto: no worm left on the south island.");
+	a.x = -246;
+	a.y = -90;
+	Clear(a);
+	message("Auto: no worm left on the south-west island.");
+	// what is left anywhere (a shooter lost, a worm missed), as far as the cell goes
+	while (true)
+	{
+		object w = radar(AlienWorm, 0, 360, 0, 1000);
+		if (w != null)
+		{
+			if (energyCell.energyLevel > distance2d(position, w.position) * 0.0012 + 0.2) Clear(w.position);
+		}
+		wait(2);
+	}
+}
+
+// fly to a place where worms are and shoot them from the ground, until none shows for half a minute
+void object::Clear(point place)
+{
+	Travel(place, 60);
+	point c = place;
+	object w = radar(AlienWorm, 0, 360, 0, 90);
+	if (w != null) c = w.position;
+	int round = 0;
+	Hop(Spot(c, 30, round));
+	float landed = abstime();
+	float quiet = abstime();
+	point stood = position;
+	point next = Spot(c, 30, round + 1);        // (worked out while I stand: there is no time for it when I slide)
+	while (abstime() - quiet < 32)
+	{
+		if (distance2d(position, stood) > 1 || topo(position) < 0.8)
+		{
+			// (sliding: up at once and to the other spot)
+			round++;
+			Hop(next);
+			landed = abstime();
+			stood = position;
+			next = Spot(c, 30, round + 1);
+			continue;
+		}
+		w = radar(AlienWorm, 0, 360, 0, 75);
+		if (w == null)
+		{
+			// (none on the surface: not long on one spot, they creep up under the ground)
+			if (abstime() - landed > 20)
+			{
+				round++;
+				Hop(next);
+				landed = abstime();
+				stood = position;
+				next = Spot(c, 30, round + 1);
+			}
+			wait(0.5);
+			continue;
+		}
+		quiet = abstime();
+		c = w.position;
+		float d = distance2d(position, c);
+		if (d < 13 || d > 45 || abstime() - landed > 22)
+		{
+			round++;
+			Hop(Spot(c, 30, round));
+			landed = abstime();
+			stood = position;
+			next = Spot(c, 30, round + 1);
+			continue;
+		}
+		Shoot(w);
+	}
+}
+
+// one burst at a worm from the ground
+void object::Shoot(object w)
+{
+	point p = w.position;
+	turn(direction(p));
+	float d = distance2d(position, p);
+	aim(atan2(p.z - position.z - 1, d));
+	fire(0.3);
+}
+
+// a place to land about that far from a centre: dry and level ground (a landed flyer slides down a slope,
+// and the lava is the end of a robot), on my side first
+point object::Spot(point c, float r, int round)
+{
+	float a0 = atan2(position.y - c.y, position.x - c.x);
+	if (distance2d(position, c) < 1) a0 = 0;
+	point best = position;
+	float least = 1000;
+	for (int ring = 0; ring < 5; ring++)
+	{
+		float rr = r;
+		if (ring == 1) rr = r + 6;
+		if (ring == 2) rr = r - 6;
+		if (ring == 3) rr = r + 12;
+		if (ring == 4) rr = r + 18;
+		for (int k = 0; k < 18; k++)
+		{
+			int step = (k + 1) / 2;
+			if (k % 2 == 1) step = -step;
+			float a = a0 + 20 * (step + 2 * (round % 3));
+			point q;
+			q.x = c.x + rr * cos(a);
+			q.y = c.y + rr * sin(a);
+			float s = Slope(q);
+			if (abs(topo(q) - topo(c)) > 3) s = s + 2;      // (a worm far above or below is hard to hit)
+			if (s < 0.3) return q;
+			if (s < least)
+			{
+				least = s;
+				best = q;
+			}
+		}
+	}
+	return best;
+}
+// how much the ground rises or falls within 3 m of a place (1000: lava within 9 m)
+float object::Slope(point q)
+{
+	float h = topo(q);
+	float most = 0;
+	for (int k = 0; k < 8; k++)
+	{
+		point e;
+		e.x = q.x + 3 * cos(45 * k);
+		e.y = q.y + 3 * sin(45 * k);
+		float d = abs(topo(e) - h);
+		if (d > most) most = d;
+		e.x = q.x + 5 * cos(45 * k);
+		e.y = q.y + 5 * sin(45 * k);
+		if (topo(e) < 0.8) most = 1000;
+		e.x = q.x + 9 * cos(45 * k);
+		e.y = q.y + 9 * sin(45 * k);
+		if (topo(e) < 0.5) most = 1000;
+	}
+	if (h < 1) most = 1000;
+	return most;
+}
+
+// fly towards a place until that near, with a stop on dry ground when the reactor is hot
+void object::Travel(point p, float near)
+{
+	while (altitude < 0.2 && temperature > 0.02) wait(0.2);         // (off with a cool reactor)
+	while (distance2d(position, p) > near)
+	{
+		if (temperature > 0.72 && distance2d(position, p) > near + 60)
+		{
+			motor(0, 0);
+			bool found = false;
+			for (int r = 0; r < 4 && !found; r++)
+			{
+				for (int k = 0; k < 12 && !found; k++)
+				{
+					point q;
+					q.x = position.x + 15 * r * cos(30 * k);
+					q.y = position.y + 15 * r * sin(30 * k);
+					if (Slope(q) < 0.3)
+					{
+						found = true;
+						Hop(q);
+						while (temperature > 0.05) wait(0.2);
+					}
+				}
+			}
+		}
+		Fly(p, 24, 1);                              // (one height over hills and lava alike)
+	}
+}
+
+
+// fly to a place and come down there
+void object::Hop(point p)
+{
+	while (distance2d(position, p) > 1.5)
+	{
+		float d = distance2d(position, p);
+		float height = topo(position) + 12;
+		if (height < 12) height = 12;
+		if (d < 20) height = topo(p) + 2 + d * 0.5;
+		float speed = d / 22;
+		if (speed > 1) speed = 1;
+		if (speed < 0.1) speed = 0.1;
+		Fly(p, height, speed);
+	}
+	motor(0, 0);
+	float t0 = abstime();
+	while (altitude > 0.1 && abstime() - t0 < 5)
+	{
+		jet(-1);
+		wait(0.05);
+	}
+	jet(-1);
+	wait(0.4);
+	jet(0);
+}
+// a tenth of a second towards a place at that height
+void object::Fly(point p, float height, float speed)
+{
+	float a = direction(p);
+	float t = a / 40;
+	if (t > 1) t = 1;
+	if (t < -1) t = -1;
+	if (speed > 1) speed = 1;
+	if (abs(a) > 50) speed = 0;
+	motor(speed - t, speed + t);
+	float up = (height - position.z) / 2;
+	if (up < -0.25) up = -0.25;                 // (down gently: a dive goes on below the height asked for, into the lava)
+	jet(up);
+	wait(0.1);
+}
+@unit WingedShooter 3
+extern void object::Auto()
+{
+	while (energyCell == null) wait(1);
+	wait(5);
+	errmode(0);
+	// out by the factory's door, then my islands
+	object factory = radar(BotFactory);
+	point door;
+	door.x = factory.position.x + 13 * cos(factory.orientation);
+	door.y = factory.position.y + 13 * sin(factory.orientation);
+	goto(door);
+	point a;
+	// (too far for one flight: a stop on the small island in the west, 30 m from its middle)
+	a.x = -128;
+	a.y = 80;
+	Rest(a, 30);
+	a.x = -264;
+	a.y = 138;
+	Clear(a);
+	message("Auto: no worm left in the far north-west.");
+	// what is left anywhere (a shooter lost, a worm missed), as far as the cell goes
+	while (true)
+	{
+		object w = radar(AlienWorm, 0, 360, 0, 1000);
+		if (w != null)
+		{
+			if (energyCell.energyLevel > distance2d(position, w.position) * 0.0012 + 0.2) Clear(w.position);
+		}
+		wait(2);
+	}
+}
+
+// fly to a place where worms are and shoot them from the ground, until none shows for half a minute
+void object::Clear(point place)
+{
+	Travel(place, 60);
+	point c = place;
+	object w = radar(AlienWorm, 0, 360, 0, 90);
+	if (w != null) c = w.position;
+	int round = 0;
+	Hop(Spot(c, 30, round));
+	float landed = abstime();
+	float quiet = abstime();
+	point stood = position;
+	point next = Spot(c, 30, round + 1);        // (worked out while I stand: there is no time for it when I slide)
+	while (abstime() - quiet < 32)
+	{
+		if (distance2d(position, stood) > 1 || topo(position) < 0.8)
+		{
+			// (sliding: up at once and to the other spot)
+			round++;
+			Hop(next);
+			landed = abstime();
+			stood = position;
+			next = Spot(c, 30, round + 1);
+			continue;
+		}
+		w = radar(AlienWorm, 0, 360, 0, 75);
+		if (w == null)
+		{
+			// (none on the surface: not long on one spot, they creep up under the ground)
+			if (abstime() - landed > 20)
+			{
+				round++;
+				Hop(next);
+				landed = abstime();
+				stood = position;
+				next = Spot(c, 30, round + 1);
+			}
+			wait(0.5);
+			continue;
+		}
+		quiet = abstime();
+		c = w.position;
+		float d = distance2d(position, c);
+		if (d < 13 || d > 45 || abstime() - landed > 22)
+		{
+			round++;
+			Hop(Spot(c, 30, round));
+			landed = abstime();
+			stood = position;
+			next = Spot(c, 30, round + 1);
+			continue;
+		}
+		Shoot(w);
+	}
+}
+
+// fly to a place (or to level ground that far from it) and stand there until the reactor is cool
+void object::Rest(point c, float r)
+{
+	Travel(c, r + 30);
+	if (r > 0) Hop(Spot(c, r, 0));
+	else Hop(c);
+	while (temperature > 0.02) wait(0.2);
+}
+
+// one burst at a worm from the ground
+void object::Shoot(object w)
+{
+	point p = w.position;
+	turn(direction(p));
+	float d = distance2d(position, p);
+	aim(atan2(p.z - position.z - 1, d));
+	fire(0.3);
+}
+
+// a place to land about that far from a centre: dry and level ground (a landed flyer slides down a slope,
+// and the lava is the end of a robot), on my side first
+point object::Spot(point c, float r, int round)
+{
+	float a0 = atan2(position.y - c.y, position.x - c.x);
+	if (distance2d(position, c) < 1) a0 = 0;
+	point best = position;
+	float least = 1000;
+	for (int ring = 0; ring < 5; ring++)
+	{
+		float rr = r;
+		if (ring == 1) rr = r + 6;
+		if (ring == 2) rr = r - 6;
+		if (ring == 3) rr = r + 12;
+		if (ring == 4) rr = r + 18;
+		for (int k = 0; k < 18; k++)
+		{
+			int step = (k + 1) / 2;
+			if (k % 2 == 1) step = -step;
+			float a = a0 + 20 * (step + 2 * (round % 3));
+			point q;
+			q.x = c.x + rr * cos(a);
+			q.y = c.y + rr * sin(a);
+			float s = Slope(q);
+			if (abs(topo(q) - topo(c)) > 3) s = s + 2;      // (a worm far above or below is hard to hit)
+			if (s < 0.3) return q;
+			if (s < least)
+			{
+				least = s;
+				best = q;
+			}
+		}
+	}
+	return best;
+}
+// how much the ground rises or falls within 3 m of a place (1000: lava within 9 m)
+float object::Slope(point q)
+{
+	float h = topo(q);
+	float most = 0;
+	for (int k = 0; k < 8; k++)
+	{
+		point e;
+		e.x = q.x + 3 * cos(45 * k);
+		e.y = q.y + 3 * sin(45 * k);
+		float d = abs(topo(e) - h);
+		if (d > most) most = d;
+		e.x = q.x + 5 * cos(45 * k);
+		e.y = q.y + 5 * sin(45 * k);
+		if (topo(e) < 0.8) most = 1000;
+		e.x = q.x + 9 * cos(45 * k);
+		e.y = q.y + 9 * sin(45 * k);
+		if (topo(e) < 0.5) most = 1000;
+	}
+	if (h < 1) most = 1000;
+	return most;
+}
+
+// fly towards a place until that near, with a stop on dry ground when the reactor is hot
+void object::Travel(point p, float near)
+{
+	while (altitude < 0.2 && temperature > 0.02) wait(0.2);         // (off with a cool reactor)
+	while (distance2d(position, p) > near)
+	{
+		if (temperature > 0.72 && distance2d(position, p) > near + 60)
+		{
+			motor(0, 0);
+			bool found = false;
+			for (int r = 0; r < 4 && !found; r++)
+			{
+				for (int k = 0; k < 12 && !found; k++)
+				{
+					point q;
+					q.x = position.x + 15 * r * cos(30 * k);
+					q.y = position.y + 15 * r * sin(30 * k);
+					if (Slope(q) < 0.3)
+					{
+						found = true;
+						Hop(q);
+						while (temperature > 0.05) wait(0.2);
+					}
+				}
+			}
+		}
+		Fly(p, 24, 1);                              // (one height over hills and lava alike)
+	}
+}
+
+
+// fly to a place and come down there
+void object::Hop(point p)
+{
+	while (distance2d(position, p) > 1.5)
+	{
+		float d = distance2d(position, p);
+		float height = topo(position) + 12;
+		if (height < 12) height = 12;
+		if (d < 20) height = topo(p) + 2 + d * 0.5;
+		float speed = d / 22;
+		if (speed > 1) speed = 1;
+		if (speed < 0.1) speed = 0.1;
+		Fly(p, height, speed);
+	}
+	motor(0, 0);
+	float t0 = abstime();
+	while (altitude > 0.1 && abstime() - t0 < 5)
+	{
+		jet(-1);
+		wait(0.05);
+	}
+	jet(-1);
+	wait(0.4);
+	jet(0);
+}
+// a tenth of a second towards a place at that height
+void object::Fly(point p, float height, float speed)
+{
+	float a = direction(p);
+	float t = a / 40;
+	if (t > 1) t = 1;
+	if (t < -1) t = -1;
+	if (speed > 1) speed = 1;
+	if (abs(a) > 50) speed = 0;
+	motor(speed - t, speed + t);
+	float up = (height - position.z) / 2;
+	if (up < -0.25) up = -0.25;                 // (down gently: a dive goes on below the height asked for, into the lava)
+	jet(up);
+	wait(0.1);
+}

@@ -901,7 +901,7 @@ viewer is the page's own files, once.
   no server for the time). A phone too slow to simulate at twice real time would fall behind for good; the Moto is
   not near that.
 
-## Auto: a ready-made program plays the level (2026-12-24; in the release since int17: 71 levels)
+## Auto: a ready-made program plays the level (2026-12-24; in the release since int17; 74 levels since int18)
 
 On a level that has one, the game page shows an **Auto** button (the bar on a desktop, beside the pad and sound
 buttons under a finger). A press hands each of the player's units a CBOT program that plays the level; the button

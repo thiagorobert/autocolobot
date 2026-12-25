@@ -259,6 +259,13 @@ def slot_s(a, g):
     return a.pre + -(-(g['end'] + a.tail) // a.speed) + a.post
 
 
+def weight(a, v):
+    nat = getattr(a, 'played_odds', {}).get(v)
+    if not a.close or not nat or not sum(nat):
+        return 1.0
+    return max(2.0 * min(nat) / sum(nat), 0.05) ** a.close
+
+
 def select(a, by, quota, rnd):
     """quota matches per map from the games worth a pick (by: variant -> {1: [Blue's wins], 2: [Red's wins]}).
 
@@ -281,7 +288,9 @@ def select(a, by, quota, rnd):
             if not open_:
                 full = False
                 break
-            v = min(open_, key=lambda v: (n[v], -cap[v], v))
+            # (int18) --close: a game's share of the slots grows with how close it was when played (2 x the weaker
+            # side's part of the games played, to the power --close; 0 = every game the same share, as before)
+            v = min(open_, key=lambda v: ((n[v] + 1) / weight(a, v), -cap[v], v))
             n[v] += 1
             left -= 1
         for v in vs:
@@ -488,6 +497,7 @@ def cmd_table(a):
             why_out[v] = 'too few different games won by the weaker side'
         if v in why_out:
             out[v] = by.pop(v)
+    a.played_odds = natural
     # as many matches per map as make the cycle --hours long (or as the games worth showing allow)
     quota, picked, full = 0, [], True
     while True:
@@ -680,6 +690,7 @@ def main():
     ap.add_argument('--minority', type=int, default=3, help='table: a game is shown only if each side wins at least this many distinct games of it')
     ap.add_argument('--natural', type=float, default=0.15, help='table: ... and wins at least this part of the games played')
     ap.add_argument('--share', type=float, default=0.4, help='table: the least part of a game\'s matches its weaker side wins')
+    ap.add_argument('--close', type=float, default=0.0, help='table: closer games get more of the slots: a game\'s weight is (2 x its weaker side\'s part of the games played) to this power (0 = all games alike)')
     ap.add_argument('--guests', default='', help='table: "<variant>:<matches>,...": matches of games one side usually wins, at their played odds')
     ap.add_argument('--uses', type=int, default=2, help='table: how often one game may be shown in a cycle')
     ap.add_argument('--gap', type=float, default=0.3, help='table: a game\'s second showing is at least this part of the cycle after its first')
