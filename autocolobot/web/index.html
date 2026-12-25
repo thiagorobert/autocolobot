@@ -519,7 +519,7 @@
     const f = Math.min(1, (Math.min(progress.wasm, rawWasm) + Math.min(progress.data, rawData || progress.data)) / total);
     acweb.loaded = Math.round(f * 1000) / 1000;
     fillEl.style.width = (f * 100).toFixed(1) + '%';
-    if (net.state !== 'ok') return;                    // (the line says what the connection is doing: netShow)
+    if (net.state !== 'ok' || acweb.state === 'aborted') return;   // (the line says what the connection is doing, or the error)
     loadSubEl.textContent = 'Downloading the engine and the game data: ' + Math.floor(f * 100) + '%'
       + (BUILD.wireMB ? ' of ' + BUILD.wireMB + ' MB' : '');
   }
@@ -556,6 +556,7 @@
   let retryBtn = null;
   function netWake() { for (const j of Array.from(netJobs)) if (j.wake) j.wake(); }
   window.addEventListener('online', netWake);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) netWake(); });   // back at the tab: try now
   function tryAgainButton(onClick) {
     if (!retryBtn) {
       retryBtn = document.createElement('button');
@@ -1347,7 +1348,7 @@
       L.state[e.id] = 'busy'; L.progress = '0 %'; note.textContent = ''; render();
       try {
         if (typeof DecompressionStream === 'undefined') throw new Error('this browser is too old to unpack it');
-        const r = await netFetch(e.file);
+        const r = await netFetch(e.file, { size: e.bytes || 0 });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const reader = r.body.getReader(), chunks = [];
         for (let got = 0;;) {
@@ -1672,7 +1673,7 @@
     const cbtn = document.getElementById('autoCode'), tcbtn = document.getElementById('tAutoCode'), codeBox = document.getElementById('autoCodeBox');
     let loading = null;
     function load() {
-      if (!loading) loading = netFetch(BUILD.auto.file).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      if (!loading) loading = netFetch(BUILD.auto.file, { size: BUILD.auto.bytes || 0 }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (j) { A.specs = j; }).catch(function (e) { loading = null; throw e; });
       return loading;
     }
@@ -1927,7 +1928,7 @@
                ['--datadir', '/data', '--savedir', '/save', '--windowed', '--resolution', startSize.join('x'),
                 '-graphics', 'gl33', '--loglevel', params.get('loglevel') || 'info']),
     // Hashed file names (build.sh): the engine asks for colobot.wasm, the pack loader for colobot.data.
-    locateFile: function (path, prefix) { return (prefix || '') + fileName(path); },
+    locateFile: function (path, prefix) { return (/^blob:/.test(prefix || '') ? '' : prefix || '') + fileName(path); },   // (the engine's script runs from a fetched copy: fetchScript)
     // Fetch the engine with progress, still compiling while it downloads (instantiateStreaming). netFetch: the
     // download goes on across a broken connection, so the compiler never sees one.
     instantiateWasm: function (imports, receive) {
@@ -3104,28 +3105,24 @@
   // Variants: the picker (battle) and ?variant=<name>. The pack's own variant needs nothing; another one's
   // files (a JSON of {path: content}) are fetched before the engine starts and written over /save.
   let variantFiles = null;
-  // A script of the start (the pack loader, the engine's): a plain <script src>; one that does not load (the reason
-  // is not told there) is fetched with netFetch and run from that copy.
-  function loadScript(name) {
+  // A script of the start (the pack loader, the engine's) is fetched with netFetch and run from that copy: a plain
+  // <script src> gives no reason when it fails, and Firefox runs a script whose body was cut off as far as it came
+  // (a syntax error, and a page that waits for ever). The manifest's sizes tell a short one.
+  function fetchScript(name) {
     const url = fileName(name);
-    return new Promise(function (resolve, reject) {
-      const e = document.createElement('script');
-      e.src = url;
-      e.onload = resolve;
-      e.onerror = function () {
-        e.remove();
-        netFetch(url, { critical: true, size: (BUILD.sizes && BUILD.sizes[name]) || 0 }).then(function (r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
-          return r.blob();
-        }).then(function (b) {
-          const f = document.createElement('script');
-          f.src = URL.createObjectURL(new Blob([b], { type: 'text/javascript' }));
-          f.onload = resolve;
-          f.onerror = function () { reject(new Error('could not run ' + url)); };
-          document.body.appendChild(f);
-        }).catch(reject);
+    return netFetch(url, { critical: true, size: (BUILD.sizes && BUILD.sizes[name]) || 0 }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
+      return r.blob();
+    }).then(function (b) {
+      return function () {
+        return new Promise(function (resolve, reject) {
+          const e = document.createElement('script');
+          e.src = URL.createObjectURL(new Blob([b, '\n//# sourceURL=' + new URL(url, location.href).href + '\n'], { type: 'text/javascript' }));
+          e.onload = resolve;
+          e.onerror = function () { reject(new Error('could not run ' + url)); };
+          document.body.appendChild(e);
+        });
       };
-      document.body.appendChild(e);
     });
   }
   var VARIANT_LABELS = {
@@ -3222,11 +3219,9 @@
       }
       if (!lost) { try { sessionStorage.removeItem('acweb.reloads'); } catch (e) { /* no storage */ } }
     }
-    // In order: the pack loader before the engine (the engine's script is asked for at the same time: preload).
-    const pre = document.createElement('link');
-    pre.rel = 'preload'; pre.as = 'script'; pre.href = fileName('colobot.js');
-    document.head.appendChild(pre);
-    loadScript('colobot-data.js').then(function () { return loadScript('colobot.js'); })
+    // Both at once; run in order: the pack loader before the engine.
+    Promise.all([fetchScript('colobot-data.js'), fetchScript('colobot.js')])
+      .then(function (run) { return run[0]().then(run[1]); })
       .catch(function (e) { loadFailed('the engine', e); });
   })();
 </script>

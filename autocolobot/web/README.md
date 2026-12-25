@@ -136,6 +136,46 @@ The page:
     shows "Loading level…" and returns true, and the engine loads the level 3 frames later
     (`CRobotMain::ChangePhase`), so the overlay is painted before the load blocks the page (~1 s for
     mission 1-1 on a desktop). A world on screen (a restart, the next mission) is paused meanwhile.
+- **A broken connection (2026-12-25, `netFetch` in `index.html`):** a change of network (a phone going from
+  Wi-Fi to mobile data, an adapter that comes or goes: Chrome then ends every running download with
+  `ERR_NETWORK_CHANGED`) used to end the page at "Could not load the engine: Failed to fetch". Now every file
+  the start needs (the engine, the data pack, the two loader scripts, a variant's files) is carried across
+  network errors and cut-off bodies:
+  - a failed try is repeated after 1, 2, 4, 8 and 15 s, and at once when the browser says `online` again
+    (while it says offline the wait is for that, up to a minute); a download from which nothing comes for
+    30 s counts as cut. The overlay says "Connection interrupted, trying again…" (or "No connection: waiting
+    for it to come back…"), and goes back to the percentage when bytes come again.
+  - after the last try: "Connection lost" and a **Try again** button. The downloads wait there, so the button
+    (or `online`) goes on from what is loaded; nothing is asked for twice.
+  - nothing the page already has is handed to the engine twice: the next try asks for the rest (`Range` +
+    `If-Range`) where the first answer was not encoded and named itself (ETag or Last-Modified); otherwise it
+    starts the file again and skips the bytes already delivered. **thiago.pub is the second case:** every
+    object is stored brotli-encoded, and CloudFront answers a range in *encoded* bytes (checked: `206`,
+    `content-encoding: br`, `content-range: bytes 1000-1999/5127886` for the data pack, with any
+    `Accept-Encoding`), which a browser cannot decode from the middle. So there a cut file is fetched again
+    from its start (at most the 5.1 MB pack); a finished file is never fetched again.
+  - a short body is told by the build manifest's sizes (decoded bytes) or an unencoded answer's
+    `Content-Length`; the engine's streaming compiler and the pack loader only ever see one unbroken stream
+    (the pack loader is Emscripten's and calls `fetch()` itself: the page hands it `netFetch` for the pack's
+    URL, and for that alone).
+  - an HTTP error is not a network error: a 404 is shown at once ("Could not load the engine: HTTP 404 …",
+    with a Try again button that loads the page anew: a deploy in between), with no retry loop; 408, 429 and
+    5xx are tried again.
+  - the sound pack, the music, a community level pack and Auto's programs use the same fetch, but their
+    last try's error is theirs (as before): **a missing sound pack or music never stops the game**, it runs
+    silent (`acweb.sound.state` / `.music` = `error`).
+  - the page's own two scripts (`acsound.js`, `accam.js`) are plain tags read before anything else: if the
+    network dropped one, it is fetched again and the page starts anew with it (twice at most; nothing big has
+    been asked for by then). The live page asks again for its table's script and for the stage's frame.
+  - `acweb.net` = `{ state: ok | retrying | offline | failed, interruptions, resumed, restarted, log }` for
+    tests; `acweb.fetch` is `netFetch`. The simulation is not touched (the same first steps with and without
+    cuts, below).
+  - **Test:** `capture/netcut.mjs` (its head lists the cases): a server of its own cuts, stalls, refuses or
+    slows the files, as thiago.pub serves them (`--serve s3`), with usable ranges (`ranges`) or without
+    (`plain`); Chrome or Firefox, desktop or phone size; every case must end in a running game whose first
+    400 simulation steps (`?dettrace=1`) equal the uncut run's. Inside a network namespace
+    (`~/orchestrator/topics/autocolobot-graphics/tools/livecheck/netns node capture/netcut.mjs …`) two more
+    cases change the network for real (an interface appears and goes; the link down for 10 s).
 - **The game's graphics (play mode, 2026-12-22):** the game page runs the duel page's renderer: `look=2`,
   `post=2`, HDR, the quality ladder (it reads frame times only while a level is being played, not in the
   menus or during a load, skips a reading with a hitch in it, and holds its rung while an interface window

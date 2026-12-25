@@ -368,15 +368,19 @@
     f.setAttribute('allow', 'autoplay; fullscreen; gamepad');
     f.title = 'The match';
     f.src = stageUrl(S.m);
-    // The stage's page itself did not come (a broken connection: the frame then holds the browser's error page,
-    // without the stage's acweb): asked for again, as above.
-    let tries = 0;
-    f.addEventListener('load', function () {
-      if (!f.isConnected || !S || S.frame !== f || stageApi() || tries >= NET_PAUSES.length) return;
+    // The stage's page itself did not come (a broken connection): the frame then holds the browser's error page,
+    // which is not this site's (no document to be had from here; Firefox tells no "load" for it, so this looks every
+    // second). Asked for again, as above; a stage that is merely slow has a document and is left alone.
+    let tries = 0, busy = false;
+    const lost = function () { try { return !f.contentDocument; } catch (e) { return true; } };
+    const look = setInterval(function () {
+      if (!f.isConnected || !S || S.frame !== f || stageApi() || tries >= NET_PAUSES.length) { clearInterval(look); return; }
+      if (busy || !lost()) return;
       const m = S.m;
+      busy = true;
       live.frameRetries = (live.frameRetries || 0) + 1;
-      netPause(tries++).then(function () { if (f.isConnected && S && S.frame === f && S.m === m && !stageApi()) f.src = stageUrl(m); });
-    });
+      netPause(tries++).then(function () { busy = false; if (f.isConnected && S && S.frame === f && S.m === m && !stageApi()) f.src = stageUrl(m); });
+    }, 1000);
     $('frameBox').appendChild(f);
     S.frame = f; S.joined = true; S.waiting = false;
     live.frames++;

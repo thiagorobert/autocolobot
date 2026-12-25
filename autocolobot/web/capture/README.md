@@ -257,3 +257,27 @@ and went stale). All find the game's controls by name:
 | `ml.mjs` | `phoneplay.mjs`, `?scene=missions101#secs=150` | the ladder's memory on a real phone: a quiet level left alone, the rung, the bars and the steps every 5 s, the stored bars before and after |
 
 Their results are read, not asserted: each prints its readings as JSON (`result.json`); compare with an earlier run's.
+
+## A broken connection: `netcut.mjs`
+
+Does the page get through a download that is cut (`index.html`: `netFetch`; README "A broken connection")? The
+script serves a built site itself and breaks the files on purpose, then loads the page in headless Chrome (GPU) or
+Playwright's Firefox, desktop or `--phone 1` (412x915):
+
+    node netcut.mjs --site $BUILD_DIR/duel --page duel --out <dir> --playwright <dir with playwright-core> \
+                    [--serve s3|ranges|plain] [--browser chrome|firefox] [--phone 1] [--cases mid,twice,...]
+
+- `--serve s3`: every file gzip-encoded and ranges answered in encoded bytes, as thiago.pub does with brotli (the
+  page starts a cut file again and skips what it has); `ranges`: plain files with `Accept-Ranges` and an ETag (the
+  page asks for the rest); `plain`: no ranges (`serve.py`).
+- Cases (the head of the file): the browser's own abort at 0 %, the connection dropped before the headers, a cut in
+  the middle, two cuts in a row, the scripts and a variant's file, offline for 10 s, a stalled body, every try cut
+  until "Try again" shows and is pressed, a 404 (no second request), sound and music refused for good, the page's
+  own script refused, and for `--page live` the live page's script and stage frame.
+- A case passes when the game runs, the overlay said what it should, and the first 400 simulation steps
+  (`?dettrace=1`, seed 1001) are those of the uncut run (`base`). `requests` and `sentOverSize` show what was asked
+  for again (with `ranges` about 1.0 to 1.1 times the file, with `s3` the cut part more).
+- `netchange` and `linkdown` change the network for real and only run inside a network namespace:
+  `~/orchestrator/topics/autocolobot-graphics/tools/livecheck/netns node netcut.mjs ...` (rootlesskit + slirp4netns,
+  no sudo; the script's server and the browser are both inside).
+- Out: `netcut.json`, `<case>.png`; one JSON line per case; exit 1 if a case failed.
