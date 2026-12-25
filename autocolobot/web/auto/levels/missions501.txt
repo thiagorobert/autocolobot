@@ -24,7 +24,7 @@ extern void object::Auto()
 	t.y = -8;
 	Go(t, 2);
 	while (radar(WheeledGrabber) == null) wait(0.5);
-	message("auto: found the grabber t " + abstime());
+	message("Auto: the winged grabber is found.");
 	// the grabber brings the cube out of the ruined factory; stand 7.5 m from it and build the power station
 	point site;
 	site.x = -163;
@@ -50,18 +50,18 @@ extern void object::Auto()
 	turn(direction(cube.position));
 	errmode(0);
 	int b = build(PowerStation);
-	message("auto: build " + b + " t " + abstime());
+	message("Auto: a building is placed.");
 	errmode(1);
 	// and to the winged shooter, to find it too
 	t.x = -150;
 	t.y = -36;
 	Go(t, 2);
 	while (radar(WingedShooter) == null) wait(0.5);
-	message("auto: found the shooter t " + abstime());
+	message("Auto: the winged shooter is found.");
 	Go(beside, 1.5);
 	turn(direction(ship.position));
 	move(distance2d(position, ship.position) - 4);
-	message("auto: me aboard t " + abstime());
+	message("Auto: the astronaut is aboard.");
 	// wait for the ore on the deck and the grabber well away from the doors, then take off
 	while (true)
 	{
@@ -73,12 +73,12 @@ extern void object::Auto()
 		}
 		wait(1);
 	}
-	message("auto: the ore is aboard t " + abstime());
+	message("Auto: the uranium ore is aboard. Take-off.");
 	errmode(0);
 	int e = ship.takeoff();
 	while (e != 0)
 	{
-		message("auto: take-off refused " + e + " t " + abstime());
+		message("Auto: the ship does not take off yet.");
 		wait(3);
 		e = ship.takeoff();
 	}
@@ -147,24 +147,24 @@ extern void object::Auto()
 	move(-6);                                // (out of the ruin first: goto() does not start inside it)
 	int e1 = goto(site);
 	int g1 = drop();
-	message("auto: cube goto " + e0 + " grab " + g0 + " goto " + e1 + " drop " + g1 + " t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the titanium cube is in place.");
 	move(-10);
 	// onto the power station as soon as it stands: a full cell
 	while (radar(PowerStation) == null) wait(1);
 	wait(3);
 	object station = radar(PowerStation);
 	int e = goto(station.position);
-	message("auto: grabber on the station " + e + " t " + abstime() + " cell " + energyCell.energyLevel + " d " + distance2d(position, station.position));
+	message("Auto: the grabber recharges on the power station.");
 	while (energyCell.energyLevel < 0.98) wait(1);
-	message("auto: grabber full t " + abstime());
+	message("Auto: the grabber's cell is full.");
 	// the camp's empty cell: fetch it, fill it on the station, put it into the winged shooter
 	object cell = radar(PowerCell);
 	e = goto(cell.position);
 	int g = grab();
-	message("auto: cell goto " + e + " grab " + g + " t " + abstime());
+	message("Auto: the grabber takes the spare power cell.");
 	e = goto(station.position);
 	while (load != null && load.energyLevel < 0.98) wait(1);
-	message("auto: cell full t " + abstime() + " " + e);
+	message("Auto: the spare power cell is full.");
 	point at;
 	at.x = -147;
 	at.y = -29;
@@ -177,7 +177,7 @@ extern void object::Auto()
 	e = goto(BackOf(bot, 5));
 	turn(direction(bot.position));
 	g = drop();
-	message("auto: behind goto " + e + " drop " + g + " t " + abstime() + " d " + distance2d(position, bot.position));
+	message("Auto: the power cell lies behind the shooter.");
 	move(-4);
 	// wait until the shooter has cleared the mountain, then a full cell again
 	while (radar(AlienAnt) != null) wait(2);
@@ -199,14 +199,14 @@ extern void object::Auto()
 		e = goto(BackOf(bot, 5));
 		turn(direction(bot.position));
 		g = grab();
-		message("auto: spare cell goto " + e + " grab " + g + " t " + abstime());
+		message("Auto: the grabber fetches a spare power cell.");
 		move(-3);
 	}
 	park.y = station.position.y - 10;         // (onto the station from the south: its mast stands on the north side)
 	goto(park);
 	e = goto(station.position);
 	while (energyCell.energyLevel < 0.98 || load.energyLevel < 0.98) wait(1);
-	message("auto: grabber leaves for the summit t " + abstime() + " goto " + e);
+	message("Auto: the grabber leaves for the summit.");
 	// up the mountain by its road, the long way round by the north and east
 	// (places found on a height map: ground no steeper than 2 in 5, 4.5 m clear of every plant)
 	float wx[];
@@ -256,23 +256,23 @@ extern void object::Auto()
 	wx[42] = -22.5;  wy[42] = 90;
 	wx[43] = -22.5;  wy[43] = 90;
 	for (int i = 0; i < 44; i++) Drive(wx[i], wy[i]);
-	message("auto: grabber on the summit t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the grabber is on the summit.");
 	// the fresh cell in: mine out and behind me, the spare from the ground in front into its place
 	g = drop();
 	int g2 = grab(EnergyCell);
 	int g3 = drop(Behind);
 	int g4 = grab();
 	int g5 = drop(EnergyCell);
-	message("auto: cells changed " + g + " " + g2 + " " + g3 + " " + g4 + " " + g5 + " cell " + energyCell.energyLevel);
+	message("Auto: the grabber has changed its power cell.");
 	object ore = radar(UraniumOre);
 	turn(direction(ore.position));
 	move(distance2d(position, ore.position) - 2.5);
 	turn(direction(ore.position));
 	g = grab();
-	message("auto: ore grab " + g + " t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the grabber has the uranium ore.");
 	// the same way down, then onto the deck, put the ore down, and away from the ship's doors
 	for (int i = 43; i >= 0; i--) Drive(wx[i], wy[i]);
-	message("auto: grabber down t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the grabber is down from the summit.");
 	object ship = radar(SpaceShip);
 	point deck;
 	deck.x = ship.position.x + 5;
@@ -280,7 +280,7 @@ extern void object::Auto()
 	e = goto(deck);
 	turn(direction(ship.position));
 	g = drop();
-	message("auto: deck goto " + e + " drop " + g + " t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the uranium ore is on the ship.");
 	move(-3);
 	deck.x = ship.position.x + 10;
 	deck.y = ship.position.y - 30;
@@ -316,7 +316,7 @@ void object::Drive(float x, float y)
 		}
 		if (abstime() - since > 4)
 		{
-			message("auto: grabber held up t " + abstime() + " at " + position.x + " " + position.y + " to " + x + " " + y);
+			message("Auto: the grabber is held up, it tries again.");
 			motor(-1, -0.4);
 			wait(1.5);
 			since = abstime();
@@ -332,7 +332,7 @@ void object::Drive(float x, float y)
 		if (abstime() - said > 30)
 		{
 			said = abstime();
-			message("auto: grabber t " + abstime() + " at " + position.x + " " + position.y + " to " + x + " " + y + " cell " + energyCell.energyLevel + " shield " + shieldLevel);
+			message("Auto: the grabber is on its way.");
 		}
 	}
 	motor(0, 0);
@@ -356,7 +356,7 @@ extern void object::Auto()
 		if (abstime() - said > 20)
 		{
 			said = abstime();
-			message("auto: shooter t " + abstime() + " at " + position.x + " " + position.y + " alt " + altitude + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " heat " + temperature + " ants " + sizeof(radarall(AlienAnt)) + " nearest " + d + " shots " + shots);
+			message("Auto: the shooter is hunting, ants left: " + sizeof(radarall(AlienAnt)) + ".");
 		}
 		// low on energy: home to the power station
 		if (energyCell.energyLevel < 0.5)
@@ -421,9 +421,9 @@ extern void object::Auto()
 		shots++;
 		int before = sizeof(radarall(AlienAnt));
 		wait(0.3);
-		if (sizeof(radarall(AlienAnt)) < before) message("auto: ant down t " + abstime() + " d " + d + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " shots " + shots);
+		if (sizeof(radarall(AlienAnt)) < before) message("Auto: an ant is down.");
 	}
-	message("auto: shooter done t " + abstime() + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " shots " + shots);
+	message("Auto: the shooter has cleared the summit.");
 	// all ants gone: down north of the station
 	point park;
 	park.x = station.position.x;
@@ -454,11 +454,11 @@ void object::Recharge(object station)
 	point beside;
 	beside.x = station.position.x;
 	beside.y = station.position.y - 12;
-	message("auto: shooter goes to recharge t " + abstime() + " cell " + energyCell.energyLevel + " shield " + shieldLevel);
+	message("Auto: the shooter goes to recharge.");
 	Land(beside);
 	int e = goto(station.position);
 	while (energyCell.energyLevel < 0.97) wait(1);
-	message("auto: shooter full t " + abstime() + " goto " + e);
+	message("Auto: the shooter's cell is full.");
 }
 
 // fly to a place, slower at the end, and come down gently
@@ -475,7 +475,7 @@ void object::Land(point p)
 				jet(-0.25);
 				wait(0.1);
 			}
-			message("auto: shooter cooled on the way t " + abstime() + " at " + position.x + " " + position.y + " cell " + energyCell.energyLevel + " shield " + shieldLevel);
+			message("Auto: the shooter let its reactor cool on the way.");
 		}
 		float speed = distance2d(position, p) / 25;
 		if (speed > 1) speed = 1;

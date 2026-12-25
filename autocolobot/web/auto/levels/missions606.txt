@@ -10,7 +10,7 @@ extern void object::Auto()
 {
 	// the shooter does the fighting
 	while (radar(AlienAnt) != null) wait(1);
-	message("auto: no ant left t " + abstime());
+	message("Auto: no ant is left.");
 	// wait for the shooter to be back on the deck, then take off (refused while the doors are blocked: try again)
 	object ship = radar(SpaceShip);
 	object bot = radar(WingedOrgaShooter);
@@ -24,7 +24,7 @@ extern void object::Auto()
 	int e = ship.takeoff();
 	while (e != 0)
 	{
-		message("auto: take-off refused " + e + " t " + abstime());
+		message("Auto: the ship does not take off yet.");
 		wait(3);
 		e = ship.takeoff();
 	}
@@ -74,7 +74,7 @@ extern void object::Auto()
 		if (abstime() - said > 15)
 		{
 			said = abstime();
-			message("auto: shooter t " + abstime() + " shield " + shieldLevel + " heat " + temperature + " ants " + sizeof(radarall(AlienAnt)) + " nearest " + d);
+			message("Auto: the shooter is fighting, ants left: " + sizeof(radarall(AlienAnt)) + ".");
 		}
 		if (d > 40)
 		{
@@ -109,7 +109,7 @@ extern void object::Auto()
 		else wait(0.05);
 	}
 	// all dead: cool down, then home
-	message("auto: shooter home t " + abstime() + " shield " + shieldLevel);
+	message("Auto: the shooter flies home.");
 	motor(0, 0);
 	jet(-1);
 	while (temperature > 0.1) wait(0.5);
@@ -133,5 +133,5 @@ extern void object::Auto()
 		wait(0.05);
 	}
 	motor(0, 0);
-	message("auto: shooter landed t " + abstime() + " at " + position.x + " " + position.y);
+	message("Auto: the shooter has landed at the ship.");
 }
