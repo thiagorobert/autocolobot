@@ -205,6 +205,14 @@ if [ -n "${PREP:-}" ]; then for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; 
 [ -n "${HAWKFIRST:-}" ] && sed -i "s/^int HkGuardFirst() { return [0-3]; }/int HkGuardFirst() { return $HAWKFIRST; }/" "$SAVEDIR/ai/cb_b_base.txt"
 # PADGUARD=0: a flyer lands to recharge even with an enemy gun at the pad, as before round 5 (HkPadGuard())
 [ -n "${PADGUARD:-}" ] && sed -i "s/^int HkPadGuard() { return [01]; }/int HkPadGuard() { return $PADGUARD; }/" "$SAVEDIR/ai/cb_b_flyer.txt"
+# (12-24, round 38) UNSTUCK=0: as before round 38: a flyer that waits on the ground (rule flycost) sits on the rally
+# point, in front of the Converter (HkParkOn()), and the Thieves' builder leaves its motors running after the way home
+# from a heist (ThStopHome()). Unset or 1 = the files' (both fixed).
+case "${UNSTUCK:-}" in ''|0|1) ;; *) echo "UNSTUCK must be 0 or 1" >&2; exit 1;; esac
+if [ "${UNSTUCK:-}" = 0 ]; then
+  sed -i "s/^int HkParkOn() { return 1; }/int HkParkOn() { return 0; }/" "$SAVEDIR/ai/cb_b_flyer.txt"
+  sed -i "s/^int ThStopHome() { return 1; } /int ThStopHome() { return 0; } /" "$SAVEDIR/ai/cb_c_base.txt"
+fi
 AIR=${AIR:-}
 case "$AIR" in ''|0|1) ;; *) echo "AIR must be 0 or 1" >&2; exit 1;; esac
 if [ -n "$AIR" ]; then for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do

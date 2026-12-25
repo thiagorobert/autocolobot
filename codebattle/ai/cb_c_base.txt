@@ -40,6 +40,7 @@ string ThUnitProg() { return "ai/cb_c_shooter.txt"; }
 // they get over the bank. UNITCAT=<category> at install = every team's chassis; UNITCAT_A / _C / _R / _W = one team's.
 // Without its research a team builds a WheeledShooter. README 4w.
 int ThUnitCat() { return WheeledShooter; }
+int ThStopHome() { return 1; }                      // (round 38) 1 = the motors stop at the end of the way home from a heist; 0 = as before (UNSTUCK=0 at install)
 bool ThFlee() { return true; }                     // after the heist the grabber flees from armed enemies (cb_flee.txt)
 
 // ---------------------------------------------------------------- the heist's knobs
@@ -756,6 +757,11 @@ void object::thHeist(point home)
   // (12-22, round 5) round the enemy's buildings and ours (cb_drive.txt); it stood wedged at the enemy's factory and was shot
   if (ThTail() == 1) { if (drDrive(back, 6, false, -1) != 0) thDriveTo(back, 6, 60); }
   else thDriveTo(back, 6, 60);
+  // (12-24, round 38) drDrive(.., false, ..) passes its goal at speed and leaves the motors running. The first builder
+  // goes straight on to build, which steers again. A replacement builder (rule "outboth") often has nothing to do yet
+  // and only waits: it rolled on, straight to the map's edge behind its base, and pushed there for up to 68 s
+  // (6 episodes in 200 games, all Thieves, all on the long map).
+  if (ThStopHome() == 1) motor(0, 0);
   if (load != null) { if (load.category == PowerCell) message("CBC team=" + team + " loot home e=" + round(load.energyLevel * 100) + " t=" + thR1(abstime())); }
 }
 

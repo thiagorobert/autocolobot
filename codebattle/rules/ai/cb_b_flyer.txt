@@ -58,6 +58,131 @@ int HkPadGuard() { return 1; }     // 1 = do not land for energy or repair with 
 float HkPadR() { return 48; }
 float HkFireE() { return 0.10; }   // cell needed before a 0.4-s burst (engine minimum 0.09, + margin)
 
+// (12-24, round 38) Where a flyer waits ON THE GROUND. Until now that was the rally point itself, 20 m in front of the
+// factory, and on the stock base that is the spot the builder docks at its Converter: Hawk's first flyer sat there
+// from 72 s to 118 s and the builder, bringing ore, pushed into it for 21 s (8 of 200 games; again whenever a flyer
+// waited at home). Now it lands on the nearest flat spot round the rally point that is clear of every building of
+// ours and of the lane in front of it (where the builder docks and where the factory's units come out), and while it
+// sits there it lifts off for a builder of ours that comes too near, and comes down again behind it.
+// HkParkOn() 0 = at the rally point, as before (PARK=0 at install).
+int HkParkOn() { return 1; }
+float HkParkClear() { return 6.0; }   // m kept from a building's centre line (centre to the end of its lane)
+float HkParkRoom() { return 4.5; }    // m: a builder of ours this near a parked flyer makes it lift off
+
+// the distance from p to the lane of building o: the line from its centre to len m in front of it
+float hkLaneDist(point p, object o, float len)
+{
+  point c = o.position;
+  float ax = cos(o.orientation);
+  float ay = sin(o.orientation);
+  float t = (p.x - c.x) * ax + (p.y - c.y) * ay;
+  if (t < 0) t = 0;
+  if (t > len) t = len;
+  float dx = p.x - (c.x + ax * t);
+  float dy = p.y - (c.y + ay * t);
+  return sqrt(dx * dx + dy * dy);
+}
+
+bool object::hkParkFree(point p, object[] l, float ground)
+{
+  if (abs(topo(p) - ground) > 0.3) return false;              // the base's flat ground only: not the bank, not the water
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    int c = o.category;
+    float len = 0;
+    if (c == BotFactory) len = 22;                             // its units come out and drive on
+    else if (c == Converter or c == Derrick or c == PowerPlant or c == ResearchCenter) len = 9;
+    else if (c == PowerStation or c == RepairCenter or c == DefenseTower or c == 606) len = 4;
+    else continue;
+    if (hkLaneDist(p, o, len) < HkParkClear()) return false;
+  }
+  return true;
+}
+
+// the waiting spot: the rally point if it is free, else the nearest free one on rings round it: along the bank first,
+// the side toward the middle of the base before the other, and with 5 m of flat ground left toward the river (a flyer
+// drifts as it comes down). The rally point when nothing is free.
+point object::hkPark(point rally, float bx, float by, float ground)
+{
+  if (HkParkOn() == 0) return rally;
+  object[] l = radarall(Any, 0, 360, 0, 150, 1, FilterFriendly);
+  if (hkParkFree(rally, l, ground)) return rally;
+  float a0 = 0;                                                // along the bank, toward the map's middle line
+  if (abs(by) >= abs(bx)) { if (rally.x > 0) a0 = 180; }
+  else { a0 = 90; if (rally.y > 0) a0 = 270; }
+  for (int ring = 2; ring <= 5; ring = ring + 1)
+  {
+    for (int k = 0; k < 16; k = k + 1)
+    {
+      float off = ((k + 1) / 2) * 22.5;                        // 0, 22.5, -22.5, 45, -45, ...
+      if (k % 2 == 0) off = -off;
+      if (k >= 8) off = off + 180 - 4 * 22.5;                  // then the same fan on the other side
+      point q = rally;
+      q.x = rally.x + ring * 4 * cos(a0 + off);
+      q.y = rally.y + ring * 4 * sin(a0 + off);
+      if (!hkParkFree(q, l, ground)) continue;
+      point f = q;
+      f.x = q.x - bx * 5;
+      f.y = q.y - by * 5;
+      if (abs(topo(f) - ground) > 0.3) continue;
+      return q;
+    }
+  }
+  return rally;
+}
+
+// a builder of ours is about to run into us as we sit on the ground
+bool object::hkCrowded()
+{
+  if (HkParkOn() == 0) return false;
+  int g[];
+  g[0] = WheeledGrabber; g[1] = TrackedGrabber; g[2] = LeggedGrabber;
+  object b = radar(g, 0, 360, 0, HkParkRoom(), 1, FilterFriendly);
+  if (b == null) return false;
+  if (distance2d(b.position, position) < 2.9) return true;    // it touches us
+  float e = atan2(position.y - b.position.y, position.x - b.position.x) - b.orientation;
+  while (e > 180) e = e - 360;
+  while (e < -180) e = e + 360;
+  return abs(e) < 35;                                         // it heads for us (not: it passes, or works beside us)
+}
+
+// sit on the ground (we are over the waiting spot) for at most tmax s; false = a builder came: we are in the air again
+bool object::hkSit(float tmax)
+{
+  motor(0, 0);
+  if (position.z - topo(position) > 1)
+  {
+    wait(0.8);                                                 // lose the speed first: it comes down where it hovers
+    float ts = abstime() + 6;
+    while (position.z - topo(position) > 1 and abstime() < ts) { jet(-1); wait(0.2); }
+  }
+  jet(0);
+  float tq = abstime() + tmax;
+  while (abstime() < tq)
+  {
+    if (hkCrowded())
+    {
+      jet(1); wait(1.2);
+      float th = abstime() + 12;
+      while (hkCrowded() and abstime() < th) { hkHold(HkAlt()); wait(0.5); }
+      return false;
+    }
+    wait(0.5);
+  }
+  return true;
+}
+
+// one step toward the waiting spot; true = over it
+bool object::hkOverPark(point park)
+{
+  float d = distance2d(position, park);
+  if (d <= 2.5) return true;
+  if (d > 9) hkFlyTo(park, 0.6); else hkFlyTo(park, 0.25);
+  return false;
+}
+
 // (12-22, round 5) 1 = a rush flyer (tools/install_cb.sh writes it as cb_r_flyer.txt / cb_w_flyer.txt): it does not rally and goes for the enemy's builder
 // first (weight HkRushGrabberW() instead of 4)
 int HkFlRush() { return 0; }
@@ -78,6 +203,9 @@ extern void object::CB_B_Flyer()
   point rally = home;
   rally.x = home.x - bx * 20;
   rally.y = home.y - by * 20;
+  float ground = topo(home);
+  point park = rally;                 // (round 38) where it waits on the ground; looked for again every 20 s
+  float tpark = 0;
   jet(1);
   wait(1.2);
   message("CBUNIT side=B role=flyer team=" + team + " id=" + id + " cat=" + category);
@@ -120,7 +248,8 @@ extern void object::CB_B_Flyer()
     if (energyCell.energyLevel < HkFireE())
     {   // no station: land at the rally point and wait for one (hkNoEnergy returns when a station exists)
       message("CBB flyer " + id + " team=" + team + " noenergy e=" + round(energyCell.energyLevel * 100));
-      nhold = nhold + hkNoEnergy(rally);
+      if (HkParkOn() == 1) park = hkPark(rally, bx, by, ground);
+      nhold = nhold + hkNoEnergy(park);
       continue;
     }
     if (shieldLevel < 0.35) { if (hkLandAt(RepairCenter, 2) == 1) continue; }
@@ -130,7 +259,17 @@ extern void object::CB_B_Flyer()
       if (hkFlyersNear(rally, 50) >= 2 or abstime() > trally or hkArmedNear(60)) go = true;
       else
       {
-        if (distance2d(position, rally) > 6) hkFlyTo(rally, 0.6);
+        if (HkDrain() > 1 and HkParkOn() == 1)
+        {   // (flycost) wait on the ground: hovering costs. (round 38) On the waiting spot, not in the builder's way
+          if (abstime() > tpark) { park = hkPark(rally, bx, by, ground); tpark = abstime() + 20; }
+          if (hkOverPark(park))
+          {
+            bool sat = true;
+            while (sat and !(hkFlyersNear(rally, 50) >= 2 or abstime() > trally or hkArmedNear(60))) sat = hkSit(0.5);
+            if (sat) { jet(1); wait(1.2); }
+          }
+        }
+        else if (distance2d(position, rally) > 6) hkFlyTo(rally, 0.6);
         else if (HkDrain() > 1 and topo(position) > 0.5)
         {   // (flycost) wait on the ground: hovering costs
           motor(0, 0);
@@ -158,7 +297,12 @@ extern void object::CB_B_Flyer()
         if (energyCell.energyLevel < 0.85) { if (hkLandAt(PowerStation, 1) == 1) { tfree = abstime() + 60; continue; } }
         if (sn > 0.9)
         {
-          if (distance2d(position, rally) > 6) hkFlyTo(rally, 0.6);
+          if (HkParkOn() == 1)
+          {
+            if (abstime() > tpark) { park = hkPark(rally, bx, by, ground); tpark = abstime() + 20; }
+            if (hkOverPark(park)) { if (hkSit(2)) { jet(1); wait(1.2); } }
+          }
+          else if (distance2d(position, rally) > 6) hkFlyTo(rally, 0.6);
           else
           {
             motor(0, 0);
