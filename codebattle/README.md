@@ -1614,3 +1614,19 @@ the slow crossings were 8, not 7, so it is not in (`tracks30/followup-slant.patc
 Not done: the trip home is not routed and still uses round 28's drive; Hawk's guard and the flyers have neither rule;
 the evolution's assembler (`tools/evo/evo.py`) does not write the new numbers yet (chassis is already a gene); the
 four evolved games were not replayed; a LeggedShooter's burst rise (`AimRiseDeg`) is not measured.
+
+## 4x. Round 38 (12-24, brief-63): stuck builders under the duel's default rules (flycost, outboth)
+
+With both rules on, 200 stock games had 35 stuck episodes of 10 s or more in 26 games (`tools/dumb.py --list`, kinds
+push / repeat / dither / beside / trail). Two causes were builders, and both are fixed; `UNSTUCK=0` at install = as before.
+
+| Cause | Where | Fix |
+|---|---|---|
+| Under flycost a flyer waits on the ground at its rally point, 20 m in front of the factory. On the stock base that is 1.5 m from where the builder docks at the Converter: the builder pushed into it for 21 s (8 games) | `rules/ai/cb_b_flyer.txt` | `hkPark()`: the nearest flat spot round the rally point clear of every own building and the lane in front of it (stock base: 8 m toward the base's middle); `hkSit()`: it lifts off for a builder heading into it |
+| The Thieves' way home from a heist ended with the motors running (`drDrive(.., stop=false)`). A replacement builder (outboth) with nothing to do next rolled on to the map's edge and pushed there, up to 68 s | `ai/cb_c_base.txt` | `motor(0, 0)` at the end of that way (`ThStopHome()`) |
+
+The 200 games after: 19 episodes of 10 s or more in 13 games, none of them a builder; all stuck time 1,419 s -> 861 s.
+Wins of 80: Hawk 34 -> 38, Skyrush 40 -> 40, Rush 49 -> 49, Thieves 34 -> 32, Blitz 43 -> 41; 0 script errors; timeouts 2 -> 1.
+Left, all armed units: a unit leaving the charging pad pushes into the teammate waiting for it (6), forward and back
+at the river bank (6), Hawk's guard against its own PowerStation or RepairCenter (3), a lump of ore pushed along (2),
+a factory ruin (1). Also left: a thief and a new builder standing off for up to 85 s (long-quick-RC, seed 1001).
