@@ -116,14 +116,10 @@ extern void object::CB_B_Flyer()
   }
 }
 
+// (12-25, round 42) the height rule is the shared one: ai/shared/cb_fly.txt (flHold; the old three settings are there too)
 void object::hkHold(float want)
 {
-  float g = topo(position);
-  if (g < 0) g = 0;                              // over water: keep the height above the surface
-  float alt = position.z - g;
-  if (alt < want - 2) jet(0.8);
-  else if (alt > want + 3) jet(-0.4);
-  else jet(0.05);
+  flHold(want);
 }
 
 void object::hkFlyTo(point p, float speed)
@@ -134,6 +130,7 @@ void object::hkFlyTo(point p, float speed)
   float r = 1;
   if (dir > 0) l = 1 - dir / 45; else r = 1 + dir / 45;
   motor(l * speed, r * speed);
+  flAgain(HkAlt());                              // (round 42) the turn above has set the jet to 0
   wait(0.4);
 }
 
@@ -215,7 +212,7 @@ int object::hkShootAir(object t, float dur)
 int object::hkNoEnergy(point p)
 {
   int n = 0;
-  if (distance2d(position, p) > 6) goto(p);
+  if (distance2d(position, p) > 6) { flLevel(); goto(p); }
   float tl = abstime() + 6;
   while (position.z - topo(position) > 1 and abstime() < tl) { jet(-1); wait(0.2); }
   jet(0);
@@ -253,6 +250,7 @@ int object::hkLandAt(int cat, int what)
   // (12-22) never land under a gun: a flyer on the pad is the one thing a ground gun can hit. With an armed
   // enemy near the pad it fights on while it still has a burst left, and lifts off again if one arrives.
   if (HkPadGuard() == 1 and hkGunNear(b.position, HkPadR()) and energyCell.energyLevel >= HkFireE()) return 0;
+  flLevel();
   goto(b.position);
   float tl = abstime() + 4;
   while (position.z - topo(position) > 1 and abstime() < tl) { jet(-1); wait(0.2); }

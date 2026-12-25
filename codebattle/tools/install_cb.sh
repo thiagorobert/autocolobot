@@ -65,6 +65,14 @@ case ",$COLOBOT_RULES," in *,flycost,*)
   cp "$HERE/rules/ai/cb_b_flyer.txt" "$SAVEDIR/ai/cb_b_flyer.txt"
   sed -i "s/^float HkDrain() { return 1; }/float HkDrain() { return $FLYDRAIN; }/" "$SAVEDIR/ai/cb_b_flyer.txt" ;;
 esac
+# (12-25, round 42) the flyers' shared height rule (ai/shared/cb_fly.txt): appended to the flyers' program, from which
+# Rush's and Skyrush's and the evolved teams' flyers are made. CALM=0 = the three jet settings as before (FlCalm()).
+case "${CALM:-}" in ''|0|1) ;; *) echo "CALM must be 0 or 1" >&2; exit 1;; esac
+if [ -n "${CALM:-}" ]; then
+  sed "s/^int FlCalm() { return [01]; }/int FlCalm() { return $CALM; }/" "$HERE/ai/shared/cb_fly.txt" >> "$SAVEDIR/ai/cb_b_flyer.txt"
+else
+  cat "$HERE/ai/shared/cb_fly.txt" >> "$SAVEDIR/ai/cb_b_flyer.txt"
+fi
 # outboth (round 18): a team is out only when its builder AND its BotFactory are gone. The referee is the copy with
 # that rule (rules/ai/cb_referee.txt); it gives a team whose factory stands a new builder, which runs the team's base
 # program: the one its first builder has in the save (the evolution's assembler writes its own teams' over these).

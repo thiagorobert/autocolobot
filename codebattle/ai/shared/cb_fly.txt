@@ -1,0 +1,82 @@
+
+// ---------------------------------------------------------------- shared: a flyer's height (cb_fly.txt)
+// (12-25, round 42; Thiago, 12-24, of a flyer that keeps going up and down: "jarring, not a good look".) One rule
+// for every winged unit of every team (Hawk's, Rush's and Skyrush's flyers, the flyer a team builds against an
+// enemy flyer, the evolved teams' flyers): tools/install_cb.sh appends this block to the flyers' program.
+// Before, hkHold() had three fixed jet settings: under want - 2 m it climbed at 12 m/s (after a take-off that carried
+// it to 20-30 m), over want + 3 m it fell at 6 m/s, in between it crept up at 0.75 m/s: a sawtooth of 5 m every 8 s
+// on every straight flight (14 direction changes a minute on the way, 12 games). And turn() / move() set the jet to
+// 0 in this engine, so a step that turned first flew with no rule at all.
+// Now: the height aimed at is want m over the highest of the surface (ground, or the water) under it and 12 and 25 m
+// ahead; the jet is in proportion to the error; inside a band (0.5 m under to FlOver() m over) it holds still; it
+// sinks slowly (3 m/s at most) and climbs at once; flHold() is called again after a turn, right before the wait.
+// The band is as wide as the river bank is high (4 m on the long map), so a flyer crosses the river at the height
+// it left its base with instead of sinking over the water and climbing again at the other bank.
+// And before a goto() (the way home to the pad) the jet is set to 0: the engine's goto() keeps the program's last
+// jet wish while it looks for its path, and that carried a flyer 55 m up before it came down on the pad.
+// What serves the fight is not touched: the climb when a target is above the gun, the landing, the drop to the pad.
+// FlCalm() 0 = the three settings as before (CALM=0 at install).
+int FlCalm() { return 1; }
+float FlSink() { return 3.0; }      // m/s: the fastest it comes down on its own (a landing is not this rule's)
+float FlClimb() { return 12.0; }    // m/s: the fastest climb (jet 0.8, as before)
+float FlOver() { return 4.5; }      // m over the height aimed at before it comes down
+
+float flSurf(float x, float y)
+{
+  point p;
+  p.x = x;
+  p.y = y;
+  p.z = 0;
+  float g = topo(p);
+  if (g < 0) g = 0;                 // over water: the surface, not the river bed
+  return g;
+}
+
+void object::flHold(float want)
+{
+  if (FlCalm() == 0)
+  {
+    float g0 = topo(position);
+    if (g0 < 0) g0 = 0;
+    float alt = position.z - g0;
+    if (alt < want - 2) jet(0.8);
+    else if (alt > want + 3) jet(-0.4);
+    else jet(0.05);
+    return;
+  }
+  float s = flSurf(position.x, position.y);
+  float c = cos(orientation);
+  float n = sin(orientation);
+  float h = flSurf(position.x + 12 * c, position.y + 12 * n);
+  if (h > s) s = h;
+  h = flSurf(position.x + 25 * c, position.y + 25 * n);
+  if (h > s) s = h;
+  float err = s + want - position.z;
+  float vs = 0;
+  if (err > 0.5)
+  {
+    vs = 0.9 * (err - 0.5);
+    if (vs > FlClimb()) vs = FlClimb();
+  }
+  else if (err < -FlOver())
+  {
+    vs = 0.3 * err;
+    if (vs > -0.6) vs = -0.6;
+    if (vs < -FlSink()) vs = -FlSink();
+  }
+  jet(vs / 15);
+}
+
+// after a turn() or move() (they set the jet to 0): the rule again, right before the wait
+void object::flAgain(float want)
+{
+  if (FlCalm() == 0) return;
+  flHold(want);
+}
+
+// before a goto(): no jet wish left over (see above)
+void object::flLevel()
+{
+  if (FlCalm() == 0) return;
+  jet(0);
+}
