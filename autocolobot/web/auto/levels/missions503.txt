@@ -51,16 +51,16 @@ extern void object::Auto()
 		if (abstime() - said > 20)
 		{
 			said = abstime();
-			message("auto: t " + abstime() + " ant " + p.x + " " + p.y + " to the mine " + dm + " to me " + dh + " shield " + shieldLevel);
+			message("Auto: the astronaut drives an ant towards a mine.");
 		}
 		if (sizeof(radarall(AlienAnt)) < n)
 		{
 			n = sizeof(radarall(AlienAnt));
-			message("auto: ant down t " + abstime() + " left " + n);
+			message("Auto: an ant is down, left: " + n + ".");
 		}
 	}
 	motor(0, 0);
-	message("auto: no ant left t " + abstime());
+	message("Auto: no ant is left.");
 	// the box lies between two ruins of the old camp: come in from the north, walk up to it, take it
 	object box = radar(BlackBox);
 	point t = box.position;
@@ -86,7 +86,7 @@ extern void object::Auto()
 		tries++;
 	}
 	errmode(1);
-	message("auto: box grab " + e + " t " + abstime());
+	message("Auto: the astronaut has the black box.");
 	// back to the ship: to its south side, aboard, put the box down, take off
 	// (with the box in his hands he walks: out between the ruins, past the mine, round the ship's mound)
 	t.x = -11;  t.y = 40;   Go(t, 2);
@@ -98,11 +98,11 @@ extern void object::Auto()
 	move(distance2d(position, ship.position) - 4);
 	errmode(0);
 	e = drop();
-	message("auto: aboard, drop " + e + " t " + abstime());
+	message("Auto: the black box is aboard. Take-off.");
 	e = ship.takeoff();
 	while (e != 0)
 	{
-		message("auto: take-off refused " + e + " t " + abstime());
+		message("Auto: the ship does not take off yet.");
 		wait(3);
 		e = ship.takeoff();
 	}

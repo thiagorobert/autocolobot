@@ -1718,3 +1718,53 @@ anti-air gun elevation of r24 is not ported; the per-team tune table for `instal
   two flyers then a Phazer 75 % of 96 table games). One circle of evolved teams holds on 8 games a pairing:
   a wheeled team beats flyers with towers 6 of 8, which beat flyers-then-Phazers 7 of 8, which beat the wheels 6 of 8.
   Games: `evo/games/evo40-*`.
+## 4zzz. Round 42 (12-25, brief-67): the flyers hold their height
+
+Thiago (12-24), of a flyer that keeps going up and down: "jarring, not a good look". Round 41 fixed the volcano
+battle's flyer; this is the duel's. One rule for every winged unit of every team: `ai/shared/cb_fly.txt`
+(`flHold()`), appended by `tools/install_cb.sh` to the flyers' program (`ai/cb_b_flyer.txt`, under the default rules
+`rules/ai/cb_b_flyer.txt`), from which Rush's and Skyrush's flyers, the flyer a team builds against an enemy flyer and
+the evolved teams' flyers are made. No engine change.
+
+**Cause.** `hkHold()` had three fixed jet settings: more than 2 m under its height it climbed at 12 m/s (a take-off
+carried it to 20-30 m), more than 3 m over it fell at 6 m/s, in between it crept up at 0.75 m/s: a 5 m sawtooth
+every 8 s on every straight flight. `turn()` and `move()` set the jet to 0 in this engine, so a step that turned first
+flew with no rule. And the engine's `goto()` keeps the program's last jet wish while it looks for its path: a flyer on
+its way home rose to 55 m before it came down on the pad.
+
+**Now.** The height aimed at is the program's own (`HkAlt()`, the evolved teams' `alt` gene) less `FlTrim()` (1.5 m)
+over the highest of the surface under it and 12 and 25 m ahead (water counts as ground). The jet is in proportion to
+the error; from 0.5 m under to `FlOver()` (4.5 m, a river bank's height) over it holds still, so it crosses the
+river at the height it left its base with; it sinks at 3 m/s at most and climbs at once; the rule is set again after
+a turn, and the jet is 0 before a `goto()`. Not touched: the climb when a target is above the gun, the back-off, the
+landings (the engine's and the programs' "down here": full jet), the stay on the pad.
+`CALM=0` at install = the three settings as before (12 games end exactly as before); `TRIM=<m>` = another trim.
+
+**Measured** with `tools/flyer_calm.py` (from the unit trace; every moment in the air is a landing or take-off, a
+fight, or "on the way"), the 200 stock games under the default rules, 189 flyers and 332 min of flight before:
+
+| | Before | After |
+|---|---|---|
+| On the way: direction changes of more than 1 m, per minute | 13.5 | **0.0** |
+| On the way: up and down, m per minute | 180 | 39 |
+| On the way: fastest fall | 6.1 m/s | under 1 m/s |
+| Whole flight: direction changes per minute | 5.7 | 1.7 (take-offs and landings) |
+| In a fight: direction changes per minute | 3.0 | 0.0 |
+| Highest over the ground | 59 m | 17 m |
+
+**The game.** A flyer that holds its height exactly never dips: it fired from 15.4 m in the middle instead of 14.0
+(short map; lowest tenth 13.5 for 11.8), ground guns reached it less, and Hawk won 47 of 80 (before 39). With the trim
+it fires from 14.0 m (lowest tenth 12.0) again:
+
+| Wins of 80 | Before (= int17) | No trim | **Trim 1.5 m** |
+|---|---|---|---|
+| Hawk | 39 | 47 | **43** |
+| Skyrush | 40 | 39 | **41** |
+| Rush | 51 | 46 | **45** |
+| Thieves | 29 | 29 | **30** |
+| Blitz | 41 | 39 | **41** |
+
+0 script errors, 0 timeouts (before 1), stuck episodes of 10 s or more 3 in 2 games (before 4 in 4), 187 of 200 games
+with the same winner. Hawk against Rush went from 8 to 12 of 20; nothing else moved by more than 2.
+The stock rules (`COLOBOT_RULES=none`) get the same block, so their installed flyer program is no longer int16's.
+

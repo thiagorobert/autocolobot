@@ -19,13 +19,13 @@ extern void object::Auto()
 	Walk(52, -78, 3);
 	Walk(36, -63, 2);
 	while (radar(LeggedShooter) == null) wait(0.5);
-	message("auto: found the shooter t " + abstime());
+	message("Auto: the shooter is found.");
 	Walk(52, -78, 3);
 	Walk(55, -100, 3);
 	Walk(beside.x, beside.y, 1);
 	turn(direction(ship.position));
 	move(distance2d(position, ship.position) - 4);
-	message("auto: me aboard t " + abstime());
+	message("Auto: the astronaut is aboard.");
 	// wait until the grabber has put the box on the deck and stands still, then take off
 	object box = radar(BlackBox);
 	object bot = radar(LeggedGrabber);
@@ -38,12 +38,12 @@ extern void object::Auto()
 		was = bot.position;
 		wait(1);
 	}
-	message("auto: the box is aboard t " + abstime());
+	message("Auto: the black box is aboard. Take-off.");
 	errmode(0);
 	int e = ship.takeoff();
 	while (e != 0)
 	{
-		message("auto: take-off refused " + e + " t " + abstime());
+		message("Auto: the ship does not take off yet.");
 		wait(3);
 		e = ship.takeoff();
 	}
@@ -69,7 +69,7 @@ void object::Walk(float x, float y, float near)
 		if (abstime() - said > 20)
 		{
 			said = abstime();
-			message("auto: me walking t " + abstime() + " at " + position.x + " " + position.y + " " + position.z + " to " + x + " " + y);
+			message("Auto: the astronaut walks to the ship.");
 		}
 	}
 	motor(0, 0);
@@ -92,31 +92,31 @@ extern void object::Auto()
 	}
 	int e = goto(cell.position);
 	int g = grab();
-	message("auto: cell goto " + e + " grab " + g + " t " + abstime());
+	message("Auto: the grabber takes a power cell.");
 	point behind;
 	behind.x = bot.position.x - 5 * cos(bot.orientation);
 	behind.y = bot.position.y - 5 * sin(bot.orientation);
 	e = goto(behind);
 	turn(direction(bot.position));
 	g = drop();
-	message("auto: behind goto " + e + " drop " + g + " t " + abstime() + " d " + distance2d(position, bot.position));
+	message("Auto: the power cell lies behind the shooter.");
 	move(-4);
 	// wait for the shooter to clear the ants round the box, then up the east ramp, take the box, bring it home
 	object box = radar(BlackBox);
 	while (Ants(box.position) > 0) wait(2);
-	message("auto: grabber leaves for the box t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the grabber leaves for the black box.");
 	point p;
 	p.x = 120;
 	p.y = -45;
 	e = goto(p);
-	message("auto: grabber on the plateau " + e + " t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the grabber is on the plateau.");
 	e = goto(box.position);
 	g = grab();
-	message("auto: box goto " + e + " grab " + g + " t " + abstime() + " cell " + energyCell.energyLevel + " d " + distance2d(position, box.position));
+	message("Auto: the grabber has the black box.");
 	e = goto(p);
 	e = goto(home);
 	g = drop();
-	message("auto: home goto " + e + " drop " + g + " t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the black box is at the ship.");
 }
 
 // how many ants are within 60 m of that place
@@ -141,7 +141,7 @@ extern void object::Auto()
 	p.x = 120;
 	p.y = -30;
 	int e = goto(p);
-	message("auto: shooter on the plateau " + e + " t " + abstime() + " cell " + energyCell.energyLevel);
+	message("Auto: the shooter is on the plateau.");
 	object box = radar(BlackBox);
 	point ruin = box.position;
 	float said = 0;
@@ -167,7 +167,7 @@ extern void object::Auto()
 		if (abstime() - said > 20)
 		{
 			said = abstime();
-			message("auto: shooter t " + abstime() + " at " + position.x + " " + position.y + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " ants " + left + " nearest " + d + " shots " + shots);
+			message("Auto: the shooter is hunting, ants left: " + left + ".");
 		}
 		// none left: stay on guard until the grabber has taken the box down
 		if (ant == null)
@@ -204,9 +204,9 @@ extern void object::Auto()
 		shots++;
 		wait(0.3);
 		object[] now = radarall(AlienAnt);
-		if (sizeof(now) < sizeof(ants)) { miss = 0; message("auto: ant down t " + abstime() + " d " + d + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " shots " + shots); }
+		if (sizeof(now) < sizeof(ants)) { miss = 0; message("Auto: an ant is down."); }
 		else miss++;
-		if (energyCell.energyLevel < 0.02) { message("auto: shooter out of energy t " + abstime()); break; }
+		if (energyCell.energyLevel < 0.02) { message("Auto: the shooter is out of energy."); break; }
 	}
-	message("auto: shooter done t " + abstime() + " cell " + energyCell.energyLevel + " shield " + shieldLevel + " shots " + shots);
+	message("Auto: the shooter has cleared the plateau.");
 }

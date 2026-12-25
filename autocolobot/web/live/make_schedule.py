@@ -221,7 +221,11 @@ def cmd_play(a):
 def usable(a):
     """Every finished game in this checkout's log dir that the channel could show -> (games, skipped, played)."""
     d = logdir(a)
-    games, skipped, played = [], {'no result': 0, 'draw': 0, 'script errors': 0, 'too short': 0, 'too long': 0}, 0
+    games, skipped, played = [], {'no result': 0, 'draw': 0, 'script errors': 0, 'too short': 0, 'too long': 0, 'stuck robot': 0}, 0
+    # (int17) games not to show: <log dir>/stuck.txt, one "<variant>-<seed>" a line (a robot that looked stuck for 10 s
+    # or more: live/stuck_screen.py writes it from the games' unit traces with codebattle/tools/dumb.py)
+    sf = os.path.join(d, 'stuck.txt')
+    stuck = set(open(sf).read().split()) if os.path.isfile(sf) else set()
     for name in sorted(os.listdir(d)):
         m = re.match(r'(.+)-(\d+)\.log$', name)
         if not m or (a.variants and not re.search(a.variants, m.group(1))):
@@ -230,7 +234,8 @@ def usable(a):
         f = facts(os.path.join(d, name))
         played += 1
         why = ('no result' if f['line'] is None else 'draw' if f['winner'] not in (1, 2) else 'script errors' if f['errors']
-               else 'too short' if f['end'] < a.min else 'too long' if f['end'] > a.max else None)
+               else 'too short' if f['end'] < a.min else 'too long' if f['end'] > a.max
+               else 'stuck robot' if name[:-4] in stuck else None)
         if why:
             skipped[why] += 1
             continue
@@ -307,6 +312,27 @@ def select(a, by, quota, rnd):
     return picked, full
 
 
+def guest_matches(a, out, natural, rnd):
+    """--guests "<variant>:<matches>,...": matches of games that one side usually wins (int17), so that a team with no
+    even game is on the channel all the same. Shown at about the odds they were played at: of n matches the weaker
+    side wins round(n x its part of the games played), never more than it won different games x --uses; nothing is
+    picked out beyond that. The same screens as every game (usable()); a game at most --uses times."""
+    picked = []
+    for item in filter(None, a.guests.split(',')):
+        v, n = item.rsplit(':', 1)
+        n = int(n)
+        if v not in out:
+            raise SystemExit('--guests: %s is not among the games left out as one-sided (it is on the table, or has no usable game)' % v)
+        weak = 1 if natural[v][0] < natural[v][1] else 2
+        k = min(int(round(n * min(natural[v]) / sum(natural[v]))), len(out[v][weak]) * a.uses)
+        m = min(n - k, len(out[v][3 - weak]) * a.uses)
+        for side, cnt in ((weak, k), (3 - weak, m)):
+            pool = list(out[v][side])
+            rnd.shuffle(pool)
+            picked += [dict(pool[i % len(pool)], guest=True) for i in range(cnt)]
+    return picked
+
+
 def arrange(a, picked, rnd):
     """The order of a cycle: the maps take turns, two matches in a row never have the same two teams, a team plays
     twice in a row as seldom as it can be had, a game's second showing is at least --gap of the cycle from its first.
@@ -337,6 +363,7 @@ def arrange(a, picked, rnd):
                     c += 1000
                 if last is not None:
                     c += 2000 * (pair(g) == pair(last)) + 40 * bool(pair(g) & pair(last))
+                    c += 1500 * bool(g.get('guest') and last.get('guest'))
                     c += 4 * sum(1 for o in order[-3:] if o['variant'] == g['variant'])
                     c += 2 * sum(1 for o in order[-9:-3] if o['variant'] == g['variant'])
                     c += 3 * sum(1 for o in order[-2:] if pair(o) == pair(g))
@@ -401,6 +428,7 @@ def improve(a, order, rnd):
     def term(k):                                   # what the matches k .. k+3 cost together (k is the anchor)
         g, g1, g2, g3 = (order[(k + d) % n] for d in range(4))
         c = 1000 * (pair(g) == pair(g1)) + 300 * (g['map'] == g1['map']) + 40 * bool(pair(g) & pair(g1))
+        c += 800 * bool(g.get('guest') and g1.get('guest'))
         c += 3 * (pair(g) == pair(g2)) + 2 * (g['variant'] == g2['variant'])
         return c + (g['winner'] == g1['winner'] == g2['winner'] == g3['winner'])
 
@@ -471,7 +499,9 @@ def cmd_table(a):
         if sum(slot_s(a, g) for g in picked) >= a.hours * 3600:
             break
     rnd = random.Random(a.shuffle)
-    order, bad = arrange(a, picked, rnd)
+    guests = guest_matches(a, out, natural, random.Random(a.shuffle + 1)) if a.guests else []
+    order, bad = arrange(a, picked + guests, rnd)
+    bad['two guest matches in a row'] = sum(bool(g.get('guest') and order[(i + 1) % len(order)].get('guest')) for i, g in enumerate(order))
     used = sorted({(g['variant'], g['seed']): g for g in order}.values(), key=lambda g: (g['variant'], g['seed']))
     index = {(g['variant'], g['seed']): i for i, g in enumerate(used)}
     secs = sum(slot_s(a, g) for g in order)
@@ -479,6 +509,8 @@ def cmd_table(a):
     per = {}
     for g in order:
         p = per.setdefault(g['variant'], {'blue': g['blue']['name'], 'red': g['red']['name'], 'map': g['map'], 'matches': 0, 'blue wins': 0})
+        if g.get('guest'):
+            p['guest'] = True
         p['matches'] += 1
         p['blue wins'] += g['winner'] == 1
     for v, p in per.items():
@@ -501,6 +533,10 @@ def cmd_table(a):
         'left out': {v: {'blue wins': natural[v][0], 'red wins': natural[v][1], 'why': why_out[v],
                          'different games': [len(out[v][1]), len(out[v][2])]} for v in sorted(out)},
         'matches': len(order), 'games': len(used), 'hours': round(secs / 3600, 2), 'blue wins': wins[1], 'red wins': wins[2],
+        # (int17) the two kinds of match: "even" = a game either side wins, balanced as --share says; "guest" = a game
+        # one side usually wins, shown at about its played odds
+        'kinds': {'even': {'matches': sum(not g.get('guest') for g in order), 'blue wins': sum(g['winner'] == 1 and not g.get('guest') for g in order)},
+                  'guest': {'matches': sum(bool(g.get('guest')) for g in order), 'blue wins': sum(g['winner'] == 1 and bool(g.get('guest')) for g in order)}},
         'not had': bad, 'variants': per, 'teams': teams, 'pairings': pairs,
     }
     doc = {
@@ -555,12 +591,17 @@ def report(a, doc):
     per = {}
     for g in order:
         per.setdefault(g['variant'], []).append(g['winner'])
-    worst = min(min(w.count(1), w.count(2)) / len(w) for w in per.values())
-    print('the %d games on the table (Blue team, Red team, map: matches, Blue wins; the weakest side of any wins %.0f %% of its matches):' % (len(per), 100 * worst))
+    guest = {g['variant'] for g in games if g.get('guest')}
+    worst = min(min(w.count(1), w.count(2)) / len(w) for v, w in per.items() if v not in guest)
+    print('the %d games on the table (Blue team, Red team, map: matches, Blue wins; the weakest side of any even game wins %.0f %% of its matches):' % (len(per), 100 * worst))
     for v in sorted(per):
         g = next(g for g in games if g['variant'] == v)
-        print('  %-16s %-8s vs %-8s %-5s %3d matches, Blue wins %3d (%2.0f %%)' % (v, g['blue']['name'], g['red']['name'], 'long' if g['map'] == 'long' else 'river',
-                                                                                 len(per[v]), per[v].count(1), 100 * per[v].count(1) / len(per[v])))
+        print('  %-16s %-8s vs %-8s %-5s %3d matches, Blue wins %3d (%2.0f %%)%s' % (v, g['blue']['name'], g['red']['name'], 'long' if g['map'] == 'long' else 'river',
+                                                                                   len(per[v]), per[v].count(1), 100 * per[v].count(1) / len(per[v]),
+                                                                                   '  guest: one side usually wins, shown at its played odds' if v in guest else ''))
+    if guest:
+        ng = sum(bool(g.get('guest')) for g in order)
+        print('guest matches: %d of %d; two in a row %d times' % (ng, n, sum(bool(g.get('guest') and nxt(i).get('guest')) for i, g in enumerate(order))))
     teams = {}
     for g in order:
         for side, t in ((1, g['blue']), (2, g['red'])):
@@ -639,6 +680,7 @@ def main():
     ap.add_argument('--minority', type=int, default=3, help='table: a game is shown only if each side wins at least this many distinct games of it')
     ap.add_argument('--natural', type=float, default=0.15, help='table: ... and wins at least this part of the games played')
     ap.add_argument('--share', type=float, default=0.4, help='table: the least part of a game\'s matches its weaker side wins')
+    ap.add_argument('--guests', default='', help='table: "<variant>:<matches>,...": matches of games one side usually wins, at their played odds')
     ap.add_argument('--uses', type=int, default=2, help='table: how often one game may be shown in a cycle')
     ap.add_argument('--gap', type=float, default=0.3, help='table: a game\'s second showing is at least this part of the cycle after its first')
     ap.add_argument('--tries', type=int, default=40, help='table: orders tried')

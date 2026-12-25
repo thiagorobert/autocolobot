@@ -1,0 +1,400 @@
+# Mission 6.1: fetch the TNT from the pit beside the lava lake. No flying here; 14 spiders sit along the
+# 450 m of valley road, and one blast of a spider destroys a robot.
+# Tracked robots can climb the valley's walls (wheels and the astronaut cannot), so the way goes over the hill:
+# 205 m, past all spiders but the two at the pit.
+# - The astronaut does the base work: the cube into the factory for a tracked shooter, a chunk of ore through
+#   the converter for a second cube and a tracked grabber, a cell into each; then he waits aboard.
+# - The shooter fills its cell, crosses the hill, lets the spider that guards the TNT come away from it
+#   (a hit on TNT sets it off) and shoots it at 24 m; then the next one.
+# - The grabber fills its cell and a spare one, crosses the hill, changes cells beside the TNT (the climb out
+#   of the pit is dear), carries the TNT home and puts it down beside the ship. Take-off.
+# limit=900
+@unit Me 1
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	object factory = radar(BotFactory);
+	// off the deck, to the cube beside the factory
+	point beside;
+	beside.x = ship.position.x - 13;
+	beside.y = ship.position.y;
+	turn(direction(beside));
+	move(distance2d(position, beside));
+	// 1. the cube into the factory: a tracked shooter; the fullest cell into it
+	object cube = radar(Titanium);
+	Make(cube, TrackedShooter, 0.8);
+	// 2. a chunk of ore into the converter, its cube into the factory: a tracked grabber; the next cell into it
+	object converter = radar(Converter);
+	object ore = search(TitaniumOre, converter.position);
+	int e = goto(ore.position);
+	int g = Take(ore);
+	point outside;
+	outside.x = converter.position.x + 9 * cos(converter.orientation);
+	outside.y = converter.position.y + 9 * sin(converter.orientation);
+	int e2 = goto(outside);
+	turn(direction(converter.position));
+	Walk(converter.position, 0.6);
+	int g2 = drop();
+	message("Auto: the titanium ore is in the converter.");
+	Walk(outside, 1.5);
+	cube = null;
+	while (cube == null)
+	{
+		wait(1);
+		cube = search(Titanium, converter.position);
+	}
+	wait(3);
+	message("Auto: a titanium cube is made.");
+	while (radar(TrackedShooter, 0, 360, 0, 12, 1, FilterNone) != null && distance2d(radar(TrackedShooter).position, factory.position) < 12) wait(1);
+	Walk(converter.position, 1.6);
+	Make(cube, TrackedGrabber, 0.6);
+	// aboard, out of everybody's way
+	e = goto(beside);
+	turn(direction(ship.position));
+	move(distance2d(position, ship.position) - 4);
+	message("Auto: the astronaut is aboard.");
+	// the TNT beside the ship: take off
+	while (true)
+	{
+		object tnt = search(TNT, ship.position);
+		object bot = radar(TrackedGrabber);
+		if (tnt != null && bot != null)
+		{
+			if (distance2d(tnt.position, ship.position) < 7 && distance2d(bot.position, ship.position) > 22) break;
+		}
+		wait(1);
+	}
+	e = ship.takeoff();
+	while (e != 0)
+	{
+		message("Auto: the ship does not take off yet.");
+		wait(3);
+		e = ship.takeoff();
+	}
+}
+
+// a cube into the factory, that robot ordered, and the cell of that level put into it
+void object::Make(object cube, int robot, float level)
+{
+	object factory = radar(BotFactory);
+	if (distance2d(position, cube.position) > 3) goto(cube.position);
+	int g = Take(cube);
+	point out;
+	out.x = factory.position.x + 10 * cos(factory.orientation);
+	out.y = factory.position.y + 10 * sin(factory.orientation);
+	goto(out);                               // (in by its door)
+	Walk(factory.position, 1.5);
+	int g2 = drop();
+	out.x = factory.position.x + 12 * cos(factory.orientation);
+	out.y = factory.position.y + 12 * sin(factory.orientation);
+	Walk(out, 1.5);
+	out.x = factory.position.x + 14 * cos(factory.orientation + 60);
+	out.y = factory.position.y + 14 * sin(factory.orientation + 60);
+	Walk(out, 1.5);
+	int f = factory.factory(robot);
+	message("Auto: the titanium cube is in the bot factory.");
+	object bot = null;
+	while (bot == null)
+	{
+		wait(1);
+		bot = search(robot, factory.position);
+		if (bot != null)
+		{
+			if (distance2d(bot.position, factory.position) > 5) bot = null;
+		}
+	}
+	wait(8);
+	// the cell of that level
+	object cell = null;
+	object list[] = radarall(PowerCell);
+	for (int i = 0; i < sizeof(list); i++)
+	{
+		if (abs(list[i].energyLevel - level) < 0.05) cell = list[i];
+	}
+	int e = goto(cell.position);
+	g = Take(cell);
+	// the robot stands in the factory without a cell: from behind it, right up to it, and the cell goes in
+	point behind;
+	behind.x = bot.position.x - 9 * cos(bot.orientation);
+	behind.y = bot.position.y - 9 * sin(bot.orientation);
+	int e2 = goto(behind);
+	turn(direction(bot.position));
+	Walk(bot.position, 1.6);
+	turn(direction(bot.position));
+	g2 = drop();
+	wait(0.5);
+	message("Auto: the new robot has its power cell.");
+	move(-3);
+}
+
+// his reach is short: a small step nearer until the hands get it
+int object::Take(object thing)
+{
+	int e = 1;
+	int tries = 0;
+	while (e != 0 && tries < 40)
+	{
+		turn(direction(thing.position));
+		e = grab();
+		if (e != 0)
+		{
+			motor(0.3, 0.3);
+			wait(0.1);
+			motor(0, 0);
+		}
+		tries++;
+	}
+	return e;
+}
+
+// walk to a place
+void object::Walk(point p, float near)
+{
+	float since = abstime();
+	while (distance2d(position, p) > near && abstime() - since < 6)
+	{
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0.1;
+		motor(speed - t, speed + t);
+		wait(0.1);
+	}
+	motor(0, 0);
+}
+@unit TrackedShooter 1
+extern void object::Auto()
+{
+	errmode(0);
+	// out of the factory, a full cell, over the hill
+	while (energyCell == null) wait(1);
+	wait(3);
+	move(10);
+	object station = radar(PowerStation);
+	int e = goto(station.position);
+	while (energyCell.energyLevel < 0.98) wait(1);
+	message("Auto: the shooter's cell is full.");
+	point start;
+	start.x = 17.5;
+	start.y = -37.5;
+	e = goto(start);
+	float wx[];
+	float wy[];
+	wx[0] = 20;  wy[0] = -35;
+	wx[1] = 42.5;  wy[1] = -35;
+	wx[2] = 45;  wy[2] = -32.5;
+	wx[3] = 60;  wy[3] = -32.5;
+	wx[4] = 90;  wy[4] = -2.5;
+	wx[5] = 102.5;  wy[5] = 0;
+	wx[6] = 107.5;  wy[6] = 5;
+	wx[7] = 120;  wy[7] = 7.5;
+	wx[8] = 140;  wy[8] = 27.5;
+	wx[9] = 152.5;  wy[9] = 30;
+	for (int i = 0; i < 10; i++) Drive(wx[i], wy[i]);
+	// the spiders at the TNT run at anything within 30 m: let each come away from the TNT, then shoot
+	object tnt = radar(TNT);
+	object spider = null;
+	message("Auto: the shooter is over the hill.");
+	int shots = 0;
+	while (true)
+	{
+		// the spider nearest the TNT, as long as one is within 45 m of it
+		spider = search(AlienSpider, tnt.position);
+		if (spider == null) break;
+		if (distance2d(spider.position, tnt.position) > 45 && distance2d(spider.position, position) > 30) break;
+		float d = distance2d(position, spider.position);
+		float off = distance2d(spider.position, tnt.position);
+		if (d > 28)
+		{
+			// nearer, slowly, until it sees me (30 m) and comes
+			turn(direction(spider.position));
+			motor(0.4, 0.4);
+			wait(0.2);
+			motor(0, 0);
+			continue;
+		}
+		if (off < 8 || d > 24)
+		{
+			wait(0.1);
+			continue;
+		}
+		turn(direction(spider.position));
+		aim(atan((spider.position.z - position.z - 1) / d) - pitch);
+		fire(0.3);
+		shots++;
+		message("Auto: the shooter fires at the spider.");
+	}
+	message("Auto: the spider is gone.");
+	// out of the grabber's way
+	turn(90);
+	move(12);
+}
+
+// drive to a place
+void object::Drive(float x, float y)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	float said = abstime();
+	point was = position;
+	float since = abstime();
+	while (distance2d(position, p) > 2)
+	{
+		// held up by something for 4 seconds: back a little, and on
+		if (distance2d(position, was) > 0.4)
+		{
+			was = position;
+			since = abstime();
+		}
+		if (abstime() - since > 6)
+		{
+			message("Auto: the robot is held up, it tries again.");
+			motor(-1, -0.4);
+			wait(1.5);
+			since = abstime();
+		}
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0;
+		motor(speed - t, speed + t);
+		wait(0.05);
+		if (abstime() - said > 30)
+		{
+			said = abstime();
+			message("Auto: the robot is on its way.");
+		}
+	}
+	motor(0, 0);
+}
+@unit TrackedGrabber 1
+extern void object::Auto()
+{
+	errmode(0);
+	while (energyCell == null) wait(1);
+	wait(3);
+	move(10);
+	object station = radar(PowerStation);
+	int e = goto(station.position);
+	while (energyCell.energyLevel < 0.98) wait(1);
+	message("Auto: the grabber's cell is full.");
+	// a spare cell for the way home (one cell does not last there and back): fill it on the station too
+	object spare = null;
+	object list[] = radarall(PowerCell);
+	for (int i = 0; i < sizeof(list); i++)
+	{
+		if (spare == null || list[i].energyLevel > spare.energyLevel) spare = list[i];
+	}
+	e = goto(spare.position);
+	int g0 = grab();
+	e = goto(station.position);
+	while (load != null && load.energyLevel < 0.98) wait(1);
+	message("Auto: the grabber takes a spare power cell.");
+	// wait until the shooter has dealt with the spider at the TNT
+	object tnt = radar(TNT);
+	while (true)
+	{
+		object spider = search(AlienSpider, tnt.position);
+		if (spider == null) break;
+		if (distance2d(spider.position, tnt.position) > 45) break;
+		wait(1);
+	}
+	point start;
+	start.x = 17.5;
+	start.y = -37.5;
+	e = goto(start);
+	float wx[];
+	float wy[];
+	wx[0] = 20;  wy[0] = -35;
+	wx[1] = 42.5;  wy[1] = -35;
+	wx[2] = 45;  wy[2] = -32.5;
+	wx[3] = 60;  wy[3] = -32.5;
+	wx[4] = 90;  wy[4] = -2.5;
+	wx[5] = 102.5;  wy[5] = 0;
+	wx[6] = 107.5;  wy[6] = 5;
+	wx[7] = 120;  wy[7] = 7.5;
+	wx[8] = 140;  wy[8] = 27.5;
+	wx[9] = 152.5;  wy[9] = 30;
+	for (int i = 0; i < 10; i++) Drive(wx[i], wy[i]);
+	message("Auto: the grabber is over the hill.");
+	// to the TNT, gently: it goes off at a bump
+	tnt = radar(TNT);
+	Drive(tnt.position.x - 6, tnt.position.y - 14);
+	// the fresh cell in: mine out and behind me, the spare from the ground in front into its place
+	int c1 = drop();
+	int c2 = grab(EnergyCell);
+	int c3 = drop(Behind);
+	int c4 = grab();
+	int c5 = drop(EnergyCell);
+	message("Auto: the grabber has changed its power cell.");
+	turn(direction(tnt.position));
+	move(distance2d(position, tnt.position) - 2.5);
+	turn(direction(tnt.position));
+	int g = grab();
+	message("Auto: the grabber has the TNT.");
+	// back up the same ramp it came down (the pit's other walls are steeper), and home over the hill
+	move(-4);
+	Drive(177.5, 60);
+	Drive(180, 57.5);
+	for (int i = 9; i >= 0; i--) Drive(wx[i], wy[i]);
+	message("Auto: the grabber is back from the pit.");
+	object ship = radar(SpaceShip);
+	point deck;
+	deck.x = ship.position.x + 5;
+	deck.y = ship.position.y;
+	e = goto(deck);
+	turn(direction(ship.position));
+	g = drop();
+	message("Auto: the TNT is on the ship.");
+	move(-3);
+	deck.x = ship.position.x + 30;
+	deck.y = ship.position.y - 5;
+	goto(deck);
+}
+
+// drive to a place
+void object::Drive(float x, float y)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	float said = abstime();
+	point was = position;
+	float since = abstime();
+	while (distance2d(position, p) > 2)
+	{
+		// held up by something for 4 seconds: back a little, and on
+		if (distance2d(position, was) > 0.4)
+		{
+			was = position;
+			since = abstime();
+		}
+		if (abstime() - since > 15)
+		{
+			message("Auto: the robot is held up, it tries again.");
+			motor(-1, -0.4);
+			wait(1.5);
+			since = abstime();
+		}
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0;
+		motor(speed - t, speed + t);
+		wait(0.05);
+		if (abstime() - said > 30)
+		{
+			said = abstime();
+			message("Auto: the robot is on its way.");
+		}
+	}
+	motor(0, 0);
+}

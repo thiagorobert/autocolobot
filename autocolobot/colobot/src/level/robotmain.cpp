@@ -3065,10 +3065,13 @@ static void AcUnitTrace(CObjectManager* objMan, float gameTime)
             CObject* cargo = dynamic_cast<CCarrierObject*>(obj)->GetCargo();
             if (cargo != nullptr) load = static_cast<int>(cargo->GetType());
         }
-        GetLogger()->Info("ACTR t=%.2f id=%d type=%d team=%d x=%.2f y=%.2f h=%.2f a=%.0f mot=%.2f,%.2f v=%.2f task=%s ph=%d try=%d pp=%d/%d coll=%d load=%d\n",
+        GetLogger()->Info("ACTR t=%.2f id=%d type=%d team=%d x=%.2f y=%.2f h=%.2f a=%.0f mot=%.2f,%.2f v=%.2f task=%s ph=%d try=%d pp=%d/%d coll=%d load=%d g=%.2f my=%.2f\n",
                           gameTime, obj->GetID(), static_cast<int>(obj->GetType()), obj->GetTeam(), pos.x / 4.0f, pos.z / 4.0f,
                           pos.y / 4.0f, obj->GetRotationY() * 180.0f / Math::PI, mot.x, mot.z, lin.x / 4.0f, name, ph, tr, pi, pt,
-                          physics->GetCollision() ? 1 : 0, load);
+                          physics->GetCollision() ? 1 : 0, load,
+                          // (round 41) g = the ground under the unit (same scale as h; the sea floor under water),
+                          // my = the vertical motor wish (a flyer's jet())
+                          CRobotMain::GetInstancePointer()->GetTerrain()->GetFloorLevel(pos) / 4.0f, mot.y);
     }
 }
 

@@ -3,6 +3,16 @@
 # who waited on the deck, takes off.
 # limit=400
 @unit WingedShooter 1
+// climb or sink to a height: in proportion to what is missing and no faster than up / down m/s, so it gets there
+// without swinging past it (before: full jet until 2-4 m from it, 15 m/s, and then back)
+void object::Height(float z, float up, float down)
+{
+	float v = z - position.z;
+	if (v > up) v = up;
+	if (v < -down) v = -down;
+	jet(v / 15);
+}
+
 // one moment of flying towards a point in the air: steer to it, climb or sink to its height
 void object::Steer(point p)
 {
@@ -15,7 +25,7 @@ void object::Steer(point p)
 	float dz = p.z - position.z;
 	if (abs(a) > 20 || (distance2d(position, p) < 15 && abs(dz) > 1.5)) speed = 0.15;
 	motor(speed - t, speed + t);
-	jet(dz / 2);
+	Height(p.z, 8, 4);
 	wait(0.02);
 }
 
@@ -71,7 +81,7 @@ void object::Shoot(object bot)
 		float speed = 0;
 		if (d > 25) speed = 1;
 		motor(speed - t, speed + t);
-		jet((p.z + 8 - position.z) / 4);
+		Height(p.z + 8, 8, 4);
 		if (d < 35 && abs(a) < 8)
 		{
 			aim(atan((p.z - position.z) / d), -a);

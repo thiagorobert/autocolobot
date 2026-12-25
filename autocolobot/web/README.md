@@ -197,6 +197,27 @@ The page:
     the next reading is at least a fifth faster it stays (the rung above is left alone for ten minutes, then an
     hour: the step up's own rule); else it is taken back at once and that rung is not probed again in the page
     load. Not under the low preset (its aim is 30 fps).
+    Round 41 (2026-12-24): **the flyer flies calmly, and a unit is always in the picture.** The escort flyer's
+    program (`volcano-arena/variants/v5-duo/ai/air_support.txt`, `cruise()`) held 7-14 m over the ground under it
+    with three fixed jet settings: inside the band it crept up at 0.75 m/s, at the top it fell at 6 m/s, and over
+    the lagoon the "ground" was the sea floor. The camera follows this flyer for the first 160 game-s, so the
+    picture went up and down with it. Now water counts as ground, it aims at 10 m over the highest surface within
+    45 m all round, the jet is in proportion to the error, and the jet is set after `turn()` (CBOT's `turn()` and
+    `move()` set it to 0). 12 seeds, while the camera is on the flyer: 10.9 -> 0.7 direction changes of more than
+    1 m a minute, fastest sink 6.1 -> 2.3 m/s (`volcano-arena/tools/flyer_bob.py` on logs made with
+    `COLOBOT_UNITTRACE=1`, whose `ACTR` lines now end with `g=` the ground under the unit and `my=` its jet wish).
+    The three older variants keep their programs (they fly at one fixed height while the camera is on them).
+    The camera (`level/autocam.cpp`): the intro is two shots with a cut at 68 % of its length (the island from
+    above, down to the queens from 85 m, along to a group of ants from 48 m, both followed while the world runs;
+    then the tanks and the flyer at the start, closing in to where the follow camera begins) instead of one flight
+    through four points, which showed the ants from 110 m and then bare slope and sea. The follow camera turns to
+    the nearest bot after 1 real s without a unit near enough to be made out (a bot or queen within 120 m of the
+    eye, an ant within 70 m; `ACCAM keep`, about once a battle), the flyer phase's look-at height follows slowly
+    (4 game-s) and its focus lies on the water, not the sea floor. `ACCAM ... unit_in=<frames with one>/<frames>
+    empty=<longest gap, real s>`; `ACINTRO end ... unit_in= empty=`. `COLOBOT_AUTOCAM_KEEP=0` is the camera as it
+    was. The camera does not change the battle (same trace with either). Seed 1001's trace is now 67,638 steps,
+    `91dc41914e7d` (before: 71,406, `853b51017250`). In Chrome the same battle parts from Node's object hash for
+    the 20 s an alien egg burns after a queen's explosion (one object, 0.001 units; `rand=` equal at every step).
     Round 6 (2026-12-22): the glow is no longer all over the cone's top. Six lava channels leave the vent and
     run down the fall line, hot at the top, crusting over and going dark on the way, with thin dim cracks
     between them (knob `flows`: their reach, 1 = as designed, 0 = cracks only; `lava` still scales all glow).
@@ -871,7 +892,7 @@ viewer is the page's own files, once.
   no server for the time). A phone too slow to simulate at twice real time would fall behind for good; the Moto is
   not near that.
 
-## Auto: a ready-made program plays the level (2026-12-24, a pilot: five levels, built and served on the LAN only)
+## Auto: a ready-made program plays the level (2026-12-24; in the release since int17: 71 levels)
 
 On a level that has one, the game page shows an **Auto** button (the bar on a desktop, beside the pad and sound
 buttons under a finger). A press hands each of the player's units a CBOT program that plays the level; the button
@@ -947,6 +968,13 @@ list over the game or the menus. One table, `AC_CHEATS` in `level/robotmain.cpp`
   (`solve.mjs --seeds 12 <level>` prints won / tried): a level whose bots move at random can win three identical
   runs on one seed and lose on the next. Programs that do not pass are kept in `auto/parked/` with the reason
   (exercises 4.3 and 4.5, challenges 2.1 and 2.2); the page offers no button for them.
+- **Round 42 (2026-12-25): the ring flyers of missions 2.2, 2.3 and 3.4 no longer swing past their height.** Their
+  `Steer()` gave the jet twice the height error: full jet (15 m/s) until 2 m from a ring's height, and then back.
+  `Height(z, up, down)` gives it in proportion, 8 m/s up and 4 m/s down at most. Up and down legs of 1 m or more per
+  run: 35 -> 11 (2.2 and 2.3), 25 -> 13 (3.4); each wins 12 of 12 seeds, three equal runs (104.81 s for 119.35 s;
+  103.10 s for 109.11 s), and one run in Chrome and one at CPU throttle 1.3. Left as they were: mission 3.3 (its
+  shooter hops because the reactor makes it land every 6-9 s; with the capped jet it won later or ran out of time and
+  hopped as often) and 4.3 (the grabber flies with the engine's `goto()`; the other flyer is the level's own).
 - **A program keeps to what the level teaches and allows**: the instructions of that exercise's help text (a loop
   where it teaches the loop, `motor()` where it teaches steering), only units the player can select, and an
   astronaut who walks (no jetpack in the exercises: `turn`, `move`, `grab`, `drop`).
