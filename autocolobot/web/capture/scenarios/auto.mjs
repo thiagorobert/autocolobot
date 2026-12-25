@@ -1,8 +1,10 @@
 // "Auto" (round 33): on a level with a ready-made program the button shows, a press lets the program play, a second
 // press hands the controls back; a win by Auto leaves the saves as they were and is kept by the page as watched.
-// playdrive.mjs --scene <level> [--mobile 915x412@2.625]; AUTO_MODE=win (default: wait for the win, AUTO_WAIT real s)
+// playdrive.mjs --scene <level> [--mobile 915x412@2.625]; AUTO_THROTTLE=<rate>; AUTO_MODE=win (default: wait for the win, AUTO_WAIT real s)
 // | stop (press, wait AUTO_STOP_AT s, press again, watch 6 s) | none (a level without one: no button).
 const MODE = process.env.AUTO_MODE || 'win', WAIT = Number(process.env.AUTO_WAIT || 240), STOP_AT = Number(process.env.AUTO_STOP_AT || 4);
+// AUTO_THROTTLE=<rate>: DevTools CPU throttling from the press on (a slow phone or laptop); not during the page's load
+const THROTTLE = Number(process.env.AUTO_THROTTLE || 1);
 // every file under /save with its size and a sum of its bytes (the saves, the profile, the settings)
 const FILES = `(function () { const out = {}; (function walk(d) { for (const n of Module.FS.readdir(d)) { if (n === '.' || n === '..') continue;
   const p = d + '/' + n, s = Module.FS.stat(p); if (Module.FS.isDir(s.mode)) walk(p); else { const b = Module.FS.readFile(p); let h = 0;
@@ -30,6 +32,7 @@ export default async function (h) {
   await h.shot('01-before');
   if (MODE === 'none' || !out.before.shown) return out;
   out.button = await press();
+  if (THROTTLE > 1) { await h.cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE }); out.throttle = THROTTLE; }
   await h.sleep(STOP_AT * 1000);
   out.driving = await st();
   out.me1 = await h.ev(ME);

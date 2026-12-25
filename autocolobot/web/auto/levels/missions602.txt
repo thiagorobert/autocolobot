@@ -1,0 +1,1205 @@
+# Mission 6.2: a sample of the organic matter that grows in the ants' nest, into a lab, for a legged grabber
+# to build and take aboard. The nest is on an island in the lava, 190 m north, with five ants on it; wasps hatch
+# all the time, take the nest's matter and drop it as a bomb on whatever stands on the ground at the base.
+# - The astronaut builds a defense tower (it shoots the wasps), a converter, a factory and the lab, on cubes from
+#   the deck and from ore, and puts a cell into each new robot and a fresh one into the tower.
+# - The two wheeled grabbers lay out the tower's cell and a cube as bait for the first wasp, then turn ore into
+#   cubes for the lab and the factory
+#   and order the robots.
+# - A winged shooter shoots the nest's ants from the east shore, out of their sight.
+# - A winged grabber then fetches the matter, between two wasps, and starts the research in the lab.
+# - The legged grabber walks aboard, and the astronaut takes off.
+# limit=560
+@unit Me 1
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	// 1. a cube from the deck to the tower's place, the tower on it, and the cell the west grabber lays
+	//    out into it. (The first wasp is at the base 60 s after the start; one bomb is the end of a robot,
+	//    a building or a cube.)
+	Fetch(Titanium);
+	Carry(Site(0), 1);
+	Build(Site(0), DefenseTower);
+	object tower = radar(DefenseTower);
+	object cell = search(PowerCell, tower.position);
+	point at = cell.position;
+	Walk(at, 1.5);
+	Grasp(PowerCell);
+	if (load == null) Fetch(PowerCell);
+	Arm(tower);
+	message("Auto: the defense tower stands and has its cell.");
+	// 2. the converter, on a second cube from the deck, beside the ore
+	Fetch(Titanium);
+	Carry(Site(1), 1);
+	Build(Site(1), Converter);
+	message("Auto: the converter stands.");
+	// 3. the factory, on the last cube from the deck (the grabbers are at the ore meanwhile)
+	Fetch(Titanium);
+	Carry(Site(2), 1);
+	Build(Site(2), BotFactory);
+	message("Auto: the factory stands.");
+	object factory = radar(BotFactory);
+	// 4. (the west grabber puts a cube into the factory: a winged shooter.) A cell for it, in at the back
+	Fetch(PowerCell);
+	point out;
+	out.x = factory.position.x + 14 * cos(factory.orientation + 60);
+	out.y = factory.position.y + 14 * sin(factory.orientation + 60);
+	Walk(out, 1.5);
+	Insert(WingedShooter);
+	// 5. the lab, on the east grabber's cube from ore
+	Build(Site(3), AutoLab);
+	message("Auto: the lab stands.");
+	// 6. a cell for the winged grabber, the factory's second robot
+	Go(At(-14, 12), 3);                             // (east of the factory, not over its roof)
+	Fetch(PowerCell);
+	Go(out, 1.5);
+	Insert(WingedGrabber);
+	// 7. the last cell is for the tower: a cell is eight shots, five wasps. With it beside the tower until
+	//    its own is low; if the legged grabber is there before that, it gets this one
+	Go(At(-14, 12), 3);
+	Fetch(PowerCell);
+	point by;
+	by.x = tower.position.x + 6 * cos(tower.orientation);
+	by.y = tower.position.y + 6 * sin(tower.orientation);
+	Go(by, 2);
+	object lab = radar(AutoLab);
+	object spare = null;
+	while (spare == null && radar(LeggedGrabber) == null)
+	{
+		if (load != null && tower.energyCell.energyLevel < 0.3 && Quiet(tower.position))
+		{
+			Swap(tower);
+			message("Auto: the tower has a fresh cell.");
+			Go(At(-14, 12), 3);
+		}
+		wait(0.5);
+		spare = search(PowerCell, lab.position);
+		if (spare != null)
+		{
+			if (distance2d(spare.position, lab.position) > 14) spare = null;
+		}
+	}
+	// 8. the legged grabber's cell: the one in my hands, or the one the winged grabber lays down before
+	//    the lab when it has brought the matter
+	if (load == null)
+	{
+		while (spare == null)
+		{
+			wait(0.5);
+			spare = search(PowerCell, lab.position);
+			if (distance2d(spare.position, lab.position) > 14) spare = null;
+		}
+		point sp = spare.position;
+		// (to the cell from its far side: beside the robot my hands go for the robot's empty slot)
+		point far = sp;
+		object flyer = radar(WingedGrabber);
+		if (flyer != null)
+		{
+			float d = distance2d(sp, flyer.position);
+			far.x = sp.x + (sp.x - flyer.position.x) * 3 / d;
+			far.y = sp.y + (sp.y - flyer.position.y) * 3 / d;
+		}
+		Go(At(-14, 12), 3);                         // (from the east, on foot: clear of the roofs)
+		Walk(far, 1);
+		int tries = 0;
+		while (load == null && tries < 10)
+		{
+			Walk(sp, 2);
+			Grasp(PowerCell);
+			tries++;
+		}
+		move(-3);
+	}
+	Walk(At(-14, 12), 3);                           // (east of the factory)
+	Walk(out, 1.5);
+	Insert(LeggedGrabber);
+	// 9. aboard and off, once it stands on the deck
+	Round(At(-4, 23));
+	Go(At(-1, 6.5), 1.5);
+	while (altitude > 0.05) wait(0.2);
+	Walk(At(-6.2, 3.5), 0.8);
+	Walk(At(-6.2, -1), 0.8);
+	Walk(At(0, -3.25), 0.8);
+	object legs = radar(LeggedGrabber);
+	while (distance2d(legs.position, ship.position) > 7) wait(1);
+	int e = ship.takeoff();
+	while (e != 0)
+	{
+		wait(3);
+		e = ship.takeoff();
+	}
+}
+
+// no wasp with a bomb within 150 m
+bool object::Quiet(point here)
+{
+	object wasps[] = radarall(AlienWasp);
+	for (int i = 0; i < sizeof(wasps); i++)
+	{
+		if (wasps[i].load != null && distance2d(wasps[i].position, here) < 150) return false;
+	}
+	return true;
+}
+
+// the cell in the hands for the tower's: mine down beside me, the old one out and away, mine in
+void object::Swap(object tower)
+{
+	Arm0(tower);
+	turn(-90);
+	drop();
+	object mine = radar(PowerCell, 0, 360, 0, 3);
+	point m = mine.position;
+	turn(90);
+	int tries = 0;
+	while (tower.energyCell != null && tries < 30)
+	{
+		turn(direction(tower.position));
+		if (grab() != 0)
+		{
+			motor(0.3, 0.3);
+			wait(0.15);
+			motor(0, 0);
+		}
+		tries++;
+	}
+	move(-1.5);
+	turn(90);
+	drop();
+	turn(direction(m));
+	tries = 0;
+	while (load == null && tries < 30)
+	{
+		turn(direction(m));
+		if (grab() != 0)
+		{
+			motor(0.3, 0.3);
+			wait(0.15);
+			motor(0, 0);
+		}
+		tries++;
+	}
+	Arm(tower);
+}
+
+// the cell in the hands into the robot the factory has made: from right behind it
+void object::Insert(int kind)
+{
+	object factory = radar(BotFactory);
+	object bot = null;
+	while (bot == null)
+	{
+		wait(1);
+		bot = radar(kind);
+	}
+	while (distance2d(bot.position, factory.position) > 5) wait(0.5);
+	wait(8);
+	point behind;
+	behind.x = bot.position.x - 9 * cos(bot.orientation);
+	behind.y = bot.position.y - 9 * sin(bot.orientation);
+	goto(behind);
+	turn(direction(bot.position));
+	Walk(bot.position, 1.6);
+	turn(direction(bot.position));
+	drop();
+	wait(0.5);
+	if (bot.energyCell != null) message("Auto: the new robot has its cell.");
+	move(-3);
+}
+
+// a place given from the ship: metres east, metres north
+point object::At(float east, float north)
+{
+	object ship = radar(SpaceShip);
+	point p;
+	p.x = ship.position.x + east;
+	p.y = ship.position.y + north;
+	return p;
+}
+
+// where things go, on the flat ground west of the ship: 0 tower (the northmost: the wasps come from
+// the north and make for what is nearest), 1 converter (beside the ore), 2 factory, 3 lab
+point object::Site(int i)
+{
+	if (i == 0) return At(-15.5, 25);
+	if (i == 1) return At(-39.5, 15);
+	if (i == 2) return At(-25.5, 15);
+	return At(-31.5, 3);
+}
+
+// up onto the deck by jetpack and a thing of that kind into the hands (cubes stand north-east, cells north-west)
+void object::Fetch(int kind)
+{
+	float side = 1;
+	if (kind == PowerCell) side = -1;
+	while (load == null)
+	{
+		if (position.z < topo(At(0, 0)) - 2)
+		{
+			Round(At(-4, 23));
+			Go(At(-1, 6.5), 1.5);
+		}
+		else if (position.y < At(0, 1).y)
+		{
+			// (at the start: from the deck's south part round the ship's core)
+			Walk(At(6.2 * side, -1), 0.8);
+			Walk(At(6.2 * side, 3.5), 0.8);
+		}
+		while (altitude > 0.05) wait(0.2);
+		Walk(At(3.1 * side, 5.5), 0.5);
+		Grasp(kind);
+		if (load == null) wait(2);
+	}
+}
+
+// what is in the hands to a place and down
+void object::Carry(point to, float near)
+{
+	Walk(to, near);
+	int tries = 0;
+	while (load != null && tries < 30)
+	{
+		drop();
+		if (load != null) wait(0.5);
+		tries++;
+	}
+	move(-2);
+}
+
+// build on the cube lying at a place: wait for it, stand 6 m from it on the ship's side
+bool object::Build(point site, int what)
+{
+	object ship = radar(SpaceShip);
+	point c;
+	float since = abstime();
+	while (true)
+	{
+		object cube = search(Titanium, site);
+		if (cube != null)
+		{
+			c = cube.position;
+			bool clear = true;
+			object bot = search(WheeledGrabber, c);
+			if (bot != null) clear = (distance2d(bot.position, c) > 5);
+			if (distance2d(c, site) < 5 && clear) break;
+		}
+		if (abstime() - since > 150) return false;
+		wait(0.5);
+	}
+	int b = 1;
+	float far = 6;
+	while (b != 0 && far > 4)
+	{
+		float d = distance2d(ship.position, c);
+		point stop;
+		stop.x = c.x + (ship.position.x - c.x) * far / d;
+		stop.y = c.y + (ship.position.y - c.y) * far / d;
+		Go(stop, 0.8);
+		while (altitude > 0.05) wait(0.2);
+		turn(direction(c));
+		while (distance2d(position, c) > far + 0.2)
+		{
+			motor(0.4, 0.4);                        // (build() wants the cube within about 6.5 m)
+			wait(0.1);
+		}
+		motor(0, 0);
+		b = build(what);
+		far = far - 0.5;
+	}
+	return b == 0;
+}
+void object::Arm(object tower)
+{
+	Arm0(tower);
+	// (a step nearer until the cell goes into the slot and not onto the ground)
+	int tries = 0;
+	while (tower.energyCell == null && tries < 30)
+	{
+		turn(direction(tower.position));
+		if (load == null) grab();
+		motor(0.3, 0.3);
+		wait(0.15);
+		motor(0, 0);
+		turn(direction(tower.position));
+		drop();
+		tries++;
+	}
+}
+
+// to the side of the tower its slot is on, 3 m from it
+void object::Arm0(object tower)
+{
+	float o = tower.orientation;
+	float a = atan2(position.y - tower.position.y, position.x - tower.position.x);
+	float turn = o - a;
+	while (turn > 180) turn = turn - 360;
+	while (turn < -180) turn = turn + 360;
+	point p;
+	// (round the tower to that side, 5 m out)
+	while (abs(turn) > 40)
+	{
+		float step = 40;
+		if (turn < 0) step = -40;
+		a = a + step;
+		turn = turn - step;
+		p.x = tower.position.x + 5 * cos(a);
+		p.y = tower.position.y + 5 * sin(a);
+		Walk(p, 1);
+	}
+	p.x = tower.position.x + 3 * cos(o);
+	p.y = tower.position.y + 3 * sin(o);
+	Walk(p, 0.4);
+	turn(direction(tower.position));
+}
+
+// by jetpack round the ship to the side a place lies on, 37 m out
+void object::Round(point target)
+{
+	object ship = radar(SpaceShip);
+	float want = atan2(target.y - ship.position.y, target.x - ship.position.x);
+	while (true)
+	{
+		float have = atan2(position.y - ship.position.y, position.x - ship.position.x);
+		float off = want - have;
+		while (off > 180) off -= 360;
+		while (off < -180) off += 360;
+		if (abs(off) < 62) break;
+		float a = have + 40;
+		if (off < 0) a = have - 40;
+		Go(At(37 * cos(a), 37 * sin(a)), 4);
+	}
+}
+void object::Grasp(int kind)
+{
+	int tries = 0;
+	while (load == null && tries < 40)
+	{
+		object thing = radar(kind, 0, 360, 0, 4);
+		if (thing == null) return;
+		turn(direction(thing.position));
+		if (grab() != 0)
+		{
+			motor(0.3, 0.3);
+			wait(0.1);
+			motor(0, 0);
+		}
+		tries++;
+	}
+}
+void object::Walk(point p, float near)
+{
+	float since = abstime();
+	float checked = abstime();
+	point was = position;
+	float side = 70;
+	while (distance2d(position, p) > near && abstime() - since < 30)
+	{
+		// (something in the way: a few steps to one side, then on)
+		if (abstime() - checked > 1.5)
+		{
+			if (distance2d(position, was) < 0.5 && abs(direction(p)) < 30)
+			{
+				turn(side);
+				motor(1, 1);
+				wait(1.3);
+				side = -side;
+			}
+			checked = abstime();
+			was = position;
+		}
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0.1;
+		motor(speed - t, speed + t);
+		wait(0.1);
+	}
+	motor(0, 0);
+}
+void object::Go(point t, float near)
+{
+	while (distance2d(position, t) > near || altitude > 0.2) Step(t, near);
+	motor(0, 0);
+}
+void object::Step(point t, float near)
+{
+	float d = distance2d(position, t);
+	bool fly = false;
+	if (altitude > 0.5) fly = (temperature < 0.85 && d > 2);        // (in the air: stay up until there or hot)
+	else fly = (temperature < 0.3 && d > 5);                        // (on the ground: up only when cool)
+	if (d < near || (!fly && altitude > 0.5))
+	{
+		motor(0, 0);
+		jet(-1);
+		wait(0.1);
+		return;
+	}
+	// steer at the place, slowly when it is near or far off the nose
+	float a = direction(t);
+	float turn = a / 30;
+	if (turn > 1) turn = 1;
+	if (turn < -1) turn = -1;
+	float speed = 1;
+	if (abs(a) > 40) speed = 0.1;
+	if (d < 6) speed = 0.4;
+	motor(speed - turn, speed + turn);
+	if (fly) jet((topo(position) + 4 - position.z) / 2);
+	else jet(-1);
+	wait(0.1);
+}
+@unit WheeledGrabber 1
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	bool west = (position.x < ship.position.x);
+	if (west)
+	{
+		// the west grabber: a cell down to the tower's place
+		Take(PowerCell, -8.75);
+		goto(At(-12, 14));
+		drop();
+		move(-4);
+		goto(At(-27, -8));
+	}
+	else
+	{
+		// the east grabber: a cube to a place north of the tower's. A wasp bombs what is nearest to the
+		// nest: if the tower is not ready for the first one, the bomb falls on this cube
+		Take(Titanium, 8.75);
+		goto(At(-10, 36));
+		drop();
+		move(-8);
+		object tower = null;
+		while (tower == null)
+		{
+			wait(1);
+			tower = radar(DefenseTower);
+			if (tower != null)
+			{
+				if (tower.energyCell == null) tower = null;
+			}
+		}
+		goto(At(-27, -14));
+	}
+	while (radar(Converter) == null) wait(1);
+	wait(3);
+	if (west)
+	{
+		// three cubes from ore into the factory by its door, each when the robot before has gone:
+		// a winged shooter, a winged grabber and, when the lab has found out how, a legged grabber
+		Cube();
+		goto(At(-20, 22));
+		object factory = null;
+		while (factory == null)
+		{
+			wait(1);
+			factory = radar(BotFactory);
+		}
+		wait(4);                                    // (the astronaut stands at its door: let him go)
+		Feed(factory);
+		factory.factory(WingedShooter);
+		message("Auto: the factory builds a winged shooter.");
+		Cube();
+		goto(At(-20, 22));
+		while (!Gone(WingedShooter, factory)) wait(1);
+		Feed(factory);
+		factory.factory(WingedGrabber);
+		message("Auto: the factory builds a winged grabber.");
+		Cube();
+		goto(At(-20, 22));
+		while (!Gone(WingedGrabber, factory)) wait(1);
+		Feed(factory);
+		while (researched(ResearchLegged) == false) wait(1);
+		factory.factory(LeggedGrabber);
+		message("Auto: the factory builds a legged grabber.");
+		goto(At(-27, -8));
+	}
+	else
+	{
+		// a cube from ore to the lab's place
+		Cube();
+		goto(Site(3));
+		drop();
+		move(-6);
+		goto(At(-27, -14));
+	}
+}
+
+// a place given from the ship: metres east, metres north
+point object::At(float east, float north)
+{
+	object ship = radar(SpaceShip);
+	point p;
+	p.x = ship.position.x + east;
+	p.y = ship.position.y + north;
+	return p;
+}
+
+// where things go, on the flat ground west of the ship: 0 tower (the northmost: the wasps come from
+// the north and make for what is nearest), 1 converter (beside the ore), 2 factory, 3 lab
+point object::Site(int i)
+{
+	if (i == 0) return At(-15.5, 25);
+	if (i == 1) return At(-39.5, 15);
+	if (i == 2) return At(-25.5, 15);
+	return At(-31.5, 3);
+}
+
+// off the deck with the nearest thing of that kind: the mound is too steep to come back up
+void object::Take(int kind, float east)
+{
+	point from = At(east, 2.5);
+	float t0 = abstime();
+	while (distance2d(position, from) > 1 && abstime() - t0 < 20)
+	{
+		float a = direction(from);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0;
+		if (distance2d(position, from) < 4) speed = speed * 0.4;
+		motor(speed - t, speed + t);
+		wait(0.05);
+	}
+	motor(0, 0);
+	object first = radar(kind);
+	point spot = first.position;
+	turn(direction(spot));
+	move(distance2d(position, spot) - 2.5);
+	turn(direction(spot));
+	grab();
+	move(-3);
+}
+
+// has the factory's last robot got its cell and left?
+bool object::Gone(int kind, object factory)
+{
+	object bot = radar(kind);
+	if (bot == null) return false;
+	if (bot.energyCell == null) return false;
+	return distance2d(bot.position, factory.position) > 25;
+}
+
+// the cube in the arm into the factory, by its door
+void object::Feed(object factory)
+{
+	point out;
+	out.x = factory.position.x + 10 * cos(factory.orientation);
+	out.y = factory.position.y + 10 * sin(factory.orientation);
+	goto(out);
+	goto(factory.position);
+	drop();
+	move(-8);
+}
+
+// an ore through the converter: comes back with the cube in the arm
+void object::Cube()
+{
+	object converter = radar(Converter);
+	point door;
+	door.x = converter.position.x + 9 * cos(converter.orientation);
+	door.y = converter.position.y + 9 * sin(converter.orientation);
+	while (load == null)
+	{
+		// the ore nearest the converter that no one else is at
+		object list[] = radarall(TitaniumOre);
+		point elsewhere = position;                 // (where the other grabber is, if there is one)
+		object other = radar(WheeledGrabber);
+		if (other != null) elsewhere = other.position;
+		else elsewhere.x = elsewhere.x + 1000;
+		point spot;
+		float best = 1000;
+		for (int i = 0; i < sizeof(list); i++)
+		{
+			float d = distance2d(list[i].position, converter.position);
+			if (d > 5 && d < best && distance2d(list[i].position, elsewhere) > 6)
+			{
+				best = d;
+				spot = list[i].position;
+			}
+		}
+		goto(spot);
+		grab();
+	}
+	// in by the converter's open side; one at a time
+	while (true)
+	{
+		object other = radar(WheeledGrabber);
+		if (other == null) break;
+		if (distance2d(other.position, converter.position) > 10 || distance2d(position, converter.position) < distance2d(other.position, converter.position)) break;
+		wait(1);
+	}
+	goto(door);
+	goto(converter.position);
+	drop();
+	move(-2.5);
+	object cube = null;
+	float since = abstime();
+	while (cube == null && abstime() - since < 40)
+	{
+		wait(1);
+		cube = radar(Titanium, 0, 45, 0, 5);
+	}
+	turn(direction(cube.position));
+	grab();
+	move(-6);
+}
+@unit WheeledGrabber 2
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	bool west = (position.x < ship.position.x);
+	if (west)
+	{
+		// the west grabber: a cell down to the tower's place
+		Take(PowerCell, -8.75);
+		goto(At(-12, 14));
+		drop();
+		move(-4);
+		goto(At(-27, -8));
+	}
+	else
+	{
+		// the east grabber: a cube to a place north of the tower's. A wasp bombs what is nearest to the
+		// nest: if the tower is not ready for the first one, the bomb falls on this cube
+		Take(Titanium, 8.75);
+		goto(At(-10, 36));
+		drop();
+		move(-8);
+		object tower = null;
+		while (tower == null)
+		{
+			wait(1);
+			tower = radar(DefenseTower);
+			if (tower != null)
+			{
+				if (tower.energyCell == null) tower = null;
+			}
+		}
+		goto(At(-27, -14));
+	}
+	while (radar(Converter) == null) wait(1);
+	wait(3);
+	if (west)
+	{
+		// three cubes from ore into the factory by its door, each when the robot before has gone:
+		// a winged shooter, a winged grabber and, when the lab has found out how, a legged grabber
+		Cube();
+		goto(At(-20, 22));
+		object factory = null;
+		while (factory == null)
+		{
+			wait(1);
+			factory = radar(BotFactory);
+		}
+		wait(4);                                    // (the astronaut stands at its door: let him go)
+		Feed(factory);
+		factory.factory(WingedShooter);
+		message("Auto: the factory builds a winged shooter.");
+		Cube();
+		goto(At(-20, 22));
+		while (!Gone(WingedShooter, factory)) wait(1);
+		Feed(factory);
+		factory.factory(WingedGrabber);
+		message("Auto: the factory builds a winged grabber.");
+		Cube();
+		goto(At(-20, 22));
+		while (!Gone(WingedGrabber, factory)) wait(1);
+		Feed(factory);
+		while (researched(ResearchLegged) == false) wait(1);
+		factory.factory(LeggedGrabber);
+		message("Auto: the factory builds a legged grabber.");
+		goto(At(-27, -8));
+	}
+	else
+	{
+		// a cube from ore to the lab's place
+		Cube();
+		goto(Site(3));
+		drop();
+		move(-6);
+		goto(At(-27, -14));
+	}
+}
+
+// a place given from the ship: metres east, metres north
+point object::At(float east, float north)
+{
+	object ship = radar(SpaceShip);
+	point p;
+	p.x = ship.position.x + east;
+	p.y = ship.position.y + north;
+	return p;
+}
+
+// where things go, on the flat ground west of the ship: 0 tower (the northmost: the wasps come from
+// the north and make for what is nearest), 1 converter (beside the ore), 2 factory, 3 lab
+point object::Site(int i)
+{
+	if (i == 0) return At(-15.5, 25);
+	if (i == 1) return At(-39.5, 15);
+	if (i == 2) return At(-25.5, 15);
+	return At(-31.5, 3);
+}
+
+// off the deck with the nearest thing of that kind: the mound is too steep to come back up
+void object::Take(int kind, float east)
+{
+	point from = At(east, 2.5);
+	float t0 = abstime();
+	while (distance2d(position, from) > 1 && abstime() - t0 < 20)
+	{
+		float a = direction(from);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0;
+		if (distance2d(position, from) < 4) speed = speed * 0.4;
+		motor(speed - t, speed + t);
+		wait(0.05);
+	}
+	motor(0, 0);
+	object first = radar(kind);
+	point spot = first.position;
+	turn(direction(spot));
+	move(distance2d(position, spot) - 2.5);
+	turn(direction(spot));
+	grab();
+	move(-3);
+}
+
+// has the factory's last robot got its cell and left?
+bool object::Gone(int kind, object factory)
+{
+	object bot = radar(kind);
+	if (bot == null) return false;
+	if (bot.energyCell == null) return false;
+	return distance2d(bot.position, factory.position) > 25;
+}
+
+// the cube in the arm into the factory, by its door
+void object::Feed(object factory)
+{
+	point out;
+	out.x = factory.position.x + 10 * cos(factory.orientation);
+	out.y = factory.position.y + 10 * sin(factory.orientation);
+	goto(out);
+	goto(factory.position);
+	drop();
+	move(-8);
+}
+
+// an ore through the converter: comes back with the cube in the arm
+void object::Cube()
+{
+	object converter = radar(Converter);
+	point door;
+	door.x = converter.position.x + 9 * cos(converter.orientation);
+	door.y = converter.position.y + 9 * sin(converter.orientation);
+	while (load == null)
+	{
+		// the ore nearest the converter that no one else is at
+		object list[] = radarall(TitaniumOre);
+		point elsewhere = position;                 // (where the other grabber is, if there is one)
+		object other = radar(WheeledGrabber);
+		if (other != null) elsewhere = other.position;
+		else elsewhere.x = elsewhere.x + 1000;
+		point spot;
+		float best = 1000;
+		for (int i = 0; i < sizeof(list); i++)
+		{
+			float d = distance2d(list[i].position, converter.position);
+			if (d > 5 && d < best && distance2d(list[i].position, elsewhere) > 6)
+			{
+				best = d;
+				spot = list[i].position;
+			}
+		}
+		goto(spot);
+		grab();
+	}
+	// in by the converter's open side; one at a time
+	while (true)
+	{
+		object other = radar(WheeledGrabber);
+		if (other == null) break;
+		if (distance2d(other.position, converter.position) > 10 || distance2d(position, converter.position) < distance2d(other.position, converter.position)) break;
+		wait(1);
+	}
+	goto(door);
+	goto(converter.position);
+	drop();
+	move(-2.5);
+	object cube = null;
+	float since = abstime();
+	while (cube == null && abstime() - since < 40)
+	{
+		wait(1);
+		cube = radar(Titanium, 0, 45, 0, 5);
+	}
+	turn(direction(cube.position));
+	grab();
+	move(-6);
+}
+@unit WingedGrabber 1
+extern void object::Auto()
+{
+	while (energyCell == null) wait(1);
+	wait(5);
+	errmode(0);
+	// out by the factory's door before taking off (its roof is in the way)
+	object factory = radar(BotFactory);
+	point door;
+	door.x = factory.position.x + 13 * cos(factory.orientation);
+	door.y = factory.position.y + 13 * sin(factory.orientation);
+	goto(door);
+	// The wasps take the nest's matter too, one after the other; it grows again in 9 s when nothing sits
+	// on its place. So: off only when the matter is there and no empty-handed wasp can be at the nest before
+	// me; back home if that changes on the way.
+	object nest = radar(AlienNest);
+	point over = nest.position;
+	point home;
+	home.x = door.x + 6 * cos(factory.orientation);
+	home.y = door.y + 6 * sin(factory.orientation);
+	while (load == null)
+	{
+		while ((Ants(over) > 0 && Shooting()) || !Free(over, 200) || temperature > 0.1) wait(0.5);
+		message("Auto: the winged grabber is off to the nest.");
+		Swoop(over);
+		// home: low and fast away from the nest, then high over the ants on the shore
+		while (distance2d(position, home) > 4)
+		{
+			float d = distance2d(position, home);
+			float height = 50;
+			if (distance2d(position, over) < 45) height = over.z + 8;
+			if (d < 40) height = topo(home) + 4 + d * 0.6;
+			float a = direction(home);
+			float t = a / 40;
+			if (t > 1) t = 1;
+			if (t < -1) t = -1;
+			float speed = d / 15;
+			if (speed > 1) speed = 1;
+			if (speed < 0.15) speed = 0.15;
+			if (abs(a) > 50 && d < 40) speed = 0;
+			motor(speed - t, speed + t);
+			jet((height - position.z) / 2);
+			wait(0.1);
+		}
+		motor(0, 0);
+		while (altitude > 0.2)
+		{
+			jet(-0.4);
+			wait(0.1);
+		}
+		jet(0);
+	}
+	object lab = null;
+	while (lab == null)
+	{
+		wait(1);
+		lab = radar(AutoLab);
+	}
+	// the matter into the lab, and the research for legs
+	goto(lab.position);
+	drop();
+	move(-4);
+	lab.research(ResearchLegged);
+	message("Auto: the organic matter is in the lab.");
+	// my work is done: my cell out and down, the astronaut takes it to the legged grabber
+	turn(120);
+	grab(EnergyCell);
+	drop();
+}
+
+// is the winged shooter still at work on the nest's ants? (not yet built, or with energy left)
+bool object::Shooting()
+{
+	object shooter = radar(WingedShooter);
+	if (shooter == null) return (radar(LeggedGrabber) == null && abstime() < 400);
+	if (shooter.energyCell == null) return true;
+	return shooter.energyCell.energyLevel > 0.07;
+}
+
+// how many ants are at the nest
+int object::Ants(point nest)
+{
+	int n = 0;
+	object ants[] = radarall(AlienAnt);
+	for (int i = 0; i < sizeof(ants); i++)
+	{
+		if (distance2d(ants[i].position, nest) < 22) n++;
+	}
+	return n;
+}
+
+// is the matter at the nest, and every empty-handed wasp farther from it than that?
+bool object::Free(point nest, float far)
+{
+	object matter = radar(OrgaMatter);
+	if (matter == null) return false;
+	if (distance2d(matter.position, nest) > 5) return false;
+	object wasps[] = radarall(AlienWasp);
+	for (int i = 0; i < sizeof(wasps); i++)
+	{
+		if (wasps[i].load == null && distance2d(wasps[i].position, nest) < far) return false;
+	}
+	return true;
+}
+
+// To the nest: in fast and low, down beside the matter, take it, and off again (a wasp bombs what stands
+// on the ground, and an ant that is left shoots at whatever is within 40 m). Gives up on the way if a wasp
+// will be there first.
+void object::Swoop(point nest)
+{
+	while (true)
+	{
+		// (a wasp flies 12.5 m/s and I 18: will it be there first?)
+		float d = distance2d(position, nest);
+		if (d > 40 && !Free(nest, 12.5 * (d / 18 + 1) + 15))
+		{
+			message("Auto: the winged grabber turns back, a wasp is nearer to the nest.");
+			return;
+		}
+		object matter = radar(OrgaMatter);
+		if (matter == null) return;
+		point m = matter.position;
+		d = distance2d(position, m);
+		if (d < 4.4) break;
+		float a = direction(m);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = (d - 4.5) / 9;
+		if (speed > 1) speed = 1;
+		if (speed < 0.12) speed = 0.12;
+		if (abs(a) > 50) speed = 0;
+		motor(speed - t, speed + t);
+		float height = m.z + 2 + d * 0.25;
+		if (height > 50) height = 50;
+		jet((height - position.z) / 2);
+		wait(0.05);
+	}
+	motor(0, 0);
+	float t0 = abstime();
+	while (altitude > 0.1 && abstime() - t0 < 4)
+	{
+		if (abstime() - t0 > 1.2) motor(-0.4, -0.4);      // (something under me: back a little)
+		jet(-1);
+		wait(0.05);
+	}
+	motor(0, 0);
+	jet(-1);
+	wait(0.3);
+	object matter = radar(OrgaMatter);
+	if (matter != null)
+	{
+		point m = matter.position;
+		if (abs(direction(m)) > 5) turn(direction(m));
+		if (abs(distance2d(position, m) - 2.5) > 0.4) move(distance2d(position, m) - 2.5);
+		grab();
+		int tries = 0;
+		while (load == null && tries < 8)
+		{
+			// (not quite landed yet, or not quite in front of it)
+			jet(-1);
+			wait(0.2);
+			matter = radar(OrgaMatter);
+			if (matter == null) break;
+			m = matter.position;
+			if (abs(direction(m)) > 5) turn(direction(m));
+			if (abs(distance2d(position, m) - 2.5) > 0.4) move(distance2d(position, m) - 2.5);
+			grab();
+			tries++;
+		}
+		if (load != null) message("Auto: the winged grabber has the organic matter.");
+		// (on the ground the reactor cools: cool enough for the way home)
+		while (load != null && temperature > 0.2) wait(0.1);
+	}
+	jet(1);
+	wait(0.3);
+}
+@unit WingedShooter 1
+extern void object::Auto()
+{
+	while (energyCell == null) wait(1);
+	wait(5);
+	errmode(0);
+	// out by the factory's door before taking off (its roof is in the way)
+	object factory = radar(BotFactory);
+	point door;
+	door.x = factory.position.x + 13 * cos(factory.orientation);
+	door.y = factory.position.y + 13 * sin(factory.orientation);
+	goto(door);
+	// The five ants of the nest see 40 m and stay within 15 m of it; a fireball flies 100 m. So: over the
+	// lava to the east shore and shoot them from the air there, 62 m from the nest. The reactor allows 30 s
+	// in the air and cools only on the ground: for that a level place 25 m further. A wasp that takes
+	// the nest's matter bombs the nearest robot on the ground: not down while one is at the nest.
+	object nest = radar(AlienNest);
+	point c = nest.position;
+	point shoot = c;
+	shoot.x = c.x + 62;
+	shoot.y = c.y - 3;
+	point rest = c;
+	rest.x = c.x + 86.75;
+	rest.y = c.y - 1.25;
+	message("Auto: the winged shooter is off to the nest.");
+	while (distance2d(position, rest) > 30) Fly(rest, 50, 1);
+	bool cool = true;
+	bool stay = false;
+	while (true)
+	{
+		// what to shoot: a wasp at the nest first (it takes the matter and bombs the nearest robot on the
+		// ground, which is me when I cool), then the nearest ant of the nest
+		object ant = null;
+		object wasps[] = radarall(AlienWasp);
+		for (int i = 0; i < sizeof(wasps); i++)
+		{
+			if (distance2d(wasps[i].position, c) < 30 && ant == null) ant = wasps[i];
+		}
+		bool wasp = (ant != null);
+		object ants[] = radarall(AlienAnt);
+		for (int i = 0; i < sizeof(ants); i++)
+		{
+			if (distance2d(ants[i].position, c) < 22 && ant == null) ant = ants[i];
+		}
+		// done: the ants gone and the reactor cool enough for the way home. (Flying is what empties the
+		// cell: with less than a third left the way home is too far, and I stay on the shore.)
+		if (energyCell.energyLevel < 0.06) stay = true;
+		if (Count(c) == 0 && !wasp)
+		{
+			if (energyCell.energyLevel < 0.3) stay = true;
+			else if (temperature < 0.12) break;
+			cool = true;
+		}
+		if (stay) break;
+		if (temperature > 0.65) cool = true;
+		if (temperature < 0.05) cool = false;
+		if (cool && !wasp)
+		{
+			float d = distance2d(position, rest);
+			if (d > 2.5)
+			{
+				Fly(rest, topo(rest) + 2 + d * 0.5, d / 12);
+			}
+			else
+			{
+				motor(0, 0);
+				jet(-1);
+				wait(0.1);
+			}
+			continue;
+		}
+		float off = distance2d(position, shoot);
+		if (off > 3 || abs(position.z - topo(shoot) - 4) > 2)
+		{
+			Fly(shoot, topo(shoot) + 4, off / 12);
+			continue;
+		}
+		// shoot: aim where it will be when the shot gets there (50 m/s), the body's lean taken out
+		motor(0, 0);
+		jet(0);
+		float d = distance2d(position, ant.position);
+		turn(direction(ant.position));
+		point a = ant.position;
+		wait(0.2);
+		point b = ant.position;
+		float t = d / 50 + 0.3;
+		point target;
+		target.x = b.x + (b.x - a.x) * 5 * t;
+		target.y = b.y + (b.y - a.y) * 5 * t;
+		target.z = b.z;
+		turn(direction(target));
+		aim(atan((b.z - position.z - 1) / d) - pitch);
+		fire(0.4);
+		wait(0.3);
+	}
+	if (Count(c) == 0) message("Auto: the ants of the nest are gone.");
+	if (stay)
+	{
+		while (distance2d(position, rest) > 2.5) Fly(rest, topo(rest) + 2 + distance2d(position, rest) * 0.5, distance2d(position, rest) / 12);
+		motor(0, 0);
+		while (altitude > 0.1)
+		{
+			jet(-1);
+			wait(0.1);
+		}
+		message("Auto: the winged shooter stays on the shore, its cell is low.");
+		return;
+	}
+	// home: down beside the tower
+	point home = At(-6, 22);
+	while (distance2d(position, home) > 3)
+	{
+		float d = distance2d(position, home);
+		float height = 50;
+		if (d < 40) height = topo(home) + 4 + d * 0.6;
+		float speed = d / 15;
+		if (speed > 1) speed = 1;
+		if (speed < 0.15) speed = 0.15;
+		Fly(home, height, speed);
+	}
+	motor(0, 0);
+	while (altitude > 0.2)
+	{
+		jet(-0.4);
+		wait(0.1);
+	}
+	jet(0);
+}
+
+// a place given from the ship: metres east, metres north
+point object::At(float east, float north)
+{
+	object ship = radar(SpaceShip);
+	point p;
+	p.x = ship.position.x + east;
+	p.y = ship.position.y + north;
+	return p;
+}
+
+// how many ants are at the nest
+int object::Count(point nest)
+{
+	int n = 0;
+	object ants[] = radarall(AlienAnt);
+	for (int i = 0; i < sizeof(ants); i++)
+	{
+		if (distance2d(ants[i].position, nest) < 22) n++;
+	}
+	return n;
+}
+
+// a tenth of a second towards a place at that height
+void object::Fly(point p, float height, float speed)
+{
+	float a = direction(p);
+	float t = a / 40;
+	if (t > 1) t = 1;
+	if (t < -1) t = -1;
+	if (speed > 1) speed = 1;
+	if (abs(a) > 50) speed = 0;
+	motor(speed - t, speed + t);
+	jet((height - position.z) / 2);
+	wait(0.1);
+}
+
+@unit LeggedGrabber 1
+extern void object::Auto()
+{
+	while (energyCell == null) wait(1);
+	wait(4);
+	errmode(0);
+	// out by the factory's door, then up the mound onto the ship's deck
+	object ship = radar(SpaceShip);
+	point up;
+	up.x = ship.position.x - 5;
+	up.y = ship.position.y + 1;
+	goto(up);
+	message("Auto: the legged grabber is aboard.");
+}
