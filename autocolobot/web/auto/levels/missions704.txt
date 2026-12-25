@@ -1,0 +1,1007 @@
+# Mission 7.4 (New Policies): the black box lies 166 m south-east among seven ants that shoot at everything
+# within 40 m; a thumper and the box have to be at the ship. One cube, ore, four cells and a winged grabber.
+# - The winged grabber brings the cube and four pieces of ore to the base south of the ship (flying costs a cell
+#   in three minutes: the astronaut gives it the fourth cell on the way), then waits on level ground 120 m from the box (it slides on a slope). After the thump it fetches the box.
+# - The astronaut builds the converter, makes cubes of the ore, builds the research center (thumper) and the
+#   factory, and has two thumpers built, with a cell from the deck for each.
+# - The first thumper drives to 52 m from the box and thumps: every ant within 100 m lies on its back for nearly
+#   a minute. Its cell does not last for the way back. So the second thumper is the one that comes aboard.
+# limit=1500
+@unit Me 1
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	float deck = position.z;
+	// 1. off the deck by the south slope; the converter on the cube the winged grabber brings
+	Walk(At(1.2, -5.6), 0.8);
+	Walk(At(0, -14), 1.5);
+	if (Build(Site(0), Converter)) message("Auto: the converter stands.");
+	object converter = radar(Converter);
+	// 2. the first ore's cube: the research center, a cell in, the thumper's plans
+	if (!Cube(converter)) return;
+	Carry(Site(1), 1);
+	if (Build(Site(1), ResearchCenter)) message("Auto: the research center stands.");
+	object center = radar(ResearchCenter);
+	DeckCell();
+	Arm(center);
+	if (center.research(ResearchThumper) == 0) message("Auto: the research center works on the thumper.");
+	// (the winged grabber's cell is nearly empty after the cube and three pieces of ore: the fourth cell for it)
+	object grabber = radar(WingedGrabber);
+	DeckCell();
+	Walk(Pit(), 9);
+	while (grabber.energyCell != null && (distance2d(grabber.position, Pit()) > 3 || grabber.altitude > 0.1)) wait(0.5);
+	Give(grabber);
+	message("Auto: the winged grabber has a fresh cell.");
+	// 3. the second: the factory
+	if (!Cube(converter)) return;
+	Carry(Site(2), 1);
+	if (Build(Site(2), BotFactory)) message("Auto: the factory stands.");
+	// 4. the third and fourth: two thumpers, a cell into each. The first drives out to the ants, the second
+	//    comes aboard (the mission wants a thumper at the ship).
+	for (int n = 0; n < 2; n++)
+	{
+		if (!Cube(converter)) return;
+		Make();
+	}
+	// 5. aboard; off when the box and a thumper are there
+	Go(At(0, -14), 2);
+	Walk(At(0.6, -6.5), 0.8);
+	Walk(At(0, -3.6), 0.6);
+	message("Auto: the astronaut is aboard.");
+	object box = radar(BlackBox);
+	bool there = false;
+	while (!there)
+	{
+		wait(1);
+		if (radar(WingedGrabber) == null && distance2d(box.position, ship.position) > 7.5)
+		{
+			message("Auto gives up: the winged grabber is lost.");
+			return;
+		}
+		object bot = search(Thumper, ship.position);
+		if (bot != null && distance2d(bot.position, ship.position) < 7.5 && distance2d(box.position, ship.position) < 7.5 && box.position.z < deck + 0.5)
+		{
+			wait(2);
+			there = distance2d(box.position, ship.position) < 7.5 && box.position.z < deck + 0.5;
+		}
+	}
+	int e = ship.takeoff();
+	while (e != 0)
+	{
+		wait(3);
+		e = ship.takeoff();
+	}
+}
+// a place given from the ship: metres east, metres north
+point object::At(float east, float north)
+{
+	object ship = radar(SpaceShip);
+	point p;
+	p.x = ship.position.x + east;
+	p.y = ship.position.y + north;
+	return p;
+}
+// where the buildings stand, south of the ship: 0 converter, 1 research center, 2 factory
+point object::Site(int i)
+{
+	if (i == 0) return At(-16, -24);
+	if (i == 1) return At(-20, -40);
+	return At(8, -32);
+}
+// where the winged grabber waits for its fresh cell
+point object::Pit()
+{
+	return At(-24, -8);
+}
+// where the winged grabber lays the ore: west of the converter
+point object::Depot(int n)
+{
+	// (four places 6 m apart on the level ground)
+	float x = -34;
+	float y = -4;
+	if (n >= 2) x = -40;
+	if (n == 1 || n == 3) y = -10;
+	return At(x, y);
+}
+// an ore from the depot through the converter: its cube into my hands
+bool object::Cube(object converter)
+{
+	object ore = null;
+	while (ore == null)
+	{
+		ore = search(TitaniumOre, Depot(1));
+		if (ore != null)
+		{
+			if (distance2d(ore.position, Depot(1)) > 14) ore = null;
+		}
+		if (ore != null)
+		{
+			// (not while the grabber is still putting it down)
+			object bot = search(WingedGrabber, ore.position);
+			if (bot != null)
+			{
+				if (distance2d(bot.position, ore.position) < 7) ore = null;
+			}
+		}
+		if (ore == null)
+		{
+			if (radar(WingedGrabber) == null)
+			{
+				message("Auto gives up: the winged grabber is lost.");
+				return false;
+			}
+			object o2 = radar(TitaniumOre);
+			if (o2 != null) message("DBG ore " + o2.position.x + " " + o2.position.y + " d=" + distance2d(o2.position, Depot(1)));
+			wait(5);
+		}
+	}
+	// (from the factory: north of the converter, not over it)
+	if (position.x > -12) Go(At(-10, -12), 3);
+	Go(ore.position, 3);
+	Walk(ore.position, 1.6);
+	Grasp(TitaniumOre);
+	// (something in the way of my hands: from another side)
+	int side = 0;
+	while (load == null && side < 6)
+	{
+		point q;
+		q.x = ore.position.x + 3 * cos(side * 60 + 30);
+		q.y = ore.position.y + 3 * sin(side * 60 + 30);
+		Walk(q, 0.6);
+		In(ore.position, 1.2, 3);
+		Grasp(TitaniumOre);
+		side++;
+	}
+	if (load == null)
+	{
+		message("Auto gives up: the astronaut cannot pick up the ore.");
+		return false;
+	}
+	point outside;
+	outside.x = converter.position.x + 9 * cos(converter.orientation);
+	outside.y = converter.position.y + 9 * sin(converter.orientation);
+	Walk(outside, 1);                        // (in by its open side)
+	In(converter.position, 0.6, 6);
+	drop();
+	message("Auto: an ore is in the converter.");
+	Walk(outside, 1.5);
+	// (an ore that lies a little off the plate is not taken: pick it up and put it in again)
+	object cube = null;
+	int tries = 0;
+	while (cube == null && tries < 5)
+	{
+		float since = abstime();
+		while (cube == null && abstime() - since < 30)
+		{
+			wait(1);
+			cube = search(Titanium, converter.position);
+			if (cube != null)
+			{
+				if (distance2d(cube.position, converter.position) > 3) cube = null;
+			}
+		}
+		if (cube == null)
+		{
+			object lies = search(TitaniumOre, converter.position);
+			if (lies != null)
+			{
+				if (distance2d(lies.position, converter.position) < 6)
+				{
+					In(lies.position, 1.6, 6);
+					Grasp(TitaniumOre);
+					Walk(outside, 1);
+					In(converter.position, 0.4 + 0.1 * tries, 6);
+					drop();
+					Walk(outside, 1.5);
+				}
+			}
+			tries++;
+		}
+	}
+	if (cube == null)
+	{
+		message("Auto gives up: the converter does not make a cube of the ore.");
+		return false;
+	}
+	wait(3);
+	In(converter.position, 1.6, 6);
+	Grasp(Titanium);
+	Walk(outside, 1.5);
+	return load != null;
+}
+// straight to a place for a few seconds at most (into a building: its middle may not be reached)
+void object::In(point p, float near, float secs)
+{
+	float since = abstime();
+	while (distance2d(position, p) > near && abstime() - since < secs)
+	{
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0.1;
+		motor(speed - t, speed + t);
+		wait(0.1);
+	}
+	motor(0, 0);
+}
+// the cube in my hands into the factory, a thumper ordered, a cell from the deck into it
+void object::Make()
+{
+	object factory = radar(BotFactory);
+	point out;
+	out.x = factory.position.x + 10 * cos(factory.orientation);
+	out.y = factory.position.y + 10 * sin(factory.orientation);
+	Walk(out, 1.5);                          // (in by its door)
+	In(factory.position, 1.5, 6);
+	drop();
+	out.x = factory.position.x + 12 * cos(factory.orientation);
+	out.y = factory.position.y + 12 * sin(factory.orientation);
+	Walk(out, 1.5);
+	out.x = factory.position.x + 14 * cos(factory.orientation + 60);
+	out.y = factory.position.y + 14 * sin(factory.orientation + 60);
+	Walk(out, 1.5);
+	// (the factory says no until the research is done)
+	float since = abstime();
+	while (factory.factory(Thumper) != 0 && abstime() - since < 300) wait(2);
+	message("Auto: the factory builds a thumper.");
+	object bot = null;
+	while (bot == null)
+	{
+		wait(1);
+		bot = search(Thumper, factory.position);
+		if (bot != null)
+		{
+			if (distance2d(bot.position, factory.position) > 5 || bot.energyCell != null) bot = null;
+		}
+	}
+	DeckCell();
+	wait(1);
+	// (it stands in the factory and looks out of the door: in by the door, right up to it, and the cell goes in;
+	// then out of its way)
+	out.x = factory.position.x + 10 * cos(factory.orientation);
+	out.y = factory.position.y + 10 * sin(factory.orientation);
+	Walk(out, 1.5);
+	turn(direction(bot.position));
+	In(bot.position, 1.6, 8);
+	int tries = 0;
+	while (bot.energyCell == null && tries < 10)
+	{
+		turn(direction(bot.position));
+		if (load == null) grab();
+		drop();
+		wait(0.3);
+		if (bot.energyCell == null)
+		{
+			motor(0.3, 0.3);
+			wait(0.15);
+			motor(0, 0);
+		}
+		tries++;
+	}
+	if (bot.energyCell != null) message("Auto: the thumper has its cell.");
+	move(-3);
+	out.x = factory.position.x + 14 * cos(factory.orientation + 60);
+	out.y = factory.position.y + 14 * sin(factory.orientation + 60);
+	Walk(out, 1.5);
+}
+// a full cell from the deck: up the south slope, round the ship's east side, and down again
+void object::DeckCell()
+{
+	object ship = radar(SpaceShip);
+	Go(At(0, -14), 2);
+	while (altitude > 0.05) wait(0.2);
+	Walk(At(1.2, -5.6), 0.8);
+	Walk(At(4.6, -2), 0.8);
+	Walk(At(4.4, 1.5), 0.8);
+	object list[] = radarall(PowerCell);
+	object cell = null;
+	for (int i = 0; i < sizeof(list); i++)
+	{
+		if (list[i].energyLevel > 0.9 && distance2d(list[i].position, ship.position) < 9)
+		{
+			if (cell == null || distance2d(position, list[i].position) < distance2d(position, cell.position)) cell = list[i];
+		}
+	}
+	if (cell == null)
+	{
+		message("Auto gives up: no full power cell is left on the deck.");
+		while (true) wait(10);
+	}
+	Walk(cell.position, 1.6);
+	Grasp(PowerCell);
+	Walk(At(4.4, 1.5), 0.8);
+	Walk(At(4.6, -2), 0.8);
+	Walk(At(1.2, -5.6), 0.8);
+	Walk(At(0, -14), 1.5);
+}
+// what is in the hands to a place and down
+void object::Carry(point to, float near)
+{
+	Walk(to, near);
+	int tries = 0;
+	while (load != null && tries < 30)
+	{
+		drop();
+		if (load != null) wait(0.5);
+		tries++;
+	}
+	move(-2);
+}
+// build on the cube lying at a place: wait for it, stand 6 m from it on the ship's side
+bool object::Build(point site, int what)
+{
+	object ship = radar(SpaceShip);
+	point c;
+	float since = abstime();
+	while (true)
+	{
+		object cube = search(Titanium, site);
+		if (cube != null)
+		{
+			c = cube.position;
+			bool clear = true;
+			object bot = search(WingedGrabber, c);
+			if (bot != null) clear = (distance2d(bot.position, c) > 5);
+			if (distance2d(c, site) < 5 && clear) break;
+		}
+		if (abstime() - since > 150) return false;
+		wait(0.5);
+	}
+	int b = 1;
+	int busy = 0;
+	float far = 6;
+	while (b != 0 && far > 4)
+	{
+		float d = distance2d(ship.position, c);
+		point stop;
+		stop.x = c.x + (ship.position.x - c.x) * far / d;
+		stop.y = c.y + (ship.position.y - c.y) * far / d;
+		Go(stop, 0.8);
+		while (altitude > 0.05) wait(0.2);
+		turn(direction(c));
+		while (distance2d(position, c) > far + 0.2)
+		{
+			motor(0.4, 0.4);                        // (build() wants the cube within about 6.5 m)
+			wait(0.1);
+		}
+		motor(0, 0);
+		b = build(what);
+		if (b == 128 && busy < 90)
+		{
+			// (something within the building's ground: a worm crossing the site; it moves on)
+			busy++;
+			wait(1);
+		}
+		else far = far - 0.5;
+	}
+	return b == 0;
+}
+// the cell in the hands into a tower or a building
+void object::Arm(object tower)
+{
+	Arm0(tower);
+	// (a step nearer until the cell goes into the slot and not onto the ground)
+	int tries = 0;
+	while (tower.energyCell == null && tries < 30)
+	{
+		turn(direction(tower.position));
+		if (load == null) grab();
+		motor(0.3, 0.3);
+		wait(0.15);
+		motor(0, 0);
+		turn(direction(tower.position));
+		drop();
+		tries++;
+	}
+}
+// to the side of the tower its slot is on, 3 m from it
+void object::Arm0(object tower)
+{
+	float o = tower.orientation;
+	float a = atan2(position.y - tower.position.y, position.x - tower.position.x);
+	float turn = o - a;
+	while (turn > 180) turn = turn - 360;
+	while (turn < -180) turn = turn + 360;
+	point p;
+	// (round the tower to that side, 5 m out)
+	while (abs(turn) > 40)
+	{
+		float step = 40;
+		if (turn < 0) step = -40;
+		a = a + step;
+		turn = turn - step;
+		p.x = tower.position.x + 5 * cos(a);
+		p.y = tower.position.y + 5 * sin(a);
+		Walk(p, 1);
+	}
+	p.x = tower.position.x + 3 * cos(o);
+	p.y = tower.position.y + 3 * sin(o);
+	Walk(p, 0.4);
+	turn(direction(tower.position));
+}
+// the nearest thing of that kind into the hands (they reach about one metre)
+void object::Grasp(int kind)
+{
+	int tries = 0;
+	while (load == null && tries < 40)
+	{
+		object thing = radar(kind, 0, 360, 0, 4);
+		if (thing == null) return;
+		turn(direction(thing.position));
+		if (grab() != 0)
+		{
+			float way = 0.3;
+			if (distance2d(position, thing.position) < 0.5) way = -0.3;     // (my hands reach about one metre)
+			motor(way, way);
+			wait(0.1);
+			motor(0, 0);
+		}
+		tries++;
+	}
+}
+// on foot to a place, round what stands in the way
+void object::Walk(point p, float near)
+{
+	float since = abstime();
+	float checked = abstime();
+	point was = position;
+	float side = 70;
+	while (distance2d(position, p) > near && abstime() - since < 30)
+	{
+		// (something in the way: a few steps to one side, then on)
+		if (abstime() - checked > 1.5)
+		{
+			if (distance2d(position, was) < 0.5 && abs(direction(p)) < 30)
+			{
+				turn(side);
+				motor(1, 1);
+				wait(1.3);
+				side = -side;
+			}
+			checked = abstime();
+			was = position;
+		}
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0.1;
+		motor(speed - t, speed + t);
+		wait(0.1);
+	}
+	motor(0, 0);
+}
+// to a place: by jetpack when it is far, on foot when it is near
+void object::Go(point t, float near)
+{
+	while (distance2d(position, t) > near || altitude > 0.2) Step(t, near);
+	motor(0, 0);
+}
+// a tenth of a second of that
+void object::Step(point t, float near)
+{
+	float d = distance2d(position, t);
+	bool fly = false;
+	if (altitude > 0.5) fly = (temperature < 0.85 && d > 2);        // (in the air: stay up until there or hot)
+	else fly = (temperature < 0.3 && d > 5);                        // (on the ground: up only when cool)
+	if (d < near || (!fly && altitude > 0.5))
+	{
+		motor(0, 0);
+		jet(-1);
+		wait(0.1);
+		return;
+	}
+	// steer at the place, slowly when it is near or far off the nose
+	float a = direction(t);
+	float turn = a / 30;
+	if (turn > 1) turn = 1;
+	if (turn < -1) turn = -1;
+	float speed = 1;
+	if (abs(a) > 40) speed = 0.1;
+	if (d < 6) speed = 0.4;
+	motor(speed - turn, speed + turn);
+	if (fly) jet((topo(position) + 4 - position.z) / 2);
+	else jet(-1);
+	wait(0.1);
+}
+// my cell into a robot that lays its old one down before itself
+void object::Give(object bot)
+{
+	point behind;
+	behind.x = bot.position.x - 5 * cos(bot.orientation);
+	behind.y = bot.position.y - 5 * sin(bot.orientation);
+	Walk(behind, 0.6);
+	while (bot.energyCell != null) wait(0.3);
+	wait(1);
+	// (near enough, or my drop() lays the cell on the ground; a second drop() would take it up again)
+	float near = 2.6;
+	while (bot.energyCell == null)
+	{
+		if (load == null) Grasp(PowerCell);
+		Walk(bot.position, near);
+		turn(direction(bot.position));
+		drop();
+		wait(0.3);
+		if (near > 1.4) near = near - 0.3;
+	}
+	move(-2);
+}
+@unit WingedGrabber 1
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	float deck = position.z;
+	point home = position;
+	// 1. the cube beside the old factory: to the converter's site, exactly
+	object cube = radar(Titanium);
+	Fly(At(18, -4), 4, deck, false);
+	if (!Pick(cube, -1, 0))        // (from the west: the ruin is in the way elsewhere)
+	{
+		message("Auto gives up: the winged grabber cannot take the titanium cube.");
+		return;
+	}
+	point s = Site(0);
+	Trip(s, 12, false);
+	point q;
+	float d = distance2d(position, s);
+	q.x = s.x - 1.5 * (s.x - position.x) / d;     // (the arm puts it down 1.5 m ahead)
+	q.y = s.y - 1.5 * (s.y - position.y) / d;
+	Fly(q, 2.5, 0, true);
+	Creep(q, 0.3);
+	turn(direction(s));
+	Down();
+	message("Auto: the cube for the converter lies at its site.");
+	// 2. four pieces of ore to the depot beside it: the nearest ones
+	int n = 0;
+	int fails = 0;
+	float beyond = 20;                       // (an ore I could not take: the next one out)
+	while (n < 4 && fails < 6)
+	{
+		object list[] = radarall(TitaniumOre);
+		object ore = null;
+		for (int i = 0; i < sizeof(list); i++)
+		{
+			float far = distance2d(list[i].position, Depot(1));
+			// (not the one in the converter)
+			if (far > beyond && distance2d(list[i].position, Site(0)) > 10 && (ore == null || far < distance2d(ore.position, Depot(1)))) ore = list[i];
+		}
+		if (ore == null) break;
+		float was = distance2d(ore.position, Depot(1));
+		if (!Pick(ore, 0, 0))
+		{
+			beyond = was + 0.5;
+			fails++;
+			continue;
+		}
+		Trip(Depot(n), 2.5, true);
+		Down();
+		// (it would not go down there: a few metres further west)
+		int hops = 0;
+		while (load != null && hops < 4)
+		{
+			point w = Depot(n);
+			w.x = w.x - 4 - 3 * hops;
+			Fly(w, 2, 0, true);
+			Down();
+			hops++;
+		}
+		if (load != null)
+		{
+			message("Auto gives up: the winged grabber cannot put the ore down.");
+			return;
+		}
+		if (n == 2)
+		{
+			// (the cell is low: to the pit, lay it down when the astronaut comes with a fresh one, wait for his)
+			Trip(Pit(), 1.5, true);
+			// (nose to the west: the astronaut comes from the east, to my back)
+			point west = position;
+			west.x = west.x - 10;
+			turn(direction(west));
+			object me = radar(Me, 0, 360, 0, 1000);
+			while (distance2d(me.position, position) > 12 || me.load == null) wait(0.3);
+			grab(EnergyCell);
+			Down();
+			while (energyCell == null) wait(0.3);
+			wait(3);
+		}
+		n++;
+	}
+	if (n < 4)
+	{
+		message("Auto gives up: the winged grabber cannot bring four pieces of ore.");
+		return;
+	}
+	message("Auto: four pieces of ore lie at the depot.");
+	// 3. to level ground (on a slope it slides), 120 m from the box, and wait for the thump
+	point standby;
+	standby.x = 22;
+	standby.y = -44;
+	Trip(standby, 2, true);
+	// (a blow takes 0.4 of the thumper's cell: its level when it comes to the place of the blow, and the fall after)
+	point spot;
+	spot.x = 85;
+	spot.y = -78;
+	float before = -1;
+	bool blown = false;
+	bool seen = false;
+	while (!blown)
+	{
+		wait(0.5);
+		object bot = search(Thumper, spot);
+		bool near = false;
+		if (bot != null) near = distance2d(bot.position, spot) < 45;
+		if (near) seen = true;
+		if (seen && !near)
+		{
+			message("Auto gives up: the thumper is lost.");
+			return;
+		}
+		if (bot != null)
+		{
+			if (bot.energyCell != null && distance2d(bot.position, spot) < 12)
+			{
+				float level = bot.energyCell.energyLevel;
+				if (before < 0) before = level;
+				if (level < before - 0.3) blown = true;
+			}
+		}
+	}
+	wait(3);                                 // (the blow itself)
+	// 4. the ants lie on their backs for nearly a minute: the box
+	object box = radar(BlackBox);
+	if (!Pick(box, 0, 0))
+	{
+		message("Auto gives up: the winged grabber cannot take the black box.");
+		return;
+	}
+	message("Auto: the winged grabber has the black box.");
+	Fly(standby, 8, 0, false);
+	Fly(At(18, -4), 4, deck, false);
+	Fly(home, 1.2, deck, true);
+	point free;
+	free.x = position.x;
+	free.y = position.y + 4;
+	turn(direction(free));
+	Down();
+	message("Auto: the black box is aboard.");
+}
+// a place given from the ship: metres east, metres north
+point object::At(float east, float north)
+{
+	object ship = radar(SpaceShip);
+	point p;
+	p.x = ship.position.x + east;
+	p.y = ship.position.y + north;
+	return p;
+}
+// where the buildings stand, south of the ship: 0 converter, 1 research center, 2 factory
+point object::Site(int i)
+{
+	if (i == 0) return At(-16, -24);
+	if (i == 1) return At(-20, -40);
+	return At(8, -32);
+}
+// where the winged grabber waits for its fresh cell
+point object::Pit()
+{
+	return At(-24, -8);
+}
+// where the winged grabber lays the ore: west of the converter
+point object::Depot(int n)
+{
+	// (four places 6 m apart on the level ground)
+	float x = -34;
+	float y = -4;
+	if (n >= 2) x = -40;
+	if (n == 1 || n == 3) y = -10;
+	return At(x, y);
+}
+// in the air to within `near` metres of a place: 5 m over the highest ground just ahead (near the ship: over the
+// deck); down to cool the reactor when it is hot (it cools in 5 s on the ground), then on
+void object::Fly(point p, float near, float floor, bool land)
+{
+	float since = abstime();
+	while (distance2d(position, p) > near && abstime() - since < 200)
+	{
+		if (temperature > 0.75)
+		{
+			motor(0, 0);
+			jet(-1);
+			float down = abstime();
+			while (altitude > 0.1 && abstime() - down < 8) wait(0.1);
+			while (temperature > 0.02 && abstime() - down < 20) wait(0.2);
+		}
+		float a = direction(p);
+		float t = a / 45;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 50) speed = 0;
+		float d = distance2d(position, p);
+		if (land && d < near + 14) speed = speed * 0.3;            // (slowly at the end: a flyer brakes badly)
+		if (land && d < near + 3) speed = speed * 0.4;
+		float ground = topo(position);
+		for (int i = 1; i <= 3; i++)
+		{
+			point q;
+			q.x = position.x + 6 * i * cos(orientation);
+			q.y = position.y + 6 * i * sin(orientation);
+			float g = topo(q);
+			if (g > ground) ground = g;
+		}
+		if (floor > ground && d < 30) ground = floor;
+		float up = (ground + 5 - position.z) / 3;
+		if (up > 0.5 && altitude < 2) speed = speed * 0.3;       // (first up, at a wall)
+		motor(speed - t, speed + t);
+		jet(up);
+		wait(0.05);
+	}
+	motor(0, 0);
+	if (land)
+	{
+		jet(-1);
+		float down = abstime();
+		while (altitude > 0.1 && abstime() - down < 8) wait(0.1);
+	}
+}
+// the last metres, slowly and 1 m over the ground, and down exactly on a place (a winged robot does not drive)
+void object::Creep(point p, float near)
+{
+	float since = abstime();
+	float best = distance2d(position, p);
+	float at = abstime();
+	while (distance2d(position, p) > near && abstime() - since < 25)
+	{
+		// (no nearer for 4 s: something is in the way)
+		if (distance2d(position, p) < best - 0.3)
+		{
+			best = distance2d(position, p);
+			at = abstime();
+		}
+		if (abstime() - at > 4) break;
+		float a = direction(p);
+		float t = a / 40;
+		if (t > 0.6) t = 0.6;
+		if (t < -0.6) t = -0.6;
+		float speed = 0.05 + distance2d(position, p) / 12;
+		if (speed > 0.35) speed = 0.35;
+		if (abs(a) > 25) speed = 0;
+		motor(speed - t, speed + t);
+		// (1 m over the ground here and 3 m ahead: up a bank, not against it)
+		point f;
+		f.x = position.x + 3 * cos(orientation);
+		f.y = position.y + 3 * sin(orientation);
+		float g = topo(position);
+		if (topo(f) > g) g = topo(f);
+		jet((g + 1 - position.z) / 1.5);
+		wait(0.05);
+	}
+	motor(0, 0);
+	jet(-1);
+	float down = abstime();
+	while (altitude > 0.1 && abstime() - down < 8) wait(0.1);
+}
+// to a place, round the ship when it stands in the way
+void object::Trip(point p, float near, bool land)
+{
+	object ship = radar(SpaceShip);
+	point s = ship.position;
+	float dx = p.x - position.x;
+	float dy = p.y - position.y;
+	float len = sqrt(dx * dx + dy * dy);
+	if (len > 1)
+	{
+		float t = ((s.x - position.x) * dx + (s.y - position.y) * dy) / (len * len);
+		if (t > 0 && t < 1)
+		{
+			float cx = position.x + t * dx;
+			float cy = position.y + t * dy;
+			float off = sqrt((cx - s.x) * (cx - s.x) + (cy - s.y) * (cy - s.y));
+			if (off < 16)
+			{
+				point via;
+				if (off < 0.5)
+				{
+					via.x = s.x - dy / len * 28;
+					via.y = s.y + dx / len * 28;
+				}
+				else
+				{
+					via.x = s.x + (cx - s.x) / off * 28;
+					via.y = s.y + (cy - s.y) / off * 28;
+				}
+				Fly(via, 8, 0, false);
+			}
+		}
+	}
+	Fly(p, near, 0, land);
+}
+// a thing into the arm: down 12 m from it on the side given (0, 0: the side I come from), the last metres low
+// and slowly to 1.8 m from it
+bool object::Pick(object thing, float sx, float sy)
+{
+	if (load != null) Down();
+	int tries = 0;
+	while (load == null && tries < 8)
+	{
+		point c = thing.position;
+		if (sx == 0 && sy == 0)
+		{
+			float d = distance2d(position, c);
+			if (d < 1) d = 1;
+			sx = (position.x - c.x) / d;
+			sy = (position.y - c.y) / d;
+		}
+		if (tries > 0)
+		{
+			// (something in the way: from a quarter turn further round)
+			float rx = -sy;
+			sy = sx;
+			sx = rx;
+		}
+		point a;
+		a.x = c.x + 12 * sx;
+		a.y = c.y + 12 * sy;
+		if (tries > 0)
+		{
+			a.x = c.x + 7 * sx;
+			a.y = c.y + 7 * sy;
+			Fly(a, 2, 0, true);
+		}
+		else if (distance2d(position, c) > 8) Trip(a, 3, true);
+		a.x = c.x + 1.8 * sx;
+		a.y = c.y + 1.8 * sy;
+		Creep(a, 0.3);
+		turn(direction(c));
+		if (grab() != 0) wait(1);
+		tries++;
+	}
+	return load != null;
+}
+// what is in the arm down in front of me: another way when something is there
+void object::Down()
+{
+	int turns = 0;
+	while (load != null && turns < 16)
+	{
+		if (drop() != 0) turn(45);
+		turns++;
+	}
+}
+@unit Thumper 1
+extern void object::Auto()
+{
+	errmode(0);
+	// out of the factory, down the slope to the south-east, to 90 m from the box: the ants see 40 m
+	while (energyCell == null) wait(1);
+	wait(3);
+	object factory = radar(BotFactory);
+	Drive(P(factory.position.x + 13 * cos(factory.orientation), factory.position.y + 13 * sin(factory.orientation)), 2);     // (out by its door)
+	Drive(P(26, -24), 3);
+	Drive(P(40, -46), 3);
+	Drive(P(58, -60), 2);
+	message("Auto: the first thumper waits for the winged grabber.");
+	point standby = P(22, -44);
+	float since = abstime();
+	while (abstime() - since < 600)
+	{
+		object bot = radar(WingedGrabber);
+		if (bot == null) break;
+		if (distance2d(bot.position, standby) < 16 && bot.altitude < 0.2) break;
+		wait(0.5);
+	}
+	wait(2);
+	// a thump reaches 100 m: from 52 m off the box it gets every ant
+	Drive(P(72, -68), 2);
+	Drive(P(85, -78), 2);
+	while (thump() != 0) wait(0.5);
+	message("Auto: the thumper has turned the ants over.");
+	Drive(P(58, -60), 3);
+}
+// drive to within `near` metres of a place; back and round when something is in the way
+void object::Drive(point p, float near)
+{
+	float since = abstime();
+	float checked = abstime();
+	point was = position;
+	float side = 70;
+	while (distance2d(position, p) > near && abstime() - since < 120)
+	{
+		if (abstime() - checked > 2)
+		{
+			if (distance2d(position, was) < 0.5 && abs(direction(p)) < 30)
+			{
+				motor(-1, -1);
+				wait(1);
+				turn(side);
+				motor(1, 1);
+				wait(1.5);
+				side = -side;
+			}
+			checked = abstime();
+			was = position;
+		}
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0;
+		if (distance2d(position, p) < 3) speed = 0.4;
+		motor(speed - t, speed + t);
+		wait(0.1);
+	}
+	motor(0, 0);
+}
+point object::P(float x, float y)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	return p;
+}
+@unit Thumper 2
+extern void object::Auto()
+{
+	errmode(0);
+	object ship = radar(SpaceShip);
+	// out of the factory, to the foot of the ship's south slope; up when the astronaut is aboard
+	while (energyCell == null) wait(1);
+	wait(3);
+	object factory = radar(BotFactory);
+	Drive(P(factory.position.x + 13 * cos(factory.orientation), factory.position.y + 13 * sin(factory.orientation)), 2);     // (out by its door)
+	Drive(P(ship.position.x, ship.position.y - 15), 2);
+	object me = radar(Me);
+	while (distance2d(me.position, P(ship.position.x, ship.position.y - 3.6)) > 1.5) wait(0.5);
+	Drive(P(ship.position.x - 1.5, ship.position.y - 8), 1);
+	Drive(P(ship.position.x - 3.25, ship.position.y - 3.6), 0.8);
+	message("Auto: the second thumper is aboard.");
+}
+// drive to within `near` metres of a place; back and round when something is in the way
+void object::Drive(point p, float near)
+{
+	float since = abstime();
+	float checked = abstime();
+	point was = position;
+	float side = 70;
+	while (distance2d(position, p) > near && abstime() - since < 120)
+	{
+		if (abstime() - checked > 2)
+		{
+			if (distance2d(position, was) < 0.5 && abs(direction(p)) < 30)
+			{
+				motor(-1, -1);
+				wait(1);
+				turn(side);
+				motor(1, 1);
+				wait(1.5);
+				side = -side;
+			}
+			checked = abstime();
+			was = position;
+		}
+		float a = direction(p);
+		float t = a / 30;
+		if (t > 1) t = 1;
+		if (t < -1) t = -1;
+		float speed = 1;
+		if (abs(a) > 40) speed = 0;
+		if (distance2d(position, p) < 3) speed = 0.4;
+		motor(speed - t, speed + t);
+		wait(0.1);
+	}
+	motor(0, 0);
+}
+point object::P(float x, float y)
+{
+	point p;
+	p.x = x;
+	p.y = y;
+	return p;
+}
