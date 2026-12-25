@@ -119,6 +119,13 @@ extern void object::CB_A_Base()
       if (g == 2) made = made + 1;
       if (g != 0) continue;
     }
+    // (round 44) the factory or the Converter is gone: a unit of ours without a cell is served before the rebuild
+    if (EcoOn() == 1 and (bzMine(BotFactory) == null or bzMine(Converter) == null))
+    {
+      int sc = ecStrayCare(home, "CBA");
+      if (sc == 1) made = made + 1;
+      if (sc != 0) continue;
+    }
     if (bzMine(Converter) == null)  { bzBuild(Converter,  bzSlot(home, bx, by,   0,  2), home); continue; }
     if (bzMine(BotFactory) == null) { bzBuild(BotFactory, bzSlot(home, bx, by, -17, 12), home); continue; }
     bool rush = false;                           // (12-22) Rush: the first unit before the PowerPlant
@@ -173,7 +180,7 @@ extern void object::CB_A_Base()
     // first while the cell holds 0.28 (a station costs ~55 s; 0.28 lasts ~70 s of driving)
     // (12-22, round 8) ... or while the unit's charged cell is in our claw (ecServeFirst)
     if (lowE and EcoOn() == 1) { if (ecServeFirst()) lowE = false; }
-    if ((made >= BzStationAfter() or lowE) and bzMine(PowerStation) == null)
+    if (((made >= BzStationAfter() and !(EcoOn() == 1 and ecHoldBuild())) or lowE) and bzMine(PowerStation) == null)
     {
       bzBuild(PowerStation, bzSlot(home, bx, by, 17, 12), home);
       continue;
@@ -469,6 +476,9 @@ int object::bzBuild(int cat, point slot, point home)
 // every trip inside a job (12-08: a grabber at 0.36 started a job and stopped dead at 0, which ended its team).
 void object::bzSelfCare(point home)
 {
+  // (round 44) a unit in the factory or waiting for its cell comes first while our own cell holds 28 % (the pad
+  // can take 36 s with flyers queueing): cb_eco.txt, ecServeFirst()
+  if (EcoOn() == 1 and EcoCellFirst() == 1) { if (ecServeFirst()) return; }
   bzCharge(0.5);
 }
 

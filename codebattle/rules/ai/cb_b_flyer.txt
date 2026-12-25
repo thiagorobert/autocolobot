@@ -188,6 +188,27 @@ bool object::hkOverPark(point park)
 int HkFlRush() { return 0; }
 float HkRushGrabberW() { return 12; }
 
+// (12-25, round 44) The rally is over. Until now a flyer waited at the rally point for a second flyer for up to 45 s,
+// on the ground with a full cell, also when no second unit was in the making (a unit and its cell take 60-80 s, so
+// the wait nearly always ran out). Now it waits only while our factory is at work or a flyer of ours stands without
+// a cell. HkRallyMate() 0 = as before (RALLYMATE=0 at install).
+int HkRallyMate() { return 1; }
+bool object::hkRallyDone(point rally, float trally)
+{
+  if (hkFlyersNear(rally, 50) >= 2 or abstime() > trally or hkArmedNear(60)) return true;
+  if (HkRallyMate() == 0) return false;
+  object fac = radar(BotFactory, 0, 360, 0, 1000, 1, FilterFriendly);
+  if (fac == null) return true;
+  if (fac.busy()) return false;
+  object[] l = radarall(WingedShooter, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    if (l[i] == null) continue;
+    if (l[i].energyCell == null) return false;
+  }
+  return true;
+}
+
 extern void object::CB_B_Flyer()
 {
   errmode(0);
@@ -256,7 +277,7 @@ extern void object::CB_B_Flyer()
 
     if (!go)
     {
-      if (hkFlyersNear(rally, 50) >= 2 or abstime() > trally or hkArmedNear(60)) go = true;
+      if (hkRallyDone(rally, trally)) go = true;
       else
       {
         if (HkDrain() > 1 and HkParkOn() == 1)
@@ -265,7 +286,7 @@ extern void object::CB_B_Flyer()
           if (hkOverPark(park))
           {
             bool sat = true;
-            while (sat and !(hkFlyersNear(rally, 50) >= 2 or abstime() > trally or hkArmedNear(60))) sat = hkSit(0.5);
+            while (sat and !hkRallyDone(rally, trally)) sat = hkSit(0.5);
             if (sat) { jet(1); wait(1.2); }
           }
         }
@@ -276,7 +297,7 @@ extern void object::CB_B_Flyer()
           float ts = abstime() + 6;
           while (position.z - topo(position) > 1 and abstime() < ts) { jet(-1); wait(0.2); }
           jet(0);
-          while (!(hkFlyersNear(rally, 50) >= 2 or abstime() > trally or hkArmedNear(60))) wait(0.5);
+          while (!hkRallyDone(rally, trally)) wait(0.5);
           jet(1); wait(1.2);
         }
         else { motor(0, 0); wait(0.5); }

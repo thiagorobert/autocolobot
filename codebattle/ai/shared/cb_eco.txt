@@ -14,6 +14,14 @@ float EcoZone() { return 45; }      // m: items within this radius of home are o
 float EcoCellLead() { return 11; }  // game-s after an order: from then on the unit's cell comes before other jobs
                                     // (the factory takes ~21 s; fetching a cell and reaching the door ~9 s)
 int EcoLog() { return 0; }
+// (12-25, round 44) the cell before the unit: with a PowerPlant and no cell at hand (none loose, none in the plant,
+// none in the claw), the next Titanium goes to the plant and the unit is ordered with the Titanium after it. Why: the
+// unit was ordered with the first Titanium and its cell made from the second, so a finished unit stood at the factory
+// for the time of a whole ore (Derrick, Converter, plant, the way: 60-100 s, round 40's "new shooters stood 104 s").
+// A powered unit is ready about as soon either way (it needs both), but now it leaves the factory and goes.
+// Not for a unit ordered before the plant stands (the quick start's loose cell, Rush). EcoCellFirst() 0 = as before
+// (CELLFIRST=0 at install).
+int EcoCellFirst() { return 1; }
 
 // a unit of ours is in the factory or waits at it for its cell (the bases: power it before the PowerStation is built)
 // Titanium lies in our factory and nothing is ordered yet
@@ -486,6 +494,91 @@ object object::ecWaiting(point fp)
   return null;
 }
 
+// (round 44) an armed unit of ours without a cell that does not stand at the factory (its factory was destroyed and
+// rebuilt elsewhere, or a thief took its cell): it was never served
+object object::ecStray(point fp, point home)
+{
+  object[] l = radarall(Any, 0, 360, 0, 1000, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(l); i = i + 1)
+  {
+    object o = l[i];
+    if (o == null) continue;
+    if (!ecArmedCat(o.category)) continue;
+    if (o.energyCell != null) continue;
+    if (distance2d(o.position, fp) <= 8) continue;
+    if (distance2d(o.position, home) > EcoZone() + 15) continue;
+    return o;
+  }
+  return null;
+}
+
+// (round 44) the charged cell in our claw goes into a unit that stands anywhere: the engine takes a cell into a robot
+// from behind only, so stand 5 m behind it, facing it. 1 = it has its cell.
+int object::ecGiveStray(object stray, string tag)
+{
+  point sp = stray.position;
+  point bp = sp;
+  bp.x = sp.x - 5 * cos(stray.orientation);
+  bp.y = sp.y - 5 * sin(stray.orientation);
+  int eg = drGoto(bp);
+  float sa = direction(sp);
+  if (abs(sa) > 5) turn(sa);
+  int ed = drop();
+  message(tag + " team=" + team + " deliver cell (unit away from the factory) goto=" + eg + " drop=" + ed
+          + " d=" + round(distance2d(position, sp) * 10) / 10);
+  if (stray.energyCell != null) { move(-3); message(tag + " team=" + team + " unit powered"); return 1; }
+  if (load == null) grab();                        // it went to the ground in front of us
+  move(-2);
+  return 0;
+}
+
+// (round 44) no factory or no Converter (destroyed; without a Converter there is no Titanium to rebuild anything
+// with, and the builder stood for good), and a unit of ours stands without a cell: it gets one before the rebuild,
+// when a charged cell is in the claw, lies loose or is ready in the plant. The bases call it before the rebuild:
+// 1 = the unit has its cell, 2 = a step was done (call again), 0 = nothing to do or it failed (rebuild).
+int object::ecStrayCare(point home, string tag)
+{
+  if (EcoCellFirst() == 0) return 0;
+  point far = home;
+  far.x = home.x + 5000;
+  object stray = ecStray(far, home);
+  if (stray == null) return 0;
+  object fac = ecMine(BotFactory);
+  bool atFac = false;
+  if (fac != null) { if (distance2d(stray.position, fac.position) <= 8) atFac = true; }
+  if (load != null)
+  {
+    if (load.category != PowerCell) return 0;
+    if (load.energyLevel < 0.9) return 0;
+    if (!atFac) return ecGiveStray(stray, tag);
+    int eg = drGoto(fac.position);
+    int ed = drop();
+    message(tag + " team=" + team + " deliver cell goto=" + eg + " drop=" + ed
+            + " d=" + round(distance2d(position, fac.position) * 10) / 10);
+    move(-5);
+    if (stray.energyCell != null) { message(tag + " team=" + team + " unit powered"); return 1; }
+    return 0;
+  }
+  object c = ecFree(PowerCell, home);
+  if (c != null) { if (ecTake(c) == 1) return 2; return 0; }
+  object plant = ecMine(PowerPlant);
+  if (plant == null) return 0;
+  if (plant.energyCell == null) return 0;
+  if (plant.energyCell.category != PowerCell) return 0;
+  drGoto(plant.position);
+  grab();
+  if (load == null) return 0;
+  return 2;
+}
+
+// (round 44) a PowerStation (or a tower) is not begun while a unit is in the factory or waits for its cell: the
+// builder was 16 s inside build() while a finished unit stood there
+bool object::ecHoldBuild()
+{
+  if (EcoCellFirst() == 0) return false;
+  return ecUnitPending();
+}
+
 // go to an item and take it; 1 = it is in the claw
 int object::ecTake(object o)
 {
@@ -541,6 +634,8 @@ int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, st
   object tiIn = search(Titanium, fp);
   if (tiIn != null) { if (distance2d(tiIn.position, fp) > 5) tiIn = null; }
   bool facFree = !facBusy and waiting == null and tiIn == null;
+  object stray = null;                            // (round 44) a unit of ours without a cell elsewhere in our zone
+  if (EcoCellFirst() == 1 and waiting == null) stray = ecStray(fp, home);
 
   object conv = ecMine(Converter);
   bool convBusy = false;
@@ -586,8 +681,14 @@ int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, st
     }
   }
   object cellLoose = ecFree(PowerCell, home);
-  bool unitComing = waiting != null or facBusy;
+  bool unitComing = waiting != null or facBusy or stray != null;
   bool wantCell = cellLoose == null or unitComing;
+  bool cellFirst = false;                        // (round 44) no cell at hand: the plant gets the Titanium, the unit the next
+  if (EcoCellFirst() == 1 and pst == 0 and cellLoose == null and !unitComing)
+  {
+    cellFirst = true;
+    if (load != null) { if (load.category == PowerCell) cellFirst = false; }
+  }
 
   // ---- the claw is full: carry it where it is wanted
   if (load != null)
@@ -621,6 +722,12 @@ int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, st
         if (ecWaiting(fp) == null) { message(tag + " team=" + team + " unit powered"); return 1; }
         return 0;
       }
+      if (stray != null)
+      {
+        if (ecGiveStray(stray, tag) == 1) return 1;
+        wait(1);
+        return 0;
+      }
       if (facBusy)
       {
         // the unit is not out yet: wait at the door with its cell
@@ -644,7 +751,7 @@ int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, st
     }
     if (lc == Titanium)
     {
-      if (facFree)
+      if (facFree and !cellFirst)
       {
         int eg = drGoto(fp);
         int ed = drop();
@@ -697,8 +804,10 @@ int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, st
   // 1. the unit's cell, when the unit is out or will be soon
   float lead = EcoCellLead();
   if (sizeof(st) > 2) lead = st[2];              // the caller's own lead (Rush: 0, the cell waits at the door)
+  if (EcoCellFirst() == 1) lead = 0;             // (round 44) the cell is there before the order: fetch it at once, it
+                                                 // waits at the door (fetched 11 s after the order it came 15-20 s late)
   if (lead > 0 and facBusy) { if (ecAlarm()) lead = 0; }
-  if (waiting != null or (facBusy and abstime() - st[0] > lead))
+  if (waiting != null or stray != null or (facBusy and abstime() - st[0] > lead))
   {
     if (cellLoose != null) { ecTake(cellLoose); ecSay(tag, "cell taken (loose)"); return 0; }
     if (pst == 2)
@@ -706,6 +815,14 @@ int object::ecProduce(int cat, string prog, point home, int[] fo, float[] st, st
       drGoto(plant.position);
       grab();
       ecSay(tag, "cell taken (plant)");
+      return 0;
+    }
+    if (EcoCellFirst() == 1 and pst == 1)
+    {   // (round 44) the cell is in the making (12 s): wait for it at the plant, no other job in between
+      // not nearer than 6.5 m: the plant does not work while a robot stands within about 4 m of it
+      point w1 = ecFront(plant, 8);
+      if (distance2d(position, w1) > 3 or distance2d(position, plant.position) < 6.5) drGoto(w1);
+      wait(0.3);
       return 0;
     }
   }

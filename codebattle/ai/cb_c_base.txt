@@ -137,6 +137,13 @@ extern void object::CB_C_Base()
     }
     thSelfCare(home);
     thFleeHome(home, fm);
+    // (round 44) the factory or the Converter is gone: a unit of ours without a cell is served before the rebuild
+    if (EcoOn() == 1 and (thMine(BotFactory) == null or thMine(Converter) == null))
+    {
+      int sc = ecStrayCare(home, "CBC");
+      if (sc == 1) made = made + 1;
+      if (sc != 0) continue;
+    }
     if (thMine(Converter) == null)  { thBuild(Converter,  thSlot(home, bx, by,   0,  2), home); continue; }
     if (thMine(BotFactory) == null) { thBuild(BotFactory, thSlot(home, bx, by, -17, 12), home); continue; }
     // (12-22, round 5) with a charged cell at home (the loot, the quick start's own) the first unit comes before the
@@ -156,7 +163,7 @@ extern void object::CB_C_Base()
     // first while the cell holds 0.28 (a station costs ~55 s; 0.28 lasts ~70 s of driving)
     // (12-22, round 8) ... or while the unit's charged cell is in our claw (ecServeFirst)
     if (lowE and EcoOn() == 1) { if (ecServeFirst()) lowE = false; }
-    if ((made >= 1 or lowE) and thMine(PowerStation) == null)
+    if (((made >= 1 and !(EcoOn() == 1 and ecHoldBuild())) or lowE) and thMine(PowerStation) == null)
     {
       thBuild(PowerStation, thSlot(home, bx, by, 17, 12), home);
       continue;
@@ -1051,6 +1058,9 @@ int object::thBuild(int cat, point slot, point home)
 // every trip inside a job (12-08: a grabber at 0.36 started a job and stopped dead at 0, which ended its team).
 void object::thSelfCare(point home)
 {
+  // (round 44) a unit in the factory or waiting for its cell comes first while our own cell holds 28 % (the pad
+  // can take 36 s with flyers queueing): cb_eco.txt, ecServeFirst()
+  if (EcoOn() == 1 and EcoCellFirst() == 1) { if (ecServeFirst()) return; }
   thCharge(0.5);
 }
 

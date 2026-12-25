@@ -242,6 +242,19 @@ case "${FINISH:-}" in ''|0|1) ;; *) echo "FINISH must be 0 or 1" >&2; exit 1;; e
 if [ "${FINISH:-}" = 0 ]; then
   sed -i "s/^int BzFinish() { return 1; }/int BzFinish() { return 0; }/" "$SAVEDIR/ai/cb_a_shooter.txt"
 fi
+# (12-25, round 44) CELLFIRST=0: a unit is ordered with the first Titanium and its cell made from the next, as before
+# round 44 (cb_eco.txt, EcoCellFirst()).
+case "${CELLFIRST:-}" in ''|0|1) ;; *) echo "CELLFIRST must be 0 or 1" >&2; exit 1;; esac
+if [ "${CELLFIRST:-}" = 0 ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int EcoCellFirst() { return 1; }/int EcoCellFirst() { return 0; }/" "$SAVEDIR/ai/$f"; done
+fi
+# RALLYMATE=0: a flyer waits at the rally point for a second flyer for up to 45 s whether one is in the making or not,
+# as before round 44 (cb_b_flyer.txt, HkRallyMate()). Rewritten in every flyer program made further down too.
+case "${RALLYMATE:-}" in ''|0|1) ;; *) echo "RALLYMATE must be 0 or 1" >&2; exit 1;; esac
+if [ "${RALLYMATE:-}" = 0 ]; then
+  sed -i "s/^int HkRallyMate() { return 1; }/int HkRallyMate() { return 0; }/" "$SAVEDIR/ai/cb_b_flyer.txt"
+fi
 AIR=${AIR:-}
 case "$AIR" in ''|0|1) ;; *) echo "AIR must be 0 or 1" >&2; exit 1;; esac
 if [ -n "$AIR" ]; then for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
