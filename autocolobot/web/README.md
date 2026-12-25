@@ -215,9 +215,18 @@ The page:
     eye, an ant within 70 m; `ACCAM keep`, about once a battle), the flyer phase's look-at height follows slowly
     (4 game-s) and its focus lies on the water, not the sea floor. `ACCAM ... unit_in=<frames with one>/<frames>
     empty=<longest gap, real s>`; `ACINTRO end ... unit_in= empty=`. `COLOBOT_AUTOCAM_KEEP=0` is the camera as it
-    was. The camera does not change the battle (same trace with either). Seed 1001's trace is now 67,638 steps,
-    `91dc41914e7d` (before: 71,406, `853b51017250`). In Chrome the same battle parts from Node's object hash for
-    the 20 s an alien egg burns after a queen's explosion (one object, 0.001 units; `rand=` equal at every step).
+    was. The camera does not change the battle (same trace with either). Seed 1001's trace is 67,638 steps,
+    `ab6e410a44aa` (the battle before the calm flyer: 71,406, `25b1b2437ae6`), in Node and in Chrome alike.
+    These two sums date from int18 (2026-12-25); before, they read `91dc41914e7d` and `853b51017250`. Reason: an
+    object that explodes rides for 20 s on its "part" particle (`CPyro::ExploStart`, `COldObject::PartiFrame`),
+    and that particle's wind drift was a draw from the display's random generator (`Math::VisualRand`), whose
+    state depends on the camera and on having a window. So an alien egg caught in a queen's explosion lay 0.001
+    units elsewhere in Chrome than in Node for those 20 s, and the old sum changed with the camera code
+    (`a9aa1e3d7c26` on r41's camera). `goto()`'s obstacle map and flight avoidance read every object's crash
+    spheres, dying or not, so this could reach the game. Now a part drifts by the draw's mean
+    (`particle.cpp`, `PARTIPART`). Each new trace differs from its old one only in the object hash of the 4,094
+    steps while that egg dies; time, `rand=` and the object count are equal at every step, and the 216
+    reference duel games have the same referee lines with and without the change.
     Round 6 (2026-12-22): the glow is no longer all over the cone's top. Six lava channels leave the vent and
     run down the fall line, hot at the top, crusting over and going dark on the way, with thin dim cracks
     between them (knob `flows`: their reach, 1 = as designed, 0 = cracks only; `lava` still scales all glow).
