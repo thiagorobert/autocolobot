@@ -1768,3 +1768,71 @@ it fires from 14.0 m (lowest tenth 12.0) again:
 with the same winner. Hawk against Rush went from 8 to 12 of 20; nothing else moved by more than 2.
 The stock rules (`COLOBOT_RULES=none`) get the same block, so their installed flyer program is no longer int16's.
 
+
+## 4zzzz. Round 44 (12-25, brief-69): nobody stands around; the early rush; run 5
+
+**Measured first.** The unit trace (`COLOBOT_UNITTRACE=1`) now says whether a unit has a cell (`ACTR ... e=`, -1 =
+none) and, once a game-second, what each base has (`ACOB`: buildings, ore, Titanium, cells). `tools/idle.py <dir>`
+counts fighters that stand without a cell, with an empty cell, or with a cell and no job, and what their base did
+meanwhile (`--list`, `--min <s>`, `--by team`). Log only: games end line for line as without it.
+
+| | New fighters | Median wait for the cell | Waits over 30 s (games) |
+|---|---|---|---|
+| Stock teams, 200 games, before | 930 | 61 s | 561 (164) |
+| Stock teams, 200 games, after | 768 | 8 s | 19 (19) |
+| Run 4's best eight, 40 games, before | 221 | 39 s | 117 (39) |
+| Run 4's best eight, 40 games, after | 162 | 10 s | 1 (1) |
+
+**Mends** (programs only: `ai/shared/cb_eco.txt`, the three bases, the evolved teams' base, the flyers' program):
+- The cell is made before the unit is ordered (`EcoCellFirst()`; `CELLFIRST=0` at install = as before). The builder
+  fetches the cell right after the order and waits with it at the door; while the cell is in the making it waits 8 m
+  from the plant (a PowerPlant does not work with a robot within about 4 m).
+- A waiting unit comes before the builder's own recharge and before a PowerStation.
+- A unit that stands away from the factory, or whose factory or Converter is gone, gets its cell from behind
+  (`ecStrayCare()`; 7 of 9 such deliveries worked).
+- A flyer waits at the rally point only while a second unit is in the making (`HkRallyMate()`; `RALLYMATE=0`).
+
+Left: a first unit whose start cell the Thieves' thief took (68-102 s: plant and cell have to be made), Hawk's guard
+at its post, a Phazer that holds at the bank while an enemy flyer is about, a flyer flat on the ground away from a
+station. Stock wins of 80, mends off -> on: Blitz 40 -> 41, Hawk 47 -> 37, Thieves 29 -> 30, Rush 47 -> 49,
+Skyrush 37 -> 43; stuck seconds (`dumb.py`) 853 -> 381.
+
+**The early rush.** Run 4's three teams with a first unit before the PowerPlant won 75-84 % of its table. Run 4's best
+eight and the five stock teams again, 272 games a table, seed 1001, only the install switches differ:
+
+| Setting | The three rush teams | Rush against non-rush teams | Circles of three |
+|---|---|---|---|
+| Round 44's mends off | 79 / 71 / 73 % | 44 of 60 | 0 |
+| Cell made first, old rally wait | 73 / 75 / 62 % | 35 of 60 | 10 |
+| **Kept: both mends** | 52 / 71 / 58 % | 23 of 60 | 8 |
+| + `FIRSTCELL=1` (trial, off) | 71 / 77 / 42 %, a non-rush flyer team 90 % | 32 of 60 | 9 |
+| + `BUILDSAFE=1` (trial, off) | 52 / 73 / 60 % | 24 of 60 | 7 |
+
+The opening times did not move (rush: first unit powered at 42 s, plant begun at 64 s; others 77 s and 18 s; second
+unit about 180 s for all). The defender's first loss moved from 109 s to 203 s (median): the rush used to find units
+without cells. So no rule and no new opening. `FIRSTCELL=1` (every team gives the spare start cell to its first unit
+before the plant, `EcoFirstCell()`) makes all teams open alike; `BUILDSAFE=1` (no build begun with an enemy gun within
+50 m, `EcoBuildSafe()`) saved 8 of 456 builders.
+
+**Run 5** (`evo/runs/run5/`; 16 teams, 7 generations, 3,674 games, rules flycost drain x2, outboth, towers,
+latephazer; founders: ten hand-made kinds and run 4's Evo27, 41, 31, 35, 36, 52 under their names:
+`EVO_FOUNDERS=<state.json>:<ids>`, new teams are numbered from 100). Table of the best eight and the stock teams,
+seeds 1001 and 1337, 544 games, 0 script errors, 96 games a team:
+
+| Team | What it does | Wins |
+|---|---|---|
+| Evo113 | first unit before the plant; flyers only | 75 % |
+| Evo136 | first unit before the plant; two flyers, then Phazers, a tower | 68 % |
+| Evo138 "Sky" (champion) | first unit before the plant; two flyers, a Phazer, flyers | 67 % |
+| Evo111 | first unit before the plant; two flyers, then tracked guards that raid | 66 % |
+| Evo31 "Bank" (run 4) | first unit before the plant; wheels that fire from the river bank | 57 % |
+| Evo141 | two flyers, then Phazers | 48 % |
+| Evo109 "Column" | wheels and Phazers in turn; a flyer when it sees an enemy flyer | 42 % |
+| Evo114 | flyer, tracked guard, flyers | 40 % |
+
+Run 4's table had 84 / 77 / 75 % on top and 33-52 % below. Still open: all four on top open with a unit before the
+plant and fly, and Evo113 is over 65 %. Eight circles, all through Column: it loses to every stock team but Blitz and
+Skyrush and beats the champion 7 of 8 (its answer flyer shoots the rush flyer down). Column > Sky > Bank > Column
+(7/8, 7/8, 6/8). Games: `evo/games/evo44-*`. On a page built by `web/build.sh duel` an evolved game needs its rules
+written into the page: `tools/evo/make_lan.py <built page> <out dir> <game.json>...` (without it the browser plays the
+default rules and the game differs from Node's).
