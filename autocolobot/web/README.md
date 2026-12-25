@@ -968,6 +968,13 @@ list over the game or the menus. One table, `AC_CHEATS` in `level/robotmain.cpp`
   (`solve.mjs --seeds 12 <level>` prints won / tried): a level whose bots move at random can win three identical
   runs on one seed and lose on the next. Programs that do not pass are kept in `auto/parked/` with the reason
   (exercises 4.3 and 4.5, challenges 2.1 and 2.2); the page offers no button for them.
+- **Round 42 (2026-12-25): the ring flyers of missions 2.2, 2.3 and 3.4 no longer swing past their height.** Their
+  `Steer()` gave the jet twice the height error: full jet (15 m/s) until 2 m from a ring's height, and then back.
+  `Height(z, up, down)` gives it in proportion, 8 m/s up and 4 m/s down at most. Up and down legs of 1 m or more per
+  run: 35 -> 11 (2.2 and 2.3), 25 -> 13 (3.4); each wins 12 of 12 seeds, three equal runs (104.81 s for 119.35 s;
+  103.10 s for 109.11 s), and one run in Chrome and one at CPU throttle 1.3. Left as they were: mission 3.3 (its
+  shooter hops because the reactor makes it land every 6-9 s; with the capped jet it won later or ran out of time and
+  hopped as often) and 4.3 (the grabber flies with the engine's `goto()`; the other flyer is the level's own).
 - **A program keeps to what the level teaches and allows**: the instructions of that exercise's help text (a loop
   where it teaches the loop, `motor()` where it teaches steering), only units the player can select, and an
   astronaut who walks (no jetpack in the exercises: `turn`, `move`, `grab`, `drop`).
