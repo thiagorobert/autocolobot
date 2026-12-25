@@ -4,7 +4,7 @@
 Reads game logs made with COLOBOT_UNITTRACE=1 (ACTR lines, one per unit every ~0.1 game-s: h = height, g = the
 ground under it, both in metres on the map's own scale; my = its jet() wish) and prints, per flyer and per log:
 
-  fly_s     game-s in the air (more than 1 m over the ground or the water)
+  fly_s     game-s in the air (more than 1 m over the ground or the water; the first sample, taken before the level has set the unit down, is left out)
   water%    share of that over water (ground under it below the water level)
   h         lowest / median / highest height over the water level
   swings    direction changes of more than SWING m (default 1) per minute of flight: the height is cut into
@@ -44,6 +44,9 @@ def legs(ts, hs, swing):
 
 def measure(rows, water, swing):
     # rows: (t, h, g, my) in flight order; split into stretches in the air
+    k0 = 0
+    while k0 < len(rows) and rows[k0][0] < 1.0 and rows[k0][1] - rows[k0][2] > 50.0: k0 += 1   # the level sets its units down from the sky
+    rows = rows[k0:]
     air = [r for r in rows if r[1] - max(r[2], water) > 1.0]
     if len(air) < 20: return None
     ts = [r[0] for r in air]; hs = [r[1] for r in air]; gs = [r[2] for r in air]
