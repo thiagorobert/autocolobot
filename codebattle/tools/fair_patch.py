@@ -16,7 +16,9 @@ nopush    a builder does not push its own finished unit:
           - at the factory door: the builder brings the cell and stops 3.8 m short of a unit that stands inside,
             but the list of what counts as a unit (drIsBot) had no Phazer: it docked at 2.5 m and pushed.
           - at the charging pad: it looked whether the pad is taken only before it set out; a flyer that landed
-            meanwhile was pushed about 5 s. Now it stops 7 m before the pad and looks again.
+            meanwhile was pushed about 5 s. Now it stops 7 m before the pad and looks again. And with a weak cell
+            in the claw it drove to the pad without looking at all (cb_eco.txt): now by the same rule.
+holdbank  see below (the first gun holds the level ground above the bank).
 """
 import sys, os
 ai, rules = sys.argv[1], sys.argv[2].split(',')
@@ -142,8 +144,84 @@ STG = r"""  point sp = st.position;
 def base(s, f):
     s = sub(s, BOT, BOT.replace('  return false;\n', '  if (c == PhazerShooter) return true;               // (round 50) rule nopush\n  return false;\n'), f)
     s = sub(s, PAD, STG, f)
+    s = sub(s, NOPUSH_ECO, '        drPadGoto(st0);                              // (round 50) rule nopush: a taken pad: wait beside it\n', f)
     return s
 
+# holdbank (the Chief, 12-26, after step 1): of two first guns the one that came EARLIER lost (later order wins 33-38 of
+# 40 mirror games): it was already on the slope of the river bank, nose down, when the other came into reach; the gun
+# cannot fire upward from there, so it drove on to a place it could fire from while the later one fired from flat
+# ground. Now a gun that stands on level ground with the ground falling away in front of it, and whose armed ground
+# target is still out of reach (beyond the 45 m of the open range) but coming nearer, stays where it is until then (it holds as long
+# as the target came nearer within the last BzEdgeKeep() s; a target that stands still is driven at as before).
+EDGE_OLD = '    if (BzRoute() == 1 and !bzIsFlyer(tc))\n'
+EDGE_NEW = ('    object eg = bzEdgeGun();                     // (round 50) rule holdbank: the nearest enemy ground gun, whatever our target is\n'
+            '    if (eg != null)\n'
+            '    {   // hold the level ground above the bank while it comes to us\n'
+            '      point ep = eg.position;\n'
+            '      float ed = distance2d(position, ep);\n'
+            '      if (ed > OpenRange() and ed < OpenRange() + BzEdgeFar())\n'
+            '      {\n'
+            '        if (eg.id != edgeId) { edgeId = eg.id; edgeP = ep; edgeT = abstime(); edgeUntil = 0; }\n'
+            '        else if (abstime() - edgeT >= 0.3)\n'
+            '        {\n'
+            '          if (ed < distance2d(position, edgeP) - 0.6) edgeUntil = abstime() + BzEdgeKeep();   // its own way toward us, not ours toward it\n'
+            '          edgeP = ep; edgeT = abstime();\n'
+            '        }\n'
+            '        if (abstime() < edgeUntil and bzEdgeHere(ep, ed))\n'
+            '        {\n'
+            '          if (!edgeLog) { edgeLog = true; message("CBEDGE id=" + id + " team=" + team + " holds at=" + round(position.x) + "," + round(position.y) + " gun=" + eg.id + " d=" + round(ed) + " t=" + round(abstime())); }\n'
+            '          bzStop(); if (abs(direction(ep)) > 8) { turn(direction(ep)); bzStop(); } wait(0.15); continue;\n'
+            '        }\n'
+            '      }\n'
+            '    }\n' + EDGE_OLD)
+VAR_OLD = '  bool firstArmed = false; '
+VAR_NEW = '  int edgeId = -1; point edgeP; float edgeT = 0; float edgeUntil = 0; bool edgeLog = false;   // (round 50) rule holdbank\n' + VAR_OLD
+EDGE_FN = r"""
+// ---------------------------------------------------------------- (round 50) rule holdbank (tools/fair_patch.py)
+float BzEdgeFar() { return 75; }    // m beyond the range: from where the rule looks (the whole way on these maps)
+float BzEdgeKeep() { return 2.5; }  // s: it holds this long after the target last came nearer
+// the nearest enemy ground unit with a gun and its cell in
+object object::bzEdgeGun()
+{
+  object[] e = radarall(Any, 0, 360, 0, OpenRange() + BzEdgeFar(), 1, FilterEnemy);
+  object best = null;
+  float bd = 100000;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    if (!bzIsArmed(o.category) or bzIsFlyer(o.category)) continue;
+    if (o.energyCell == null) continue;
+    float d = distance2d(position, o.position);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+
+// level ground under us and the ground falls away toward tp: the place above a bank
+bool object::bzEdgeHere(point tp, float d)
+{
+  if (abs(pitch) > 5) return false;
+  float ux = (tp.x - position.x) / d;
+  float uy = (tp.y - position.y) / d;
+  float h0 = topo(position);
+  for (float s = 4; s <= 16; s = s + 4)
+  {
+    point q = position;
+    q.x = position.x + ux * s;
+    q.y = position.y + uy * s;
+    if (topo(q) < h0 - 1.2) return true;
+  }
+  return false;
+}
+"""
+def shooter(s, f):
+    s = sub(s, EDGE_OLD, EDGE_NEW, f)
+    s = sub(s, VAR_OLD, VAR_NEW, f)
+    return s + EDGE_FN
+
+NOPUSH_ECO = '        drGoto(st0.position);\n'
+if 'holdbank' in rules: rw('cb_a_shooter.txt', shooter)
 if 'flyapart' in rules: rw('cb_b_flyer.txt', flyer)
 if 'nopush' in rules:
     for f in ('cb_a_base.txt', 'cb_b_base.txt', 'cb_c_base.txt'): rw(f, base)

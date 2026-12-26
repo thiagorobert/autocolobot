@@ -20,6 +20,9 @@
 
 #include "object/task/taskbuild.h"
 
+#include "common/global.h"
+#include "common/logger.h"
+
 #include "graphics/core/color.h"
 #include "graphics/core/light.h"
 
@@ -606,6 +609,32 @@ bool CTaskBuild::Abort()
     return true;
 }
 
+
+// Autocolobot trial rule buildclean (common/acrules.h, round 50), called when the builder is deleted in play.
+// Stock: a building whose builder is lost while it rises stays as it is for good: locked, so that nothing can use or
+// finish it and no program's radar() returns it, and the Titanium under it stays locked too. The next builder that is
+// sent to the same place drives against it. With the rule both are removed (the Titanium is lost, as it was in effect).
+
+void CTaskBuild::CleanUnfinished()
+{
+    if ( !m_bBuild || m_phase != TBP_BUILD )  return;  // nothing rising
+
+    CObjectManager* om = CObjectManager::GetInstancePointer();
+    bool building = false, metal = false;
+    for ( CObject* obj : om->GetAllObjects() )  // the two may be gone already: compare, do not touch
+    {
+        if ( obj == m_building )  building = true;
+        if ( obj == m_metal    )  metal    = true;
+    }
+    GetLogger()->Info("ACBUILDCLEAN builder=%d team=%d type=%d building=%d titanium=%d x=%.1f y=%.1f\n", m_object->GetID(),
+                      m_object->GetTeam(), static_cast<int>(m_type), building ? 1 : 0, metal ? 1 : 0,
+                      m_buildingPos.x / g_unit, m_buildingPos.z / g_unit);
+    if ( metal    )  om->DeleteObject(m_metal);
+    if ( building )  om->DeleteObject(m_building);
+    m_metal = nullptr;
+    m_building = nullptr;
+    m_bBuild = false;
+}
 
 // Checks whether the terrain is fairly flat
 // and if there is not too close to another object.

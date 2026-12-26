@@ -99,7 +99,7 @@ RULES = set(); FLY = [2.0, 2.0]; PHZ = [1.0]; LAB = [1.0]                       
 #   mirrormap (round 50) the short map as its own mirror image (rules/level004; tools/install_cb.sh puts it over level004)
 #   flyapart, nopush (round 50) tools/fair_patch.py on the installed programs; buildclean, stand: the engine's alone
 #            (stand: COLOBOT_STAND_FACTORY / COLOBOT_STAND_BUILDER from the environment, part of the cache key)
-KNOWN_RULES = ('outboth', 'towers', 'flycost', 'latephazer', 'flylab', 'mirrormap', 'flyapart', 'nopush', 'buildclean', 'stand')
+KNOWN_RULES = ('outboth', 'towers', 'flycost', 'latephazer', 'flylab', 'mirrormap', 'flyapart', 'nopush', 'buildclean', 'stand', 'holdbank')
 TOWER_GENES = [('towers', 'c', [0, 0, 1, 2]), ('tower_after', 'c', [0, 1, 2]), ('tower_lat', 'c', [-24, -12, 0, 12, 24]), ('tower_back', 'c', [-10, 0, 8])]
 def set_rules(rules, fly=None, phz=None, lab=None):
     RULES.clear(); RULES.update(r for r in rules if r)
@@ -131,6 +131,9 @@ def rules_env(env):
     if 'flycost' in RULES: env['COLOBOT_FLY_BUILD'] = '%g' % FLY[0]; env['COLOBOT_FLY_DRAIN'] = '%g' % FLY[1]
     if 'latephazer' in RULES: env['COLOBOT_PHAZER_RESEARCH'] = '%g' % PHZ[0]
     if 'flylab' in RULES: env['COLOBOT_FLY_RESEARCH'] = '%g' % LAB[0]
+    if 'stand' in RULES:                                           # (round 50) the two numbers come from the process environment
+        for k in ('COLOBOT_STAND_FACTORY', 'COLOBOT_STAND_BUILDER'):
+            if os.environ.get(k): env[k] = os.environ[k]
     return env
 
 def rgene(rng, g):
@@ -360,7 +363,7 @@ def code_hash():
             for f in sorted(fs): h.update(f.encode()); h.update(open(os.path.join(d, f), 'rb').read())
     if 'mirrormap' in RULES:
         for f in ('scene.txt', 'relief.png'): h.update(open(os.path.join(CB, 'rules', 'level004', f), 'rb').read())
-    for f in ('tools/install_cb.sh', 'tools/evo/evo.py') + (('tools/flylab_patch.py',) if 'flylab' in RULES else ()) + (('tools/fair_patch.py',) if RULES & {'flyapart', 'nopush'} else ()):
+    for f in ('tools/install_cb.sh', 'tools/evo/evo.py') + (('tools/flylab_patch.py',) if 'flylab' in RULES else ()) + (('tools/fair_patch.py',) if RULES & {'flyapart', 'nopush', 'holdbank'} else ()):
         s = open(os.path.join(CB, f)).read()
         if f.endswith('evo.py'): s = s[s.index('# ---------------------------------------------------------------- assembler'):s.index('# ---------------------------------------------------------------- one game')]
         h.update(s.encode())

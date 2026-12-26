@@ -63,7 +63,7 @@ if [ -z "${COLOBOT_RULES+x}" ]; then
 fi
 [ "$COLOBOT_RULES" = none ] && COLOBOT_RULES=
 for r in ${COLOBOT_RULES//,/ }; do
-  case "$r" in flycost|outboth|towers|latephazer|flylab|mirrormap|flyapart|nopush|buildclean|stand) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers, latephazer, flylab, mirrormap, flyapart, nopush, buildclean, stand)" >&2; exit 1;; esac
+  case "$r" in flycost|outboth|towers|latephazer|flylab|mirrormap|flyapart|nopush|buildclean|stand|holdbank) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers, latephazer, flylab, mirrormap, flyapart, nopush, buildclean, stand, holdbank)" >&2; exit 1;; esac
 done
 # flycost (round 24b; the engine's switch): the flyers' program is the copy that knows the drain (rules/ai/cb_b_flyer.txt;
 # Rush's and Skyrush's flyers are made from it below).
@@ -403,7 +403,7 @@ esac
 # (12-26, round 50) trial rules flyapart (own flyers do not fly into each other) and nopush (a builder does not push
 # its own finished unit): tools/fair_patch.py changes the installed programs, only under the rules. buildclean and
 # stand are the engine's alone (common/acrules.h), no program knows them.
-case ",$COLOBOT_RULES," in *,flyapart,*|*,nopush,*)
+case ",$COLOBOT_RULES," in *,flyapart,*|*,nopush,*|*,holdbank,*)
   python3 -I "$HERE/tools/fair_patch.py" "$SAVEDIR/ai" "$COLOBOT_RULES" || exit 1 ;;
 esac
 # (12-12, brief-12) the Thieves' units run Blitz's WheeledShooter program, every switch and shared block included, under

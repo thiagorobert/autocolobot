@@ -157,3 +157,48 @@ What Rush's 37 % is, see the README one folder up (round 50).
 **Checks with the switch off:** both battle traces equal (67,638 steps `ab6e410a44aa`, 71,406 steps `25b1b2437ae6`);
 the duel's reference games (200 quick, 12 long, 4 evolved) equal line for line to the same games played with round
 49's programs on round 49's engine; the installed files are byte for byte round 49's.
+
+## `flyapart`, `nopush`, `buildclean` (round 50, 12-26, trial rules): three faults a viewer sees
+
+Off by default, in the duel only. `flyapart` and `nopush` change the installed programs (`tools/fair_patch.py`, run by
+the installer only under these names; without them every installed file is byte for byte what it was); `buildclean`
+is the engine's (`common/acrules.h`, `CTaskBuild::CleanUnfinished()`), no program knows it. `tools/faults.py` counts
+the three faults in traced logs.
+
+| fault, in the same 200 traced games (20 pairings; default rules) | before | after (the three rules on) |
+|---|---|---|
+| own flyers lost flying into each other | 8 flyers in 3 games | 0 |
+| a builder pushes its own finished unit (2 s or longer) | 23 times, 114 s, in 20 games | 8 times, 36 s, in 7 games |
+| an unfinished building that no radar sees, the next builder drives against it | 2 games, 308 s and 283 s | 0 |
+
+**`flyapart`.** Half of the crashes were head on, on the way: one flyer flies home in the engine's `goto()`, the
+other comes out under its program, both 14-17 m up at 12 m/s. The other half were at the charging pad: one sits or
+lands, another arrives by `goto()`. Now (1) a flyer that sees an own flyer coming toward it within 50 m, in the 120
+degrees in front and within 7 m of its own height, leaves that height: the higher one climbs 7 m over the other, the
+lower one sinks 7 m under it, never under 5 m over the ground (log `CBLANE`, 34 times in 8 of the 200 games); (2) a
+flyer that wants the pad looks first: a unit of ours on it, or an own flyer in the air nearer to it and heading for
+it, and it lands 16 m beside the pad and waits for its turn, 30 s at most (log `CBPADTURN`, 19 times in 13 games).
+*A place to look at:* `long-quick-A1` seed 1001 (Blitz v Hawk, long map), 6:00: before, two of Hawk's flyers meet
+head on at (9, -24) and both explode at 361 s; after, the one coming out sinks under the other at (12, -7).
+
+**`nopush`.** (1) At the factory door: a builder that brings a cell stops 3.8 m short of a unit standing inside, but
+its list of what a unit is (`drIsBot`) had no Phazer: it docked at 2.5 m and pushed (129 of the 167 pushes in run 7's
+traces). (2) At the charging pad: it looked whether the pad is taken only before it set out, and not at all when it
+carried a weak cell there; a unit that reached the pad meanwhile was pushed about 5 s. Now it stops 7 m before the
+pad and looks again, and the cell errand goes by the same rule. What is left (8 times, 2 to 7 s each) is all at the
+charging pad the other way round: the builder stands on the pad with a cell and a unit of its team arrives, by
+`goto()` or on its way in to charge. Not mended.
+*A place to look at:* `quick-AW` seed 1002 (Blitz v Skyrush), 3:10, Skyrush's PowerStation at (17, 48): before, the
+builder pushes a unit on the pad for 6 s.
+
+**`buildclean`.** Stock: when a builder is lost while its building rises, the half-made building and the Titanium
+under it stay locked for good; nothing can use them, no `radar()` returns them, and the next builder sent to the same
+place drives against something it cannot see. With the rule both are removed when the builder is lost (log
+`ACBUILDCLEAN builder= team= type= building= titanium= x= y=`, 7 times in 7 of the 200 games); the Titanium is lost,
+as it was in effect.
+*A place to look at:* `quick-RW` seed 1001 (Rush v Skyrush), from 1:02: Rush's builder is shot while it builds the
+PowerPlant at (17, -76); before, the next builder bumps into the grey shell from 1:46 for 308 s; after, the place is
+free and the next builder has its PowerPlant up at 2:20, at (14, -79).
+
+Wins per team in the 200 games, before / after: Blitz 34 / 31, Hawk 32 / 37, Thieves 35 / 40, Rush 46 / 40, Skyrush
+53 / 52. No script error. With the three rules off the games are the old ones (216 of 216 reference games).

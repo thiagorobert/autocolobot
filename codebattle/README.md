@@ -2068,3 +2068,18 @@ side decides". With `mirrormap` the short map adds nothing to that.
 
 Tools: `tools/make_mirrormap.py` (writes `rules/level004/`), `FOD1=<s> FOD2=<s>` at install (fixed first-order
 delays for team 1 and 2, for measuring only).
+
+### Three faults a viewer sees: `flyapart`, `nopush`, `buildclean` (trial)
+
+Counted by `tools/faults.py` in the same 200 traced stock games before and after (details, causes and a place to
+look at for each: `rules/README.md`):
+
+| fault | before | after |
+|---|---|---|
+| own flyers fly into each other and explode | 8 flyers in 3 games | 0 |
+| a builder pushes its own finished unit | 23 times, 114 s, in 20 games | 8 times, 36 s, in 7 games |
+| an unfinished building no radar sees; the next builder drives against it | 2 games (308 s, 283 s) | 0 |
+
+The pushes that are left are at the charging pad, a unit arriving while the builder stands on it. All three rules
+are off by default and duel only; `buildclean` is the engine's (a builder lost while it builds takes the half-made
+building and its Titanium with it), the other two change the installed programs (`tools/fair_patch.py`).

@@ -24,6 +24,12 @@
 //              up (original: 9 s; COLOBOT_FLY_RESEARCH=<k> = k x 9 s; 0 = no research step and no cell: a team has it
 //              for good once a ResearchCenter of its own is finished). Until then its BotFactory refuses winged
 //              robots (ERR_BUILD_RESEARCH). The research stays done when the ResearchCenter is lost.
+//     buildclean (round 50) a building whose builder is lost while it rises is removed, with the Titanium under it (stock:
+//              both stay for good, locked: no radar() returns the building, and the next builder drives against it).
+//              One log line each time: ACBUILDCLEAN builder= team= type= building= titanium= x= y=.
+//     stand    (round 50) how much a team's BotFactory or its builder (WheeledGrabber) stands, two separate numbers, each
+//              1 = stock: COLOBOT_STAND_FACTORY=<k>, COLOBOT_STAND_BUILDER=<k>: every loss of shield is divided by k.
+//     mirrormap (round 50) is the installer's alone (codebattle/tools/install_cb.sh): the short map's relief mirrored.
 // outboth is in the scripts (codebattle/rules/ai/cb_referee.txt; the engine's part is produce()'s team argument).
 // (int17) The duel and the live page set flycost and outboth by default: codebattle/rules/default.
 // Log only, any rule set: COLOBOT_KILLLOG=1 writes one ACKILL line per destroyed object (who, by whom).
