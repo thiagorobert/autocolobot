@@ -1904,7 +1904,7 @@ minutes or more from 19 to 0; Hawk won 39 of 80 (40 without); 197 of 200 games e
 is a founder), `EVO_KEEPTRACE=<dir>` (one game in ten keeps its traced log).
 
 **Run 6** (`evo/runs/run6/`; 7 generations, 16 teams from generation 2, run 5's rules; founders: run 5's best eight
-under their numbers and ten hand-made kinds with the new genes, `EVO_HANDMADE`; 634 games kept their unit trace).
+under their numbers and ten hand-made kinds with the new genes, `EVO_HANDMADE`; 634 games of the two tries kept their unit trace).
 A first try is `evo/runs/run6a/`: it numbered its new teams from 100 while the kept founders were 109-141, and since
 scores are kept by number, two teams of one number shared a score. New teams are now numbered from the next hundred
 above every kept founder; the second run reused the cached games. Table of the best eight and the stock teams, seeds
@@ -1921,7 +1921,7 @@ above every kept founder; the second run reused the cached games. Table of the b
 | Evo31 "Bank" (run 4's) | a wheeled shooter before the plant, then wheels | 50 % |
 | Evo243 | a rush flyer before the plant, then Phazers and guards | 49 % |
 
-The goal is not reached: the champion is over 65 % (run 5: 71 %), and the four with the most wins all open before
+The goal is not reached: Evo113 is over 65 % (in run 5's table it had 75 %, the next three 66 to 68 %; now the next are 65, 65 and 60 %), and the four with the most wins all open before
 the plant and fly. What holds against it: Evo239, Evo240 and Evo111 each take 4 of 8 from the champion, and so does
 Blitz; Evo239 wins all four short-map games against it with its one answer flyer and loses all four long-map ones.
 The stock teams fell against the evolved eight: Blitz 30 of 64, Skyrush 19, Hawk 17, Rush 10, Thieves 8 (run 5's
@@ -1929,8 +1929,9 @@ eight: 20, 17, 27, 20, 15). Of the new genes, `repair` is in four teams of the l
 16), `airHome` in two, `towerFirst` in one (Evo207); none is in the best five but Evo207's tower.
 
 On the 634 kept traces (`tools/idle.py`, `tools/dumb.py`): 2,701 new fighters, median wait for the cell 9 s, 75 waits
-over 30 s with the builder alive and a cell at hand (2.8 %); 182 stands of 30 s or more with a cell and no job, 154
-of them tracked guards of evolved teams and Hawk (the longest 368 s: a guard away from its post does not patrol);
+over 30 s with the builder alive and a cell at hand (2.8 %); 182 stands of 30 s or more with a cell and no job, most
+of them tracked guards (Evo111's 98, Hawk's 30, Evo114's 26; the longest 368 s: so the patrol does not cover every
+place a guard stands);
 stuck: 538 episodes in 244 games, 5,555 s of 252,182 game-s (2.2 %), most of it an evolved team's builder steering
 into its own DefenseTower (46 times in 19 games, 1,284 s, the longest 99 s).
 Games: `evo/games/evo47-*` (the newcomer against the champion; a flyer repaired on the long map; Hawk's guard on
