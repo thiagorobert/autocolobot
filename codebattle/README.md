@@ -2112,3 +2112,78 @@ PowerStation), two pieces of Titanium, no cell: the start's spare cell went into
 **What it loses first:** the survivor shoots the Converter (66 s), drives home to charge, comes back and needs 2 s
 for the BotFactory (Evo31: 71 s after the fight, Evo709 91 s, Blitz 20 s) and 2 s for the builder. One gun with a
 third of its shield wins the game alone, in 97 of 97.
+
+### Balanced draws: how a table is played from round 50 on
+
+The two seeds of every table since run 4, 1001 and 1337, both give Blue the earlier first order, and on these maps
+that decided close pairings. A seed's draw cannot be chosen once for all teams: the two waits are the first two
+`rand()` numbers a game's bases ask for, and how many were asked before differs by team (seed 1001: 0.08 / 2.05 s for
+two evolved teams, 0.63 / 1.53 s for Blitz against itself). So the draw is fixed instead:
+
+- **seed 1001, `FOD1=0.5 FOD2=1.5` and `FOD1=1.5 FOD2=0.5`** at install (team 1 = Blue): Blue orders 1 s earlier in
+  one half of the games, Red in the other. One second is the mean gap of two draws from 0 to 3 s.
+- each pairing on both maps, both sides, both ways round: 8 games a pairing, as many as before.
+- on the short map with `mirrormap`.
+
+Round 49's table played this way (run 7's best eight and the five stock teams, 544 games, no script error, every
+game with a winner): Blue wins 132 of 272 on the short map and 134 of 272 on the long one; the side that orders first
+wins 124 and 146. The ranking moves little: Evo712 79 % (77 before), Evo31 78 % (80), Evo734 77 % (76), Evo745 71 %
+(76), Evo709 70 % (72), Evo700 50 % (45), Evo207 24 % (28), Evo717 23 % (27); Rush still beats four of the five
+wheeled-rush openers 7 of 8. Scripts of the round: `circ2.sh`, `circtab.py` (build folder), over `tools/evo/circle.py`.
+
+### `holdbank` (trial): the first gun holds the level ground above the bank
+
+The earlier first gun lost because it was already on the slope of the bank, nose down, when the other came into
+reach: a gun cannot fire upward from there. With `holdbank` in `COLOBOT_RULES` (`tools/fair_patch.py`; off = the
+installed files are byte for byte the old ones) Blitz's shooter program, which Rush, the Thieves and every evolved
+ground gun run too, watches the nearest enemy ground gun that has its cell in, whatever its own target is: while that
+gun is beyond the 45 m of the open range but coming nearer, and the unit stands on level ground with the ground
+falling away in front of it, it stays there and turns to face it (log `CBEDGE`, once per unit). It drives on when
+the other has not come nearer for 2.5 s.
+
+A team against itself, 20 seeds, drawn delays, mirrored short map and long map: **the side that orders first wins**
+
+| | Blitz | Rush | Evo31 | Evo709 |
+|---|---|---|---|---|
+| short map, before (40 seeds) | 2 of 40 | 2 of 40 | 7 of 39 | 3 of 35 |
+| short map, `holdbank` | 11 of 20 | 20 of 20 | 13 of 20 | 3 of 6 |
+| long map, before (40 seeds) | 4 of 40 | 24 of 40 | 7 of 40 | 0 of 38 |
+| long map, `holdbank` | 16 of 20 | 18 of 20 | 17 of 19 | 15 of 17 |
+
+Being earlier is no disadvantage any more; on the long map it is now the advantage (the gun that is first at its
+bank holds it and the other drives down into its fire). Blue's share stays between 45 and 65 %. **New with it:**
+Evo709 against itself on the short map ends without a winner in 14 of 20 games: both first guns are lost in the same
+second, and then each side's flyers, built every 137 s, meet over the river and destroy each other, to the time
+limit. In the table (544 games, mixed teams) no game ends without a winner.
+
+### Three single numbers on top of `mirrormap` and `holdbank`: none gives the wanted circle
+
+The table as above (balanced draws, 544 games each, no script error). Share of games won:
+
+| | Evo31 | Evo745 | Evo734 | Evo712 | Evo709 | Evo700 | Evo207 | Evo717 | Blitz | Hawk | Thieves | Rush | Skyrush | median game | games with a flyer | under 2 min |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `mirrormap` alone | 78 | 71 | 77 | 79 | 70 | 50 | 24 | 23 | 38 | 0 | 25 | 78 | 2 | 198 s | 26 % | 14 % |
+| + `holdbank` | 86 | 81 | 76 | 77 | 74 | 50 | 26 | 26 | 38 | 0 | 19 | 47 | 2 | 203 s | 30 % | 13 % |
+| + the BotFactory stands 10 x (`stand`, `COLOBOT_STAND_FACTORY=10`) | 86 | 77 | 76 | 62 | 61 | 55 | 31 | 30 | 42 | 6 | 28 | 42 | 9 | 491 s | 65 % | 0 % |
+| + one more full cell at the start (`START_CELLS=1` at install) | 88 | 79 | 74 | 73 | 74 | 49 | 33 | 30 | 39 | 5 | 9 | 45 | 2 | 185 s | 42 % | 15 % |
+| + the builder stands 5 x (`stand`, `COLOBOT_STAND_BUILDER=5`) | 82 | 78 | 73 | 73 | 60 | 50 | 27 | 28 | 38 | 2 | 53 | 47 | 2 | 306 s | 43 % | 9 % |
+
+(The stock teams' shares are against the eight evolved teams only; they do not play each other in this table.)
+
+- **`holdbank`** takes Rush's hold over the wheeled openers away (it beat four of them 7 of 8, now 3 of 8) and puts
+  Evo31 "Bank" alone on top (86 %): it is the one whose guns also pick their crossing.
+- **A BotFactory that stands ten times as long** (20 s of fire instead of 2) changes what a viewer sees most: no game
+  under two minutes, the median game 8 minutes instead of 3.4, a flyer in two games of three. It does not change who
+  wins: Evo31 86 %.
+- **One more cell** brings the second unit out at 177 s instead of 228 s (median) and nothing else.
+- **A builder that stands five times as long** lets the Thieves draw level with the five rushers (4 of 8 against
+  each) and takes Evo31 to 82 %.
+- **Wanted and not reached:** rush beats economy (yes: the five openers win 6 to 8 of 8 against Evo700, which builds
+  its PowerPlant first), early defence beats rush (no team defends early: the one team with a tower, Evo207, wins at
+  most 3 of 8 against any rusher under any number), economy beats defence (not testable for the same reason), no team
+  over about 65 % (Evo31 82 to 88 %). No single number does it. The teams of run 7 were all bred for the first gun
+  fight; what is missing is a team that holds a rush, and that is a matter of an evolution run under the fair rules,
+  not of a number.
+
+The two numbers of `stand` are the engine's (`COLOBOT_RULES=stand`, `common/acrules.h`; a team's BotFactory or
+WheeledGrabber loses 1/k of the shield a hit would take). `START_CELLS` is the installer's.

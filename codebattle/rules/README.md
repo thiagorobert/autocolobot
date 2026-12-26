@@ -202,3 +202,11 @@ free and the next builder has its PowerPlant up at 2:20, at (14, -79).
 
 Wins per team in the 200 games, before / after: Blitz 34 / 31, Hawk 32 / 37, Thieves 35 / 40, Rush 46 / 40, Skyrush
 53 / 52. No script error. With the three rules off the games are the old ones (216 of 216 reference games).
+
+## `holdbank`, `stand`, `START_CELLS` (round 50, 12-26, trial)
+
+Off by default, duel only. `holdbank` (the first gun holds the level ground above the bank; `tools/fair_patch.py`),
+`stand` with `COLOBOT_STAND_FACTORY=<k>` / `COLOBOT_STAND_BUILDER=<k>` (the engine: a team's BotFactory or builder
+loses 1/k of the shield a hit would take) and the installer's `START_CELLS=<n>` (n more full cells at each base, quick
+starts only) were tried for the opening. What each did to the table is in the README one folder up (round 50). The
+duel page hands the two `stand` numbers to its engine (`web/index.html`).
