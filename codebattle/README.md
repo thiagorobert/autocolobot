@@ -1981,3 +1981,44 @@ flyer) saves it.
 **Found, not fixed:** a builder shot while it builds leaves an unfinished building that no radar sees. The next
 builder is sent to the same slot and drives against it (2 of the 200 games, 373 of the 2,029 stuck seconds:
 `quick-RW` seeds 1001 and 1003, an unfinished PowerPlant at 17,-76). Older than this round.
+
+### Run 7 (12-26): under `flylab` at the cheap price; the goal is not reached
+
+Rules of run 6 + `flylab`, `COLOBOT_FLY_RESEARCH=0`. 22 founders (run 6's best eight; 14 hand-made, `hand7/` in the
+build dir, four of them the stock teams as genomes), 16 teams from generation 1, 7 generations, 4,082 games, 0 script
+errors. Numbers from 700 (`EVO_FIRSTID`), one number one team over all runs. 36 games a team: 12 against the five
+stock teams, 6 against peers, 18 against a fixed hall of fame (`EVO_HOF`; 25 teams: the best of runs 3 to 6 and five
+that are strong under the rule, Evo31, fort-wheels, economy-first and the genome twins of Blitz and Rush; 8 to 10 of
+the 18 games are against those five). State: `evo/runs/run7/`, table `evo/runs/run7/circle.md`.
+
+The best eight + the five stock teams, seeds 1001 and 1337, 544 games:
+
+| team | wins | what it is |
+|---|---|---|
+| Evo31 "Bank" | 80 % | a wheeled gun before the PowerPlant, then wheeled guns (run 4's team, unchanged) |
+| Evo712 | 77 % | a wheeled gun before the plant, then wheeled guns and Phazers (hand-made, unchanged) |
+| Evo745 | 76 % | a wheeled gun before the plant, then wheels, two flyers, a Phazer (born in generation 6) |
+| Evo734 | 76 % | a wheeled gun before the plant, then wheels, a flyer, a Phazer |
+| Evo709 | 72 % | a wheeled gun before the plant, then flyers only (hand-made "ground-then-air", unchanged; the run's best by fitness) |
+| Rush (stock) | 72 % | a tracked gun before the plant, then wheels; beats four of the five above 7 or 8 of 8 |
+| Evo700 (Blitz's genes) | 45 % | plant first, then wheeled guns |
+| Blitz / Thieves | 30 / 22 % | |
+| Evo207 / Evo717 | 28 / 27 % | flyers first / flyers and a legged gun |
+| Skyrush / Hawk | 2 / 0 % | |
+
+- **Goal 1, nobody over about 65 %: not reached.** Five teams are at 72 to 80 %, and the stock Rush at 72 %.
+- **Goal 2, three kinds among the best five: not reached by the opening.** All five open with one wheeled gun
+  before the PowerPlant. They differ in what follows (wheels only; Phazers; flyers; all three), and that seldom
+  shows: the median game is 199 s long and a flyer is built in 28 % of the games.
+- **Among the best five the side decides, not the team.** Their 80 games against each other: on the short map
+  Blue (team 1) wins 40 of 40, on the long map Red wins 36 of 40. Each side's one gun meets the other's in the
+  middle; Blue's is out of the factory 2 s before Red's in every game. Cause not looked for.
+- **What the rule did give:** the run's best by fitness is the first team that fights on the ground first and
+  flies after (Evo709: ResearchCenter at 107 s, first flyer at 240 to 280 s). Over all 4,082 games of the run a
+  flyer is built in 52 %, the first at a median 102 s; in run 6's table it was 96 % and 32 s.
+- Standing and stuck over the 461 kept traces (172,227 game-seconds): stuck 2,115 s, standing 20,189 s (61 builder
+  episodes with 5,471 s, 107 flyer episodes with 4,556 s). New in the list: a builder pushes against its own Phazer
+  at the factory door for 4 to 5 s when it brings its cell (115 times in 70 games).
+
+Games on the page (`evo/games/evo49-*`, all four end the same in Node and Chrome): `evo49-ground-then-air`,
+`evo49-side-decides`, `evo49-side-decides-swapped`, `evo49-rush-beats-champion`.
