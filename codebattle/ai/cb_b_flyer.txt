@@ -23,6 +23,14 @@ int HkPadGuard() { return 1; }     // 1 = do not land for energy or repair with 
 float HkPadR() { return 48; }
 float HkFireE() { return 0.10; }   // cell needed before a 0.4-s burst (engine minimum 0.09, + margin)
 
+// (12-25, round 47) A hurt flyer stays home. A flyer that had won its air duel with a tenth of its shield flew on to
+// the enemy's base and fell to the next flyer on the way. Below HkHomeSh() of its shield it now goes to our
+// RepairCenter when there is one, and else keeps watch over the base: it fights what comes within HkHomeR() of the
+// place it was made and waits on the ground (engine off) the rest of the time. 0 = as before (the evolved teams'
+// gene homeSh; stock teams: off).
+float HkHomeSh() { return 0; }
+float HkHomeR() { return 75; }
+
 // (12-22, round 5) 1 = a rush flyer (tools/install_cb.sh writes it as cb_r_flyer.txt / cb_w_flyer.txt): it does not rally and goes for the enemy's builder
 // first (weight HkRushGrabberW() instead of 4)
 int HkFlRush() { return 0; }
@@ -76,6 +84,7 @@ extern void object::CB_B_Flyer()
   if (HkFlRush() == 1) go = true;
   int nnofire = 0;                               // fire() calls that failed (cell too weak)
   int nhold = 0;                                 // waits for lack of energy with no station to go to
+  int nhome = 0;                                 // (round 47) waits at home with a low shield
   while (true)
   {
     hkHold(HkAlt());
@@ -85,7 +94,7 @@ extern void object::CB_B_Flyer()
       if (energyCell != null) e = energyCell.energyLevel;
       message("CBB flyer " + id + " team=" + team + " go=" + go + " fire=" + nfire + " blocked=" + nblock
               + " e=" + round(e * 100) + " sh=" + round(shieldLevel * 100) + " alt=" + round(position.z - topo(position))
-              + " nofire=" + nnofire + " hold=" + nhold);
+              + " nofire=" + nnofire + " hold=" + nhold + " home=" + nhome);
       tlog = abstime() + 30;
     }
     if (energyCell == null) { motor(0, 0); wait(1); continue; }
@@ -97,7 +106,14 @@ extern void object::CB_B_Flyer()
       nhold = nhold + hkNoEnergy(rally);
       continue;
     }
-    if (shieldLevel < 0.35) { if (hkLandAt(RepairCenter, 2) == 1) continue; }
+    bool hurt = false;
+    if (HkHomeSh() > 0 and shieldLevel < HkHomeSh()) hurt = true;
+    if (shieldLevel < 0.35 or hurt) { if (hkLandAt(RepairCenter, 2) == 1) continue; }
+    if (hurt)
+    {
+      object ht = hkTargetHome(home, HkHomeR());
+      if (ht == null) { nhome = nhome + hkWaitHome(rally, home); continue; }
+    }
 
     if (!go)
     {
@@ -111,6 +127,7 @@ extern void object::CB_B_Flyer()
     }
 
     object t = hkTargetAir();
+    if (hurt) t = hkTargetHome(home, HkHomeR());
     if (t == null) { motor(0, 0); wait(0.5); continue; }
     point tp = t.position;
     float d = distance2d(position, tp);
@@ -174,6 +191,51 @@ bool object::hkArmedNear(float rad)
   cats[4] = PhazerShooter; cats[5] = WheeledOrgaShooter; cats[6] = TrackedOrgaShooter;
   cats[7] = WingedOrgaShooter; cats[8] = LeggedOrgaShooter;
   return radar(cats, 0, 360, 0, rad, 1, FilterEnemy) != null;
+}
+
+// (round 47) the nearest armed enemy within rad of home (flyers first), else anything of theirs there
+object object::hkTargetHome(point home, float rad)
+{
+  object[] e = radarall(Any, 0, 360, 0, 1000, 1, FilterEnemy);
+  object best = null;
+  float bs = -1;
+  for (int i = 0; i < sizeof(e); i = i + 1)
+  {
+    object o = e[i];
+    if (o == null) continue;
+    if (distance2d(home, o.position) > rad) continue;
+    int c = o.category;
+    float w = 1;
+    if (hkIsArmed(c)) { w = 5; if (hkIsFlyer(c)) w = 6; }
+    float s = w / (distance2d(position, o.position) + 25);
+    if (s > bs) { bs = s; best = o; }
+  }
+  return best;
+}
+
+// (round 47) hurt and nothing to fight: down at the rally point, engine off, until an enemy comes within HkHomeR()
+// of home, a RepairCenter of ours stands, or 20 s pass (the main loop then looks again). Returns the seconds waited.
+int object::hkWaitHome(point rally, point home)
+{
+  int n = 0;
+  if (distance2d(position, rally) > 6) { flLevel(); goto(rally); }
+  float tl = abstime() + 6;
+  while (position.z - topo(position) > 1 and abstime() < tl) { jet(-1); wait(0.2); }
+  jet(0);
+  motor(0, 0);
+  if (n == 0) message("CBB flyer " + id + " team=" + team + " stays home sh=" + round(shieldLevel * 100));
+  float tq = abstime() + 20;
+  while (abstime() < tq)
+  {
+    if (energyCell == null) return n;
+    if (hkTargetHome(home, HkHomeR()) != null) break;
+    if (radar(RepairCenter, 0, 360, 0, 1000, 1, FilterFriendly) != null) break;
+    wait(1);
+    n = n + 1;
+  }
+  jet(1);
+  wait(1.2);
+  return n;
 }
 
 object object::hkTargetAir()

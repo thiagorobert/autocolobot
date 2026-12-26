@@ -75,6 +75,17 @@ float HkRaidTopUp() { return 0.85; } // once the other gates hold: recharge at o
                                      // (12-09: raids that started at ~0.5 ended 'energy' at 0.3 after 2 s of fire,
                                      // 0 kills in the first 3; a kill takes 100 hits = ~2 s of fire on target)
 
+// (12-25, round 47) The patrol. With nothing to shoot at the guard stood at its post for up to 8 min on the long map (round
+// 44: 31 episodes over 30 s in 200 games), which reads as a robot that is switched off. Now it stands HkPatrolStand() s
+// at a spot, facing the river, then drives HkPatrolStep() m along the plateau's edge to the next one: post, one side,
+// post, the other side. Every spot is at the edge (3 m behind where the plateau ends, found as the post was), clear of
+// our buildings and inside the leash; a side that has no such spot is left out. It looks for enemies on every step of
+// the way, as before, and at a patrol spot it fires from where it stands, as at the post.
+// HkPatrol() 0 = it stands at the post (PATROL=0 at install).
+int HkPatrol() { return 1; }
+float HkPatrolStand() { return 20; }
+float HkPatrolStep() { return 12; }
+
 extern void object::CB_B_Guard()
 {
   errmode(0);
@@ -90,6 +101,9 @@ extern void object::CB_B_Guard()
   point post = hkPickPost(home, bx, by);
   point postWp = post;                           // 2b detour: the factory's line across, then along the bank
   if (abs(bx) > abs(by)) postWp.y = home.y; else postWp.x = home.x;
+  point spot = post;                             // (round 47) where it stands now: the post or a patrol spot
+  int pk = 0;
+  float tpat = -1;
   point front = home;
   front.x = home.x - bx * 200;
   front.y = home.y - by * 200;
@@ -254,14 +268,14 @@ extern void object::CB_B_Guard()
     if (t == null and raid == 1) { motor(0, 0); wait(0.5); continue; }   // raid target skipped for a while (lof)
     if (t == null)
     {
-      goal = post;
-      float dp = distance2d(position, post);
+      goal = spot;
+      float dp = distance2d(position, spot);
       if (dp > 4)
       {   // 2b: around our own buildings (a straight drive from the factory jammed us against our Converter)
-        if (hkOwnBuildingOnLine(position, post))
+        if (hkOwnBuildingOnLine(position, spot))
         {
           point wp = postWp;
-          if (HkDetour() == 2) wp = hkAroundWp(position, post);
+          if (HkDetour() == 2) wp = hkAroundWp(position, spot);
           if (!wpLogged)
           {
             wpLogged = true;
@@ -270,7 +284,7 @@ extern void object::CB_B_Guard()
           }
           hkDrive(wp);
         }
-        else hkDrive(post);
+        else hkDrive(spot);
         drove = true;
       }
       else
@@ -285,6 +299,16 @@ extern void object::CB_B_Guard()
         float fd = direction(front);
         if (abs(fd) > 20) turn(fd);
         wait(1);
+        if (HkPatrol() == 1)
+        {
+          if (tpat < 0) tpat = abstime() + HkPatrolStand();
+          else if (abstime() > tpat)
+          {
+            pk = pk + 1;
+            spot = hkPatrolSpot(post, home, bx, by, pk);
+            tpat = -1;
+          }
+        }
       }
       continue;
     }
@@ -292,7 +316,7 @@ extern void object::CB_B_Guard()
     goal = tp;
     int tc = t.category;
     float d = distance2d(position, tp);
-    bool atPost = distance2d(position, post) < 5;
+    bool atPost = distance2d(position, post) < 5 or distance2d(position, spot) < 5;
     if (hkIsFlyer(tc))
     {
       float dz = (tp.z + 0.5) - (position.z + HkGunH());
@@ -435,6 +459,41 @@ point object::hkPickPost(point home, float bx, float by)
   message("CBB guard " + id + " team=" + team + " post=" + round(best.x) + "," + round(best.y)
           + " clear=" + bclear + "/18 d=" + round(distance2d(best, home)));
   return best;
+}
+
+// (round 47) the patrol's spot number k: 0 and 2 = the post, 1 and 3 = HkPatrolStep() m along the bank to one side and the other
+point object::hkPatrolSpot(point post, point home, float bx, float by, int k)
+{
+  if (k % 2 == 0) return post;
+  float ux = 1; float uy = 0;
+  float vx = 0; float vy = 1;
+  if (abs(bx) > abs(by)) { ux = 0; uy = 1; vx = 1; vy = 0; }
+  float sg = 1;
+  if (home.x * vx + home.y * vy < 0) sg = -1;
+  vx = vx * sg; vy = vy * sg;
+  float hv = home.x * vx + home.y * vy;
+  float u = post.x * ux + post.y * uy + HkPatrolStep();
+  if (k % 4 == 3) u = u - 2 * HkPatrolStep();
+  float pv = post.x * vx + post.y * vy;
+  point c = post;
+  float ev = -1;
+  for (float v = hv; v >= pv - 12; v = v - 1)
+  {
+    c.x = u * ux + v * vx;
+    c.y = u * uy + v * vy;
+    if (abs(topo(c) - topo(post)) > 0.5) break;                // the plateau ends (or steps) here
+    ev = v;
+  }
+  if (ev < 0) return post;
+  c.x = u * ux + (ev + 3) * vx;
+  c.y = u * uy + (ev + 3) * vy;
+  if (abs(topo(c) - topo(post)) > 0.5) return post;
+  if (distance2d(c, home) > HkLeash() - 10) return post;
+  int cats[];
+  cats[0] = BotFactory; cats[1] = Converter; cats[2] = PowerStation; cats[3] = PowerPlant;
+  cats[4] = ResearchCenter; cats[5] = RepairCenter; cats[6] = DefenseTower; cats[7] = Derrick;
+  if (hkNearAny(cats, 7, c, true)) return post;
+  return c;
 }
 
 // one of our objects of the categories in cats within r m (2-D) of p (bld: buildings; else: other units, not us)

@@ -23,14 +23,14 @@ def main():
     tmp = tempfile.mkdtemp()
     for gf in sys.argv[3:]:
         g = json.load(open(gf)); name = g['name']
-        evo.set_rules(g.get('rules') or [], g.get('fly'), g.get('phz'))           # the game's trial rules: its programs and the page's engine variables
+        evo.set_rules(g.get('rules') or [], g.get('fly'), g.get('phz'), g.get('lab'))           # the game's trial rules: its programs and the page's engine variables
         save = os.path.join(tmp, name, 'codebattle', 'save'); os.makedirs(os.path.dirname(save))
         evo.assemble(os.path.join(tmp, 'state'), save, g['start'], g['a'], g['b'])
         files = {}
         for f in sorted(os.listdir(save + '/ai')): files['ai/' + f] = open(f'{save}/ai/{f}', encoding='latin-1').read()
         files['savegame/thiago/saveTropica3/data.sav'] = open(save + '/savegame/thiago/saveTropica3/data.sav', encoding='latin-1').read()
-        if g['start'].startswith('long-'):
-            lv = 'levels/battles/chapter001/level005'
+        if g['start'].startswith('long-') or 'mirrormap' in evo.RULES:   # (round 50) rule mirrormap: the short map's level folder holds the mirrored relief
+            lv = 'levels/battles/chapter001/level005' if g['start'].startswith('long-') else 'levels/battles/chapter001/level004'
             for d, _, fs in os.walk(os.path.join(save, lv)):
                 for f in sorted(fs):
                     p = os.path.join(d, f); files[os.path.relpath(p, save)] = open(p, 'rb').read().decode('latin-1')

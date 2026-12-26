@@ -1,0 +1,18 @@
+
+// ---------------------------------------------------------------- (12-26, round 49) trial rule flylab
+// Appended to the bases by tools/install_cb.sh only under COLOBOT_RULES=flylab: no team starts with the flight
+// research. A team researches it (a ResearchCenter for one Titanium, a full cell that the research uses up, 9 s x
+// COLOBOT_FLY_RESEARCH) when its next unit is a winged one, when the enemy has a flyer and the team answers flyers,
+// or by FlyLabAt(), the evolved teams' gene labAt:
+//   0 = only at need (above); 1 = also as soon as the enemy has a ResearchCenter (it is seen while it is built:
+//   the enemy means to fly, or to build Phazers); 2 = also as soon as our PowerPlant stands, whatever the enemy does.
+int FlyLabAt() { return 0; }
+bool object::flWant(bool next, int air)
+{
+  if (researched(ResearchWinged)) return false;
+  if (next) return true;
+  if (air == 1) { if (radar(WingedShooter, 0, 360, 0, 1000, 1, FilterEnemy) != null) return true; }
+  if (FlyLabAt() == 0) return false;
+  if (FlyLabAt() == 2) { if (radar(PowerPlant, 0, 360, 0, 1000, 1, FilterFriendly) != null) return true; }
+  return radar(ResearchCenter, 0, 360, 0, 1000, 1, FilterEnemy) != null;
+}

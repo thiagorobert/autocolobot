@@ -18,7 +18,7 @@ def main():
     a = sys.argv[1:]
     def opt(k, d=None): return a[a.index(k) + 1] if k in a else d
     state = os.path.abspath(opt('--state'))
-    d = json.load(open(os.path.join(state, 'rules.json'))); evo.set_rules(d['rules'], d.get('fly'), d.get('phz'))
+    d = json.load(open(os.path.join(state, 'rules.json'))); evo.set_rules(d['rules'], d.get('fly'), d.get('phz'), d.get('lab'))
     if os.nice(0) < 19: os.nice(19 - os.nice(0))
     top = int(opt('--top', '8')); seeds = [int(x) for x in opt('--seeds', '1001').split(',')]
     last = [json.loads(l) for l in open(os.path.join(state, 'gens.jsonl'))][-1]

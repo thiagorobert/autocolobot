@@ -1,0 +1,19 @@
+{
+ "name": "evo50-clean-site",
+ "label": "Rush v Skyrush: the builder is shot while it builds, the site is cleared (round 50, buildclean)",
+ "start": "quick",
+ "seed": 1001,
+ "rules": [
+  "flycost",
+  "outboth",
+  "flyapart",
+  "nopush",
+  "buildclean"
+ ],
+ "fly": [
+  1.0,
+  2.0
+ ],
+ "a": "R",
+ "b": "W"
+}

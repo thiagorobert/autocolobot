@@ -59,6 +59,9 @@ public:
     Error       IsEnded() override;
     bool        Abort() override;
 
+    //! Autocolobot trial rule buildclean (common/acrules.h): the builder is lost while its building rises
+    void        CleanUnfinished();
+
 protected:
     Error       FlatFloor();
     void        CreateBuilding(Math::Vector pos, float angle);

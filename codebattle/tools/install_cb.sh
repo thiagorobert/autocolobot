@@ -41,6 +41,14 @@ mkdir -p "$SG" "$SAVEDIR/ai" "$LV"
 # a stale cbot.run (saved execution stacks) or prog*.txt in the save dir would be loaded with the save
 rm -f "$SG"/*
 cp "$HERE/saves/$VARIANT/data.sav" "$SG/data.sav"
+# (12-26, round 50, a trial number, off by default) START_CELLS=<n>: n more full PowerCells lie at each base at the
+# start, beside the quick start's one (3 m apart, the same place on both sides). Only a quick start has that row.
+if [ -n "${START_CELLS:-}" ] && [ "$START_CELLS" != 0 ]; then
+  grep -q 'type=PowerCell id=1009 ' "$SG/data.sav" || { echo "START_CELLS: $VARIANT has no cell row" >&2; exit 1; }
+  for k in $(seq 1 "$START_CELLS"); do
+    sed -i -E "/type=PowerCell id=([12])009 /{p;s/id=([12])009 pos=11;/id=\\101$k pos=$((11 + 3 * k));/}" "$SG/data.sav"
+  done
+fi
 cp "$HERE"/ai/cb_*.txt "$SAVEDIR/ai/"
 # (12-23, int13) CB_AI_OVERLAY=<dir>: its cb_*.txt replace the stock ones in the installed copy. The evolved teams'
 # games (tools/evo/evo.py) install evo/ai/ this way: Blitz's two programs with the gene hooks. The hooks cost a few
@@ -55,7 +63,7 @@ if [ -z "${COLOBOT_RULES+x}" ]; then
 fi
 [ "$COLOBOT_RULES" = none ] && COLOBOT_RULES=
 for r in ${COLOBOT_RULES//,/ }; do
-  case "$r" in flycost|outboth|towers|latephazer) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers, latephazer)" >&2; exit 1;; esac
+  case "$r" in flycost|outboth|towers|latephazer|flylab|mirrormap|flyapart|nopush|buildclean|stand|holdbank) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers, latephazer, flylab, mirrormap, flyapart, nopush, buildclean, stand, holdbank)" >&2; exit 1;; esac
 done
 # flycost (round 24b; the engine's switch): the flyers' program is the copy that knows the drain (rules/ai/cb_b_flyer.txt;
 # Rush's and Skyrush's flyers are made from it below).
@@ -242,6 +250,38 @@ case "${FINISH:-}" in ''|0|1) ;; *) echo "FINISH must be 0 or 1" >&2; exit 1;; e
 if [ "${FINISH:-}" = 0 ]; then
   sed -i "s/^int BzFinish() { return 1; }/int BzFinish() { return 0; }/" "$SAVEDIR/ai/cb_a_shooter.txt"
 fi
+# (12-25, round 47) FLEE2=0: the builder's flight as round 44 played it (cb_flee.txt, FleeV2()): only teams with the flee
+# switch leave, they stand at the back slot, and a build is begun whatever stands around.
+case "${FLEE2:-}" in ''|0|1) ;; *) echo "FLEE2 must be 0 or 1" >&2; exit 1;; esac
+if [ "${FLEE2:-}" = 0 ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int FleeV2() { return 1; }/int FleeV2() { return 0; }/" "$SAVEDIR/ai/$f"; done
+fi
+# (12-26, round 49) FLEE3=0: the builder's flight as round 47 played it (cb_flee.txt, FleeV3(): to its slots, a look a
+# second in the bases' waits and every 0.4 s in a drive). DOCKFREE=0: cb_drive.txt's drDock() as before (DrDockFree()).
+case "${FLEE3:-}" in ''|0|1) ;; *) echo "FLEE3 must be 0 or 1" >&2; exit 1;; esac
+case "${DOCKFREE:-}" in ''|0|1) ;; *) echo "DOCKFREE must be 0 or 1" >&2; exit 1;; esac
+for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+  if [ "${FLEE3:-}" = 0 ]; then
+    sed -i -e 's/^int FleeV3() { return 1; }/int FleeV3() { return 0; }/' -e 's/^float FleeNap() { return 0.25; }/float FleeNap() { return 1; }/' \
+      -e 's/^float FleeWatchT() { return 0.15; }/float FleeWatchT() { return 0.4; }/' "$SAVEDIR/ai/$f"
+    grep -q '^int FleeV3() { return 0; }' "$SAVEDIR/ai/$f" || { echo "FLEE3: FleeV3() not found in $f" >&2; exit 1; }
+  fi
+  if [ "${DOCKFREE:-}" = 0 ]; then
+    sed -i 's/^int DrDockFree() { return 1; } /int DrDockFree() { return 0; } /' "$SAVEDIR/ai/$f"
+    grep -q '^int DrDockFree() { return 0; } ' "$SAVEDIR/ai/$f" || { echo "DOCKFREE: DrDockFree() not found in $f" >&2; exit 1; }
+  fi
+done
+# PATROL=0: Hawk's guard (and the evolved teams' guards) stands at its post as before round 47 (cb_b_guard.txt, HkPatrol()).
+case "${PATROL:-}" in ''|0|1) ;; *) echo "PATROL must be 0 or 1" >&2; exit 1;; esac
+if [ "${PATROL:-}" = 0 ]; then
+  sed -i "s/^int HkPatrol() { return 1; }/int HkPatrol() { return 0; }/" "$SAVEDIR/ai/cb_b_guard.txt"
+fi
+# FLEEJINK=<deg>: the zigzag of its legs (0 = straight)
+if [ -n "${FLEEJINK:-}" ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^float FleeJink() { return 35; }/float FleeJink() { return ${FLEEJINK}; }/" "$SAVEDIR/ai/$f"; done
+fi
 # (12-25, round 44) CELLFIRST=0: a unit is ordered with the first Titanium and its cell made from the next, as before
 # round 44 (cb_eco.txt, EcoCellFirst()).
 case "${CELLFIRST:-}" in ''|0|1) ;; *) echo "CELLFIRST must be 0 or 1" >&2; exit 1;; esac
@@ -287,6 +327,16 @@ for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt cb_referee.txt; do
     cat "$HERE/ai/shared/cb_fodelay.txt" >> "$SAVEDIR/ai/$f"
   fi
 done
+# (round 50, for measurements only) FOD1=<s> FOD2=<s>: the two teams' first-order delays as fixed numbers instead of the
+# seed's two draws (0-3 s each). The seed's draws decide many games (README, round 50); with these a game can be played
+# with the two delays changed over. Unset = the draws, and the installed files are the same byte for byte.
+if [ -n "${FOD1:-}${FOD2:-}" ]; then
+  for v in "${FOD1:-}" "${FOD2:-}"; do case "$v" in [0-9]|[0-9].[0-9]|[0-9].[0-9][0-9]|[0-9].[0-9][0-9][0-9]) ;; *) echo "FOD1 and FOD2 must both be set, 0-9.999" >&2; exit 1;; esac; done
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^  float dl = rand() \* FoDelayMax();$/  float dl = $FOD2; if (team == 1) dl = $FOD1;/" "$SAVEDIR/ai/$f"
+    grep -q "^  float dl = $FOD2; if (team == 1) dl = $FOD1;$" "$SAVEDIR/ai/$f" || { echo "FOD: line not found in $f" >&2; exit 1; }
+  done
+fi
 # shared instructions per step (12-10 eve, brief-08 §3): appended to all six programs (every ipf() is its old value times
 # CbIpfFactor()); IPF=<factor> overrides the block's default (IPF=1 = ipf as on master 13b53de)
 IPF=${IPF:-}
@@ -317,6 +367,8 @@ PY
 }
 case "${LONGFIX:-1}" in 0|1) ;; *) echo "LONGFIX must be 0 or 1" >&2; exit 1;; esac
 if [ "$MAP" = long ] && [ "${LONGFIX:-1}" = 1 ]; then
+  # (round 47) cb_flee.txt's watch: the builders start 85 m from the river
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do mapset $f 'float FlHomeY() { return 40; }' 'float FlHomeY() { return 85; }'; done
   # Hawk's guard picks its post at the plateau's edge by what it sees of the ground in front of the base: on the
   # stock map that ground is the river (0-16 m from the map's axis, the edge within 10 m of it); here it is 45 m out
   mapset cb_b_guard.txt 'for (float v = hv; v >= 10; v = v - 1)' 'for (float v = hv; v >= 55; v = v - 1)'
@@ -335,6 +387,25 @@ if [ "$MAP" = long ] && [ "${LONGFIX:-1}" = 1 ]; then
     mapset $f 'float EcoGuardR() { return 25; }' 'float EcoGuardR() { return 115; }'
   done
 fi
+# (12-26, round 49) trial rule flylab (the engine's switch, common/acrules.h): no team starts with the flight research.
+# Only under the rule: rules/ai/cb_flylab.txt is appended to Blitz's base (Rush and Skyrush are made from it below;
+# Hawk's has the research already; the Thieves never fly), and the installed copies learn to research before they
+# order a winged robot (tools/flylab_patch.py):
+#   every base   ecAirAlarm() (cb_eco.txt: "the enemy flies, our next unit is a flyer") holds only once the research is done
+#   Blitz's      the research (bzResearch) when flWant() says so: the next unit is winged (Skyrush's first; an evolved
+#                team's plan), or the enemy has a flyer; with the spare cell if one lies at home, else after the PowerPlant
+#   Hawk's       it researches right after its PowerPlant (that line was always there); its first unit on the quick
+#                start is a guard (HkGuardFirst() 2), not a flyer (3)
+# Without the rule nothing here runs and every installed file is what it was.
+case ",$COLOBOT_RULES," in *,flylab,*)
+  python3 -I "$HERE/tools/flylab_patch.py" "$SAVEDIR/ai" "$HERE/rules/ai/cb_flylab.txt" || exit 1 ;;
+esac
+# (12-26, round 50) trial rules flyapart (own flyers do not fly into each other) and nopush (a builder does not push
+# its own finished unit): tools/fair_patch.py changes the installed programs, only under the rules. buildclean and
+# stand are the engine's alone (common/acrules.h), no program knows them.
+case ",$COLOBOT_RULES," in *,flyapart,*|*,nopush,*|*,holdbank,*)
+  python3 -I "$HERE/tools/fair_patch.py" "$SAVEDIR/ai" "$COLOBOT_RULES" || exit 1 ;;
+esac
 # (12-12, brief-12) the Thieves' units run Blitz's WheeledShooter program, every switch and shared block included, under
 # their own log tag: "CBA unit" -> "CBC unit", CBUNIT side=A -> side=C, entry CB_A_Shooter -> CB_C_Shooter
 sed -e 's/"CBA unit /"CBC unit /g' -e 's/CBUNIT side=A /CBUNIT side=C /' -e 's/CB_A_Shooter/CB_C_Shooter/' \
@@ -370,6 +441,9 @@ for tw in r:"${UNITCAT_R:-${UNITCAT:-}}" w:"${UNITCAT_W:-${UNITCAT:-}}"; do
 done
 [ -n "${RUSHCAT:-}" ] && sed -i "s/^int BzRushCat() { return TrackedShooter; }/int BzRushCat() { return $RUSHCAT; }/" "$SAVEDIR/ai/cb_r_base.txt"
 cp -r "$HERE/level/levels/battles/chapter001/level004/." "$LV/"
+# (round 50, a trial rule, off by default) mirrormap: the short map as its own mirror image (rules/level004, written by
+# tools/make_mirrormap.py: Blue's half of the relief copied onto Red's; the resource map stays the stock one). The long map is one already.
+case ",$COLOBOT_RULES," in *,mirrormap,*) [ "$MAP" = stock ] && cp "$HERE"/rules/level004/scene.txt "$HERE"/rules/level004/relief.png "$LV/" ;; esac
 if [ "$MAP" = long ]; then
   mkdir -p "$LV5"
   cp -r "$HERE/level/levels/battles/chapter001/level005/." "$LV5/"

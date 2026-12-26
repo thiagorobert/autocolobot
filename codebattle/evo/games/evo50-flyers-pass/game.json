@@ -1,0 +1,19 @@
+{
+ "name": "evo50-flyers-pass",
+ "label": "Blitz v Hawk, long map: two of Hawk's flyers meet head on and pass (round 50, flyapart)",
+ "start": "long-quick",
+ "seed": 1001,
+ "rules": [
+  "flycost",
+  "outboth",
+  "flyapart",
+  "nopush",
+  "buildclean"
+ ],
+ "fly": [
+  1.0,
+  2.0
+ ],
+ "a": "A",
+ "b": "B"
+}

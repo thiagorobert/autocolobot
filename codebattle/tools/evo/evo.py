@@ -73,6 +73,10 @@ NEW = {
     'mortar': [],
 }
 ROLE['mortar'] = [('range', 'f', 30, 48), ('homeE', 'f', 0.08, 0.4)]          # the PhazerShooter (--phazer): VmRange(), VmHomeE()
+# (round 49) round 47's genes are known before set_rules() too: a caller that plays a game without naming rules (the
+# reference games' script) met a KeyError on 'homeSh' since round 47
+NEW['base'] += [('repair', 'i', 0, 1, 0), ('airHome', 'f', 0, 0.7, 0)]
+NEW['flyer'] = [('homeSh', 'f', 0, 0.7, 0)]
 NEWDEF = {k: {g[0]: g[4] for g in v} for k, v in NEW.items()}
 def nv(d, kind, name): return d.get(name, NEWDEF[kind][name])               # a new gene's value: absent = the default
 
@@ -89,12 +93,18 @@ NEW_FROM_DEFAULT = os.environ.get('EVO_NEWRANDOM', '') != '1'
 #   latephazer (round 40) the Phazer needs its research (engine, COLOBOT_RULES=latephazer; COLOBOT_PHAZER_RESEARCH=<k> x 30 s):
 #            a team with a Phazer in its plan builds the PowerPlant, then a ResearchCenter, and researches on a full
 #            cell before it orders the first one (LATE_PHAZER below). The rule switches the Phazer on as --phazer does.
-RULES = set(); FLY = [2.0, 2.0]; PHZ = [1.0]                               # the rules of this process; flycost's build and drain factors
-KNOWN_RULES = ('outboth', 'towers', 'flycost', 'latephazer')
+RULES = set(); FLY = [2.0, 2.0]; PHZ = [1.0]; LAB = [1.0]                               # the rules of this process; flycost's build and drain factors
+#   flylab   (round 49) no team starts with the flight research (engine, COLOBOT_RULES=flylab; COLOBOT_FLY_RESEARCH=<k> x 9 s):
+#            install_cb.sh teaches the bases (tools/flylab_patch.py); the gene labAt says when a team researches beyond need
+#   mirrormap (round 50) the short map as its own mirror image (rules/level004; tools/install_cb.sh puts it over level004)
+#   flyapart, nopush (round 50) tools/fair_patch.py on the installed programs; buildclean, stand: the engine's alone
+#            (stand: COLOBOT_STAND_FACTORY / COLOBOT_STAND_BUILDER from the environment, part of the cache key)
+KNOWN_RULES = ('outboth', 'towers', 'flycost', 'latephazer', 'flylab', 'mirrormap', 'flyapart', 'nopush', 'buildclean', 'stand', 'holdbank')
 TOWER_GENES = [('towers', 'c', [0, 0, 1, 2]), ('tower_after', 'c', [0, 1, 2]), ('tower_lat', 'c', [-24, -12, 0, 12, 24]), ('tower_back', 'c', [-10, 0, 8])]
-def set_rules(rules, fly=None, phz=None):
+def set_rules(rules, fly=None, phz=None, lab=None):
     RULES.clear(); RULES.update(r for r in rules if r)
     if phz is not None: PHZ[0] = float(phz)
+    if lab is not None: LAB[0] = float(lab)
     bad = RULES - set(KNOWN_RULES)
     if bad: sys.exit('unknown rules: ' + ','.join(sorted(bad)))
     if fly: FLY[:] = [float(fly[0]), float(fly[1])]
@@ -102,18 +112,28 @@ def set_rules(rules, fly=None, phz=None):
         for i, b in enumerate(BASE):
             for t in TOWER_GENES:
                 if b[0] == t[0]: BASE[i] = t
+    NEW['base'] = [g for g in NEW['base'] if g[0] != 'towerFirst'] + ([('towerFirst', 'i', 0, 2, 0)] if 'towers' in RULES else [])   # (round 47) the early tower
+    NEW['base'] = [g for g in NEW['base'] if g[0] not in ('repair', 'airHome')] + [('repair', 'i', 0, 1, 0), ('airHome', 'f', 0, 0.7, 0)]   # (round 47) the repair centre; the answer flyer stays home when hurt
+    NEW['base'] = [g for g in NEW['base'] if g[0] != 'labAt'] + ([('labAt', 'i', 0, 2, 0)] if 'flylab' in RULES else [])   # (round 49) when the flight research is done beyond need
+    NEWDEF['base'] = {g[0]: g[4] for g in NEW['base']}
     NEW['flyer'] = [('homeE0', 'f', 0.06, 0.4, 0.12)] if 'flycost' in RULES else []
+    NEW['flyer'] = NEW['flyer'] + [('homeSh', 'f', 0, 0.7, 0)]         # (round 47) a hurt flyer stays home
     NEWDEF['flyer'] = {g[0]: g[4] for g in NEW['flyer']}
     # (round 40) one source for installer, engine and cache keys: the process environment carries this process's rules
     os.environ['COLOBOT_RULES'] = ','.join(sorted(RULES))
     if 'flycost' in RULES: os.environ['COLOBOT_FLY_BUILD'] = '%g' % FLY[0]; os.environ['COLOBOT_FLY_DRAIN'] = '%g' % FLY[1]
     if 'latephazer' in RULES: os.environ['COLOBOT_PHAZER_RESEARCH'] = '%g' % PHZ[0]
-def rtag(): return ','.join(sorted(RULES)) + (';fly=%g,%g' % tuple(FLY) if 'flycost' in RULES else '') + (';phz=%g' % PHZ[0] if 'latephazer' in RULES else '')
+    if 'flylab' in RULES: os.environ['COLOBOT_FLY_RESEARCH'] = '%g' % LAB[0]
+def rtag(): return ','.join(sorted(RULES)) + (';fly=%g,%g' % tuple(FLY) if 'flycost' in RULES else '') + (';phz=%g' % PHZ[0] if 'latephazer' in RULES else '') + (';lab=%g' % LAB[0] if 'flylab' in RULES else '') + (';stand=%s,%s' % (os.environ.get('COLOBOT_STAND_FACTORY', '1'), os.environ.get('COLOBOT_STAND_BUILDER', '1')) if 'stand' in RULES else '')
 def rules_env(env):
     """The engine's and the installer's variables for this process's rules."""
     env['COLOBOT_RULES'] = ','.join(sorted(RULES))
     if 'flycost' in RULES: env['COLOBOT_FLY_BUILD'] = '%g' % FLY[0]; env['COLOBOT_FLY_DRAIN'] = '%g' % FLY[1]
     if 'latephazer' in RULES: env['COLOBOT_PHAZER_RESEARCH'] = '%g' % PHZ[0]
+    if 'flylab' in RULES: env['COLOBOT_FLY_RESEARCH'] = '%g' % LAB[0]
+    if 'stand' in RULES:                                           # (round 50) the two numbers come from the process environment
+        for k in ('COLOBOT_STAND_FACTORY', 'COLOBOT_STAND_BUILDER'):
+            if os.environ.get(k): env[k] = os.environ[k]
     return env
 
 def rgene(rng, g):
@@ -237,7 +257,7 @@ def words(g):
     if isinstance(g, str): return HAND[g] + ' (hand-written)'
     def one(t):
         c = ucat(t).replace('Shooter', '').lower()
-        if t['role'] == 'flyer': return f"{'rush ' if t['flrush'] else ''}flyer(alt {t['alt']:.0f}" + (f", reserve {t['homeE0'] * 100:.0f} %" if 'homeE0' in t else '') + ')'
+        if t['role'] == 'flyer': return f"{'rush ' if t['flrush'] else ''}flyer(alt {t['alt']:.0f}" + (f", reserve {t['homeE0'] * 100:.0f} %" if 'homeE0' in t else '') + (f", stays home under {t['homeSh'] * 100:.0f} % shield" if t.get('homeSh', 0) >= 0.05 else '') + ')'
         if t['role'] == 'guard': return f"{c} guard(leash {t['leash']:.0f}{', raids' if t['raid'] else ''})"
         if t['role'] == 'mortar': return f"phazer(fires from {t['range']:.0f} m, home below {t['homeE'] * 100:.0f} %)"
         x = f"{c} attacker(builder w{t['grabberW']:.0f}, factory w{t['wFactory']:.1f}, range {t['range']:.0f}"
@@ -255,10 +275,10 @@ def words(g):
     seq = ' > '.join(one(g['types'][i]) for i in p[:g['loop']])
     lp = ' + '.join(one(g['types'][i]) for i in p[g['loop']:])
     s = ('first unit before the PowerPlant; ' if g['rush'] else '') + (seq + ' > ' if seq else '') + 'then repeat [' + lp + ']'
-    if g['towers']: s += f"; {g['towers']} tower(s) after {g['tower_after']} unit(s) at lat {g['tower_lat']:.0f} back {g['tower_back']:.0f}"
-    s += f"; station after {g['station_after']}" + ('' if g['air'] else '; no air answer') + ('' if g['flee'] else '; builder never flees')
+    if g['towers']: s += f"; {g['towers']} tower(s) after {g['tower_after']} unit(s) at lat {g['tower_lat']:.0f} back {g['tower_back']:.0f}" + ({1: ', the first before the PowerPlant', 2: ', the first at once when the enemy has a flyer'}.get(g.get('towerFirst', 0), '') if 'towers' in RULES else '')
+    s += f"; station after {g['station_after']}" + ('' if g['air'] else '; no air answer') + ('; a RepairCenter when a unit is hurt' if g.get('repair') else '') + ({1: '; researches flight when the enemy has a ResearchCenter', 2: '; researches flight right after the PowerPlant'}.get(g.get('labAt', 0), '') if 'flylab' in RULES else '') + (f"; the answer flyer stays home under {g['airHome'] * 100:.0f} % shield" if g.get('airHome', 0) >= 0.05 else '') + ('' if g['flee'] else '; builder never flees')
     b = lambda n: nv(g, 'base', n)
-    if g['flee'] and any(k[0] in g for k in NEW['base']):
+    if g['flee'] and any(k[0] in g for k in NEW['base'] if k[0] not in ('towerFirst', 'repair', 'airHome', 'labAt')):
         s += (f"; builder leaves when a gun is within {b('fleeR'):.0f} m, to {b('fleeBack'):.0f} m back / {b('fleeLat'):.0f} m aside, back after {b('fleeMax'):.0f} s"
               + (', dodges to the other side' if b('fleeMode') else '') + ('' if b('fleeArm') else ', even with a unit waiting for its cell'))
     return s
@@ -341,7 +361,9 @@ def code_hash():
         h.update(('rules=' + rtag()).encode())
         for d, _, fs in sorted(os.walk(os.path.join(CB, 'rules', 'ai'))):
             for f in sorted(fs): h.update(f.encode()); h.update(open(os.path.join(d, f), 'rb').read())
-    for f in ('tools/install_cb.sh', 'tools/evo/evo.py'):
+    if 'mirrormap' in RULES:
+        for f in ('scene.txt', 'relief.png'): h.update(open(os.path.join(CB, 'rules', 'level004', f), 'rb').read())
+    for f in ('tools/install_cb.sh', 'tools/evo/evo.py') + (('tools/flylab_patch.py',) if 'flylab' in RULES else ()) + (('tools/fair_patch.py',) if RULES & {'flyapart', 'nopush', 'holdbank'} else ()):
         s = open(os.path.join(CB, f)).read()
         if f.endswith('evo.py'): s = s[s.index('# ---------------------------------------------------------------- assembler'):s.index('# ---------------------------------------------------------------- one game')]
         h.update(s.encode())
@@ -408,6 +430,7 @@ def write_team(ai, k, g, name):
                           ('HkPadGuard', int(t['padGuard']))):
                 s = knob(s, kn, v)
             if 'flycost' in RULES and nv(t, 'flyer', 'homeE0') != 0.12: s = knob(s, 'HkHomeE0', fl(nv(t, 'flyer', 'homeE0')))
+            if nv(t, 'flyer', 'homeSh') >= 0.05: s = knob(s, 'HkHomeSh', fl(nv(t, 'flyer', 'homeSh')))
         open(os.path.join(ai, fn), 'w').write(s)
         progs.append((ucat(t), 'ai/' + fn))
     L, S = len(g['plan']), g['loop']
@@ -430,7 +453,15 @@ def write_team(ai, k, g, name):
     for gn, kn in (('fleeR', 'FleeR'), ('fleeStay', 'FleeStay'), ('fleeMax', 'FleeMax'), ('fleeLat', 'FleeLat'), ('fleeBack', 'FleeBack')):
         if b(gn) != NEWDEF['base'][gn]: s = knob(s, kn, fl(b(gn)))
     if b('fleeMode') == 1: s = patch(s, FLEE_GO, FLEE_DODGE)
+    if 'towers' in RULES and b('towerFirst') and g['towers'] > 0: s = knob(s, 'BzTowerFirst', int(b('towerFirst')))   # (round 47)
+    if b('airHome') >= 0.05:                                       # (round 47) the answer flyer: the flyers' program with this team's stay-home shield
+        f = knob(open(os.path.join(ai, 'cb_b_flyer.txt')).read(), 'HkHomeSh', fl(b('airHome'))).replace('CB_B_Flyer', f'CB_X{k}_Ans')
+        open(os.path.join(ai, f'cb_x{k}_ans.txt'), 'w').write(f)
+        s = knob(s, 'BzAirProg', f'"ai/cb_x{k}_ans.txt"')
+    if 'flylab' in RULES and b('labAt'): s = knob(s, 'FlyLabAt', int(b('labAt')))                                         # (round 49)
+    if b('repair'): s = knob(s, 'BzRepair', 1)                                                                          # (round 47)
     if b('fleeArm') == 0: s = patch(s, FLEE_ARM, '')
+    if b('fleeArm') == 0: s = knob(s, 'FleeArm', 0)               # (round 47) the same switch in flFlee2()
     if has_mortar(g): s = patch(s, WAIT_OLD, WAIT_NEW, 2)
     if has_mortar(g) and 'latephazer' in RULES:
         s = patch(patch(s, LATE_AT, LATE_PHAZER), LATE_G_AT, LATE_G)
@@ -508,7 +539,7 @@ def play(state, a, b, start, seed, trace=False, keep=None, cost=False):
     r['dumb'] = {team: [stuck and aimless s, slow or failed crossing s, attempts at the far bank, got over]}."""
     trace = trace or cost
     key = f"{ghash(a)}-{ghash(b)}-{start}-{seed}"
-    run = os.path.join('/tmp/duelevo-run', f"{os.getpid()}-{key}")
+    run = os.path.join(os.environ.get('EVO_RUNDIR', '/tmp/duelevo-run'), f"{os.getpid()}-{key}")   # (round 47) EVO_RUNDIR: a run's own folder
     shutil.rmtree(run, ignore_errors=True)
     save = os.path.join(run, 'codebattle', 'save')
     os.makedirs(run)
@@ -534,8 +565,9 @@ def play(state, a, b, start, seed, trace=False, keep=None, cost=False):
     if keep:
         os.makedirs(keep, exist_ok=True)
         shutil.copy(log, os.path.join(keep, key + '.log'))
-        shutil.rmtree(os.path.join(keep, key + '-save'), ignore_errors=True)
-        shutil.copytree(save, os.path.join(keep, key + '-save'))
+        if not os.environ.get('EVO_KEEPTRACE'):
+            shutil.rmtree(os.path.join(keep, key + '-save'), ignore_errors=True)
+            shutil.copytree(save, os.path.join(keep, key + '-save'))
     shutil.rmtree(run, ignore_errors=True)
     return r
 
@@ -603,16 +635,27 @@ class Evo:
             kept = []                                              # (round 44) EVO_FOUNDERS=<state.json>:<id>,<id>,...: teams of an
             if os.environ.get('EVO_FOUNDERS'):                     # earlier run among the founders, under their old names; they
                 src, ids = os.environ['EVO_FOUNDERS'].rsplit(':', 1)   # take the random founders' places, then the last seeded ones';
-                old = {g['id']: g for g in json.load(open(src))['pop']}    # new teams are numbered from 100
+                if os.path.isdir(src):                             # (round 49) or a folder of genome files Evo<id>.json (teams no longer in the last generation)
+                    old = {g['id']: g for g in (json.load(open(os.path.join(src, fn))) for fn in sorted(os.listdir(src)) if fn.startswith('Evo') and fn.endswith('.json'))}
+                else: old = {g['id']: g for g in json.load(open(src))['pop']}    # new teams are numbered from the next hundred
                 kept = [{k: v for k, v in old[int(i)].items() if k not in ('fit', 'fit_raw', 'novelty', 'parts', 'vs', 'parents', 'born', 'name')} for i in ids.split(',')]
                 pop, how = pop[:self.npop - len(kept)], how[:self.npop - len(kept)]
+            hand = []                                              # (round 47) EVO_HANDMADE=<dir>: every *.json genome in it is a
+            if os.environ.get('EVO_HANDMADE'):                     # founder, in the place of the seeded and random ones; with
+                hd = os.environ['EVO_HANDMADE']                    # EVO_FOUNDERS the first generation may then be larger than --pop
+                for fn in sorted(os.listdir(hd)):
+                    if not fn.endswith('.json'): continue
+                    hg = json.load(open(os.path.join(hd, fn)))
+                    hand.append(({k: v for k, v in hg.items() if k not in ('fit', 'fit_raw', 'novelty', 'parts', 'vs', 'parents', 'born', 'name', 'id')}, 'founder: hand-made, ' + fn[:-5]))
+                pop, how = [h[0] for h in hand], [h[1] for h in hand]
             while len(pop) + len(kept) < self.npop: pop.append(rgenome(rng))
             how += ['founder: random'] * (len(pop) - len(how))
             if phazer:                                             # its own random stream: the other genes stay as without the switch
                 r2 = random.Random(20261224)
                 for g, i in ((g, i) for g in pop[len([h for h in how if h != 'founder: random']):] for i in range(3)):
                     if r2.random() < 0.25: g['types'][i] = rtype(r2, 'mortar')
-            self.s = dict(gen=0, next_id=100 if kept else 0, pop=[], hof=[], history=[], phazer=bool(phazer))
+            self.s = dict(gen=0, next_id=(max(g['id'] for g in kept) // 100 + 1) * 100 if kept else 0, pop=[], hof=[], history=[], phazer=bool(phazer))
+            if os.environ.get('EVO_FIRSTID'): self.s['next_id'] = max(self.s['next_id'], int(os.environ['EVO_FIRSTID']))   # (round 49) numbers unique over all runs: run 7 counts from 700   # (round 47) above every kept id: run 6a numbered from 100 with founders 109-141 kept, and teams of one number shared one score
             for g, h in zip(pop, how): self.adopt(g, [], 0, h)
             for g in kept:
                 nid = self.s['next_id']; self.s['next_id'] = g['id']; self.adopt(g, [], 0, 'founder: Evo%d of the run before' % g['id']); self.s['next_id'] = nid
@@ -620,6 +663,14 @@ class Evo:
             self.s['pop'] = pop
             self.save()
         self.phazer = bool(self.s.get('phazer'))
+        # (round 49) EVO_HOF=<file>: a fixed hall of fame (the best teams of earlier runs, a JSON list of genomes with their
+        # numbers). Half of every team's games are then against it (schedule()), so that a champion has to beat more
+        # than the teams of its own run. Copied into the state dir once; numbers must not meet the run's own.
+        hf = os.path.join(state, 'exthof.json')
+        if not os.path.exists(hf) and os.environ.get('EVO_HOF'): shutil.copy(os.environ['EVO_HOF'], hf)
+        self.ext = json.load(open(hf)) if os.path.exists(hf) else []
+        ids = [h['id'] for h in self.ext]
+        if len(set(ids)) != len(ids): sys.exit('EVO_HOF: a number is there twice')
 
     def adopt(self, g, parents, gen, how='', first=None):
         g['id'] = self.s['next_id']; self.s['next_id'] += 1
@@ -645,6 +696,20 @@ class Evo:
         out = []
         def pair(x, y, start, ss, grp):
             for sd in ss: out.append((x, y, start, sd, grp)); out.append((y, x, start, sd, grp))
+        if self.ext:                                               # (round 49) 36 games a team, 18 of them against the fixed hall of fame
+            for i, g in enumerate(pop):
+                for k, h in enumerate(HAND): pair(g, h, 'quick' if (gen + k) % 2 == 0 else 'long-quick', seeds[:1], 'hand')
+                pair(g, 'ABCRW'[gen % 5], 'stock', seeds[:1], 'hand')
+                cand = [h for h in self.ext if ghash(h) != ghash(g)]
+                # entries marked "strong" (strong under this run's rules) fill at least five of the nine places: run 7's
+                # old champions open with flyers and are easy for a rusher under flylab, which paid rushers for beating the past
+                strong = [h for h in cand if h.get('strong')]; rest = [h for h in cand if not h.get('strong')]
+                pick = rng.sample(strong, min(5, len(strong))) if strong else []
+                pick += rng.sample(rest, min(9 - len(pick), len(rest)))
+                for k, h in enumerate(pick): pair(g, h, 'quick' if (gen + i + k) % 2 == 0 else 'long-quick', seeds[:1], 'hof')
+                for j in rng.sample([j for j in range(len(pop)) if j != i], 3):
+                    pair(g, pop[j], 'quick' if (i + j) % 2 == 0 else 'long-quick', seeds[:1], 'peer')
+            return out
         for i, g in enumerate(pop):                                # (round 32) both maps; 36 games a team
             for h in HAND: pair(g, h, 'quick', seeds[:1], 'hand'); pair(g, h, 'long-quick', seeds[1:], 'hand')
             pair(g, 'ABCRW'[gen % 5], 'stock', seeds[:1], 'hand')
@@ -676,7 +741,9 @@ class Evo:
                 with lock:
                     if active[0] < limit(): active[0] += 1; break
                 time.sleep(5)
-            try: r = play(self.dir, a, b, start, seed, cost=True)
+            kd = os.environ.get('EVO_KEEPTRACE')                   # (round 47) EVO_KEEPTRACE=<dir>: one game in ten keeps its traced log there
+            kd = kd if kd and int(hashlib.sha1(k.encode()).hexdigest(), 16) % 10 == 0 else None
+            try: r = play(self.dir, a, b, start, seed, cost=True, keep=kd)
             except Exception as e: r = dict(winner=0, reason='crash', t=None, err=1, built={}, lost={}, line=str(e)[:200])
             finally:
                 with lock: active[0] -= 1
@@ -833,13 +900,13 @@ def main():
     state = os.path.abspath(opt('--state', '/workspace/autocolobot-evo'))
     os.makedirs(state, exist_ok=True)
     rf = os.path.join(state, 'rules.json')                         # (run 3) the state dir's trial rules
-    if os.path.exists(rf): d = json.load(open(rf)); set_rules(d['rules'], d.get('fly'), d.get('phz'))
+    if os.path.exists(rf): d = json.load(open(rf)); set_rules(d['rules'], d.get('fly'), d.get('phz'), d.get('lab'))
     elif opt('--rules'):
-        set_rules(opt('--rules').split(','), opt('--fly').split(',') if opt('--fly') else None, opt('--phz'))
-        if a[0] == 'run': json.dump(dict(rules=sorted(RULES), fly=FLY, phz=PHZ[0]), open(rf, 'w'))
+        set_rules(opt('--rules').split(','), opt('--fly').split(',') if opt('--fly') else None, opt('--phz'), opt('--lab'))
+        if a[0] == 'run': json.dump(dict(rules=sorted(RULES), fly=FLY, phz=PHZ[0], lab=LAB[0]), open(rf, 'w'))
     if opt('--game') and not RULES:
         gm0 = json.load(open(opt('--game')))
-        if gm0.get('rules'): set_rules(gm0['rules'], gm0.get('fly'), gm0.get('phz'))
+        if gm0.get('rules'): set_rules(gm0['rules'], gm0.get('fly'), gm0.get('phz'), gm0.get('lab'))
     if not RULES and not os.path.exists(rf) and not opt('--rules'):   # (round 40) no rules named: the duel's defaults (int17) or the environment's
         er = [r for r in os.environ.get('COLOBOT_RULES', '').split(',') if r]
         if er: set_rules(er, [os.environ.get('COLOBOT_FLY_BUILD', '1'), os.environ.get('COLOBOT_FLY_DRAIN', '1')])
@@ -851,6 +918,23 @@ def main():
         except OSError: sys.exit('another evo.py run holds ' + state + '/lock')
         lock.write(str(os.getpid())); lock.flush()
         Evo(state, int(opt('--pop', '16')), int(opt('--jobs', '8')), '--phazer' in a or 'latephazer' in RULES).loop(int(opt('--gens', '-1')))
+    elif cmd == 'plan':                                             # (round 49) the founders' numbers and the first generations' games, nothing played
+        e = Evo(state, int(opt('--pop', '16')), 1, '--phazer' in a or 'latephazer' in RULES)
+        print('rules', rtag(), '| code', e.code, '| next number', e.s['next_id'], '| hall of fame', [h['id'] for h in e.ext])
+        for g in e.s['pop']: print(f"Evo{g['id']} [{niche(g)}] {ghash(g)} {words(g)[:150]}")
+        num = {}
+        for g in e.s['pop'] + e.ext: num.setdefault(g['id'], set()).add(ghash(g))
+        print('one number, one team:', all(len(v) == 1 for v in num.values()), [i for i, v in num.items() if len(v) > 1],
+              '| genomes unique:', len({ghash(g) for g in e.s['pop']}) == len(e.s['pop']),
+              '| founders also in the hall of fame (never play themselves):', sorted(set(g['id'] for g in e.s['pop']) & set(h['id'] for h in e.ext)))
+        for gen in range(int(opt('--gens', '2'))):
+            e.s['gen'] = gen; sch = e.schedule(gen); per = {}
+            for x, y, st, sd, grp in sch:
+                for t in (x, y):
+                    if not isinstance(t, str) and grp != 'hof' or (grp == 'hof' and t is x and x in e.s['pop']) or (grp == 'hof' and t is y and y in e.s['pop']):
+                        if not isinstance(t, str): per.setdefault(t['id'], {}).setdefault(grp, 0); per[t['id']][grp] += 1
+            keys = {e.key(*j[:4]) for j in sch}
+            print(f"generation {gen}: {len(sch)} games ({len(keys)} different), seeds {sorted({j[3] for j in sch})}, starts {sorted({j[2] for j in sch})}; per team: " + '; '.join(f"Evo{i} {v}" for i, v in list(per.items())[:3]))
     elif cmd == 'lineage':
         lineage(state, a[-1])
     elif cmd == 'game':
@@ -875,7 +959,7 @@ def main():
                 for k in ('fit', 'fit_raw', 'novelty', 'parts', 'vs'): g.pop(k, None)
                 if nm: g['name'] = nm
         d = os.path.join(CB, 'evo', 'games', opt('--name')); os.makedirs(d, exist_ok=True)
-        json.dump(dict(name=opt('--name'), label=opt('--label', ''), start=opt('--start', 'quick'), seed=int(opt('--seed', '1001')), rules=sorted(RULES), fly=FLY, phz=PHZ[0],
+        json.dump(dict(name=opt('--name'), label=opt('--label', ''), start=opt('--start', 'quick'), seed=int(opt('--seed', '1001')), rules=sorted(RULES), fly=FLY, phz=PHZ[0], lab=LAB[0],
                        a=ga, b=gb, a_words=words(ga), b_words=words(gb)), open(os.path.join(d, 'game.json'), 'w'), indent=1)
         print(d)
     elif cmd == 'show':

@@ -1836,3 +1836,354 @@ Skyrush and beats the champion 7 of 8 (its answer flyer shoots the rush flyer do
 (7/8, 7/8, 6/8). Games: `evo/games/evo44-*`. On a page built by `web/build.sh duel` an evolved game needs its rules
 written into the page: `tools/evo/make_lan.py <built page> <out dir> <game.json>...` (without it the browser plays the
 default rules and the game differs from Node's).
+
+## 4zzzzz. Round 47 (12-25, brief-72): the builder leaves under fire, answers to the early flyer, the guard's patrol
+
+**The builder leaves when it is shot at** (`ai/shared/cb_flee.txt`, `flFlee2()`; `FLEE2=0` at install = as before).
+Before, a builder looked for danger only between two jobs and never during a drive or a 15-second build: of 553 times
+under fire it was lost in 52 %, and it stood still for 306 of those seconds. Now:
+- A watch runs inside its own driving (`drDrive()` in `cb_drive.txt` asks `flWatch()` every 0.4 s) and before every
+  build. It leaves when its shield falls, or when an enemy gun with a cell is in reach and points at it.
+- It goes to a friendly armed unit or tower if there is one, else behind its base, in short legs with a turn
+  (`FleeLeg()`, `FleeJink()`; `FLEEJINK=<deg>` at install). It comes back when no gun is in reach; a flyer that only
+  circles is waited out for `FleeQuiet()` 5 s, a ground gun in reach keeps it away up to `FleeMax()`.
+- No build is begun with a gun in reach or a flyer within `FleeBuildAir()` 25 m (`flBuildHold()`).
+- The unit trace carries the shield (`ACTR ... sh=`); `tools/builder.py <dir>` counts the times under fire, what the
+  builder was doing, how it ended, and Titanium and cells per team-minute (`--by strategy`, `--list`).
+
+| 200 stock games, both sides traced | Before | After |
+|---|---|---|
+| Builders lost per game | 1.47 | 1.44 |
+| Times under fire; lost in | 553; 52 % | 659; 41 % |
+| Seconds it stood still under fire | 306 | 144 |
+| Times under fire inside a build (lost) | 23 (18) | 16 (11) |
+| Titanium / cells per team-minute | 0.72 / 0.33 | 0.68 / 0.31 |
+| Seconds away from work per team-game | 14 | 33 |
+
+It saves few builders: a flyer takes 16 shield points a second from a standing builder and 10 from a driving one, a
+wheeled gun about 50. The Thieves pay most (cells 0.27 -> 0.23 a minute, 49 s away per game).
+
+**What can hit a flyer** (measured on 200 traced games): a gun on the ground beside the builder never hit the flyer
+that attacked it (0 of about 2,900 flyer-seconds within 40 m): the flyer is 15 to 25 degrees up and ground guns reach
+about 12. Ground guns shot 17 of 96 lost flyers, all at take-off, on landing or with a flat cell. No ground where
+units go is higher than the base, so a shooter placed 35 to 45 m off the base does not reach a flyer over it either.
+The answer has to come from the air.
+
+**Answers as genes** (`tools/evo/evo.py`, `evo/ai/cb_a_base.txt`, both flyer programs):
+- `repair` (0/1): a RepairCenter once the PowerStation stands and an armed unit of the team has lost 40 % of its
+  shield. A flyer under 35 % lands there and flies again at 90 %.
+- `airHome` (team, 0-0.7) and `homeSh` (a flyer type, 0-0.7): below this share of its shield a flyer does not leave:
+  it goes to the RepairCenter if there is one, else it waits on the ground at the base and fights only what comes
+  within 75 m (`HkHomeSh()`, `HkHomeR()`; 0 = as before; stock teams: off).
+- `towerFirst` (0/1/2, trial rule towers only): the first tower before the PowerPlant, or as soon as an enemy flyer
+  is seen.
+Every evolved team already orders a flyer when it sees an enemy flyer and has a spare cell (`ecGuard()`); the `air`
+gene only steers later production. A team that rushes has no spare cell, so it gets no answer flyer.
+
+Hand trials, 24 games each against run 5's four top teams (16 on the short map, 8 on the long one), wins:
+
+| Kind | Wins of 24 | Short map of 16 | Long map of 8 |
+|---|---|---|---|
+| Column with a RepairCenter | 16 | 14 | 2 |
+| Column as it is | 15 | 14 | 1 |
+| Column, its answer flyer stays home under 50 % | 13 | 12 | 1 |
+| Evo141 with a tower once a flyer is seen | 8 | 4 | 4 |
+| Column with a tower once a flyer is seen | 3 | 2 | 1 |
+| Bank as it is (rushes) | 3 | | |
+
+The long map was lost because the answer flyer won its first air duel with a tenth of its shield, flew on and fell to
+the next flyer; with the RepairCenter it is mended and wins the second duel too. The early tower loses: it takes the
+cell and the Titanium of the first unit, and once a flyer is over the base the builder cannot stand 15 s to build it.
+
+**The guard's patrol** (`ai/cb_b_guard.txt`, `HkPatrol()`; `PATROL=0` at install = as before): at its post the guard
+moves every `HkPatrolStand()` 20 s between the post and two spots `HkPatrolStep()` 12 m along the bank, behind the
+edge and clear of buildings. 200 stock games: its longest stand on one spot fell from 814 s to 67 s, stands of two
+minutes or more from 19 to 0; Hawk won 39 of 80 (40 without); 197 of 200 games end with the same winner.
+
+**Tools for a run**: `EVO_RUNDIR=<dir>` (the games' temp folder), `EVO_HANDMADE=<dir>` (every `*.json` genome in it
+is a founder), `EVO_KEEPTRACE=<dir>` (one game in ten keeps its traced log).
+
+**Run 6** (`evo/runs/run6/`; 7 generations, 16 teams from generation 2, run 5's rules; founders: run 5's best eight
+under their numbers and ten hand-made kinds with the new genes, `EVO_HANDMADE`; 634 games of the two tries kept their unit trace).
+A first try is `evo/runs/run6a/`: it numbered its new teams from 100 while the kept founders were 109-141, and since
+scores are kept by number, two teams of one number shared a score. New teams are now numbered from the next hundred
+above every kept founder; the second run reused the cached games. Table of the best eight and the stock teams, seeds
+1001 and 1337, 544 games, 0 script errors, 96 games a team:
+
+| Team | What it does | Wins |
+|---|---|---|
+| Evo113 (run 5's) | opens with a flyer before the plant; flyers only | 80 % |
+| Evo207 (hand-made: Sky with a tower) | flyer before the plant, flyers and a Phazer, one tower | 65 % |
+| Evo211 | flyer before the plant, flyers and Phazers, one tower | 65 % |
+| Evo240 | flyers before the plant, then Phazers | 60 % |
+| Evo111 (run 5's) | flyers before the plant, then tracked guards | 58 % |
+| Evo239 (a random newcomer) | does not rush: a flyer, then flyers, two towers | 50 % |
+| Evo31 "Bank" (run 4's) | a wheeled shooter before the plant, then wheels | 50 % |
+| Evo243 | a rush flyer before the plant, then Phazers and guards | 49 % |
+
+The goal is not reached: Evo113 is over 65 % (in run 5's table it had 75 %, the next three 66 to 68 %; now the next are 65, 65 and 60 %), and the four with the most wins all open before
+the plant and fly. What holds against it: Evo239, Evo240 and Evo111 each take 4 of 8 from the champion, and so does
+Blitz; Evo239 wins all four short-map games against it with its one answer flyer and loses all four long-map ones.
+The stock teams fell against the evolved eight: Blitz 30 of 64, Skyrush 19, Hawk 17, Rush 10, Thieves 8 (run 5's
+eight: 20, 17, 27, 20, 15). Of the new genes, `repair` is in four teams of the last generation (places 7 to 11 of
+16), `airHome` in two, `towerFirst` in one (Evo207); none is in the best five but Evo207's tower.
+
+On the 634 kept traces (`tools/idle.py`, `tools/dumb.py`): 2,701 new fighters, median wait for the cell 9 s, 75 waits
+over 30 s with the builder alive and a cell at hand (2.8 %); 182 stands of 30 s or more with a cell and no job, most
+of them tracked guards (Evo111's 98, Hawk's 30, Evo114's 26; the longest 368 s: so the patrol does not cover every
+place a guard stands);
+stuck: 538 episodes in 244 games, 5,555 s of 252,182 game-s (2.2 %), most of it an evolved team's builder steering
+into its own DefenseTower (46 times in 19 games, 1,284 s, the longest 99 s).
+Games: `evo/games/evo47-*` (the newcomer against the champion; a flyer repaired on the long map; Hawk's guard on
+its beat).
+
+## 4zzzzzz. Round 49 (12-26, brief-74): flight has to be researched (trial), the builder flees the right way, run 7
+
+**`flylab`**, a trial rule (off by default, duel only): no team starts with the flight research. How the duel gave
+it away, the switch, its one number and the tables are in `rules/README.md` (last section).
+
+**The builder's flight (`ai/shared/cb_flee.txt`, `FleeV3()`; `FLEE3=0` at install = round 47's flight).** Round 47's
+video review said four true things: it starts about 1.2 s late, runs to a fixed place behind the base and so
+sometimes toward the attacker, and into its own factory. Now:
+- *at once*: the bases look four times as often in their waits (`FleeNap()`), the drive every 0.15 s
+  (`FleeWatchT()`); when the way out lies behind it the builder backs out in a curve instead of turning on the spot.
+- *away*: each leg leads away from the gun that has it, not to a slot; a friend that can shoot that gun is still the
+  first choice unless the way to it leads toward the gun.
+- *around*: a leg is taken only when its end and its line are clear of every building, bot and item, dry and not
+  steep, and within 55 m of home; a builder docked at a building first drives straight out of its circle.
+- *brave*: the cell comes first only for a unit that is out and waits, not for one the factory still builds.
+- **The own DefenseTower** (46 episodes in 19 of run 6's 634 traces): the tower slot lies on the Converter-Derrick
+  axis, and the drive's point before a dock (7.5 m up the axis) lay inside the tower's circle. The point now moves
+  nearer until it is outside every other thing's circle (`ai/shared/cb_drive.txt`, `DrDockFree()`; `DOCKFREE=0` at
+  install = as before). The game it was found in (Evo210 v Rush, seed 3141: 37 s and 40 s at the tower) has no
+  tower episode with it.
+
+Measured as in round 47, 200 stock games (five teams, four starts) before and after, twice after (the second time
+with the last line of "around"); 0 script errors:
+
+| | before | after (1) | after (2) |
+|---|---|---|---|
+| builders lost a game | 1.42 | 1.41 | 1.50 |
+| times a builder comes under fire; lost in | 652; 42 % | 680; 37 % | 696; 40 % |
+| Titanium / cells per team-minute | 0.68 / 0.31 | 0.66 / 0.30 | 0.68 / 0.31 |
+| flights a game; seconds in flight | 3.2; 67 | 3.9; 78 | 3.9; 71 |
+| from the first hit to leaving, median (ninth decile) | 1.4 s (4.2) | | 0.7 s (4.5) |
+| 3 m away after leaving, median | 1.6 s | | 1.3 s |
+| builder pushes its own BotFactory / circles at its own Converter | 16 / 5 episodes | | 0 / 0 |
+| builder stuck or standing, all causes | 1,659 s | | 2,029 s |
+
+**Fleeing still saves nobody.** The flight now looks right (at once, away, around), but as many builders are lost a
+game as before; the two "after" columns differ from each other as much as from "before". The cause is not the
+direction: a builder that is lost is lost a median 2.3 s after its first hit, a wheeled gun reaches 40 to 50 m, a
+flyer follows, and the builder drives 5 m/s. Only something that shoots back (a guard, a tower, the team's own
+flyer) saves it.
+
+**Found, not fixed:** a builder shot while it builds leaves an unfinished building that no radar sees. The next
+builder is sent to the same slot and drives against it (2 of the 200 games, 373 of the 2,029 stuck seconds:
+`quick-RW` seeds 1001 and 1003, an unfinished PowerPlant at 17,-76). Older than this round.
+
+### Run 7 (12-26): under `flylab` at the cheap price; the goal is not reached
+
+Rules of run 6 + `flylab`, `COLOBOT_FLY_RESEARCH=0`. 22 founders (run 6's best eight; 14 hand-made, `hand7/` in the
+build dir, four of them the stock teams as genomes), 16 teams from generation 1, 7 generations, 4,082 games, 0 script
+errors. Numbers from 700 (`EVO_FIRSTID`), one number one team over all runs. 36 games a team: 12 against the five
+stock teams, 6 against peers, 18 against a fixed hall of fame (`EVO_HOF`; 25 teams: the best of runs 3 to 6 and five
+that are strong under the rule, Evo31, fort-wheels, economy-first and the genome twins of Blitz and Rush; 8 to 10 of
+the 18 games are against those five). State: `evo/runs/run7/`, table `evo/runs/run7/circle.md`.
+
+The best eight + the five stock teams, seeds 1001 and 1337, 544 games:
+
+| team | wins | what it is |
+|---|---|---|
+| Evo31 "Bank" | 80 % | a wheeled gun before the PowerPlant, then wheeled guns (run 4's team, unchanged) |
+| Evo712 | 77 % | a wheeled gun before the plant, then wheeled guns and Phazers (hand-made, unchanged) |
+| Evo745 | 76 % | a wheeled gun before the plant, then wheels, two flyers, a Phazer (born in generation 6) |
+| Evo734 | 76 % | a wheeled gun before the plant, then wheels, a flyer, a Phazer |
+| Evo709 | 72 % | a wheeled gun before the plant, then flyers only (hand-made "ground-then-air", unchanged; the run's best by fitness) |
+| Rush (stock) | 72 % | a tracked gun before the plant, then wheels; beats four of the five above 7 or 8 of 8 |
+| Evo700 (Blitz's genes) | 45 % | plant first, then wheeled guns |
+| Blitz / Thieves | 30 / 22 % | |
+| Evo207 / Evo717 | 28 / 27 % | flyers first / flyers and a legged gun |
+| Skyrush / Hawk | 2 / 0 % | |
+
+- **Goal 1, nobody over about 65 %: not reached.** Five teams are at 72 to 80 %, and the stock Rush at 72 %.
+- **Goal 2, three kinds among the best five: not reached by the opening.** All five open with one wheeled gun
+  before the PowerPlant. They differ in what follows (wheels only; Phazers; flyers; all three), and that seldom
+  shows: the median game is 199 s long and a flyer is built in 28 % of the games.
+- **Among the best five the side decides, not the team.** Their 80 games against each other: on the short map
+  Blue (team 1) wins 40 of 40, on the long map Red wins 36 of 40. Each side's one gun meets the other's in the
+  middle; Blue's is out of the factory 2 s before Red's in every game. Cause not looked for.
+- **What the rule did give:** the run's best by fitness is the first team that fights on the ground first and
+  flies after (Evo709: ResearchCenter at 107 s, first flyer at 240 to 280 s). Over all 4,082 games of the run a
+  flyer is built in 52 %, the first at a median 102 s; in run 6's table it was 96 % and 32 s.
+- Standing and stuck over the 461 kept traces (172,227 game-seconds): stuck 2,115 s, standing 20,189 s (61 builder
+  episodes with 5,471 s, 107 flyer episodes with 4,556 s). New in the list: a builder pushes against its own Phazer
+  at the factory door for 4 to 5 s when it brings its cell (115 times); two flyers of one team fly into each
+  other and both are lost (33 flyers in 15 games are lost with no shooter; `evo49-ground-then-air` at 460 s).
+
+Games on the page (`evo/games/evo49-*`, all four end the same in Node and Chrome): `evo49-ground-then-air`,
+`evo49-side-decides`, `evo49-side-decides-swapped`, `evo49-rush-beats-champion`.
+
+## 4zzzzzzz. Round 50 (12-26, brief-75): fair sides, three faults a viewer sees, the opening
+
+### Fair sides: what the side was, and `mirrormap` (trial)
+
+Round 49 found that among its best five the side decides (Blue 40 of 40 on the short map, Red 36 of 40 on the long
+one, Blue's first gun out 2 s before Red's). Measured here with a team against itself (Blitz, Rush, Hawk, Evo31,
+Evo709; both maps; seeds 1001-1040 with `flylab`, 1001-1020 without; all traced; no script error). The table is in
+`rules/README.md` (`mirrormap`). Three things were mixed up in "the side":
+
+1. **The ground of the short map.** It is the stock battle map and its halves are not mirror images (12,565 pixels,
+   most in the river bed). A team against itself wins as Blue: Blitz 84 %, Evo31 90 %, Evo709 72 %, Rush 60 %,
+   Hawk 15 %. With the first-order delay switched off (`FODELAY=0`) the game there is still no mirror game and has a winner (Blitz, Evo709, Rush: Blue; Evo31: Red). **Mended** by the trial
+   rule `mirrormap` (Blue's half of the relief copied onto Red's): Blitz 50 %, Evo31 54 %, Evo709 49 %, Rush 55 %,
+   Hawk 42 %; without `flylab` 50, 58, 47, 50, 47 %.
+2. **The 2 s are the seed's, not the side's.** A seed only feeds `rand()`, and the first thing drawn is each team's
+   wait before its first factory order (0 to 3 s, `ai/shared/cb_fodelay.txt`). Seed 1001 draws 0.08 s for Blue and
+   2.05 s for Red; until that draw (12.5 s) both builders do the same thing at the same time. Round 49's two table
+   seeds, 1001 and 1337, both give Blue the earlier order. Over 40 seeds each side is the earlier one half the time.
+3. **On these maps the earlier first gun loses.** Long map, a team against itself: the team whose first order is
+   *later* wins 38 of 38 (Evo709), 36 of 40 (Blitz), 33 of 40 (Evo31); on the mirrored short map 38 of 40 (Blitz),
+   32 of 39 (Evo31), 32 of 35 (Evo709), 38 of 40 (Rush). In the trace: the earlier gun is already on the slope of
+   the river bank and drives on to a place it can fire from (`CBSLOPE`), the later one stands on flat ground and
+   fires first, from 41-44 m. A shot is 2.2 s in the air and a gun is lost after 2.2 s of hits; the first shot's lead
+   is 2 s (median). That is why Red won the long map in round 49 (Red ordered later in both seeds) and it is no
+   property of the side: with the two delays changed over (same seed) the winner changes sides in Blitz 4 of 4,
+   Evo31 4 of 4, Rush 14 of 17.
+
+**How much a seed changes.** Without the delay (`FODELAY=0`) a team against itself on the long map plays an exact
+mirror game to the time limit (Blitz, Rush, Evo31, Evo709: no winner, units lost in the same second on both sides);
+so the engine and the long map have no side. With it, 40 seeds give 15 to 38 different games (winner and end time)
+per team and map. Nothing but the delay and three later `rand()` uses (the patrol turn in `cb_lof.txt`, the Thieves,
+the mortar) depends on the seed.
+
+**Not reached: Rush on the long map.** Blue wins 37 of 99 games with a winner (seeds 1001-1100); with the two delays
+fixed as drawn 39 of 95, with them changed over 43 of 97. So Red keeps about 57 % whoever orders first: neither the
+ground (the map is an exact mirror image) nor the draw. Cause not found. The other four teams lie between 46 and 53 %
+on the long map over 100 seeds (Evo31 46 %, Hawk 53 %) or 40 seeds (Blitz 50 %, Evo709 53 %).
+
+**For tables.** A pairing played on both sides with the same seed is fair to both teams as to the draw (each is once
+the side that orders first), but two seeds that both favour the same side make every close pairing look like "the
+side decides". With `mirrormap` the short map adds nothing to that.
+
+Tools: `tools/make_mirrormap.py` (writes `rules/level004/`), `FOD1=<s> FOD2=<s>` at install (fixed first-order
+delays for team 1 and 2, for measuring only).
+
+### Three faults a viewer sees: `flyapart`, `nopush`, `buildclean` (trial)
+
+Counted by `tools/faults.py` in the same 200 traced stock games before and after (details, causes and a place to
+look at for each: `rules/README.md`):
+
+| fault | before | after |
+|---|---|---|
+| own flyers fly into each other and explode | 8 flyers in 3 games | 0 |
+| a builder pushes its own finished unit | 23 times, 114 s, in 20 games | 8 times, 36 s, in 7 games |
+| an unfinished building no radar sees; the next builder drives against it | 2 games (308 s, 283 s) | 0 |
+
+The pushes that are left are at the charging pad, a unit arriving while the builder stands on it. All three rules
+are off by default and duel only; `buildclean` is the engine's (a builder lost while it builds takes the half-made
+building and its Titanium with it), the other two change the installed programs (`tools/fair_patch.py`).
+
+### The opening: why the first gun fight decides
+
+Measured on the mirror games (a team against itself, mirrored short map and long map, `flylab`; first-fight numbers
+from the traces, shot by shot):
+
+| | Blitz | Evo31 | Evo709 |
+|---|---|---|---|
+| the two first guns meet (short map) | 91 s | 55 s | 55 s |
+| a shot is in the air | 2.2 s | 2.2 s | 2.2 s |
+| a gun is lost after this long under hits | 2.2 s | 2.2 s | 2.1 s |
+| the first shot's lead (median) | 1.9 s | 2.0 s | 2.0 s |
+| the gun that fired first survives | 33 of 33 | 30 of 31 | 32 of 33 |
+| the survivor's lowest shield afterwards, median (lowest) | 40 % (13 %) | 34 % (1 %) | 34 % (1 %) |
+| survivor under 25 % (one burst more would have turned it) | 5 of 33 | 5 of 31 | 6 of 33 |
+| the survivor's team wins the game | 33 of 33 | 31 of 31 | 33 of 33 |
+| the loser's second gun comes out before the end | never | never | never |
+
+So the fight is two streams of fire that cross: each gun takes 2.2 s of hits, each shot flies 2.2 s, and whoever
+fired 2 s earlier is left standing with a third of its shield while the other's last shots are still in the air.
+One burst (0.5 s, about a quarter of a shield) more or less turns one game in six; the lead of the first shot turns
+the rest. (Both guns are lost in 4 to 8 of 40.)
+
+**What the loser owns then:** its builder, its three buildings of the quick start (BotFactory, Converter,
+PowerStation), two pieces of Titanium, no cell: the start's spare cell went into the gun. **What it does:** PowerPlant
+(up at 73 s), then it rebuilds what is shot. A second gun needs a cell from that plant (about 50 s) and never comes.
+**What it loses first:** the survivor shoots the Converter (66 s), drives home to charge, comes back and needs 2 s
+for the BotFactory (Evo31: 71 s after the fight, Evo709 91 s, Blitz 20 s) and 2 s for the builder. One gun with a
+third of its shield wins the game alone, in 97 of 97.
+
+### Balanced draws: how a table is played from round 50 on
+
+The two seeds of every table since run 4, 1001 and 1337, both give Blue the earlier first order, and on these maps
+that decided close pairings. A seed's draw cannot be chosen once for all teams: the two waits are the first two
+`rand()` numbers a game's bases ask for, and how many were asked before differs by team (seed 1001: 0.08 / 2.05 s for
+two evolved teams, 0.63 / 1.53 s for Blitz against itself). So the draw is fixed instead:
+
+- **seed 1001, `FOD1=0.5 FOD2=1.5` and `FOD1=1.5 FOD2=0.5`** at install (team 1 = Blue): Blue orders 1 s earlier in
+  one half of the games, Red in the other. One second is the mean gap of two draws from 0 to 3 s.
+- each pairing on both maps, both sides, both ways round: 8 games a pairing, as many as before.
+- on the short map with `mirrormap`.
+
+Round 49's table played this way (run 7's best eight and the five stock teams, 544 games, no script error, every
+game with a winner): Blue wins 132 of 272 on the short map and 134 of 272 on the long one; the side that orders first
+wins 124 and 146. The ranking moves little: Evo712 79 % (77 before), Evo31 78 % (80), Evo734 77 % (76), Evo745 71 %
+(76), Evo709 70 % (72), Evo700 50 % (45), Evo207 24 % (28), Evo717 23 % (27); Rush still beats four of the five
+wheeled-rush openers 7 of 8. Scripts of the round: `circ2.sh`, `circtab.py` (build folder), over `tools/evo/circle.py`.
+
+### `holdbank` (trial): the first gun holds the level ground above the bank
+
+The earlier first gun lost because it was already on the slope of the bank, nose down, when the other came into
+reach: a gun cannot fire upward from there. With `holdbank` in `COLOBOT_RULES` (`tools/fair_patch.py`; off = the
+installed files are byte for byte the old ones) Blitz's shooter program, which Rush, the Thieves and every evolved
+ground gun run too, watches the nearest enemy ground gun that has its cell in, whatever its own target is: while that
+gun is beyond the 45 m of the open range but coming nearer, and the unit stands on level ground with the ground
+falling away in front of it, it stays there and turns to face it (log `CBEDGE`, once per unit). It drives on when
+the other has not come nearer for 2.5 s.
+
+A team against itself, 20 seeds, drawn delays, mirrored short map and long map: **the side that orders first wins**
+
+| | Blitz | Rush | Evo31 | Evo709 |
+|---|---|---|---|---|
+| short map, before (40 seeds) | 2 of 40 | 2 of 40 | 7 of 39 | 3 of 35 |
+| short map, `holdbank` | 11 of 20 | 20 of 20 | 13 of 20 | 3 of 6 |
+| long map, before (40 seeds) | 4 of 40 | 24 of 40 | 7 of 40 | 0 of 38 |
+| long map, `holdbank` | 16 of 20 | 18 of 20 | 17 of 19 | 15 of 17 |
+
+Being earlier is no disadvantage any more; on the long map it is now the advantage (the gun that is first at its
+bank holds it and the other drives down into its fire). Blue's share stays between 45 and 65 %. **New with it:**
+Evo709 against itself on the short map ends without a winner in 14 of 20 games: both first guns are lost in the same
+second, and then each side's flyers, built every 137 s, meet over the river and destroy each other, to the time
+limit. In the table (544 games, mixed teams) no game ends without a winner.
+
+### Three single numbers on top of `mirrormap` and `holdbank`: none gives the wanted circle
+
+The table as above (balanced draws, 544 games each, no script error). Share of games won:
+
+| | Evo31 | Evo745 | Evo734 | Evo712 | Evo709 | Evo700 | Evo207 | Evo717 | Blitz | Hawk | Thieves | Rush | Skyrush | median game | games with a flyer | under 2 min |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `mirrormap` alone | 78 | 71 | 77 | 79 | 70 | 50 | 24 | 23 | 38 | 0 | 25 | 78 | 2 | 198 s | 26 % | 14 % |
+| + `holdbank` | 86 | 81 | 76 | 77 | 74 | 50 | 26 | 26 | 38 | 0 | 19 | 47 | 2 | 203 s | 30 % | 13 % |
+| + the BotFactory stands 10 x (`stand`, `COLOBOT_STAND_FACTORY=10`) | 86 | 77 | 76 | 62 | 61 | 55 | 31 | 30 | 42 | 6 | 28 | 42 | 9 | 491 s | 65 % | 0 % |
+| + one more full cell at the start (`START_CELLS=1` at install) | 88 | 79 | 74 | 73 | 74 | 49 | 33 | 30 | 39 | 5 | 9 | 45 | 2 | 185 s | 42 % | 15 % |
+| + the builder stands 5 x (`stand`, `COLOBOT_STAND_BUILDER=5`) | 82 | 78 | 73 | 73 | 60 | 50 | 27 | 28 | 38 | 2 | 53 | 47 | 2 | 306 s | 43 % | 9 % |
+
+(The stock teams' shares are against the eight evolved teams only; they do not play each other in this table.)
+
+- **`holdbank`** takes Rush's hold over the wheeled openers away (it beat four of them 7 of 8, now 3 of 8) and puts
+  Evo31 "Bank" alone on top (86 %): it is the one whose guns also pick their crossing.
+- **A BotFactory that stands ten times as long** (20 s of fire instead of 2) changes what a viewer sees most: no game
+  under two minutes, the median game 8 minutes instead of 3.4, a flyer in two games of three. It does not change who
+  wins: Evo31 86 %.
+- **One more cell** brings the second unit out at 177 s instead of 228 s (median) and nothing else.
+- **A builder that stands five times as long** lets the Thieves draw level with the five rushers (4 of 8 against
+  each) and takes Evo31 to 82 %.
+- **Wanted and not reached:** rush beats economy (yes: the five openers win 6 to 8 of 8 against Evo700, which builds
+  its PowerPlant first), early defence beats rush (no team defends early: the one team with a tower, Evo207, wins at
+  most 3 of 8 against any rusher under any number), economy beats defence (not testable for the same reason), no team
+  over about 65 % (Evo31 82 to 88 %). No single number does it. The teams of run 7 were all bred for the first gun
+  fight; what is missing is a team that holds a rush, and that is a matter of an evolution run under the fair rules,
+  not of a number.
+
+The two numbers of `stand` are the engine's (`COLOBOT_RULES=stand`, `common/acrules.h`; a team's BotFactory or
+WheeledGrabber loses 1/k of the shield a hit would take). `START_CELLS` is the installer's.

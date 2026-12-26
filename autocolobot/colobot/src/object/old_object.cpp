@@ -24,6 +24,8 @@
 
 #include "common/acrules.h"
 
+#include "object/task/taskbuild.h"
+
 #include "common/global.h"
 #include "common/make_unique.h"
 #include "common/settings.h"
@@ -208,6 +210,12 @@ void COldObject::DeleteObject(bool bAll)
         m_camera->SetControllingObject(nullptr);
     }
     m_main->RemoveFromSelectionHistory(this);
+
+    if ( !bAll && AcRule("buildclean") )  // Autocolobot trial rule (common/acrules.h): a builder lost while it builds
+    {
+        CTaskBuild* build = dynamic_cast<CTaskBuild*>(GetForegroundTask());
+        if ( build != nullptr )  build->CleanUnfinished();
+    }
 
     if ( !bAll )
     {
@@ -402,6 +410,12 @@ bool COldObject::DamageObject(DamageType type, float force, CObject* killer)
         {
             // Calculate the shield lost by the explosion
             loss = force * magnifyDamage;
+            if (GetTeam() != 0 && AcRule("stand"))    // Autocolobot trial rule (common/acrules.h): a team's BotFactory or builder stands more
+            {
+                static const float standFactory = AcRuleNum("COLOBOT_STAND_FACTORY", 1.0f), standBuilder = AcRuleNum("COLOBOT_STAND_BUILDER", 1.0f);
+                if (m_type == OBJECT_FACTORY && standFactory > 0.0f) loss /= standFactory;
+                if (m_type == OBJECT_MOBILEwa && standBuilder > 0.0f) loss /= standBuilder;
+            }
             if (m_type == OBJECT_HUMAN) loss /= 2.5f; // Me is more resistant
             if (loss > 1.0f) loss = 1.0f;
 
@@ -2736,6 +2750,12 @@ void COldObject::SetDying(DeathType deathType)
 {
     m_dying = deathType;
     m_burnTime = 0.0f;
+
+    if ( IsDying() && AcRule("buildclean") )  // Autocolobot trial rule (common/acrules.h): before the task is dropped below
+    {
+        CTaskBuild* build = dynamic_cast<CTaskBuild*>(GetForegroundTask());
+        if ( build != nullptr )  build->CleanUnfinished();
+    }
 
     if ( IsDying() && Implements(ObjectInterfaceType::Programmable) )
     {
