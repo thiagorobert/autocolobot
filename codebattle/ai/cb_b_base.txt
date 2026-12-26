@@ -267,7 +267,7 @@ int object::hkGetTitanium(point home)
     while (ore == null and abstime() < tq)
     {
       ore = hkFreeItem(TitaniumOre, home);
-      if (ore == null) { hkFleeHome(home, fm); wait(1); }
+      if (ore == null) { hkFleeHome(home, fm); wait(1 * FleeNap()); }
     }
     if (ore == null) return 0;
     if (hkTake(ore) == 0) return 0;
@@ -289,7 +289,7 @@ int object::hkGetTitanium(point home)
   {
     if (hkMine(Converter) == null) return 0;
     t = hkTiAt(cp, 3);
-    if (t == null) { hkFleeHome(home, fm); wait(0.5); }
+    if (t == null) { hkFleeHome(home, fm); wait(0.5 * FleeNap()); }
   }
   if (t == null) return 0;
   return hkTake(t);
@@ -358,7 +358,7 @@ int object::hkGetCell(point home)
       plant = hkMine(PowerPlant);
       if (plant == null) return 0;
       if (plant.energyCell != null) { if (plant.energyCell.category == PowerCell) ready = true; }
-      if (!ready) { hkFleeHome(home, fm); wait(0.5); }
+      if (!ready) { hkFleeHome(home, fm); wait(0.5 * FleeNap()); }
     }
     if (!ready) return 0;
   }
@@ -574,7 +574,7 @@ int object::hkProduce(int cat, string prog, point home, int[] fo)
     if (fac == null) return 0;
     if (!fac.busy()) break;
     hkFleeHome(home, fm);
-    wait(0.5);
+    wait(0.5 * FleeNap());
   }
   return hkServeCell(fp, home);
 }

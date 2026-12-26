@@ -8,7 +8,7 @@ page (`ACWEB_BUILD.rules`), which hands it to the engine. `COLOBOT_RULES=` (empt
 rules: the installed files are then byte for byte int16's (but for the flyers' height rule of round 42,
 `ai/shared/cb_fly.txt`, which every flyer gets; `CALM=0` at install takes it out of play, and round 44's mends against
 standing units, `ai/shared/cb_eco.txt` and the flyers' rally wait; `CELLFIRST=0 RALLYMATE=0` at install = as before, and round 47's builder that leaves under fire and guard that
-patrols, `ai/shared/cb_flee.txt` and `ai/cb_b_guard.txt`; `FLEE2=0 PATROL=0` at install = as before). The battle page and the full game never read any of this.
+patrols, `ai/shared/cb_flee.txt` and `ai/cb_b_guard.txt`; `FLEE2=0 PATROL=0` at install = as before, and round 49's flight that goes the right way and the dock that keeps out of another thing's circle; `FLEE3=0 DOCKFREE=0` at install = as before in 63 of 64 reference games tried, the 64th, `long-stock-A1` seed 1001, ends 24 s earlier with the same winner, cause not looked for). The battle page and the full game never read any of this.
 
 **outboth** (round 18, measured in round 24: games under two minutes fell from 10 % to 3 %). A team is out only when
 its builder **and** its BotFactory are both gone. The referee is a copy, `rules/ai/cb_referee.txt`: a standing
@@ -69,3 +69,58 @@ number is good to about 11 points.
 - The long map (24 games per team, 6 of Hawk's lost before it builds a flyer under every setting): a trip there and back
   takes about 50 s of a cell that lasts about 67 s in the air at x2, so a flyer has little time over the enemy's base.
 - 0 script errors and no flyer landed with a flat cell in any of these 1,400 games.
+
+## `flylab` (round 49, 12-26, a trial rule): flight has to be researched
+
+Off by default, in the duel only; the battle page and the full game never read it. Not on any public page.
+
+**How the duel gave flight away.** The duel's saves say `DoneResearch bits=0`: nothing is researched. The autocolobot
+mode then runs the `all` cheat for team 0 (`ToggleAutocolobot()`: every research done), and every other team copies
+team 0's researches the first time it is asked (`IsResearchDone`). So no duel team ever researched anything, and a
+flyer could be ordered at second 0 (`CBTEAM ... winged=1`).
+
+**The switch.** With `flylab` in `COLOBOT_RULES` each team starts without the flight research (log
+`ACFLYLAB team=N starts without the flight research`, `CBTEAM ... winged=0`) and gets it from its own ResearchCenter,
+by its own program. One number, `COLOBOT_FLY_RESEARCH=k`:
+
+| k | what a team pays |
+|---|---|
+| 1 (the original price) | a ResearchCenter (one Titanium), a full cell that is used up, 9 s |
+| other k > 0 | the same, k x 9 s |
+| 0 (the cheap price) | the ResearchCenter alone: flight is there for good once an own ResearchCenter stands finished |
+
+Engine: `robotmain.cpp` (`IsResearchEnabled`, the two team-init places, `IsResearchDone`), `autoresearch.cpp`,
+`acrules.h`; the page hands `COLOBOT_FLY_RESEARCH` on (`web/index.html`'s list of rule variables).
+
+**The programs** learn it at install time and only under the rule (`tools/flylab_patch.py`, `rules/ai/cb_flylab.txt`),
+so with the switch off the installed files are the same byte for byte. Blitz's base (Rush and Skyrush come from it,
+and the evolution's teams): when the next unit of the plan is winged, or the enemy flies and the team answers the
+air, it builds the PowerPlant first, then the ResearchCenter, and holds the factory until the research is done; a
+winged guard is a wheeled one until then. Hawk: guard first, research once its plant stands. The Thieves never fly.
+The evolution has a gene for it, `labAt` (0 = when a flyer is next, 1 = once the enemy has a ResearchCenter, 2 = once
+our PowerPlant stands), and `evo.py --lab k`.
+
+**Why the original price is dear.** The plant needs about 50 s for a cell; the spare cell of the start goes into the
+first unit at 34 to 77 s. A team that pays a cell for the research gives up one whole unit: Skyrush's first flyer is
+out at 198 s instead of 34 s. At the cheap price it is out at 102 s.
+
+**Measured (run 6's best eight + the five stock teams, seeds 1001 and 1337, 544 games each, 0 script errors):**
+
+| | no rule | cheap price | original price |
+|---|---|---|---|
+| games with a flyer | 96 % | 75 % | 54 % |
+| first flyer, median | 32 s | 102 s | 198 s |
+| the first armed unit of the game is a flyer | 81 % | 41 % | 41 % |
+| the winner had built a flyer | 89 % | 58 % | 52 % |
+| a ground gun destroys something | 49 % of games | 76 % | 80 % |
+| Evo113 (flyers only, run 6's winner) wins | 80 % | 60 % | 59 % |
+| Evo31 "Bank" (wheeled rush) / Rush / Blitz win | 50 / 16 / 47 % | 92 / 91 / 91 % | 94 / 92 / 91 % |
+| Hawk / Skyrush win | 27 / 30 % | 5 / 8 % | 12 / 17 % |
+
+The winner flips: free flight made the early flyer win, the rule makes the wheeled rush win, and more plainly (three
+teams over 90 %). Flyers show only in games where nobody rushes: against a rusher the game is over at about 105 s,
+before a flyer is out. These thirteen teams were all made for free flight; whether a team can hold a rush and then
+fly is what run 7 asks (see the README one folder up).
+
+**Checks with the switch off:** both battle traces equal (67,638 steps `ab6e410a44aa`, 71,406 steps `25b1b2437ae6`);
+the duel's reference games equal line for line: 200 of 200 quick, 12 of 12 long, 4 of 4 evolved.

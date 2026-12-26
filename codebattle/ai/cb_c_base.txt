@@ -887,7 +887,7 @@ int object::thGetTitanium(point home)
     while (ore == null and abstime() < tq)
     {
       ore = thFreeItem(TitaniumOre, home);
-      if (ore == null) { thFleeHome(home, fm); wait(1); }
+      if (ore == null) { thFleeHome(home, fm); wait(1 * FleeNap()); }
     }
     if (ore == null) return 0;
     if (thTake(ore) == 0) return 0;
@@ -929,7 +929,7 @@ int object::thGetTitanium(point home)
   {
     if (thMine(Converter) == null) return 0;
     t = thTiAt(cp, 3);
-    if (t == null) { thFleeHome(home, fm); wait(0.5); }
+    if (t == null) { thFleeHome(home, fm); wait(0.5 * FleeNap()); }
   }
   if (t == null) return 0;
   return thTake(t);
@@ -998,7 +998,7 @@ int object::thGetCell(point home)
       plant = thMine(PowerPlant);
       if (plant == null) return 0;
       if (plant.energyCell != null) { if (plant.energyCell.category == PowerCell) ready = true; }
-      if (!ready) { thFleeHome(home, fm); wait(0.5); }
+      if (!ready) { thFleeHome(home, fm); wait(0.5 * FleeNap()); }
     }
     if (!ready) return 0;
   }
@@ -1212,7 +1212,7 @@ int object::thProduce(int cat, point home, int[] fo)
     if (fac == null) return 0;
     if (!fac.busy()) break;
     thFleeHome(home, fm);
-    wait(0.5);
+    wait(0.5 * FleeNap());
   }
   return thServeCell(fp, home);
 }

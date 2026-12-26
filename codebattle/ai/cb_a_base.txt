@@ -308,7 +308,7 @@ int object::bzGetTitanium(point home)
     while (ore == null and abstime() < tq)
     {
       ore = bzFreeItem(TitaniumOre, home);
-      if (ore == null) { bzFleeHome(home, fm); wait(1); }
+      if (ore == null) { bzFleeHome(home, fm); wait(1 * FleeNap()); }
     }
     if (ore == null) return 0;
     if (bzTake(ore) == 0) return 0;
@@ -330,7 +330,7 @@ int object::bzGetTitanium(point home)
   {
     if (bzMine(Converter) == null) return 0;
     t = bzTiAt(cp, 3);
-    if (t == null) { bzFleeHome(home, fm); wait(0.5); }
+    if (t == null) { bzFleeHome(home, fm); wait(0.5 * FleeNap()); }
   }
   if (t == null) return 0;
   return bzTake(t);
@@ -399,7 +399,7 @@ int object::bzGetCell(point home)
       plant = bzMine(PowerPlant);
       if (plant == null) return 0;
       if (plant.energyCell != null) { if (plant.energyCell.category == PowerCell) ready = true; }
-      if (!ready) { bzFleeHome(home, fm); wait(0.5); }
+      if (!ready) { bzFleeHome(home, fm); wait(0.5 * FleeNap()); }
     }
     if (!ready) return 0;
   }
@@ -615,7 +615,7 @@ int object::bzProduce(int cat, point home, int[] fo)
     if (fac == null) return 0;
     if (!fac.busy()) break;
     bzFleeHome(home, fm);
-    wait(0.5);
+    wait(0.5 * FleeNap());
   }
   return bzServeCell(fp, home);
 }

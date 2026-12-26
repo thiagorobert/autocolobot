@@ -1936,3 +1936,48 @@ stuck: 538 episodes in 244 games, 5,555 s of 252,182 game-s (2.2 %), most of it 
 into its own DefenseTower (46 times in 19 games, 1,284 s, the longest 99 s).
 Games: `evo/games/evo47-*` (the newcomer against the champion; a flyer repaired on the long map; Hawk's guard on
 its beat).
+
+## 4zzzzzz. Round 49 (12-26, brief-74): flight has to be researched (trial), the builder flees the right way, run 7
+
+**`flylab`**, a trial rule (off by default, duel only): no team starts with the flight research. How the duel gave
+it away, the switch, its one number and the tables are in `rules/README.md` (last section).
+
+**The builder's flight (`ai/shared/cb_flee.txt`, `FleeV3()`; `FLEE3=0` at install = round 47's flight).** Round 47's
+video review said four true things: it starts about 1.2 s late, runs to a fixed place behind the base and so
+sometimes toward the attacker, and into its own factory. Now:
+- *at once*: the bases look four times as often in their waits (`FleeNap()`), the drive every 0.15 s
+  (`FleeWatchT()`); when the way out lies behind it the builder backs out in a curve instead of turning on the spot.
+- *away*: each leg leads away from the gun that has it, not to a slot; a friend that can shoot that gun is still the
+  first choice unless the way to it leads toward the gun.
+- *around*: a leg is taken only when its end and its line are clear of every building, bot and item, dry and not
+  steep, and within 55 m of home; a builder docked at a building first drives straight out of its circle.
+- *brave*: the cell comes first only for a unit that is out and waits, not for one the factory still builds.
+- **The own DefenseTower** (46 episodes in 19 of run 6's 634 traces): the tower slot lies on the Converter-Derrick
+  axis, and the drive's point before a dock (7.5 m up the axis) lay inside the tower's circle. The point now moves
+  nearer until it is outside every other thing's circle (`ai/shared/cb_drive.txt`, `DrDockFree()`; `DOCKFREE=0` at
+  install = as before). The game it was found in (Evo210 v Rush, seed 3141: 37 s and 40 s at the tower) has no
+  tower episode with it.
+
+Measured as in round 47, 200 stock games (five teams, four starts) before and after, twice after (the second time
+with the last line of "around"); 0 script errors:
+
+| | before | after (1) | after (2) |
+|---|---|---|---|
+| builders lost a game | 1.42 | 1.41 | 1.50 |
+| times a builder comes under fire; lost in | 652; 42 % | 680; 37 % | 696; 40 % |
+| Titanium / cells per team-minute | 0.68 / 0.31 | 0.66 / 0.30 | 0.68 / 0.31 |
+| flights a game; seconds in flight | 3.2; 67 | 3.9; 78 | 3.9; 71 |
+| from the first hit to leaving, median (ninth decile) | 1.4 s (4.2) | | 0.7 s (4.5) |
+| 3 m away after leaving, median | 1.6 s | | 1.3 s |
+| builder pushes its own BotFactory / circles at its own Converter | 16 / 5 episodes | | 0 / 0 |
+| builder stuck or standing, all causes | 1,659 s | | 2,029 s |
+
+**Fleeing still saves nobody.** The flight now looks right (at once, away, around), but as many builders are lost a
+game as before; the two "after" columns differ from each other as much as from "before". The cause is not the
+direction: a builder that is lost is lost a median 2.3 s after its first hit, a wheeled gun reaches 40 to 50 m, a
+flyer follows, and the builder drives 5 m/s. Only something that shoots back (a guard, a tower, the team's own
+flyer) saves it.
+
+**Found, not fixed:** a builder shot while it builds leaves an unfinished building that no radar sees. The next
+builder is sent to the same slot and drives against it (2 of the 200 games, 373 of the 2,029 stuck seconds:
+`quick-RW` seeds 1001 and 1003, an unfinished PowerPlant at 17,-76). Older than this round.

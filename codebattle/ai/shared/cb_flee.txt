@@ -267,6 +267,153 @@ point object::flRefuge(point home, object en, int lap, bool far)
   return s1;
 }
 
+// ================================================================ (12-26, round 49) the flight goes the right way: FleeV3()
+// Round 47's video review (four claims, all real): the builder starts about 1.2 s after the first hit, runs to a fixed
+// place behind the base and so sometimes toward the attacker, and into its own factory. Measured on 80 traced stock
+// games (119 flights): a flight that begins with a hit begins 0.6 s after it (median; a tenth after 2.9 s: the bases
+// looked once a second in their waits, the drive every 0.4 s), and the builder is 3 m away 1.5 s later still, because
+// it turns on the spot first. Now (FLEE3=0 at install = round 47's flight):
+//   at once  the bases look every FleeNap() x their old wait, the drive every FleeWatchT() s; and when the way out
+//            lies behind it, the builder backs out in a curve (flKick) instead of turning where it stands
+//   away     each leg leads away from the gun that has it (not to a slot), FleeJink() deg to one side and the other;
+//            a friend that can shoot that gun is still the first choice, unless the way to it leads toward the gun
+//   brave    the cell comes first only for a unit that is out and waits, not for one still in the factory; a flight
+//            ends when the unit comes out (why=unit)
+//   around   a leg is taken only when its end and its line are clear of every building, bot and item the drive knows
+//            (drScan's circles), it is dry and not steep, and it does not take the builder more than FleeHomeR() m
+//            from home; else the next course to one side or the other (flLeg)
+int FleeV3() { return 1; }
+float FleeNap() { return 0.25; }     // the bases' waits with a look between them: this share of 1 s / 0.5 s (1 = as before)
+float FleeWatchT() { return 0.15; }  // s between two looks inside a drive (0.4 before)
+float FleeHomeR() { return 55; }     // m
+
+// a friend that can shoot the gun: the point behind it as the gun sees it (flRefuge's first part); fr[0] = 1 if there is one
+point object::flFriend3(point home, object en, int lap, float[] fr)
+{
+  fr[0] = 0;
+  point ep = position;
+  bool air = false;
+  if (en != null) { ep = en.position; air = en.category == WingedShooter; }
+  object[] f = radarall(Any, 0, 360, 0, 90, 1, FilterFriendly);
+  for (int i = 0; i < sizeof(f); i = i + 1)
+  {
+    object o = f[i];
+    if (o == null) continue;
+    int c = o.category;
+    bool can = c == WingedShooter or c == DefenseTower;
+    if (!air and flArmed(c)) can = true;
+    if (!can) continue;
+    if (o.energyCell == null) continue;
+    if (o.energyCell.energyLevel < 0.1) continue;
+    if (c == WingedShooter and o.position.z - topo(o.position) > 3 and distance2d(o.position, home) > 60) continue;
+    point fp = o.position;
+    float dx = fp.x - ep.x;
+    float dy = fp.y - ep.y;
+    float dl = sqrt(dx * dx + dy * dy);
+    if (dl < 1) { dx = 1; dy = 0; dl = 1; }
+    float sd = 5;
+    if (lap % 2 == 1) sd = -5;
+    point p = fp;
+    p.x = fp.x + 6 * dx / dl - sd * dy / dl;
+    p.y = fp.y + 6 * dy / dl + sd * dx / dl;
+    // not when the way there leads toward the gun (more than 100 deg off the course away from it)
+    float ha = atan2(position.y - ep.y, position.x - ep.x);
+    float hp = atan2(p.y - position.y, p.x - position.x);
+    float da = hp - ha;
+    while (da > 180) da = da - 360;
+    while (da < -180) da = da + 360;
+    if (abs(da) > 100 and distance2d(position, p) > 6) continue;
+    fr[0] = 1;
+    return p;
+  }
+  return position;
+}
+
+// the end of the next leg: len m on the course h, zig x FleeJink() deg to one side, or the nearest course to it that is clear
+point object::flLeg(point home, float h, int zig, float len, float[] ox, float[] oy, float[] orr, int[] oid, int n)
+{
+  float off[];
+  off[0] = zig * FleeJink(); off[1] = 0 - zig * FleeJink(); off[2] = 0;
+  off[3] = zig * 70; off[4] = 0 - zig * 70; off[5] = zig * 105; off[6] = 0 - zig * 105; off[7] = zig * 140; off[8] = 0 - zig * 140;
+  int first = 0;
+  if (zig == 0) first = 2;
+  float dh = distance2d(position, home);
+  float z0 = topo(position);
+  // we stand inside a thing's circle (docked at a building, beside the factory): no line from here is free, and the
+  // course away from the gun may lead through the thing (a builder at its PowerPlant drove against it for 25 s).
+  // First straight out of the circle, away from its middle (flKick backs out when that lies behind us).
+  int ins = -1;
+  float insd = 0;
+  for (int i = 0; i < n; i = i + 1)
+  {
+    float cx = position.x - ox[i];
+    float cy = position.y - oy[i];
+    float cd = sqrt(cx * cx + cy * cy);
+    if (orr[i] < 3.0) continue;                                // a building or a wreck, not an item or a bot
+    if (cd < orr[i] + 0.3 and (ins < 0 or orr[i] - cd > insd)) { ins = i; insd = orr[i] - cd; }
+  }
+  if (ins >= 0)
+  {
+    float cx = position.x - ox[ins];
+    float cy = position.y - oy[ins];
+    float cd = sqrt(cx * cx + cy * cy);
+    if (cd < 0.2) { cx = cos(h); cy = sin(h); cd = 1; }
+    point w = position;
+    w.x = position.x + (insd + 3) * cx / cd;
+    w.y = position.y + (insd + 3) * cy / cd;
+    return w;
+  }
+  for (int k = first; k < 9; k = k + 1)
+  {
+    point w = position;
+    w.x = position.x + len * cos(h + off[k]);
+    w.y = position.y + len * sin(h + off[k]);
+    float dw = distance2d(w, home);
+    if (dw > FleeHomeR() and dw > dh) continue;
+    float z = topo(w);
+    if (z < 0.4 or abs(z - z0) > 1.2) continue;               // water, or a slope
+    bool in = false;
+    for (int i = 0; i < n; i = i + 1)
+    {
+      float cx = ox[i] - w.x;
+      float cy = oy[i] - w.y;
+      if (cx * cx + cy * cy < orr[i] * orr[i]) { in = true; break; }
+    }
+    if (in) continue;
+    if (!drLegFree(w, ox, oy, orr, oid, n, -1, -1)) continue;
+    return w;
+  }
+  point w = position;
+  w.x = position.x + 3 * cos(h);
+  w.y = position.y + 3 * sin(h);
+  return w;
+}
+
+// the first leg does not lie in front of us: no turn on the spot (the drive's steering all but stops to turn by more
+// than 60 deg). Behind us: back out in a curve that brings the nose round; to one side: a curve forward at full speed.
+// 1 s at most, then the drive takes over.
+void object::flKick(point w)
+{
+  float tq = abstime() + 1.0;
+  while (abstime() < tq)
+  {
+    float e = direction(w);
+    if (abs(e) < 40) return;
+    if (abs(e) > 115) { if (e > 0) motor(-1, -0.2); else motor(-0.2, -1); }
+    else { if (e > 0) motor(0.25, 1); else motor(1, 0.25); }
+    wait(0.04);
+  }
+}
+
+// our unit stands finished at the factory and waits for its cell (not: is still being built)
+bool object::flUnitOut()
+{
+  object fac = ecMine(BotFactory);
+  if (fac == null) return false;
+  if (fac.busy()) return false;
+  return ecWaiting(fac.position) != null;
+}
+
 void object::flFlee2(point home, string who, float[] mem, bool pre)
 {
   if (EcoOn() == 1) { if (ecGuardNoFac(home, who)) return; }
@@ -292,7 +439,14 @@ void object::flFlee2(point home, string who, float[] mem, bool pre)
   if (en == null) return;
   if (EcoOn() == 1 and FleeArm() == 1)
   {
-    if (shieldLevel >= FleeBrave()) { if (ecUnitPending() and ecAlarm()) return; }
+    // (round 49) FleeV3(): only for a unit that is out and waits (handing it the cell takes 3 s). While the factory still
+    // builds it the builder stood at the door with the cell for up to 15 s: a flyer took 33 shield points a second from
+    // it there, and from 50 % it did not get away (14 of 18 flights after a hit in 20 stock games began at that door).
+    if (shieldLevel >= FleeBrave())
+    {
+      if (FleeV3() == 1) { if (ecAlarm() and flUnitOut()) return; }
+      else { if (ecUnitPending() and ecAlarm()) return; }
+    }
   }
   message(who + " team=" + team + " grabber flees d=" + round(distance(position, en.position)) + " cat="
           + en.category + " at=" + round(position.x) + "," + round(position.y) + " why=" + why);
@@ -307,6 +461,8 @@ void object::flFlee2(point home, string who, float[] mem, bool pre)
   float tFirst = now;
   point dest = flRefuge(home, en, lap, far);
   string end = "clear";
+  float ox3[]; float oy3[]; float or3[]; int oi3[];
+  ox3[0] = 0; oy3[0] = 0; or3[0] = 0; oi3[0] = 0;
   while (true)
   {
     now = abstime();
@@ -327,6 +483,47 @@ void object::flFlee2(point home, string who, float[] mem, bool pre)
     }
     else if (now - tHit > FleeQuiet() and !stay and !ground) { end = "quiet"; break; }
     else if (now - tHit > FleeQuiet() and now - t0 > FleeMax()) { end = "time"; break; }
+    if (FleeV3() == 1)
+    {
+      if (EcoOn() == 1 and FleeArm() == 1 and shieldLevel >= FleeBrave() and now - t0 > 1.5)
+      {   // our unit has come out meanwhile and no unit of ours is armed: back, its cell first
+        if (ecAlarm() and flUnitOut()) { end = "unit"; break; }
+      }
+      int n3 = drScan(ox3, oy3, or3, oi3);
+      float fr[];
+      fr[0] = 0;
+      point d3 = flFriend3(home, en, lap, fr);
+      float h3 = orientation + 180;
+      float l3 = FleeLeg();
+      int z3 = zig;
+      if (!danger) z3 = 0;
+      if (fr[0] == 1)
+      {
+        float d3d = distance2d(position, d3);
+        if (d3d < 4)
+        {
+          if (!danger) { motor(0, 0); wait(0.3); continue; }
+          lap = lap + 1;
+          d3 = flFriend3(home, en, lap, fr);
+          d3d = distance2d(position, d3);
+        }
+        h3 = atan2(d3.y - position.y, d3.x - position.x);
+        if (d3d < l3) { l3 = d3d; z3 = 0; }
+        if (l3 < 1.5) l3 = 1.5;
+      }
+      else
+      {
+        if (!danger and !ground) { motor(0, 0); wait(0.3); continue; }
+        point e3 = en.position;
+        if (distance2d(position, e3) > 0.5) h3 = atan2(position.y - e3.y, position.x - e3.x);
+      }
+      point w3 = flLeg(home, h3, z3, l3, ox3, oy3, or3, oi3, n3);
+      zig = 0 - zig;
+      legs = legs + 1;
+      if (legs == 1) flKick(w3);
+      if (drDrive(w3, 2.5, false, -2) != 0) lap = lap + 1;
+      continue;
+    }
     if (!far and (shieldLevel < FleeFarSh() or (wasHit and now - tFirst >= FleeFarT())))
     {   // the shots keep landing: out of the base, to the back slots
       far = true;

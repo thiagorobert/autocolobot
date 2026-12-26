@@ -73,6 +73,10 @@ NEW = {
     'mortar': [],
 }
 ROLE['mortar'] = [('range', 'f', 30, 48), ('homeE', 'f', 0.08, 0.4)]          # the PhazerShooter (--phazer): VmRange(), VmHomeE()
+# (round 49) round 47's genes are known before set_rules() too: a caller that plays a game without naming rules (the
+# reference games' script) met a KeyError on 'homeSh' since round 47
+NEW['base'] += [('repair', 'i', 0, 1, 0), ('airHome', 'f', 0, 0.7, 0)]
+NEW['flyer'] = [('homeSh', 'f', 0, 0.7, 0)]
 NEWDEF = {k: {g[0]: g[4] for g in v} for k, v in NEW.items()}
 def nv(d, kind, name): return d.get(name, NEWDEF[kind][name])               # a new gene's value: absent = the default
 
@@ -623,7 +627,9 @@ class Evo:
             kept = []                                              # (round 44) EVO_FOUNDERS=<state.json>:<id>,<id>,...: teams of an
             if os.environ.get('EVO_FOUNDERS'):                     # earlier run among the founders, under their old names; they
                 src, ids = os.environ['EVO_FOUNDERS'].rsplit(':', 1)   # take the random founders' places, then the last seeded ones';
-                old = {g['id']: g for g in json.load(open(src))['pop']}    # new teams are numbered from the next hundred
+                if os.path.isdir(src):                             # (round 49) or a folder of genome files Evo<id>.json (teams no longer in the last generation)
+                    old = {g['id']: g for g in (json.load(open(os.path.join(src, fn))) for fn in sorted(os.listdir(src)) if fn.startswith('Evo') and fn.endswith('.json'))}
+                else: old = {g['id']: g for g in json.load(open(src))['pop']}    # new teams are numbered from the next hundred
                 kept = [{k: v for k, v in old[int(i)].items() if k not in ('fit', 'fit_raw', 'novelty', 'parts', 'vs', 'parents', 'born', 'name')} for i in ids.split(',')]
                 pop, how = pop[:self.npop - len(kept)], how[:self.npop - len(kept)]
             hand = []                                              # (round 47) EVO_HANDMADE=<dir>: every *.json genome in it is a
@@ -640,7 +646,8 @@ class Evo:
                 r2 = random.Random(20261224)
                 for g, i in ((g, i) for g in pop[len([h for h in how if h != 'founder: random']):] for i in range(3)):
                     if r2.random() < 0.25: g['types'][i] = rtype(r2, 'mortar')
-            self.s = dict(gen=0, next_id=(max(g['id'] for g in kept) // 100 + 1) * 100 if kept else 0, pop=[], hof=[], history=[], phazer=bool(phazer))   # (round 47) above every kept id: run 6a numbered from 100 with founders 109-141 kept, and teams of one number shared one score
+            self.s = dict(gen=0, next_id=(max(g['id'] for g in kept) // 100 + 1) * 100 if kept else 0, pop=[], hof=[], history=[], phazer=bool(phazer))
+            if os.environ.get('EVO_FIRSTID'): self.s['next_id'] = max(self.s['next_id'], int(os.environ['EVO_FIRSTID']))   # (round 49) numbers unique over all runs: run 7 counts from 700   # (round 47) above every kept id: run 6a numbered from 100 with founders 109-141 kept, and teams of one number shared one score
             for g, h in zip(pop, how): self.adopt(g, [], 0, h)
             for g in kept:
                 nid = self.s['next_id']; self.s['next_id'] = g['id']; self.adopt(g, [], 0, 'founder: Evo%d of the run before' % g['id']); self.s['next_id'] = nid
@@ -648,6 +655,14 @@ class Evo:
             self.s['pop'] = pop
             self.save()
         self.phazer = bool(self.s.get('phazer'))
+        # (round 49) EVO_HOF=<file>: a fixed hall of fame (the best teams of earlier runs, a JSON list of genomes with their
+        # numbers). Half of every team's games are then against it (schedule()), so that a champion has to beat more
+        # than the teams of its own run. Copied into the state dir once; numbers must not meet the run's own.
+        hf = os.path.join(state, 'exthof.json')
+        if not os.path.exists(hf) and os.environ.get('EVO_HOF'): shutil.copy(os.environ['EVO_HOF'], hf)
+        self.ext = json.load(open(hf)) if os.path.exists(hf) else []
+        ids = [h['id'] for h in self.ext]
+        if len(set(ids)) != len(ids): sys.exit('EVO_HOF: a number is there twice')
 
     def adopt(self, g, parents, gen, how='', first=None):
         g['id'] = self.s['next_id']; self.s['next_id'] += 1
@@ -673,6 +688,15 @@ class Evo:
         out = []
         def pair(x, y, start, ss, grp):
             for sd in ss: out.append((x, y, start, sd, grp)); out.append((y, x, start, sd, grp))
+        if self.ext:                                               # (round 49) 36 games a team, 18 of them against the fixed hall of fame
+            for i, g in enumerate(pop):
+                for k, h in enumerate(HAND): pair(g, h, 'quick' if (gen + k) % 2 == 0 else 'long-quick', seeds[:1], 'hand')
+                pair(g, 'ABCRW'[gen % 5], 'stock', seeds[:1], 'hand')
+                cand = [h for h in self.ext if ghash(h) != ghash(g)]
+                for k, h in enumerate(rng.sample(cand, min(9, len(cand)))): pair(g, h, 'quick' if (gen + i + k) % 2 == 0 else 'long-quick', seeds[:1], 'hof')
+                for j in rng.sample([j for j in range(len(pop)) if j != i], 3):
+                    pair(g, pop[j], 'quick' if (i + j) % 2 == 0 else 'long-quick', seeds[:1], 'peer')
+            return out
         for i, g in enumerate(pop):                                # (round 32) both maps; 36 games a team
             for h in HAND: pair(g, h, 'quick', seeds[:1], 'hand'); pair(g, h, 'long-quick', seeds[1:], 'hand')
             pair(g, 'ABCRW'[gen % 5], 'stock', seeds[:1], 'hand')
@@ -881,6 +905,23 @@ def main():
         except OSError: sys.exit('another evo.py run holds ' + state + '/lock')
         lock.write(str(os.getpid())); lock.flush()
         Evo(state, int(opt('--pop', '16')), int(opt('--jobs', '8')), '--phazer' in a or 'latephazer' in RULES).loop(int(opt('--gens', '-1')))
+    elif cmd == 'plan':                                             # (round 49) the founders' numbers and the first generations' games, nothing played
+        e = Evo(state, int(opt('--pop', '16')), 1, '--phazer' in a or 'latephazer' in RULES)
+        print('rules', rtag(), '| code', e.code, '| next number', e.s['next_id'], '| hall of fame', [h['id'] for h in e.ext])
+        for g in e.s['pop']: print(f"Evo{g['id']} [{niche(g)}] {ghash(g)} {words(g)[:150]}")
+        num = {}
+        for g in e.s['pop'] + e.ext: num.setdefault(g['id'], set()).add(ghash(g))
+        print('one number, one team:', all(len(v) == 1 for v in num.values()), [i for i, v in num.items() if len(v) > 1],
+              '| genomes unique:', len({ghash(g) for g in e.s['pop']}) == len(e.s['pop']),
+              '| founders also in the hall of fame (never play themselves):', sorted(set(g['id'] for g in e.s['pop']) & set(h['id'] for h in e.ext)))
+        for gen in range(int(opt('--gens', '2'))):
+            e.s['gen'] = gen; sch = e.schedule(gen); per = {}
+            for x, y, st, sd, grp in sch:
+                for t in (x, y):
+                    if not isinstance(t, str) and grp != 'hof' or (grp == 'hof' and t is x and x in e.s['pop']) or (grp == 'hof' and t is y and y in e.s['pop']):
+                        if not isinstance(t, str): per.setdefault(t['id'], {}).setdefault(grp, 0); per[t['id']][grp] += 1
+            keys = {e.key(*j[:4]) for j in sch}
+            print(f"generation {gen}: {len(sch)} games ({len(keys)} different), seeds {sorted({j[3] for j in sch})}, starts {sorted({j[2] for j in sch})}; per team: " + '; '.join(f"Evo{i} {v}" for i, v in list(per.items())[:3]))
     elif cmd == 'lineage':
         lineage(state, a[-1])
     elif cmd == 'game':

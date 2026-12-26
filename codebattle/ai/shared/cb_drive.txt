@@ -13,6 +13,7 @@
 int DrOn() { return 1; }
 float DrBot() { return 1.5; }       // m: our own radius (1.1) + the margin kept from everything
 float DrLook() { return 2.2; }      // m: how far ahead on the building's axis the docking aims
+int DrDockFree() { return 1; }      // (round 49) drDock(): the first point on the axis is moved out of another thing's circle
 int DrLog() { return 0; }           // 1 = one "CBDR" line per drive (log only)
 int EcoRuin2() { return 1; }        // (12-23, round 28) the bases' xxBuild() look for a ruin again on arrival (here, not in
                                     // cb_eco.txt, so that install_cb.sh's SMART=0 reaches it); 0 = as before
@@ -311,7 +312,7 @@ int object::drDrive(point p, float tol, bool stop, int skip)
   float wide = 0;
   float wm[];                                                  // (round 47) cb_flee.txt's watch while we drive: a builder was
   wm[0] = -1;                                                  // burned in 4 s by a flyer and looked for guns only between jobs
-  float twatch = abstime() + 0.4;
+  float twatch = abstime() + FleeWatchT();
   while (true)
   {
     float d = distance2d(position, p);
@@ -319,7 +320,7 @@ int object::drDrive(point p, float tol, bool stop, int skip)
     float now = abstime();
     if (skip != -2 and now > twatch)                           // skip -2 = this drive is a leg of the flight itself
     {
-      twatch = now + 0.4;
+      twatch = now + FleeWatchT();                             // (round 49) cb_flee.txt: 0.15 s (0.4 before)
       if (flWatch(wm))
       {   // it left and is back (somewhere else): the trip starts anew from here
         now = abstime();
@@ -451,6 +452,28 @@ int object::drDock(object o, float dd)
   float ay = sin(a);
   float pre = dd + 4.0;
   if (o.category == BotFactory) pre = 7.6;                     // outside its walls' circle
+  // (12-26, round 49) the point on the axis we come to first lies in another thing's circle: nearer the building, a
+  // metre at a time, until it is free. An evolved team's DefenseTower stood 8 m up its Derrick's axis, on the point
+  // itself: the builder pushed against the tower each time it fetched ore (46 times in 19 of run 6's 634 traced games,
+  // 1,284 s, the longest 99 s). DrDockFree() 0 = as before (DOCKFREE=0 at install).
+  if (DrDockFree() == 1 and o.category != BotFactory)
+  {
+    float qx[]; float qy[]; float qr[]; int qi[];
+    qx[0] = 0; qy[0] = 0; qr[0] = 0; qi[0] = 0;
+    int qn = drScan(qx, qy, qr, qi);
+    for (float q = pre; q > dd + 0.9; q = q - 1)
+    {
+      bool in = false;
+      for (int i = 0; i < qn; i = i + 1)
+      {
+        if (qi[i] == oidn) continue;
+        float ex = qx[i] - (c.x + ax * q);
+        float ey = qy[i] - (c.y + ay * q);
+        if (ex * ex + ey * ey < qr[i] * qr[i]) { in = true; break; }
+      }
+      if (!in) { pre = q; break; }
+    }
+  }
   float along = (position.x - c.x) * ax + (position.y - c.y) * ay;
   float cross = abs((position.x - c.x) * ay - (position.y - c.y) * ax);
   // (12-22, round 5) "or along > pre + 3": from far away the straight run down the axis has no eyes (a builder 24 m

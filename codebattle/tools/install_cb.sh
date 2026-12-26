@@ -249,6 +249,21 @@ if [ "${FLEE2:-}" = 0 ]; then
   for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
     sed -i "s/^int FleeV2() { return 1; }/int FleeV2() { return 0; }/" "$SAVEDIR/ai/$f"; done
 fi
+# (12-26, round 49) FLEE3=0: the builder's flight as round 47 played it (cb_flee.txt, FleeV3(): to its slots, a look a
+# second in the bases' waits and every 0.4 s in a drive). DOCKFREE=0: cb_drive.txt's drDock() as before (DrDockFree()).
+case "${FLEE3:-}" in ''|0|1) ;; *) echo "FLEE3 must be 0 or 1" >&2; exit 1;; esac
+case "${DOCKFREE:-}" in ''|0|1) ;; *) echo "DOCKFREE must be 0 or 1" >&2; exit 1;; esac
+for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+  if [ "${FLEE3:-}" = 0 ]; then
+    sed -i -e 's/^int FleeV3() { return 1; }/int FleeV3() { return 0; }/' -e 's/^float FleeNap() { return 0.25; }/float FleeNap() { return 1; }/' \
+      -e 's/^float FleeWatchT() { return 0.15; }/float FleeWatchT() { return 0.4; }/' "$SAVEDIR/ai/$f"
+    grep -q '^int FleeV3() { return 0; }' "$SAVEDIR/ai/$f" || { echo "FLEE3: FleeV3() not found in $f" >&2; exit 1; }
+  fi
+  if [ "${DOCKFREE:-}" = 0 ]; then
+    sed -i 's/^int DrDockFree() { return 1; } /int DrDockFree() { return 0; } /' "$SAVEDIR/ai/$f"
+    grep -q '^int DrDockFree() { return 0; } ' "$SAVEDIR/ai/$f" || { echo "DOCKFREE: DrDockFree() not found in $f" >&2; exit 1; }
+  fi
+done
 # PATROL=0: Hawk's guard (and the evolved teams' guards) stands at its post as before round 47 (cb_b_guard.txt, HkPatrol()).
 case "${PATROL:-}" in ''|0|1) ;; *) echo "PATROL must be 0 or 1" >&2; exit 1;; esac
 if [ "${PATROL:-}" = 0 ]; then
