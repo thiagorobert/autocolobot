@@ -2083,3 +2083,32 @@ look at for each: `rules/README.md`):
 The pushes that are left are at the charging pad, a unit arriving while the builder stands on it. All three rules
 are off by default and duel only; `buildclean` is the engine's (a builder lost while it builds takes the half-made
 building and its Titanium with it), the other two change the installed programs (`tools/fair_patch.py`).
+
+### The opening: why the first gun fight decides
+
+Measured on the mirror games (a team against itself, mirrored short map and long map, `flylab`; first-fight numbers
+from the traces, shot by shot):
+
+| | Blitz | Evo31 | Evo709 |
+|---|---|---|---|
+| the two first guns meet (short map) | 91 s | 55 s | 55 s |
+| a shot is in the air | 2.2 s | 2.2 s | 2.2 s |
+| a gun is lost after this long under hits | 2.2 s | 2.2 s | 2.1 s |
+| the first shot's lead (median) | 1.9 s | 2.0 s | 2.0 s |
+| the gun that fired first survives | 33 of 33 | 30 of 31 | 32 of 33 |
+| the survivor's lowest shield afterwards, median (lowest) | 40 % (13 %) | 34 % (1 %) | 34 % (1 %) |
+| survivor under 25 % (one burst more would have turned it) | 5 of 33 | 5 of 31 | 6 of 33 |
+| the survivor's team wins the game | 33 of 33 | 31 of 31 | 33 of 33 |
+| the loser's second gun comes out before the end | never | never | never |
+
+So the fight is two streams of fire that cross: each gun takes 2.2 s of hits, each shot flies 2.2 s, and whoever
+fired 2 s earlier is left standing with a third of its shield while the other's last shots are still in the air.
+One burst (0.5 s, about a quarter of a shield) more or less turns one game in six; the lead of the first shot turns
+the rest. (Both guns are lost in 4 to 8 of 40.)
+
+**What the loser owns then:** its builder, its three buildings of the quick start (BotFactory, Converter,
+PowerStation), two pieces of Titanium, no cell: the start's spare cell went into the gun. **What it does:** PowerPlant
+(up at 73 s), then it rebuilds what is shot. A second gun needs a cell from that plant (about 50 s) and never comes.
+**What it loses first:** the survivor shoots the Converter (66 s), drives home to charge, comes back and needs 2 s
+for the BotFactory (Evo31: 71 s after the fight, Evo709 91 s, Blitz 20 s) and 2 s for the builder. One gun with a
+third of its shield wins the game alone, in 97 of 97.
