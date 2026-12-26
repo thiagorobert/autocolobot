@@ -1049,8 +1049,9 @@ list over the game or the menus. One table, `AC_CHEATS` in `level/robotmain.cpp`
   a winged grabber). The astronaut builds auto-lab and factory, has the orga shooter's plans made and a legged orga
   shooter built, gives it a deck cell; it walks aboard. 12 of 12 seeds, 650 to 667 game-s, no robot lost.
 - **Mission 8.1** (round 45): nine ants walk a ring 180 to 290 m round a point north-east of the ship, and
-  lightning destroys a robot outright that is more than 50 m from the ship or a power captor (about one in the
-  open every 100 to 150 s; the astronaut is not struck). Two shooters with the grabbers' cells and no reserve
+  lightning destroys a robot outright that is more than 50 m from the ship or a power captor (over the 12
+  seeds one shooter was lost per 208 s in the open, lightning and ant fire together; the astronaut is not
+  struck). Two shooters with the grabbers' cells and no reserve
   did not win. Auto plays the level's own walkthrough: the astronaut carries the three deck cubes to the blue
   flag on foot (he cannot fly with a load, and the straight line is too steep: a way round by the west, found on
   a ground map) and builds power captor, derrick and converter; then cubes of the derrick's ore: the factory, and
