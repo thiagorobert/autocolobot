@@ -616,7 +616,7 @@ class Evo:
             kept = []                                              # (round 44) EVO_FOUNDERS=<state.json>:<id>,<id>,...: teams of an
             if os.environ.get('EVO_FOUNDERS'):                     # earlier run among the founders, under their old names; they
                 src, ids = os.environ['EVO_FOUNDERS'].rsplit(':', 1)   # take the random founders' places, then the last seeded ones';
-                old = {g['id']: g for g in json.load(open(src))['pop']}    # new teams are numbered from 100
+                old = {g['id']: g for g in json.load(open(src))['pop']}    # new teams are numbered from the next hundred
                 kept = [{k: v for k, v in old[int(i)].items() if k not in ('fit', 'fit_raw', 'novelty', 'parts', 'vs', 'parents', 'born', 'name')} for i in ids.split(',')]
                 pop, how = pop[:self.npop - len(kept)], how[:self.npop - len(kept)]
             hand = []                                              # (round 47) EVO_HANDMADE=<dir>: every *.json genome in it is a
@@ -633,7 +633,7 @@ class Evo:
                 r2 = random.Random(20261224)
                 for g, i in ((g, i) for g in pop[len([h for h in how if h != 'founder: random']):] for i in range(3)):
                     if r2.random() < 0.25: g['types'][i] = rtype(r2, 'mortar')
-            self.s = dict(gen=0, next_id=100 if kept else 0, pop=[], hof=[], history=[], phazer=bool(phazer))
+            self.s = dict(gen=0, next_id=(max(g['id'] for g in kept) // 100 + 1) * 100 if kept else 0, pop=[], hof=[], history=[], phazer=bool(phazer))   # (round 47) above every kept id: run 6a numbered from 100 with founders 109-141 kept, and teams of one number shared one score
             for g, h in zip(pop, how): self.adopt(g, [], 0, h)
             for g in kept:
                 nid = self.s['next_id']; self.s['next_id'] = g['id']; self.adopt(g, [], 0, 'founder: Evo%d of the run before' % g['id']); self.s['next_id'] = nid
