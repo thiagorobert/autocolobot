@@ -1047,7 +1047,19 @@ list over the game or the menus. One table, `AC_CHEATS` in `level/robotmain.cpp`
   the wrecks and drives out of sight of the two ants north of it. The grabber brings the cubes, then a ball of
   organic matter from the nest over the south-east pass (the nest's ants go for robots that shoot or drive, not for
   a winged grabber). The astronaut builds auto-lab and factory, has the orga shooter's plans made and a legged orga
-  shooter built, gives it a deck cell; it walks aboard. 12 of 12 seeds, 650 to 667 game-s, no robot lost. 79 levels.
+  shooter built, gives it a deck cell; it walks aboard. 12 of 12 seeds, 650 to 667 game-s, no robot lost.
+- **Mission 8.1** (round 45): nine ants walk a ring 180 to 290 m round a point north-east of the ship, and
+  lightning destroys a robot outright that is more than 50 m from the ship or a power captor (about one in the
+  open every 100 to 150 s; the astronaut is not struck). Two shooters with the grabbers' cells and no reserve
+  did not win. Auto plays the level's own walkthrough: the astronaut carries the three deck cubes to the blue
+  flag on foot (he cannot fly with a load, and the straight line is too steep: a way round by the west, found on
+  a ground map) and builds power captor, derrick and converter; then cubes of the derrick's ore: the factory, and
+  winged orga shooters, two at a time, replaced when lost. The winged grabbers fly to the base and give their
+  full cells; the wreck's old cell and empty deck cells lie between the captor's feet, where a strike fills
+  them. A shooter flies back in between the feet at cell 0.4 (full again within a minute) and round the base,
+  not through it. When no ant is left the astronaut flies home and takes off. The radar the text asks for is
+  not in the win rule and is not built. 12 of 12 seeds, 1028 to 2153 game-s, 0 to 5 shooters lost and replaced
+  per game. 80 levels.
 - **A sleeping unit takes no program** (round 45, engine): a unit the level keeps asleep until the player comes near
   (`proxyActivate`) is not the player's yet, so Auto binds its `@unit` program only once it is awake; it keeps its
   number among the units of its type. Before, the program ran on the sleeping unit (it could move and shoot from
