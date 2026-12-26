@@ -2187,3 +2187,23 @@ The table as above (balanced draws, 544 games each, no script error). Share of g
 
 The two numbers of `stand` are the engine's (`COLOBOT_RULES=stand`, `common/acrules.h`; a team's BotFactory or
 WheeledGrabber loses 1/k of the shield a hit would take). `START_CELLS` is the installer's.
+
+## 4zzzzzzzz. int20 (12-26, brief-76): the public rule set, the live table's new teams
+
+**The public rules** are one file, `rules/default` (`rules/README.md`, top): `flycost`, `outboth`, `latephazer`
+(factor 0), `towers`, `mirrormap`, `flyapart`, `buildclean`, `nopush`. `holdbank`, `flylab` and `stand` stay trials.
+The teams bred under `flylab` or `holdbank` (run 7's) are shown as they play under the public rules, where flight is
+free again: Evo709 flies in seven games of ten, and the flyer teams of runs 5 and 6 are back on top.
+
+**The selection round** (build folder `cand.py`, `candtab.py`): eight evolved or hand-made teams and Blitz and Rush,
+44 pairings, four games each (both maps, both sides, seed 1001, round 50's balanced draws: each team orders first
+once a map), 176 games, no script error. Wins: Swarm (Evo113) 33 of 36, Sky (Evo138) 32, Relay (Evo709) 25, Bank
+(Evo31) 21, Keep (Evo239) 19, Fort (fort-wheels) 13, Mender (Evo901) 9, Column (Evo109) 9; Rush 9 of 32, Blitz 6.
+Many 3 : 1 results go to the side that orders first; the towers of Fort and Keep hit 6.4 and 5.2 times a game and
+shoot flyers and wheeled guns down (26 kills in the 176 games); Phazers make 35.
+
+**The live table's guest games** are `evo/games/t51-<blue>-<red>[-long]`: fourteen pairings that were 2 : 2 or
+3 : 1 in the selection round, each on both maps and both ways round (`"mirror"` names the same game with the sides
+changed over; `web/live/make_schedule.py` shows a game as even only when its mirror is not one-sided). The names a
+viewer sees: Bank, Relay, Fort, Keep, Swarm, Sky, Column, Mender. What the table came to is in
+`autocolobot/web/README.md` and in the table itself (`web/live/schedule.json`, `make_schedule.py report`).

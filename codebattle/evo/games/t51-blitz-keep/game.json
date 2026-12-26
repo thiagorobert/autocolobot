@@ -1,0 +1,62 @@
+{
+ "name": "t51-blitz-keep",
+ "label": "Blitz v Keep",
+ "start": "quick",
+ "seed": 1001,
+ "mirror": "t51-keep-blitz",
+ "a": "A",
+ "b": {
+  "rush": 0,
+  "station_after": 1,
+  "air": 1,
+  "flee": 0,
+  "towers": 2,
+  "tower_after": 1,
+  "tower_lat": 24,
+  "tower_back": 0,
+  "types": [
+   {
+    "role": "flyer",
+    "alt": 15.98,
+    "flrush": 0,
+    "rushGrabberW": 8.35,
+    "padGuard": 0
+   },
+   {
+    "role": "attack",
+    "chassis": "WheeledShooter",
+    "grabberW": 3.46,
+    "wArmedFar": 0.41,
+    "wFactory": 2.61,
+    "wPower": 3.33,
+    "wConverter": 4.66,
+    "wBuilding": 2.0,
+    "wTower": 5.4,
+    "distBias": 27.54,
+    "range": 24.46,
+    "openRange": 1,
+    "rechargeE": 0.37,
+    "rallyN": 1,
+    "rallyWait": 129.46,
+    "flankX": 60,
+    "flankY": 85.64
+   },
+   {
+    "role": "flyer",
+    "alt": 14.29,
+    "flrush": 0,
+    "rushGrabberW": 4.46,
+    "padGuard": 0
+   }
+  ],
+  "plan": [
+   0,
+   2
+  ],
+  "loop": 1,
+  "id": 239,
+  "name": "Keep"
+ },
+ "a_words": "Blitz (hand-written)",
+ "b_words": "flyer(alt 16) > then repeat [flyer(alt 14)]; 2 tower(s) after 1 unit(s) at lat 24 back 0; station after 1; builder never flees"
+}

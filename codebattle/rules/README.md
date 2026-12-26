@@ -1,6 +1,15 @@
 # The duel's rules (int17, 12-24)
 
-**Since int17 two rules are on by default in the duel and on the live page: `flycost` (drain x2, build x1) and
+**Since int20 (12-26) the public set is: `flycost` (drain x2, build x1), `outboth`, `latephazer` (research factor 0: the
+ResearchCenter alone), `towers`, `mirrormap`, `flyapart`, `buildclean`, `nopush`.** The last four after Thiago's yes of
+12-26; the Phazer and the towers were approved for the public the same day. `rules/default` is the one place that
+holds it: every game of the duel page and of the live table is installed and played under it, the evolved teams'
+guest games as well (their `game.json` names no rules; a game that does is the showpiece of a trial, and
+`web/build.sh duel` refuses it unless `DUEL_TRIAL_GAMES=1`, for a LAN page). Still trials, off there: `holdbank`,
+`flylab`, `stand`. `tools/install_cb.sh`, `tools/cbrules.py` and `tools/evo/evo.py` read every number of the file
+(`COLOBOT_PHAZER_RESEARCH` too). The sections below say "trial rule" where a rule was one when it was written.
+
+**From int17 to int19 two rules were on by default in the duel and on the live page: `flycost` (drain x2, build x1) and
 `outboth`.** The set is one file, `rules/default`. A game is played under it whenever `COLOBOT_RULES` is not set at
 all: `tools/install_cb.sh` installs the programs for it, `tools/cbrules.py` gives the engine the same environment in
 every runner (`duel_batch.py`, `evo/evo.py`, `web/live/make_schedule.py`), and `web/build.sh duel` writes it into the

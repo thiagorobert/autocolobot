@@ -73,6 +73,12 @@ EVOLVED = {
     'Column': 'Evolved: wheeled shooters, and a flyer of its own when it sees one',
     'Sky': 'Evolved: a flyer before the power plant, then more flyers',
     'Bank': 'Evolved: a wheeled shooter first, firing from the river bank',
+    # (int20) the table's new teams, as they play under the public rules (codebattle/README.md, int20)
+    'Relay': 'Evolved: a wheeled shooter first, then flyers two at a time',
+    'Fort': 'Built by hand: wheeled shooters, and two defence towers at home',
+    'Keep': 'Evolved: flyers, and two defence towers at home',
+    'Swarm': 'Evolved: flyers from the first minute, nothing else',
+    'Mender': 'Evolved: wheeled shooters and Phazers, and a repair centre',
 }
 # Every pairing of the five hand-written teams, each way round (Blue and Red swapped is another game: the bases differ).
 PAIRS = 'A1 B1 AC CA BC CB AR RA BR RB CR RC AW WA BW WB CW WC RW WR'.split()

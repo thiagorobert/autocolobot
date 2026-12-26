@@ -1,0 +1,110 @@
+{
+ "name": "t51-mender-column-long",
+ "label": "Mender v Column, long map",
+ "start": "long-quick",
+ "seed": 1001,
+ "mirror": "t51-column-mender-long",
+ "a": {
+  "rush": 0,
+  "station_after": 1,
+  "air": 1,
+  "flee": 1,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "attack",
+    "chassis": "WheeledShooter",
+    "grabberW": 3.0,
+    "wArmedFar": 1.5,
+    "wFactory": 2.5,
+    "wPower": 1.5,
+    "wConverter": 1.2,
+    "wBuilding": 0.8,
+    "wTower": 0.8,
+    "distBias": 25,
+    "range": 34,
+    "openRange": 1,
+    "rechargeE": 0.12,
+    "rallyN": 1,
+    "rallyWait": 60,
+    "flankX": 0,
+    "flankY": 40
+   },
+   {
+    "role": "flyer",
+    "alt": 14,
+    "flrush": 0,
+    "rushGrabberW": 12,
+    "padGuard": 1
+   },
+   {
+    "role": "mortar",
+    "range": 44,
+    "homeE": 0.15
+   }
+  ],
+  "plan": [
+   0,
+   2
+  ],
+  "loop": 0,
+  "name": "Mender",
+  "repair": 1,
+  "id": 901
+ },
+ "b": {
+  "rush": 0,
+  "station_after": 1,
+  "air": 1,
+  "flee": 1,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "attack",
+    "chassis": "WheeledShooter",
+    "grabberW": 3.0,
+    "wArmedFar": 1.5,
+    "wFactory": 2.5,
+    "wPower": 1.5,
+    "wConverter": 1.2,
+    "wBuilding": 0.8,
+    "wTower": 0.8,
+    "distBias": 25,
+    "range": 34,
+    "openRange": 1,
+    "rechargeE": 0.12,
+    "rallyN": 1,
+    "rallyWait": 60,
+    "flankX": 0,
+    "flankY": 40
+   },
+   {
+    "role": "flyer",
+    "alt": 14,
+    "flrush": 0,
+    "rushGrabberW": 12,
+    "padGuard": 1
+   },
+   {
+    "role": "mortar",
+    "range": 44,
+    "homeE": 0.15
+   }
+  ],
+  "plan": [
+   0,
+   2
+  ],
+  "loop": 0,
+  "id": 109,
+  "name": "Column"
+ },
+ "a_words": "then repeat [wheeled attacker(builder w3, factory w2.5, range 34) + phazer(fires from 44 m, home below 15 %)]; station after 1; a RepairCenter when a unit is hurt",
+ "b_words": "then repeat [wheeled attacker(builder w3, factory w2.5, range 34) + phazer(fires from 44 m, home below 15 %)]; station after 1"
+}
