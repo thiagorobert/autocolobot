@@ -2018,7 +2018,8 @@ The best eight + the five stock teams, seeds 1001 and 1337, 544 games:
   flyer is built in 52 %, the first at a median 102 s; in run 6's table it was 96 % and 32 s.
 - Standing and stuck over the 461 kept traces (172,227 game-seconds): stuck 2,115 s, standing 20,189 s (61 builder
   episodes with 5,471 s, 107 flyer episodes with 4,556 s). New in the list: a builder pushes against its own Phazer
-  at the factory door for 4 to 5 s when it brings its cell (115 times in 70 games).
+  at the factory door for 4 to 5 s when it brings its cell (115 times); two flyers of one team fly into each
+  other and both are lost (33 flyers in 15 games are lost with no shooter; `evo49-ground-then-air` at 460 s).
 
 Games on the page (`evo/games/evo49-*`, all four end the same in Node and Chrome): `evo49-ground-then-air`,
 `evo49-side-decides`, `evo49-side-decides-swapped`, `evo49-rush-beats-champion`.
