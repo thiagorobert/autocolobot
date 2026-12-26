@@ -123,6 +123,15 @@ def install(variant, save):
         subprocess.run([os.path.join(CB, 'tools', 'install_cb.sh'), variant], env=env, check=True, stdout=subprocess.DEVNULL)
 
 
+def game_env(variant, state):
+    """(int19) The engine's variables for an evolved game kept with trial rules (its game.json's "rules"); else {}."""
+    gj = os.path.join(CB, 'evo', 'games', variant, 'game.json')
+    if not os.path.isfile(gj) or not json.load(open(gj)).get('rules'):
+        return {}
+    return json.loads(subprocess.check_output([sys.executable, os.path.join(CB, 'tools', 'evo', 'evo.py'), 'gameenv',
+                                               '--state', state, '--game', gj]))
+
+
 def play(job):
     out, variant, seed = job
     if STOP and os.path.exists(STOP):
@@ -139,6 +148,7 @@ def play(job):
     # the page's game: the fixed step, the duel's director; the live page starts without the intro (the same game)
     env.update(COLOBOT_FIXED_FRAME='1/60', COLOBOT_SEED=str(seed), COLOBOT_AUTOCAM='duel', COLOBOT_AUTOCAM_INTRO='0',
                COLOBOT_FIXED_STEP='0.0048828125')
+    env.update(game_env(variant, os.path.join(out, 'run', 'state')))
     b = os.environ['BUILD_DIR']
     with open(log, 'w') as f:
         subprocess.run(['nice', '-n', NICE, os.environ['NODE'], os.path.join(b, 'engine', 'colobot-node.js'),

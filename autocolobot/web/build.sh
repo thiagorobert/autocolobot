@@ -61,7 +61,10 @@ DUEL_VARIANT=${DUEL_VARIANT:-quick-A1}
 DUEL_VARIANTS=${DUEL_VARIANTS-quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC quick-WA quick-BW quick-WR stock-A1}
 DUEL_LONG_VARIANTS=${DUEL_LONG_VARIANTS-$(for v in $DUEL_VARIANT $DUEL_VARIANTS; do printf 'long-%s ' "$v"; done)}
 # (round 11) plus the evolved teams' games kept in codebattle/evo/games/<name>/game.json (stock map only: no long twin)
-DUEL_EVO_VARIANTS=${DUEL_EVO_VARIANTS-$(cd "$(dirname "$0")/../../codebattle/evo/games" 2>/dev/null && ls -d */ 2>/dev/null | tr -d / | tr '\n' ' ')}
+# (int19) not every game kept there goes on the page: the first four and round 44's three short ones, in none of which a
+# Phazer or a tower is built. Left out: evo-phazer, evo-sentry (a tower), evo-tracks, evo40-* (run 4) and
+# evo44-column-sky-long (a Phazer at 7:34); DUEL_EVO_VARIANTS="... evo44-column-sky-long" adds one.
+DUEL_EVO_VARIANTS=${DUEL_EVO_VARIANTS-evo-champions evo-dart evo-fleet evo-vanguard evo44-bank-column evo44-column-sky evo44-sky-bank}
 DUEL_VARIANTS="$DUEL_VARIANTS $DUEL_EVO_VARIANTS"
 JOBS=${JOBS:-4}
 BUILD_TYPE=${BUILD_TYPE:-Release}
@@ -289,17 +292,23 @@ build_duel_data() {
     variant_json "$tmp" "$data" "$b/variants/$v.json" "$v" "$lb"
     rm -rf "$tmp"
   done
-  python3 -I -c 'import json, os, sys
-n = sys.argv.index("--"); names = sys.argv[3:n]; labels = {}
+  export EVO_TMP=$(mktemp -d)
+  # (int19) env: a game kept with trial rules (game.json "rules") hands them to the page's engine (index.html, variants.env)
+  python3 -I -c 'import json, os, subprocess, sys
+n = sys.argv.index("--"); names = sys.argv[3:n]; labels = {}; env = {}
 for v in names:
     f = os.path.join(sys.argv[1], v, "game.json")
     if os.path.isfile(f) and json.load(open(f)).get("label"): labels[v] = json.load(open(f))["label"]
+    if os.path.isfile(f) and json.load(open(f)).get("rules"):
+        env[v] = json.loads(subprocess.check_output([sys.executable, os.path.join(sys.argv[1], "..", "..", "tools", "evo", "evo.py"), "gameenv", "--state", os.environ["EVO_TMP"], "--game", f]))
 d = {"default": sys.argv[2], "variants": names}
 if labels: d["labels"] = labels
+if env: d["env"] = env
 if sys.argv[n + 1:]: d["bases"] = sys.argv[n + 1:]
 print(json.dumps(d))' \
     "$ROOT/codebattle/evo/games" "$DUEL_VARIANT" "$DUEL_VARIANT" $(for v in $DUEL_VARIANTS; do [ "$v" = "$DUEL_VARIANT" ] || echo "$v"; done) $DUEL_LONG_VARIANTS \
     -- ${lb:+long-base} > "$b/variants/index.json"
+  rm -rf "$EVO_TMP"
   pack_data "$data" "$b"
 }
 

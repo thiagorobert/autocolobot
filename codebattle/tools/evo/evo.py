@@ -857,6 +857,10 @@ def main():
         r = play(state, find(state, opt('--a')), find(state, opt('--b')), opt('--start', 'quick'), int(opt('--seed', '1001')),
                  '--trace' in a, opt('--keep'), '--cost' in a)
         print(json.dumps(r))
+    elif cmd == 'gameenv':
+        # (int19) the engine's variables for a game kept with trial rules ({} for one that plays the duel's defaults):
+        # web/build.sh duel writes them into the page's variant index, live/make_schedule.py plays the game under them
+        print(json.dumps(rules_env({}) if json.load(open(opt('--game'))).get('rules') else {}))
     elif cmd == 'install':
         out = os.path.abspath(opt('--out')); shutil.rmtree(out, ignore_errors=True); os.makedirs(os.path.dirname(out), exist_ok=True)
         if opt('--game'):
