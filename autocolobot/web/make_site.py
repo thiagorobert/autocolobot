@@ -93,8 +93,9 @@ def main():
         for v in index.get('bases', []):        # files several variants share (a variant's "base"): not in the picker
             vfiles[v] = hashed_copy(os.path.join(vdir, v + '.json'), a.out, 'variants')
         variants = {'default': index['default'], 'variants': index['variants'], 'files': vfiles}
-        if index.get('labels'): variants['labels'] = index['labels']
-        if index.get('env'): variants['env'] = index['env']            # (int19) a game's trial rules for the engine   # (round 11) the evolved games' names for the picker
+        if index.get('labels'): variants['labels'] = index['labels']   # (round 11) the evolved games' names for the picker
+        if index.get('env'): variants['env'] = index['env']            # (int19) a game's trial rules for the engine
+        if index.get('featured'): variants['featured'] = index['featured']   # (int19) the game of an address that names none
 
     # The community levels (make_levels.py; play only): one pack each, fetched when the player asks for it, so none
     # is in the first-visit size below.

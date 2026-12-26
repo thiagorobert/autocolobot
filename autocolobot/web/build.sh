@@ -58,7 +58,7 @@ BUILD_DIR=${BUILD_DIR:-$ROOT-web-build}
 VARIANT=${VARIANT:-v5-duo}
 VARIANTS=${VARIANTS-v5-dry-ants v5-aim2 v5-pace}
 DUEL_VARIANT=${DUEL_VARIANT:-quick-A1}
-DUEL_VARIANTS=${DUEL_VARIANTS-quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC quick-WA quick-BW quick-WR stock-A1}
+DUEL_VARIANTS=${DUEL_VARIANTS-quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC quick-WA quick-BW quick-WR quick-RW stock-A1}
 DUEL_LONG_VARIANTS=${DUEL_LONG_VARIANTS-$(for v in $DUEL_VARIANT $DUEL_VARIANTS; do printf 'long-%s ' "$v"; done)}
 # (round 11) plus the evolved teams' games kept in codebattle/evo/games/<name>/game.json (stock map only: no long twin)
 # (int19) not every game kept there goes on the page: the first four and round 44's three short ones, in none of which a
@@ -66,6 +66,10 @@ DUEL_LONG_VARIANTS=${DUEL_LONG_VARIANTS-$(for v in $DUEL_VARIANT $DUEL_VARIANTS;
 # evo44-column-sky-long (a Phazer at 7:34); DUEL_EVO_VARIANTS="... evo44-column-sky-long" adds one.
 DUEL_EVO_VARIANTS=${DUEL_EVO_VARIANTS-evo-champions evo-dart evo-fleet evo-vanguard evo44-bank-column evo44-column-sky evo44-sky-bank}
 DUEL_VARIANTS="$DUEL_VARIANTS $DUEL_EVO_VARIANTS"
+# (int19) the game of an address that names none (no variant, seed or map): <variant>:<seed>, one of the page's games.
+# Rush v Skyrush on the river went 19:17 over 36 seeds; seed 2103 lasts 366 game-s, first loss at 61 s, no robot stuck.
+# "" = as before: the pack's game with a new seed each visit (Blitz v Hawk, which Hawk now wins at about 151 s on every seed).
+export DUEL_FEATURED=${DUEL_FEATURED-quick-RW:2103}
 JOBS=${JOBS:-4}
 BUILD_TYPE=${BUILD_TYPE:-Release}
 STEP=${1:-all}
@@ -304,6 +308,11 @@ for v in names:
 d = {"default": sys.argv[2], "variants": names}
 if labels: d["labels"] = labels
 if env: d["env"] = env
+ft = os.environ.get("DUEL_FEATURED", "")
+if ft:
+    fv, fs = ft.rsplit(":", 1)
+    if fv not in names: sys.exit("DUEL_FEATURED: %s is not one of the page's games" % fv)
+    d["featured"] = {"variant": fv, "seed": int(fs)}
 if sys.argv[n + 1:]: d["bases"] = sys.argv[n + 1:]
 print(json.dumps(d))' \
     "$ROOT/codebattle/evo/games" "$DUEL_VARIANT" "$DUEL_VARIANT" $(for v in $DUEL_VARIANTS; do [ "$v" = "$DUEL_VARIANT" ] || echo "$v"; done) $DUEL_LONG_VARIANTS \

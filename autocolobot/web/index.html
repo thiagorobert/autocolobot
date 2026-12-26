@@ -2992,7 +2992,12 @@
 
   // Duel: the seed (a new one each visit unless ?seed=), and the outcome from the referee's log lines
   // (CBTEAM team=<n> side=<A|B|C> strategy=<name>; CBRESULT winner=<team|0> reason=<wipe|ko|ko-energy|ko-eco|timeout>).
-  acweb.seed = duel ? Math.round(num('seed', params.has('bench') ? 1001 : 1 + Math.floor(Math.random() * 2147483646), 1, 2147483647))
+  // (int19) The featured game: an address that names no game at all (no variant, seed, map or bench) plays the one the
+  // build names (BUILD.variants.featured = {variant, seed}: build.sh DUEL_FEATURED), a game of a pairing either side wins.
+  // Every address that names a variant or a seed plays what it always did; "new game" keeps the pairing.
+  const featured = duel && BUILD.variants && BUILD.variants.featured && !['variant', 'seed', 'map', 'bench'].some((k) => params.has(k))
+    ? BUILD.variants.featured : null;
+  acweb.seed = duel ? Math.round(num('seed', featured ? featured.seed : params.has('bench') ? 1001 : 1 + Math.floor(Math.random() * 2147483646), 1, 2147483647))
     : auto && (params.has('seed') || params.has('bench')) ? Math.round(num('seed', 1001, 1, 2147483647)) : null;
   acweb.duel = { teams: {}, winner: null, reason: null };
   const TEAM_NAMES = { 1: 'Blue', 2: 'Red' };
@@ -3071,6 +3076,7 @@
     const go = function (seed) {
       const p = new URLSearchParams(location.search);
       if (seed) p.set('seed', seed); else p.delete('seed');
+      if (featured) p.set('variant', featured.variant);   // (int19) or the featured game would come again
       location.search = p.toString();
     };
     document.getElementById('again').addEventListener('click', function () { go(null); });
@@ -3209,7 +3215,7 @@
     return VARIANT_LABELS[v] || (/^long-/.test(v || '') && VARIANT_LABELS[v.slice(5)] ? 'Long map: ' + VARIANT_LABELS[v.slice(5)] : v);
   }
   (async function () {
-    let want = params.get('variant');
+    let want = params.get('variant') || (featured && featured.variant) || null;
     if (auto) {
       try {
         // {default, variants: [names], files: {name: url}}; without a manifest, variants/index.json.
@@ -3231,7 +3237,7 @@
         if (duel) document.getElementById('variantLabel').textContent = 'Duel';
         sel.addEventListener('change', function () {
           const p = new URLSearchParams(location.search);
-          if (sel.value === index.default) p.delete('variant'); else p.set('variant', sel.value);
+          if (sel.value === index.default && !index.featured) p.delete('variant'); else p.set('variant', sel.value);
           p.delete('map');                         // a long-map game is named in full by its variant
           location.search = p.toString();
         });
