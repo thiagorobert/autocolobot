@@ -312,6 +312,16 @@ def select(a, by, quota, rnd):
                 nb, nr = len(by[v][1]) * a.uses, len(by[v][2]) * a.uses
                 weak = int(-(-n[v] * a.share // 1))
                 lo, hi = max(n[v] - nr, weak), min(nb, n[v] - weak)
+                # (int19) --ceiling: the side that won fewer of the games played never wins more than this part of the
+                # game's matches (int18 showed two such sides at 52 and 56 %); the evening-out of Blue and Red below
+                # stays inside it, so the two colours may end a few wins apart
+                nat = getattr(a, 'played_odds', {}).get(v)
+                if a.ceiling and nat and nat[0] != nat[1]:
+                    top = int(n[v] * a.ceiling)
+                    if nat[0] < nat[1]:
+                        hi = max(lo, min(hi, top))
+                    else:
+                        lo = min(hi, max(lo, n[v] - top))
                 plan.append([v, n[v], lo, hi, max(lo, min(hi, n[v] // 2))])
     # Blue's wins: half of every game's matches where its games allow, then one more here and there (the games with
     # the most matches first) until Blue and Red have the same number over the whole cycle.
@@ -710,6 +720,7 @@ def main():
     ap.add_argument('--natural', type=float, default=0.15, help='table: ... and wins at least this part of the games played')
     ap.add_argument('--share', type=float, default=0.4, help='table: the least part of a game\'s matches its weaker side wins')
     ap.add_argument('--close', type=float, default=0.0, help='table: closer games get more of the slots: a game\'s weight is (2 x its weaker side\'s part of the games played) to this power (0 = all games alike)')
+    ap.add_argument('--ceiling', type=float, default=0.5, help='table: the most of a game\'s matches that the side which won fewer of the games played may win (0 = no ceiling, as int18)')
     ap.add_argument('--guests', default='', help='table: "<variant>:<matches>,...": matches of games one side usually wins, at their played odds')
     ap.add_argument('--uses', type=int, default=2, help='table: how often one game may be shown in a cycle')
     ap.add_argument('--gap', type=float, default=0.3, help='table: a game\'s second showing is at least this part of the cycle after its first')
