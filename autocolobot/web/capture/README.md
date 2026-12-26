@@ -19,6 +19,8 @@ python3 autocolobot/web/capture/compare.py <before dir> <after dir> <out dir> [-
   degrees from "behind it, facing its nearest enemy", `dist`, `pitch`, `lift`, `toEnemy`), or `director: true`
   (the page's own camera). Same seed + the fixed step = the same game state at every freeze, on any machine;
   particles are visual-only and may differ a little between runs.
+- **The featured game:** `--no-seed --shots shots-featured.json` (the address names no game, so the page plays its
+  featured one, quick-RW seed 2103): eight director views from 40 to 362 game-s.
 - **The long map:** `--shots shots-duel-long.json` (seed 1001, `variant=long-quick-A1`): the whole map from the
   south-west and from above, a base, the middle way, the west valley, the east ridge's saddle, and the director's
   view on the march and in the first fight.

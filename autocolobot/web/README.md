@@ -494,7 +494,13 @@ with `?variant=` (only their `data.sav` differs).
   its save (a variant file may name a `base`, which the page writes first). The pack itself is unchanged: the
   default game and every stock-map game load the same bytes as before. Reference views:
   `capture/shots-duel-long.json` (`capture.mjs --shots`).
-- **Seed:** `?seed=<n>` (`COLOBOT_SEED`); without it the page draws one and shows it. On the fixed step the same seed
+- **The featured game** (int19, 2026-12-25): an address that names no `variant`, `seed`, `map` or `bench` plays
+  `DUEL_FEATURED` (default `quick-RW:2103`, Rush v Skyrush, Red wins at 366 game-s; a pairing that went 19:17 on the
+  table's seeds), not the pack's game with a new seed: since r44's programs Hawk wins Blitz v Hawk at about 151 s on
+  every seed. `DUEL_FEATURED=""` = as before. An address that names a variant or a seed plays what it did; "Watch
+  another duel" stays in the featured pairing with a new seed. Reference views: `capture/shots-featured.json`
+  (`capture.mjs --no-seed`, so the address under test names no game).
+- **Seed:** `?seed=<n>` (`COLOBOT_SEED`); with a variant and no seed the page draws one and shows it. On the fixed step the same seed
   replays the same duel on any machine. Speed 2 by default (`?speed=`).
 - **Result:** from the referee's log lines (`CBTEAM`, `CBRESULT winner= reason=`): who won and how, "Watch another
   duel" (a new seed) and "Replay this one".
