@@ -50,7 +50,7 @@ for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (!a.startsWith('--')) { console.error('unexpected argument ' + a); process.exit(2); }
   const k = a.slice(2);
-  if (['to-end', 'no-shots', 'gl-stats', 'fill', 'bench', 'throttle-late'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
+  if (['to-end', 'no-shots', 'no-seed', 'gl-stats', 'fill', 'bench', 'throttle-late'].includes(k)) args[k] = true; else args[k] = process.argv[++i];
 }
 if (!args.site || !args.out) { console.error('usage: capture.mjs --site <dir> --out <dir> [options] (see the header)'); process.exit(2); }
 const spec = JSON.parse(fs.readFileSync(args.shots || path.join(HERE, 'shots-duel.json'), 'utf8'));
@@ -299,7 +299,8 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
 
 // --fill: no fixed resolution; the page sizes the canvas to the window (--res + its status line), as for a visitor,
 // so its render scale and automatic quality are free to act. --cpu-throttle N: the page's thread runs N times slower.
-const url = 'http://127.0.0.1:' + port + '/?seed=' + seed + (args.fill ? '' : '&res=' + resW + 'x' + resH) + (args.bench ? '&bench=1' : '') + (query ? '&' + query : '');
+// --no-seed: the address names no seed (and --query should name no variant): the page's featured game (int19)
+const url = 'http://127.0.0.1:' + port + '/?' + (args['no-seed'] ? 'x=1' : 'seed=' + seed) + (args.fill ? '' : '&res=' + resW + 'x' + resH) + (args.bench ? '&bench=1' : '') + (query ? '&' + query : '');
 console.log('capture: ' + url + ' -> ' + out);
 await cdp('Page.navigate', { url });
 await waitFor('window.acweb && window.acweb.levelLoaded', 'the level to load', 180);
