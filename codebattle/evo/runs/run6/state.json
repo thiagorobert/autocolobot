@@ -1,117 +1,7 @@
 {
- "gen": 3,
- "next_id": 229,
+ "gen": 4,
+ "next_id": 235,
  "pop": [
-  {
-   "rush": 1,
-   "station_after": 1,
-   "air": 0,
-   "flee": 1,
-   "towers": 1,
-   "tower_after": 0,
-   "tower_lat": 0,
-   "tower_back": 0,
-   "types": [
-    {
-     "role": "attack",
-     "chassis": "TrackedShooter",
-     "grabberW": 4.31,
-     "wArmedFar": 0.98,
-     "wFactory": 3.35,
-     "wPower": 3.78,
-     "wConverter": 2.12,
-     "wBuilding": 0.64,
-     "wTower": 5.2,
-     "distBias": 76.27,
-     "range": 35.03,
-     "openRange": 0,
-     "rechargeE": 0.29,
-     "rallyN": 4,
-     "rallyWait": 123.72,
-     "flankX": 60,
-     "flankY": 55.83
-    },
-    {
-     "role": "flyer",
-     "alt": 17.24,
-     "flrush": 0,
-     "rushGrabberW": 4.7,
-     "padGuard": 0,
-     "homeE0": 0.13,
-     "homeSh": 0.02
-    },
-    {
-     "role": "mortar",
-     "range": 39.92,
-     "homeE": 0.15
-    }
-   ],
-   "plan": [
-    1,
-    1,
-    2,
-    1
-   ],
-   "loop": 1,
-   "id": 211,
-   "name": "Evo211",
-   "parents": [
-    205,
-    113
-   ],
-   "born": 1,
-   "fleeR": 27.93,
-   "fleeStay": 35.56,
-   "fit_raw": 0.7394,
-   "novelty": 0.812,
-   "fit": 0.78,
-   "parts": {
-    "mean": 0.819,
-    "breadth": 0.8,
-    "worst": 0.459,
-    "opponents": 13,
-    "beaten": [
-     "A",
-     "B",
-     "C",
-     "R",
-     "W",
-     "hof136"
-    ],
-    "stuck_s": 2.0,
-    "cross_s": 0.0,
-    "bank": [
-     0,
-     0
-    ]
-   },
-   "vs": {
-    "A": [
-     3,
-     4
-    ],
-    "B": [
-     4,
-     4
-    ],
-    "C": [
-     5,
-     6
-    ],
-    "R": [
-     4,
-     4
-    ],
-    "W": [
-     3,
-     4
-    ],
-    "evo": [
-     18,
-     22
-    ]
-   }
-  },
   {
    "rush": 1,
    "station_after": 0,
@@ -158,34 +48,27 @@
    "name": "Evo113",
    "parents": [],
    "born": 0,
-   "fit_raw": 0.6978,
+   "fit_raw": 0.6364,
    "novelty": 0.938,
-   "fit": 0.7447,
+   "fit": 0.6833,
    "parts": {
-    "mean": 0.811,
-    "breadth": 0.771,
-    "worst": 0.325,
-    "opponents": 26,
+    "mean": 0.779,
+    "breadth": 0.625,
+    "worst": 0.375,
+    "opponents": 23,
     "beaten": [
-     "B",
      "C",
      "R",
      "W",
      "hof111",
-     "hof114",
      "hof136",
-     "hof201",
-     "hof207",
      "hof208",
      "hof210",
-     "hof217",
-     "hof218",
-     "hof219",
-     "hof220",
-     "hof221",
-     "hof31"
+     "hof211",
+     "hof225",
+     "hof227"
     ],
-    "stuck_s": 0.3,
+    "stuck_s": 0.6,
     "cross_s": 0.0,
     "bank": [
      0,
@@ -193,29 +76,29 @@
     ]
    },
    "vs": {
+    "evo": [
+     45,
+     64
+    ],
     "A": [
      2,
      4
     ],
     "B": [
-     4,
+     2,
      4
     ],
     "C": [
-     6,
-     6
-    ],
-    "R": [
      4,
      4
+    ],
+    "R": [
+     6,
+     6
     ],
     "W": [
      4,
      4
-    ],
-    "evo": [
-     66,
-     84
     ]
    }
   },
@@ -279,35 +162,35 @@
    "name": "Evo111",
    "parents": [],
    "born": 0,
-   "fit_raw": 0.5985,
+   "fit_raw": 0.5644,
    "novelty": 0.938,
-   "fit": 0.6454,
+   "fit": 0.6113,
    "parts": {
-    "mean": 0.694,
-    "breadth": 0.7,
-    "worst": 0.204,
-    "opponents": 13,
+    "mean": 0.675,
+    "breadth": 0.636,
+    "worst": 0.199,
+    "opponents": 15,
     "beaten": [
+     "A",
      "B",
      "C",
      "R",
-     "W",
-     "hof136"
+     "W"
     ],
-    "stuck_s": 30.4,
+    "stuck_s": 27.1,
     "cross_s": 0.0,
     "bank": [
-     3,
-     3
+     0,
+     0
     ]
    },
    "vs": {
     "evo": [
-     17,
+     14,
      26
     ],
     "A": [
-     2,
+     3,
      4
     ],
     "B": [
@@ -315,15 +198,15 @@
      4
     ],
     "C": [
-     5,
-     6
-    ],
-    "R": [
      4,
      4
     ],
+    "R": [
+     6,
+     6
+    ],
     "W": [
-     3,
+     4,
      4
     ]
    }
@@ -383,51 +266,52 @@
    "name": "Evo31",
    "parents": [],
    "born": 0,
-   "fit_raw": 0.4378,
+   "fit_raw": 0.5255,
    "novelty": 0.938,
-   "fit": 0.4847,
+   "fit": 0.5724,
    "parts": {
-    "mean": 0.564,
-    "breadth": 0.5,
-    "worst": 0.061,
-    "opponents": 13,
+    "mean": 0.588,
+    "breadth": 0.706,
+    "worst": 0.04,
+    "opponents": 10,
     "beaten": [
      "A",
+     "B",
      "C",
      "R",
      "W"
     ],
-    "stuck_s": 2.9,
-    "cross_s": 13.5,
+    "stuck_s": 2.2,
+    "cross_s": 13.2,
     "bank": [
-     27,
-     65
+     20,
+     52
     ]
    },
    "vs": {
     "A": [
-     4,
+     3,
      4
     ],
     "B": [
-     2,
+     3,
      4
     ],
     "C": [
-     5,
-     6
+     4,
+     4
     ],
     "R": [
      3,
-     4
+     6
     ],
     "W": [
      4,
      4
     ],
     "evo": [
-     9,
-     22
+     5,
+     14
     ]
    }
   },
@@ -477,22 +361,21 @@
    "name": "Evo207",
    "parents": [],
    "born": 0,
-   "fit_raw": 0.3763,
-   "novelty": 0.812,
-   "fit": 0.4169,
+   "fit_raw": 0.4092,
+   "novelty": 0.875,
+   "fit": 0.453,
    "parts": {
-    "mean": 0.457,
+    "mean": 0.51,
     "breadth": 0.526,
-    "worst": -0.085,
+    "worst": -0.026,
     "opponents": 12,
     "beaten": [
      "B",
      "C",
      "R",
-     "W",
-     "hof136"
+     "hof211"
     ],
-    "stuck_s": 4.2,
+    "stuck_s": 2.3,
     "cross_s": 0.0,
     "bank": [
      0,
@@ -500,605 +383,31 @@
     ]
    },
    "vs": {
-    "evo": [
-     4,
-     18
-    ],
-    "A": [
-     1,
-     4
-    ],
-    "B": [
-     3,
-     4
-    ],
-    "C": [
-     5,
-     6
-    ],
-    "R": [
-     4,
-     4
-    ],
-    "W": [
-     3,
-     4
-    ]
-   }
-  },
-  {
-   "rush": 0,
-   "station_after": 1,
-   "air": 0,
-   "flee": 1,
-   "towers": 1,
-   "tower_after": 0,
-   "tower_lat": 0,
-   "tower_back": 0,
-   "types": [
-    {
-     "role": "attack",
-     "chassis": "WheeledShooter",
-     "grabberW": 3.0,
-     "wArmedFar": 1.5,
-     "wFactory": 1.82,
-     "wPower": 1.5,
-     "wConverter": 1.2,
-     "wBuilding": 0.8,
-     "wTower": 0.8,
-     "distBias": 25,
-     "range": 32.07,
-     "openRange": 1,
-     "rechargeE": 0.12,
-     "rallyN": 1,
-     "rallyWait": 60,
-     "flankX": 0,
-     "flankY": 40,
-     "routeFar": 47.45,
-     "routeSideW": 1.57,
-     "routeGain": 10.47
-    },
-    {
-     "role": "flyer",
-     "alt": 14,
-     "flrush": 0,
-     "rushGrabberW": 10.07,
-     "padGuard": 1
-    },
-    {
-     "role": "mortar",
-     "range": 44,
-     "homeE": 0.15
-    }
-   ],
-   "plan": [
-    1,
-    1,
-    2
-   ],
-   "loop": 2,
-   "fleeStay": 33.09,
-   "fleeMax": 26.57,
-   "fleeLat": -16.21,
-   "towerFirst": 2,
-   "repair": 1,
-   "id": 208,
-   "name": "Evo208",
-   "parents": [],
-   "born": 0,
-   "fit_raw": 0.3152,
-   "novelty": 0.875,
-   "fit": 0.3589,
-   "parts": {
-    "mean": 0.448,
-    "breadth": 0.353,
-    "worst": -0.025,
-    "opponents": 10,
-    "beaten": [
-     "R",
-     "W"
-    ],
-    "stuck_s": 3.3,
-    "cross_s": 0.0,
-    "bank": [
-     0,
-     0
-    ]
-   },
-   "vs": {
-    "A": [
-     2,
-     4
-    ],
-    "B": [
-     0,
-     4
-    ],
-    "C": [
-     3,
-     6
-    ],
-    "R": [
-     4,
-     4
-    ],
-    "W": [
-     3,
-     4
-    ],
-    "evo": [
-     5,
-     14
-    ]
-   }
-  },
-  {
-   "rush": 0,
-   "station_after": 1,
-   "air": 1,
-   "flee": 1,
-   "towers": 0,
-   "tower_after": 1,
-   "tower_lat": 0,
-   "tower_back": -10,
-   "types": [
-    {
-     "role": "attack",
-     "chassis": "WheeledShooter",
-     "grabberW": 3.0,
-     "wArmedFar": 1.5,
-     "wFactory": 2.5,
-     "wPower": 1.5,
-     "wConverter": 1.2,
-     "wBuilding": 0.8,
-     "wTower": 0.8,
-     "distBias": 25,
-     "range": 34,
-     "openRange": 1,
-     "rechargeE": 0.12,
-     "rallyN": 1,
-     "rallyWait": 60,
-     "flankX": 0,
-     "flankY": 40
-    },
-    {
-     "role": "flyer",
-     "alt": 14,
-     "flrush": 0,
-     "rushGrabberW": 12,
-     "padGuard": 1,
-     "homeSh": 0.25
-    },
-    {
-     "role": "mortar",
-     "range": 44,
-     "homeE": 0.15
-    }
-   ],
-   "plan": [
-    0,
-    2
-   ],
-   "loop": 0,
-   "airHome": 0.25,
-   "repair": 1,
-   "id": 201,
-   "name": "Evo201",
-   "parents": [],
-   "born": 0,
-   "fit_raw": 0.2841,
-   "novelty": 0.938,
-   "fit": 0.331,
-   "parts": {
-    "mean": 0.417,
-    "breadth": 0.263,
-    "worst": 0.059,
-    "opponents": 12,
-    "beaten": [
-     "A"
-    ],
-    "stuck_s": 1.7,
-    "cross_s": 0.5,
-    "bank": [
-     21,
-     24
-    ]
-   },
-   "vs": {
-    "evo": [
-     9,
-     18
-    ],
-    "A": [
-     3,
-     4
-    ],
-    "B": [
-     0,
-     4
-    ],
-    "C": [
-     2,
-     6
-    ],
-    "R": [
-     2,
-     4
-    ],
-    "W": [
-     1,
-     4
-    ]
-   }
-  },
-  {
-   "rush": 0,
-   "station_after": 0,
-   "air": 1,
-   "flee": 0,
-   "towers": 1,
-   "tower_after": 0,
-   "tower_lat": 0,
-   "tower_back": 8,
-   "types": [
-    {
-     "role": "flyer",
-     "alt": 18.01,
-     "flrush": 0,
-     "rushGrabberW": 10.26,
-     "padGuard": 0,
-     "homeSh": 0.3
-    },
-    {
-     "role": "flyer",
-     "alt": 17.24,
-     "flrush": 1,
-     "rushGrabberW": 4.7,
-     "padGuard": 0,
-     "homeE0": 0.13,
-     "homeSh": 0.3
-    },
-    {
-     "role": "mortar",
-     "range": 38.3,
-     "homeE": 0.29
-    }
-   ],
-   "plan": [
-    1,
-    1,
-    2,
-    1
-   ],
-   "loop": 3,
-   "fleeStay": 39.86,
-   "fleeR": 27.93,
-   "airHome": 0.25,
-   "repair": 1,
-   "id": 210,
-   "name": "Evo210",
-   "parents": [
-    209,
-    207
-   ],
-   "born": 1,
-   "fleeLat": -16.21,
-   "fit_raw": 0.2843,
-   "novelty": 0.875,
-   "fit": 0.3281,
-   "parts": {
-    "mean": 0.375,
-    "breadth": 0.35,
-    "worst": -0.027,
-    "opponents": 13,
-    "beaten": [
-     "A",
-     "R"
-    ],
-    "stuck_s": 14.1,
-    "cross_s": 0.0,
-    "bank": [
-     0,
-     0
-    ]
-   },
-   "vs": {
-    "evo": [
-     7,
-     22
-    ],
-    "A": [
-     3,
-     4
-    ],
-    "B": [
-     1,
-     4
-    ],
-    "C": [
-     1,
-     6
-    ],
-    "R": [
-     3,
-     4
-    ],
-    "W": [
-     2,
-     4
-    ]
-   }
-  },
-  {
-   "rush": 0,
-   "station_after": 1,
-   "air": 1,
-   "flee": 1,
-   "towers": 0,
-   "tower_after": 1,
-   "tower_lat": 0,
-   "tower_back": -10,
-   "types": [
-    {
-     "role": "attack",
-     "chassis": "WheeledShooter",
-     "grabberW": 3.0,
-     "wArmedFar": 0.3,
-     "wFactory": 2.5,
-     "wPower": 1.5,
-     "wConverter": 1.2,
-     "wBuilding": 0.8,
-     "wTower": 0.8,
-     "distBias": 25,
-     "range": 34,
-     "openRange": 1,
-     "rechargeE": 0.12,
-     "rallyN": 1,
-     "rallyWait": 33.58,
-     "flankX": -60,
-     "flankY": 40,
-     "overMax": 11.75,
-     "routeFar": 49.25
-    },
-    {
-     "role": "flyer",
-     "alt": 14,
-     "flrush": 0,
-     "rushGrabberW": 12,
-     "padGuard": 1
-    },
-    {
-     "role": "guard",
-     "chassis": "TrackedShooter",
-     "leash": 104.46,
-     "raid": 1,
-     "raidE": 0.52,
-     "postRange": 45
-    }
-   ],
-   "plan": [
-    1,
-    2,
-    1,
-    1
-   ],
-   "loop": 2,
-   "id": 114,
-   "fleeLat": -17.61,
-   "name": "Evo114",
-   "parents": [],
-   "born": 0,
-   "fit_raw": 0.2676,
-   "novelty": 0.938,
-   "fit": 0.3145,
-   "parts": {
-    "mean": 0.387,
-    "breadth": 0.263,
-    "worst": 0.037,
-    "opponents": 12,
-    "beaten": [
-     "A",
-     "C"
-    ],
-    "stuck_s": 4.4,
-    "cross_s": 2.0,
-    "bank": [
-     0,
-     1
-    ]
-   },
-   "vs": {
-    "A": [
-     3,
-     4
-    ],
-    "B": [
-     0,
-     4
-    ],
-    "C": [
-     4,
-     6
-    ],
-    "R": [
-     2,
-     4
-    ],
-    "W": [
-     1,
-     4
-    ],
     "evo": [
      8,
-     20
-    ]
-   }
-  },
-  {
-   "rush": 0,
-   "station_after": 1,
-   "air": 1,
-   "flee": 0,
-   "towers": 0,
-   "tower_after": 1,
-   "tower_lat": 0,
-   "tower_back": 8,
-   "types": [
-    {
-     "role": "attack",
-     "chassis": "WheeledShooter",
-     "grabberW": 3.0,
-     "wArmedFar": 1.5,
-     "wFactory": 2.5,
-     "wPower": 1.5,
-     "wConverter": 1.8,
-     "wBuilding": 0.8,
-     "wTower": 0.8,
-     "distBias": 25,
-     "range": 34,
-     "openRange": 1,
-     "rechargeE": 0.14,
-     "rallyN": 1,
-     "rallyWait": 60,
-     "flankX": 0,
-     "flankY": 56.14,
-     "over": 0,
-     "homeE0": 0.07,
-     "routeBadW": 3.15
-    },
-    {
-     "role": "flyer",
-     "alt": 14,
-     "flrush": 0,
-     "rushGrabberW": 10.07,
-     "padGuard": 1
-    },
-    {
-     "role": "mortar",
-     "range": 44,
-     "homeE": 0.15
-    }
-   ],
-   "plan": [
-    0
-   ],
-   "loop": 0,
-   "fleeLat": -16.21,
-   "fleeMax": 31.93,
-   "airHome": 0,
-   "repair": 1,
-   "id": 204,
-   "name": "Evo204",
-   "parents": [],
-   "born": 0,
-   "fit_raw": 0.1972,
-   "novelty": 0.938,
-   "fit": 0.2441,
-   "parts": {
-    "mean": 0.376,
-    "breadth": 0.143,
-    "worst": -0.052,
-    "opponents": 14,
-    "beaten": [],
-    "stuck_s": 33.7,
-    "cross_s": 4.3,
-    "bank": [
-     22,
-     40
-    ]
-   },
-   "vs": {
-    "evo": [
-     10,
-     22
+     18
     ],
     "A": [
-     2,
+     1,
      4
     ],
     "B": [
-     0,
+     3,
      4
     ],
     "C": [
      3,
-     6
+     4
     ],
     "R": [
-     2,
-     4
+     6,
+     6
     ],
     "W": [
      1,
      4
     ]
    }
-  },
-  {
-   "rush": 0,
-   "station_after": 1,
-   "air": 0,
-   "flee": 1,
-   "towers": 0,
-   "tower_after": 1,
-   "tower_lat": 0,
-   "tower_back": -10,
-   "types": [
-    {
-     "role": "attack",
-     "chassis": "WheeledShooter",
-     "grabberW": 3.0,
-     "wArmedFar": 0.3,
-     "wFactory": 2.5,
-     "wPower": 1.5,
-     "wConverter": 1.2,
-     "wBuilding": 0.8,
-     "wTower": 0.8,
-     "distBias": 25,
-     "range": 34,
-     "openRange": 1,
-     "rechargeE": 0.12,
-     "rallyN": 1,
-     "rallyWait": 33.58,
-     "flankX": -60,
-     "flankY": 40,
-     "overMax": 11.75,
-     "routeFar": 50.58,
-     "overRest": 13.72,
-     "routeSideW": 1.37
-    },
-    {
-     "role": "flyer",
-     "alt": 14,
-     "flrush": 0,
-     "rushGrabberW": 12,
-     "padGuard": 1,
-     "homeSh": 0.03
-    },
-    {
-     "role": "guard",
-     "chassis": "TrackedShooter",
-     "leash": 104.46,
-     "raid": 1,
-     "raidE": 0.52,
-     "postRange": 45
-    }
-   ],
-   "plan": [
-    1,
-    2,
-    1,
-    1
-   ],
-   "loop": 2,
-   "id": 223,
-   "fleeLat": -17.61,
-   "name": "Evo223",
-   "parents": [
-    114
-   ],
-   "born": 3,
-   "fleeR": 29.27
   },
   {
    "rush": 0,
@@ -1163,49 +472,96 @@
    "parents": [
     114
    ],
-   "born": 3
+   "born": 3,
+   "fit_raw": 0.3828,
+   "novelty": 0.812,
+   "fit": 0.4234,
+   "parts": {
+    "mean": 0.568,
+    "breadth": 0.36,
+    "worst": 0.057,
+    "opponents": 18,
+    "beaten": [
+     "A",
+     "R"
+    ],
+    "stuck_s": 4.1,
+    "cross_s": 0.0,
+    "bank": [
+     1,
+     1
+    ]
+   },
+   "vs": {
+    "evo": [
+     18,
+     30
+    ],
+    "A": [
+     4,
+     4
+    ],
+    "B": [
+     1,
+     4
+    ],
+    "C": [
+     2,
+     4
+    ],
+    "R": [
+     4,
+     6
+    ],
+    "W": [
+     2,
+     4
+    ]
+   }
   },
   {
-   "rush": 1,
+   "rush": 0,
    "station_after": 1,
    "air": 0,
    "flee": 1,
-   "towers": 0,
+   "towers": 1,
    "tower_after": 0,
    "tower_lat": 0,
    "tower_back": 0,
    "types": [
     {
-     "role": "mortar",
-     "range": 40.29,
-     "homeE": 0.09
-    },
-    {
      "role": "attack",
-     "chassis": "LeggedShooter",
-     "grabberW": 10.99,
-     "wArmedFar": 2.9,
-     "wFactory": 0.96,
-     "wPower": 4.18,
-     "wConverter": 2.18,
-     "wBuilding": 0.5,
-     "wTower": 5.29,
-     "distBias": 34.94,
-     "range": 22.69,
+     "chassis": "WheeledShooter",
+     "grabberW": 3.0,
+     "wArmedFar": 1.5,
+     "wFactory": 1.82,
+     "wPower": 1.5,
+     "wConverter": 1.2,
+     "wBuilding": 0.8,
+     "wTower": 0.8,
+     "distBias": 25,
+     "range": 32.07,
      "openRange": 1,
-     "rechargeE": 0.15,
+     "rechargeE": 0.12,
      "rallyN": 1,
-     "rallyWait": 66.17,
+     "rallyWait": 60,
      "flankX": 0,
-     "flankY": 88.16
+     "flankY": 40,
+     "routeFar": 47.45,
+     "routeSideW": 1.57,
+     "routeGain": 10.47
     },
     {
-     "role": "guard",
-     "chassis": "TrackedShooter",
-     "leash": 70,
-     "raid": 1,
-     "raidE": 0.5,
-     "postRange": 44.98
+     "role": "flyer",
+     "alt": 14,
+     "flrush": 0,
+     "rushGrabberW": 10.07,
+     "padGuard": 1
+    },
+    {
+     "role": "mortar",
+     "range": 44,
+     "homeE": 0.15
     }
    ],
    "plan": [
@@ -1214,28 +570,380 @@
     2
    ],
    "loop": 2,
-   "id": 225,
-   "name": "Evo225",
-   "parents": [
-    111,
-    208
-   ],
-   "born": 3,
    "fleeStay": 33.09,
    "fleeMax": 26.57,
    "fleeLat": -16.21,
    "towerFirst": 2,
    "repair": 1,
-   "fleeArm": 0
+   "id": 208,
+   "name": "Evo208",
+   "parents": [],
+   "born": 0,
+   "fit_raw": 0.3101,
+   "novelty": 0.875,
+   "fit": 0.3538,
+   "parts": {
+    "mean": 0.478,
+    "breadth": 0.263,
+    "worst": 0.068,
+    "opponents": 12,
+    "beaten": [
+     "R",
+     "hof211"
+    ],
+    "stuck_s": 3.3,
+    "cross_s": 0.0,
+    "bank": [
+     0,
+     0
+    ]
+   },
+   "vs": {
+    "evo": [
+     9,
+     18
+    ],
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     0,
+     4
+    ],
+    "C": [
+     2,
+     4
+    ],
+    "R": [
+     6,
+     6
+    ],
+    "W": [
+     2,
+     4
+    ]
+   }
   },
   {
    "rush": 1,
-   "station_after": 0,
+   "station_after": 1,
    "air": 0,
+   "flee": 1,
+   "towers": 1,
+   "tower_after": 0,
+   "tower_lat": 0,
+   "tower_back": 0,
+   "types": [
+    {
+     "role": "attack",
+     "chassis": "TrackedShooter",
+     "grabberW": 4.31,
+     "wArmedFar": 0.98,
+     "wFactory": 3.35,
+     "wPower": 3.78,
+     "wConverter": 2.12,
+     "wBuilding": 0.64,
+     "wTower": 5.2,
+     "distBias": 76.27,
+     "range": 35.03,
+     "openRange": 0,
+     "rechargeE": 0.29,
+     "rallyN": 4,
+     "rallyWait": 123.72,
+     "flankX": 60,
+     "flankY": 55.83
+    },
+    {
+     "role": "flyer",
+     "alt": 17.24,
+     "flrush": 0,
+     "rushGrabberW": 4.7,
+     "padGuard": 0,
+     "homeE0": 0.13,
+     "homeSh": 0.02
+    },
+    {
+     "role": "mortar",
+     "range": 39.92,
+     "homeE": 0.15
+    }
+   ],
+   "plan": [
+    1,
+    1,
+    2,
+    1
+   ],
+   "loop": 1,
+   "id": 211,
+   "name": "Evo211",
+   "parents": [
+    205,
+    113
+   ],
+   "born": 1,
+   "fleeR": 27.93,
+   "fleeStay": 35.56,
+   "fit_raw": 0.3016,
+   "novelty": 0.875,
+   "fit": 0.3453,
+   "parts": {
+    "mean": 0.464,
+    "breadth": 0.289,
+    "worst": 0.0,
+    "opponents": 22,
+    "beaten": [
+     "C",
+     "R",
+     "hof111",
+     "hof228",
+     "hof31"
+    ],
+    "stuck_s": 3.3,
+    "cross_s": 0.0,
+    "bank": [
+     0,
+     0
+    ]
+   },
+   "vs": {
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     2,
+     4
+    ],
+    "C": [
+     4,
+     4
+    ],
+    "R": [
+     6,
+     6
+    ],
+    "W": [
+     2,
+     4
+    ],
+    "evo": [
+     23,
+     60
+    ]
+   }
+  },
+  {
+   "rush": 0,
+   "station_after": 1,
+   "air": 1,
+   "flee": 1,
+   "towers": 0,
+   "tower_after": 1,
+   "tower_lat": 0,
+   "tower_back": -10,
+   "types": [
+    {
+     "role": "attack",
+     "chassis": "WheeledShooter",
+     "grabberW": 3.0,
+     "wArmedFar": 1.5,
+     "wFactory": 2.5,
+     "wPower": 1.5,
+     "wConverter": 1.2,
+     "wBuilding": 0.8,
+     "wTower": 0.8,
+     "distBias": 25,
+     "range": 34,
+     "openRange": 1,
+     "rechargeE": 0.12,
+     "rallyN": 1,
+     "rallyWait": 60,
+     "flankX": 0,
+     "flankY": 40
+    },
+    {
+     "role": "flyer",
+     "alt": 14,
+     "flrush": 0,
+     "rushGrabberW": 12,
+     "padGuard": 1,
+     "homeSh": 0.25
+    },
+    {
+     "role": "mortar",
+     "range": 44,
+     "homeE": 0.15
+    }
+   ],
+   "plan": [
+    0,
+    2
+   ],
+   "loop": 0,
+   "airHome": 0.25,
+   "repair": 1,
+   "id": 201,
+   "name": "Evo201",
+   "parents": [],
+   "born": 0,
+   "fit_raw": 0.2672,
+   "novelty": 0.938,
+   "fit": 0.3141,
+   "parts": {
+    "mean": 0.386,
+    "breadth": 0.286,
+    "worst": -0.008,
+    "opponents": 14,
+    "beaten": [
+     "A",
+     "hof211"
+    ],
+    "stuck_s": 2.4,
+    "cross_s": 1.1,
+    "bank": [
+     26,
+     31
+    ]
+   },
+   "vs": {
+    "evo": [
+     8,
+     22
+    ],
+    "A": [
+     3,
+     4
+    ],
+    "B": [
+     1,
+     4
+    ],
+    "C": [
+     2,
+     4
+    ],
+    "R": [
+     3,
+     6
+    ],
+    "W": [
+     1,
+     4
+    ]
+   }
+  },
+  {
+   "rush": 0,
+   "station_after": 1,
+   "air": 1,
    "flee": 0,
    "towers": 0,
+   "tower_after": 1,
+   "tower_lat": 0,
+   "tower_back": 8,
+   "types": [
+    {
+     "role": "attack",
+     "chassis": "WheeledShooter",
+     "grabberW": 3.0,
+     "wArmedFar": 1.5,
+     "wFactory": 2.5,
+     "wPower": 1.5,
+     "wConverter": 1.8,
+     "wBuilding": 0.8,
+     "wTower": 0.8,
+     "distBias": 25,
+     "range": 34,
+     "openRange": 1,
+     "rechargeE": 0.14,
+     "rallyN": 1,
+     "rallyWait": 60,
+     "flankX": 0,
+     "flankY": 56.14,
+     "over": 0,
+     "homeE0": 0.07,
+     "routeBadW": 3.15
+    },
+    {
+     "role": "flyer",
+     "alt": 14,
+     "flrush": 0,
+     "rushGrabberW": 10.07,
+     "padGuard": 1
+    },
+    {
+     "role": "mortar",
+     "range": 44,
+     "homeE": 0.15
+    }
+   ],
+   "plan": [
+    0
+   ],
+   "loop": 0,
+   "fleeLat": -16.21,
+   "fleeMax": 31.93,
+   "airHome": 0,
+   "repair": 1,
+   "id": 204,
+   "name": "Evo204",
+   "parents": [],
+   "born": 0,
+   "fit_raw": 0.256,
+   "novelty": 0.938,
+   "fit": 0.3029,
+   "parts": {
+    "mean": 0.418,
+    "breadth": 0.222,
+    "worst": 0.0,
+    "opponents": 11,
+    "beaten": [
+     "hof211"
+    ],
+    "stuck_s": 2.9,
+    "cross_s": 6.1,
+    "bank": [
+     17,
+     33
+    ]
+   },
+   "vs": {
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     1,
+     4
+    ],
+    "C": [
+     2,
+     4
+    ],
+    "R": [
+     3,
+     6
+    ],
+    "W": [
+     0,
+     4
+    ],
+    "evo": [
+     9,
+     16
+    ]
+   }
+  },
+  {
+   "rush": 0,
+   "station_after": 0,
+   "air": 1,
+   "flee": 0,
+   "towers": 1,
    "tower_after": 0,
-   "tower_lat": -24,
+   "tower_lat": 0,
    "tower_back": 8,
    "types": [
     {
@@ -1244,33 +952,21 @@
      "flrush": 0,
      "rushGrabberW": 10.26,
      "padGuard": 0,
-     "homeSh": 0.02
-    },
-    {
-     "role": "attack",
-     "chassis": "WheeledShooter",
-     "grabberW": 0.73,
-     "wArmedFar": 0.6,
-     "wFactory": 4.12,
-     "wPower": 3.94,
-     "wConverter": 5.61,
-     "wBuilding": 1.91,
-     "wTower": 5.23,
-     "distBias": 64.76,
-     "range": 22.37,
-     "openRange": 1,
-     "rechargeE": 0.16,
-     "rallyN": 1,
-     "rallyWait": 108.99,
-     "flankX": 100,
-     "flankY": 50.23
+     "homeSh": 0.3
     },
     {
      "role": "flyer",
-     "alt": 19.2,
-     "flrush": 0,
-     "rushGrabberW": 11.52,
-     "padGuard": 1
+     "alt": 17.24,
+     "flrush": 1,
+     "rushGrabberW": 4.7,
+     "padGuard": 0,
+     "homeE0": 0.13,
+     "homeSh": 0.3
+    },
+    {
+     "role": "mortar",
+     "range": 38.3,
+     "homeE": 0.29
     }
    ],
    "plan": [
@@ -1280,141 +976,393 @@
     1
    ],
    "loop": 3,
-   "id": 226,
-   "fleeStay": 33.09,
-   "fleeMax": 30.62,
-   "fleeLat": -16.21,
-   "name": "Evo226",
+   "fleeStay": 39.86,
+   "fleeR": 27.93,
+   "airHome": 0.25,
+   "repair": 1,
+   "id": 210,
+   "name": "Evo210",
    "parents": [
-    111,
-    113
+    209,
+    207
    ],
-   "born": 3
+   "born": 1,
+   "fleeLat": -16.21,
+   "fit_raw": 0.1823,
+   "novelty": 0.875,
+   "fit": 0.2261,
+   "parts": {
+    "mean": 0.284,
+    "breadth": 0.2,
+    "worst": -0.057,
+    "opponents": 13,
+    "beaten": [
+     "R"
+    ],
+    "stuck_s": 17.1,
+    "cross_s": 0.0,
+    "bank": [
+     0,
+     0
+    ]
+   },
+   "vs": {
+    "evo": [
+     5,
+     20
+    ],
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     0,
+     4
+    ],
+    "C": [
+     2,
+     4
+    ],
+    "R": [
+     4,
+     6
+    ],
+    "W": [
+     1,
+     4
+    ]
+   }
   },
   {
-   "rush": 1,
+   "rush": 0,
    "station_after": 0,
    "air": 1,
    "flee": 0,
-   "towers": 0,
+   "towers": 1,
    "tower_after": 0,
-   "tower_lat": 12,
+   "tower_lat": 0,
    "tower_back": 8,
    "types": [
     {
-     "role": "attack",
-     "chassis": "LeggedShooter",
-     "grabberW": 8.64,
-     "wArmedFar": 0.44,
-     "wFactory": 5.98,
-     "wPower": 2.12,
-     "wConverter": 3.06,
-     "wBuilding": 1.19,
-     "wTower": 2.07,
-     "distBias": 14.33,
-     "range": 30.88,
-     "openRange": 0,
-     "rechargeE": 0.27,
-     "rallyN": 4,
-     "rallyWait": 48.2,
-     "flankX": 0,
-     "flankY": 38.67
-    },
-    {
-     "role": "attack",
-     "chassis": "LeggedShooter",
-     "grabberW": 9.39,
-     "wArmedFar": 0.37,
-     "wFactory": 4.03,
-     "wPower": 1.19,
-     "wConverter": 0.9,
-     "wBuilding": 1.26,
-     "wTower": 4.28,
-     "distBias": 14.0,
-     "range": 36.79,
-     "openRange": 1,
-     "rechargeE": 0.49,
-     "rallyN": 1,
-     "rallyWait": 53.3,
-     "flankX": 0,
-     "flankY": 93.11
+     "role": "flyer",
+     "alt": 18.01,
+     "flrush": 0,
+     "rushGrabberW": 10.26,
+     "padGuard": 1,
+     "homeSh": 0.28
     },
     {
      "role": "flyer",
-     "alt": 14.64,
+     "alt": 17.24,
      "flrush": 1,
-     "rushGrabberW": 8.16,
-     "padGuard": 0
-    }
-   ],
-   "plan": [
-    0,
-    2,
-    2,
-    2
-   ],
-   "loop": 2,
-   "id": 227,
-   "name": "Evo227",
-   "parents": [],
-   "born": 3
-  },
-  {
-   "rush": 1,
-   "station_after": 2,
-   "air": 1,
-   "flee": 0,
-   "towers": 0,
-   "tower_after": 1,
-   "tower_lat": 12,
-   "tower_back": -10,
-   "types": [
-    {
-     "role": "attack",
-     "chassis": "LeggedShooter",
-     "grabberW": 2.49,
-     "wArmedFar": 2.05,
-     "wFactory": 1.1,
-     "wPower": 0.88,
-     "wConverter": 1.09,
-     "wBuilding": 2.35,
-     "wTower": 3.84,
-     "distBias": 64.8,
-     "range": 25.3,
-     "openRange": 0,
-     "rechargeE": 0.35,
-     "rallyN": 4,
-     "rallyWait": 34.93,
-     "flankX": 60,
-     "flankY": 39.63
+     "rushGrabberW": 4.7,
+     "padGuard": 0,
+     "homeE0": 0.11,
+     "homeSh": 0.3
     },
     {
      "role": "guard",
      "chassis": "WheeledShooter",
-     "leash": 97.94,
-     "raid": 0,
-     "raidE": 0.69,
-     "postRange": 30.55
+     "leash": 72.68,
+     "raid": 1,
+     "raidE": 0.32,
+     "postRange": 54.19
+    }
+   ],
+   "plan": [
+    1,
+    1,
+    2,
+    1
+   ],
+   "loop": 3,
+   "fleeStay": 43.84,
+   "fleeR": 27.93,
+   "airHome": 0.25,
+   "repair": 1,
+   "id": 229,
+   "name": "Evo229",
+   "parents": [
+    210
+   ],
+   "born": 4,
+   "fleeLat": -16.21
+  },
+  {
+   "rush": 0,
+   "station_after": 0,
+   "air": 0,
+   "flee": 1,
+   "towers": 1,
+   "tower_after": 0,
+   "tower_lat": 0,
+   "tower_back": 0,
+   "types": [
+    {
+     "role": "mortar",
+     "range": 40.29,
+     "homeE": 0.08
     },
     {
      "role": "flyer",
-     "alt": 12.22,
+     "alt": 15.79,
+     "flrush": 0,
+     "rushGrabberW": 4,
+     "padGuard": 1,
+     "homeE0": 0.14
+    },
+    {
+     "role": "mortar",
+     "range": 37.41,
+     "homeE": 0.29
+    }
+   ],
+   "plan": [
+    1,
+    2,
+    1,
+    2,
+    1
+   ],
+   "loop": 3,
+   "id": 230,
+   "name": "Evo230",
+   "parents": [
+    225,
+    207
+   ],
+   "born": 4,
+   "fleeStay": 41.97,
+   "fleeLat": -13.43,
+   "fleeBack": 42.21,
+   "towerFirst": 2,
+   "fleeMode": 0
+  },
+  {
+   "rush": 1,
+   "station_after": 1,
+   "air": 1,
+   "flee": 1,
+   "towers": 0,
+   "tower_after": 0,
+   "tower_lat": 0,
+   "tower_back": 0,
+   "types": [
+    {
+     "role": "attack",
+     "chassis": "TrackedShooter",
+     "grabberW": 4.31,
+     "wArmedFar": 0.98,
+     "wFactory": 3.35,
+     "wPower": 3.75,
+     "wConverter": 2.12,
+     "wBuilding": 0.64,
+     "wTower": 4.41,
+     "distBias": 76.27,
+     "range": 35.03,
+     "openRange": 0,
+     "rechargeE": 0.29,
+     "rallyN": 4,
+     "rallyWait": 123.72,
+     "flankX": -60,
+     "flankY": 55.83,
+     "routeBadW": 3.94
+    },
+    {
+     "role": "flyer",
+     "alt": 14.11,
      "flrush": 1,
-     "rushGrabberW": 13.62,
+     "rushGrabberW": 10.07,
+     "padGuard": 1
+    },
+    {
+     "role": "attack",
+     "chassis": "WheeledShooter",
+     "grabberW": 4.35,
+     "wArmedFar": 1.83,
+     "wFactory": 2.02,
+     "wPower": 3.42,
+     "wConverter": 3.17,
+     "wBuilding": 1.95,
+     "wTower": 0.4,
+     "distBias": 38.95,
+     "range": 33.0,
+     "openRange": 1,
+     "rechargeE": 0.23,
+     "rallyN": 3,
+     "rallyWait": 23.37,
+     "flankX": -60,
+     "flankY": 93.97
+    }
+   ],
+   "plan": [
+    0,
+    2
+   ],
+   "loop": 0,
+   "id": 231,
+   "name": "Evo231",
+   "parents": [
+    31,
+    211
+   ],
+   "born": 4,
+   "fleeR": 27.93,
+   "fleeStay": 37.96
+  },
+  {
+   "rush": 0,
+   "station_after": 0,
+   "air": 1,
+   "flee": 1,
+   "towers": 0,
+   "tower_after": 1,
+   "tower_lat": 0,
+   "tower_back": -10,
+   "types": [
+    {
+     "role": "attack",
+     "chassis": "WheeledShooter",
+     "grabberW": 7.34,
+     "wArmedFar": 0.3,
+     "wFactory": 2.53,
+     "wPower": 1.5,
+     "wConverter": 1.2,
+     "wBuilding": 0.8,
+     "wTower": 0.8,
+     "distBias": 25,
+     "range": 44,
+     "openRange": 1,
+     "rechargeE": 0.12,
+     "rallyN": 4,
+     "rallyWait": 33.58,
+     "flankX": -60,
+     "flankY": 45.01,
+     "overMax": 11.45,
+     "routeFar": 49.25,
+     "route": 1,
+     "routeStep": 8.84,
+     "homeE0": 0.07,
+     "over": 0,
+     "overRest": 15.5,
+     "routeGunW": 23.3,
+     "routeGain": 12.68,
+     "homeK": 1.04
+    },
+    {
+     "role": "flyer",
+     "alt": 11.9,
+     "flrush": 0,
+     "rushGrabberW": 12,
+     "padGuard": 1
+    },
+    {
+     "role": "guard",
+     "chassis": "TrackedShooter",
+     "leash": 104.46,
+     "raid": 1,
+     "raidE": 0.37,
+     "postRange": 45
+    }
+   ],
+   "plan": [
+    1,
+    2,
+    1,
+    1
+   ],
+   "loop": 2,
+   "id": 232,
+   "fleeLat": -17.61,
+   "name": "Evo232",
+   "parents": [
+    224
+   ],
+   "born": 4,
+   "fleeMax": 38.29
+  },
+  {
+   "rush": 0,
+   "station_after": 0,
+   "air": 0,
+   "flee": 1,
+   "towers": 1,
+   "tower_after": 0,
+   "tower_lat": 12,
+   "tower_back": 0,
+   "types": [
+    {
+     "role": "flyer",
+     "alt": 11.63,
+     "flrush": 1,
+     "rushGrabberW": 9.45,
+     "padGuard": 0
+    },
+    {
+     "role": "guard",
+     "chassis": "TrackedShooter",
+     "leash": 90.31,
+     "raid": 1,
+     "raidE": 0.32,
+     "postRange": 35.8
+    },
+    {
+     "role": "flyer",
+     "alt": 10.12,
+     "flrush": 0,
+     "rushGrabberW": 7.45,
      "padGuard": 0
     }
    ],
    "plan": [
     0,
-    1,
-    1,
+    1
+   ],
+   "loop": 0,
+   "id": 233,
+   "name": "Evo233",
+   "parents": [],
+   "born": 4
+  },
+  {
+   "rush": 1,
+   "station_after": 0,
+   "air": 0,
+   "flee": 1,
+   "towers": 0,
+   "tower_after": 2,
+   "tower_lat": 0,
+   "tower_back": 0,
+   "types": [
+    {
+     "role": "mortar",
+     "range": 44.11,
+     "homeE": 0.14
+    },
+    {
+     "role": "flyer",
+     "alt": 9.07,
+     "flrush": 0,
+     "rushGrabberW": 12.1,
+     "padGuard": 0
+    },
+    {
+     "role": "guard",
+     "chassis": "WheeledShooter",
+     "leash": 60.81,
+     "raid": 1,
+     "raidE": 0.34,
+     "postRange": 31.81
+    }
+   ],
+   "plan": [
     2
    ],
-   "loop": 1,
-   "id": 228,
-   "name": "Evo228",
+   "loop": 0,
+   "id": 234,
+   "name": "Evo234",
    "parents": [],
-   "born": 3
+   "born": 4
   }
  ],
  "hof": [
@@ -1878,6 +1826,65 @@
    "niche": "mixed-mortar-rush",
    "mean": 0.371,
    "time": "12-25 19:57"
+  },
+  {
+   "gen": 3,
+   "best": 113,
+   "fit": 0.6833,
+   "vs": {
+    "evo": [
+     45,
+     64
+    ],
+    "A": [
+     2,
+     4
+    ],
+    "B": [
+     2,
+     4
+    ],
+    "C": [
+     4,
+     4
+    ],
+    "R": [
+     6,
+     6
+    ],
+    "W": [
+     4,
+     4
+    ]
+   },
+   "words": "first unit before the PowerPlant; flyer(alt 17, reserve 13 %) > flyer(alt 17, reserve 13 %) > flyer(alt 19) > then repeat [flyer(alt 17, reserve 13 %)]; station after 0; no air answer; builder never flees",
+   "parts": {
+    "mean": 0.779,
+    "breadth": 0.625,
+    "worst": 0.375,
+    "opponents": 23,
+    "beaten": [
+     "C",
+     "R",
+     "W",
+     "hof111",
+     "hof136",
+     "hof208",
+     "hof210",
+     "hof211",
+     "hof225",
+     "hof227"
+    ],
+    "stuck_s": 0.6,
+    "cross_s": 0.0,
+    "bank": [
+     0,
+     0
+    ]
+   },
+   "niche": "air-rush",
+   "mean": 0.363,
+   "time": "12-25 20:43"
   }
  ],
  "phazer": true
