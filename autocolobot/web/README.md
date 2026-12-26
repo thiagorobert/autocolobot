@@ -865,6 +865,22 @@ viewer is the page's own files, once.
   map, Hawk v Rush and Skyrush v Rush on the river). The 40 % floor lifts the other six, 130 matches: their weaker
   side won 15 to 32 % of the games played and wins 42 to 56 % of the matches shown, so the table is not a measure
   of the teams' odds. 55 guest matches of the evolved teams' four games at their played odds (12:0, 12:0, 0:12, 1:10).
+  int19 (2026-12-25, round 44's programs: the cell is made before the unit is ordered, so far fewer units stand
+  without one): `table --ceiling` (default 0.5): the side that won fewer of the games played never wins more than
+  half of a game's matches shown (int18 showed two such sides at 52 and 56 %); Blue and Red are evened out inside
+  that. The table: 1,068 games played with the unit trace (47 games x 12 seeds, 24 more seeds of the 21 that had
+  gone both ways), 0 script errors, 981 usable (50 over 720 game-s, 37 with a robot stuck for 10 s or more);
+  `table --max 720 --close 2 --guests "evo44-column-sky:10,evo-dart:5,evo-champions:15"`: 422 matches of 345
+  games, 25.0 h, Blue 211, Red 211, 211 on each map. 392 even matches of 17 games either side wins (int18: nine),
+  their weaker side at 43 to 50 % of the matches shown (17 to 48 % of the games played: still no measure of the
+  teams' odds); 30 guest matches at their played odds (0:12, 12:0, 12:0). New on the channel: round 44's evolved
+  teams Column, Sky and Bank (Bank v Column, Sky v Bank as even games, Column v Sky as a guest), and Fleet and
+  Vanguard in even games against Blitz. Those three teams' games carry the trial rules they were evolved under
+  (flycost, latephazer, outboth, towers: `game.json` "rules"; `build.sh duel` writes them into the page's variant
+  index, `make_schedule.py` plays under them); every game played for the table was screened by its trace: no
+  Phazer and no tower is built in any of the 1,068 (a ResearchCenter in all of Column v Sky and 5 of 36 Bank v
+  Column). Left off the page (`DUEL_EVO_VARIANTS` in build.sh): evo-phazer, evo-sentry, evo-tracks, evo40-*,
+  evo44-column-sky-long.
   `schedule.json` (version 2) is `games` (each once: variant, seed, both teams' names and one line on how they play,
   `end`, the winner, the referee's whole `CBRESULT` line), `order` (the cycle: indices into `games`) and `stats` (what
   was played, what was left out and why, the counts per game, team and pairing). `report` prints a table's numbers.
@@ -953,7 +969,7 @@ viewer is the page's own files, once.
   no server for the time). A phone too slow to simulate at twice real time would fall behind for good; the Moto is
   not near that.
 
-## Auto: a ready-made program plays the level (2026-12-24; in the release since int17; 74 levels since int18)
+## Auto: a ready-made program plays the level (2026-12-24; in the release since int17; 74 levels since int18, 80 since int19)
 
 On a level that has one, the game page shows an **Auto** button (the bar on a desktop, beside the pad and sound
 buttons under a finger). A press hands each of the player's units a CBOT program that plays the level; the button
