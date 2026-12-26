@@ -1,0 +1,123 @@
+{
+ "name": "evo44-sky-bank",
+ "label": "Sky v Bank: flyers over wheels (round 44)",
+ "start": "quick",
+ "seed": 1337,
+ "rules": [
+  "flycost",
+  "latephazer",
+  "outboth",
+  "towers"
+ ],
+ "fly": [
+  1.0,
+  2.0
+ ],
+ "phz": 0.0,
+ "a": {
+  "rush": 1,
+  "station_after": 0,
+  "air": 1,
+  "flee": 0,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": -12,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "flyer",
+    "alt": 18.01,
+    "flrush": 0,
+    "rushGrabberW": 10.26,
+    "padGuard": 1
+   },
+   {
+    "role": "flyer",
+    "alt": 15.79,
+    "flrush": 0,
+    "rushGrabberW": 4.7,
+    "padGuard": 1,
+    "homeE0": 0.14
+   },
+   {
+    "role": "mortar",
+    "range": 37.41,
+    "homeE": 0.29
+   }
+  ],
+  "plan": [
+   1,
+   1,
+   2,
+   1
+  ],
+  "loop": 3,
+  "id": 138,
+  "fleeStay": 42.96,
+  "name": "Sky",
+  "parents": [
+   130
+  ],
+  "born": 5,
+  "fleeLat": -23.29,
+  "fleeBack": 42.21
+ },
+ "b": {
+  "rush": 1,
+  "station_after": 1,
+  "air": 1,
+  "flee": 0,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": 8,
+  "types": [
+   {
+    "role": "attack",
+    "chassis": "WheeledShooter",
+    "grabberW": 3.0,
+    "wArmedFar": 1.5,
+    "wFactory": 2.5,
+    "wPower": 1.5,
+    "wConverter": 1.8,
+    "wBuilding": 0.8,
+    "wTower": 0.8,
+    "distBias": 25,
+    "range": 34,
+    "openRange": 1,
+    "rechargeE": 0.14,
+    "rallyN": 1,
+    "rallyWait": 60,
+    "flankX": 0,
+    "flankY": 56.14,
+    "over": 0,
+    "homeE0": 0.07,
+    "routeBadW": 3.15
+   },
+   {
+    "role": "flyer",
+    "alt": 14,
+    "flrush": 0,
+    "rushGrabberW": 10.07,
+    "padGuard": 1
+   },
+   {
+    "role": "mortar",
+    "range": 44,
+    "homeE": 0.15
+   }
+  ],
+  "plan": [
+   0
+  ],
+  "loop": 0,
+  "id": 31,
+  "fleeLat": -16.21,
+  "fleeMax": 31.93,
+  "name": "Bank",
+  "parents": [],
+  "born": 0
+ },
+ "a_words": "first unit before the PowerPlant; flyer(alt 16, reserve 14 %) > flyer(alt 16, reserve 14 %) > phazer(fires from 37 m, home below 29 %) > then repeat [flyer(alt 16, reserve 14 %)]; station after 0; builder never flees",
+ "b_words": "first unit before the PowerPlant; then repeat [wheeled attacker(builder w3, factory w2.5, range 34, fires from the bank, picks its crossing within 48 m (steep x3, guns x20, must gain 12), home at 7 % + 1.0x the way)]; station after 1; builder never flees"
+}

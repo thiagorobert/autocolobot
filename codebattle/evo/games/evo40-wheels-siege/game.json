@@ -1,0 +1,123 @@
+{
+ "name": "evo40-wheels-siege",
+ "label": "Wheels v Siege, long map (round 40)",
+ "start": "long-quick",
+ "seed": 1001,
+ "rules": [
+  "flycost",
+  "latephazer",
+  "outboth",
+  "towers"
+ ],
+ "fly": [
+  1.0,
+  2.0
+ ],
+ "phz": 0.0,
+ "a": {
+  "rush": 0,
+  "station_after": 1,
+  "air": 1,
+  "flee": 1,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "attack",
+    "chassis": "WheeledShooter",
+    "grabberW": 3.0,
+    "wArmedFar": 1.5,
+    "wFactory": 2.5,
+    "wPower": 1.5,
+    "wConverter": 0.3,
+    "wBuilding": 0.8,
+    "wTower": 0.8,
+    "distBias": 25,
+    "range": 34,
+    "openRange": 1,
+    "rechargeE": 0.12,
+    "rallyN": 1,
+    "rallyWait": 64.99,
+    "flankX": 0,
+    "flankY": 40,
+    "routeStep": 8.17
+   },
+   {
+    "role": "flyer",
+    "alt": 10.23,
+    "flrush": 0,
+    "rushGrabberW": 12,
+    "padGuard": 1
+   },
+   {
+    "role": "guard",
+    "chassis": "TrackedShooter",
+    "leash": 70,
+    "raid": 1,
+    "raidE": 0.5,
+    "postRange": 45
+   }
+  ],
+  "plan": [
+   0
+  ],
+  "loop": 0,
+  "id": 35,
+  "name": "Wheels",
+  "parents": [
+   0
+  ],
+  "born": 3
+ },
+ "b": {
+  "rush": 1,
+  "station_after": 1,
+  "air": 1,
+  "flee": 0,
+  "towers": 0,
+  "tower_after": 0,
+  "tower_lat": 24,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "flyer",
+    "alt": 18.01,
+    "flrush": 0,
+    "rushGrabberW": 10.26,
+    "padGuard": 1
+   },
+   {
+    "role": "flyer",
+    "alt": 14,
+    "flrush": 0,
+    "rushGrabberW": 10.07,
+    "padGuard": 1
+   },
+   {
+    "role": "mortar",
+    "range": 37.41,
+    "homeE": 0.29
+   }
+  ],
+  "plan": [
+   1,
+   1,
+   2
+  ],
+  "loop": 2,
+  "id": 52,
+  "name": "Siege",
+  "parents": [
+   41,
+   31
+  ],
+  "born": 5,
+  "fleeMax": 31.93,
+  "fleeLat": -16.21,
+  "fleeStay": 38.64
+ },
+ "a_words": "then repeat [wheeled attacker(builder w3, factory w2.5, range 34, picks its crossing within 48 m (steep x4, guns x20, must gain 12))]; station after 1",
+ "b_words": "first unit before the PowerPlant; flyer(alt 14) > flyer(alt 14) > then repeat [phazer(fires from 37 m, home below 29 %)]; station after 1; builder never flees"
+}

@@ -47,6 +47,8 @@
 
 #include "sound/sound.h"
 
+#include "common/acrules.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -2505,7 +2507,19 @@ void CParticle::FrameParticle(float rTime)
                 if (object != nullptr)
                 {
                     assert(object->Implements(ObjectInterfaceType::Damageable));
-                    dynamic_cast<CDamageableObject*>(object)->DamageObject(DamageType::Tower, std::numeric_limits<float>::infinity(), m_particle[i].objFather);
+                    // (round 18, COLOBOT_RULES=towers) an enemy team's robot loses a part of its shield; stock: dead at once
+                    float towerForce = std::numeric_limits<float>::infinity();
+                    if (AcRule("towers") && object->GetTeam() != 0 && object->Implements(ObjectInterfaceType::Movable))
+                    {
+                        static const float dmg = AcRuleNum("COLOBOT_TOWER_DMG", 0.0075f);
+                        towerForce = dmg;
+                        GetLogger()->Info("ACTOWER t=%.2f tower=%d team=%d hit=%d hteam=%d shield=%.2f\n", m_main->GetGameTime(),
+                                          m_particle[i].objFather != nullptr ? m_particle[i].objFather->GetID() : 0,
+                                          m_particle[i].objFather != nullptr ? m_particle[i].objFather->GetTeam() : 0,
+                                          object->GetID(), object->GetTeam(),
+                                          object->Implements(ObjectInterfaceType::Shielded) ? dynamic_cast<CShieldedObject*>(object)->GetShield() : -1.0f);
+                    }
+                    dynamic_cast<CDamageableObject*>(object)->DamageObject(DamageType::Tower, towerForce, m_particle[i].objFather);
                 }
             }
 
@@ -3766,7 +3780,15 @@ CObject* CParticle::SearchObjectRay(Math::Vector pos, Math::Vector goal,
 
         if (oType == OBJECT_TOTO)  continue;
 
+        // (round 18, COLOBOT_RULES=towers) a tower's ray also hurts the robots of an enemy team
+        bool towerRule = type == PARTIRAY1 && AcRule("towers") && father != nullptr && father->GetTeam() != 0 &&
+                         obj->GetTeam() != 0 && obj->GetTeam() != father->GetTeam() &&
+                         obj->Implements(ObjectInterfaceType::Movable) && obj->Implements(ObjectInterfaceType::Damageable);
+        if (AcRule("towers") && type == PARTIRAY1 && father != nullptr && father->GetTeam() != 0 &&
+            obj->GetTeam() == father->GetTeam()) continue;   // ... and never its own team's
+
         if ( type  == PARTIRAY1       &&
+             !towerRule               &&
              oType != OBJECT_MOBILEtg &&
              oType != OBJECT_TEEN28   &&
              oType != OBJECT_TEEN31   &&

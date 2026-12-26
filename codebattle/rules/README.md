@@ -6,7 +6,8 @@ all: `tools/install_cb.sh` installs the programs for it, `tools/cbrules.py` give
 every runner (`duel_batch.py`, `evo/evo.py`, `web/live/make_schedule.py`), and `web/build.sh duel` writes it into the
 page (`ACWEB_BUILD.rules`), which hands it to the engine. `COLOBOT_RULES=` (empty) or `COLOBOT_RULES=none` = the stock
 rules: the installed files are then byte for byte int16's (but for the flyers' height rule of round 42,
-`ai/shared/cb_fly.txt`, which every flyer gets; `CALM=0` at install takes it out of play). The battle page and the full game never read any of this.
+`ai/shared/cb_fly.txt`, which every flyer gets; `CALM=0` at install takes it out of play, and round 44's mends against
+standing units, `ai/shared/cb_eco.txt` and the flyers' rally wait; `CELLFIRST=0 RALLYMATE=0` at install = as before). The battle page and the full game never read any of this.
 
 **outboth** (round 18, measured in round 24: games under two minutes fell from 10 % to 3 %). A team is out only when
 its builder **and** its BotFactory are both gone. The referee is a copy, `rules/ai/cb_referee.txt`: a standing

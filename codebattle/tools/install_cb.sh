@@ -55,7 +55,7 @@ if [ -z "${COLOBOT_RULES+x}" ]; then
 fi
 [ "$COLOBOT_RULES" = none ] && COLOBOT_RULES=
 for r in ${COLOBOT_RULES//,/ }; do
-  case "$r" in flycost|outboth|towers) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers)" >&2; exit 1;; esac
+  case "$r" in flycost|outboth|towers|latephazer) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers, latephazer)" >&2; exit 1;; esac
 done
 # flycost (round 24b; the engine's switch): the flyers' program is the copy that knows the drain (rules/ai/cb_b_flyer.txt;
 # Rush's and Skyrush's flyers are made from it below).
@@ -230,6 +230,46 @@ if [ "${UNSTUCK2:-}" = 0 ] || [ "${UNSTUCK:-}" = 0 ]; then
     sed -i "s/^int LofUnstuck() { return 1; }/int LofUnstuck() { return 0; }/" "$SAVEDIR/ai/$f"; done
   for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
     sed -i "s/^int DrPad() { return 1; }/int DrPad() { return 0; }/" "$SAVEDIR/ai/$f"; done
+fi
+# (12-24, round 40) FLEEHIT=0: the builder leaves only for a gun within FleeR(), as before round 40 (cb_flee.txt, FleeHit()).
+# FINISH=0: armed units go home on the old rule even when the enemy has no builder left (cb_a_shooter.txt, BzFinish()).
+case "${FLEEHIT:-}" in ''|0|1) ;; *) echo "FLEEHIT must be 0 or 1" >&2; exit 1;; esac
+if [ "${FLEEHIT:-}" = 0 ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int FleeHit() { return 1; }/int FleeHit() { return 0; }/" "$SAVEDIR/ai/$f"; done
+fi
+case "${FINISH:-}" in ''|0|1) ;; *) echo "FINISH must be 0 or 1" >&2; exit 1;; esac
+if [ "${FINISH:-}" = 0 ]; then
+  sed -i "s/^int BzFinish() { return 1; }/int BzFinish() { return 0; }/" "$SAVEDIR/ai/cb_a_shooter.txt"
+fi
+# (12-25, round 44) CELLFIRST=0: a unit is ordered with the first Titanium and its cell made from the next, as before
+# round 44 (cb_eco.txt, EcoCellFirst()).
+case "${CELLFIRST:-}" in ''|0|1) ;; *) echo "CELLFIRST must be 0 or 1" >&2; exit 1;; esac
+if [ "${CELLFIRST:-}" = 0 ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int EcoCellFirst() { return 1; }/int EcoCellFirst() { return 0; }/" "$SAVEDIR/ai/$f"; done
+fi
+# BUILDSAFE=1 (a trial, off by default: 272 games of the best eight end with 448 builders lost against 456 and the
+# same table): a builder does not begin a build while an armed enemy with a cell is within 50 m (cb_eco.txt,
+# EcoBuildSafe()).
+case "${BUILDSAFE:-}" in ''|0|1) ;; *) echo "BUILDSAFE must be 0 or 1" >&2; exit 1;; esac
+if [ "${BUILDSAFE:-}" = 1 ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int EcoBuildSafe() { return 0; }/int EcoBuildSafe() { return 1; }/" "$SAVEDIR/ai/$f"; done
+fi
+# FIRSTCELL=1 (a trial, off by default: with it every team opens alike and one flyer team wins 90 % of the table):
+# every team gives the start's spare cell to its first unit before it builds the PowerPlant, not only a team with
+# the rush opening (cb_eco.txt, EcoFirstCell()).
+case "${FIRSTCELL:-}" in ''|0|1) ;; *) echo "FIRSTCELL must be 0 or 1" >&2; exit 1;; esac
+if [ "${FIRSTCELL:-}" = 1 ]; then
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^int EcoFirstCell() { return 0; }/int EcoFirstCell() { return 1; }/" "$SAVEDIR/ai/$f"; done
+fi
+# RALLYMATE=0: a flyer waits at the rally point for a second flyer for up to 45 s whether one is in the making or not,
+# as before round 44 (cb_b_flyer.txt, HkRallyMate()). Rewritten in every flyer program made further down too.
+case "${RALLYMATE:-}" in ''|0|1) ;; *) echo "RALLYMATE must be 0 or 1" >&2; exit 1;; esac
+if [ "${RALLYMATE:-}" = 0 ]; then
+  sed -i "s/^int HkRallyMate() { return 1; }/int HkRallyMate() { return 0; }/" "$SAVEDIR/ai/cb_b_flyer.txt"
 fi
 AIR=${AIR:-}
 case "$AIR" in ''|0|1) ;; *) echo "AIR must be 0 or 1" >&2; exit 1;; esac

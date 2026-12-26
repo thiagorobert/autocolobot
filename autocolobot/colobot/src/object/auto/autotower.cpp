@@ -36,6 +36,8 @@
 
 #include "physics/physics.h"
 
+#include "common/acrules.h"
+
 #include "sound/sound.h"
 
 #include "ui/controls/gauge.h"
@@ -246,8 +248,10 @@ bool CAutoTower::EventProcess(const Event &event)
         {
             pos = m_object->GetPosition();
             pos.y += 24.5f;
-            m_particle->CreateRay(pos, m_targetPos, Gfx::PARTIRAY1,
+            int rayChannel = m_particle->CreateRay(pos, m_targetPos, Gfx::PARTIRAY1,
                                    Math::Point(5.0f, 5.0f), 1.5f);
+            // (round 18, COLOBOT_RULES=towers) the ray knows its tower: whose team it spares, whose robots it hurts
+            if ( AcRule("towers") && rayChannel != -1 )  m_particle->SetObjectFather(rayChannel, m_object);
         }
         if ( m_progress >= 1.0f )
         {
@@ -284,6 +288,12 @@ CObject* CAutoTower::SearchTarget(Math::Vector &impact)
 
         if ( !obj->GetDetectable() )  continue;  // inactive?
 
+        // (round 18, COLOBOT_RULES=towers) of an enemy team only its robots are targets (the ray now hurts them)
+        bool teamTarget = oTeam != myTeam && oTeam != 0 &&
+                          oType != OBJECT_MOTHER && oType != OBJECT_ANT && oType != OBJECT_SPIDER &&
+                          oType != OBJECT_BEE && oType != OBJECT_WORM;
+        if ( AcRule("towers") && teamTarget && !obj->Implements(ObjectInterfaceType::Movable) )  continue;
+
 //?     if ( g_researchDone & RESEARCH_QUICK )
         if ( false )
         {
@@ -300,6 +310,11 @@ CObject* CAutoTower::SearchTarget(Math::Vector &impact)
         Math::Vector oPos = obj->GetFirstCrashSphere().sphere.pos;
         float distance = Math::Distance(oPos, iPos);
         if ( distance > TOWER_SCOPE )  continue;  // too far
+        if ( AcRule("towers") && teamTarget )
+        {
+            static const float range = AcRuleNum("COLOBOT_TOWER_RANGE", 50.0f) * g_unit;   // metres as CBOT counts them
+            if ( distance > range )  continue;
+        }
         if ( distance < min )
         {
             min = distance;

@@ -1659,7 +1659,66 @@ by `lofUphill()` at the first try. A new unit under a flyer that is too high for
 without firing (20-25 s, `bzBackOff`): 5 of r37's 20 long-map table candidates still show it; it is the fight's
 rule, not changed here. Log: `CBPAD id= ... wait at=` and `CBSIDE id= n= at= side= cost=`.
 
-## 4z. Round 42 (12-25, brief-67): the flyers hold their height
+## 4z. Round 32 (12-24, brief-55): movement that evolves, the Phazer, trial rules in the evolution
+
+- **Movement genes** (`tools/evo/evo.py`, table `NEW`). Per attacker: over the bank first or fire from it (`over`,
+  `overShort`, `overMax`, `overRest`, `overHit`), where to cross and what a detour may cost (`route`, `routeFar`,
+  `routeMax`, `routeStep`, the weights `routeSideW`/`routeBadW`/`routeGunW`, `routeGain`), when to go home (`homeE0`,
+  `homeK`). Per team: how far the builder keeps from arriving guns (`fleeR`, `fleeStay`, `fleeMax`, the back slot
+  `fleeLat`/`fleeBack`, `fleeMode` 1 = it dodges between two slots, `fleeArm` 0 = it never leaves). The chassis was a
+  gene already. **A gene at its default is not written**, so a team without new genes installs byte for byte as
+  before (14 of 14 save dirs; int16's reference games 216 of 216 equal).
+- **The Phazer** as a fourth role (`mortar`: `variety/ai/cb_v_mortar.txt`, genes `range` and `homeE`), only with
+  `evo.py run --phazer`. Off by default and in no release.
+- **Score.** A game counts per opponent: win 1, time limit 0.5, loss 0, less up to 0.2 for seconds stuck or on a slow
+  crossing (`tools/dumb.py per_team`). Fitness = 0.4 mean + 0.4 share of opponents beaten (stock teams and old
+  champions count double) + 0.2 the three worst opponents + novelty. Both maps are in every team's schedule.
+  `tree.jsonl` keeps every team ever made with its parents and what changed (`evo.py lineage <id>`).
+- **Trial rules in a run:** `evo.py run --rules outboth,towers,flycost --fly <build>,<drain>` (kept in the state dir's
+  `rules.json`; `rules/README.md` has the rules). With `towers` a team has tower genes (`towers` 0-2, `tower_after`
+  units, `tower_lat`, `tower_back`) and three seeded founders build towers first; with `flycost` the flyer's reserve
+  is a gene. Each game record has the tower hits and a kill list (`COLOBOT_KILLLOG=1`, lines `ACKILL`).
+- **Tools:** `tools/evo/report.py <run dir>` (champions, genes of founders against the better half, crossings and
+  stuck seconds by generation), `tools/evo/towerstats.py <run dir>`, `tools/evo/make_lan.py <built duel page> <out>
+  <game.json ...>` (puts exported games on a copy of a page; a game's rules reach the engine through
+  `BUILD.variants.env`, read by `autocolobot/web/index.html`), `tools/watch/watch.py --prompt <file>` (the reviewer is
+  told what success looks like in this game).
+- **What the runs said** (numbers in the round's result file): without a rule all-flyer teams win every generation;
+  with the Phazer, Phazer teams and flyer teams trade the top and a single Phazer ends a quick-start game in about
+  105 s by shelling the factory and the builder from 45 m; with towers, a tower built first stops a rush, but the same
+  team without its towers wins more often (9 against 5 of 20).
+- **Stock teams:** not changed. Under flycost (drain x2) they are at 42-58 % with no pairing above 80 % (r24's 200
+  games). The Thieves lose the quick start to both rush teams because their builder is away on the heist for 40 s and
+  comes home with nothing (the rush robot is armed by then); without the heist they win 9 and 14 of 20 instead of 4
+  and 4, but then they are no thieves.
+
+Not done: r31's variety README section is not on this branch (only `codebattle/variety/` was brought over); the
+anti-air gun elevation of r24 is not ported; the per-team tune table for `install_cb.sh` was tried outside git only.
+
+## 4zz. Round 40 (12-24/25, brief-65): an evolution on the stuck fixes, the late Phazer, a circle
+
+- **Shared code** (every team). `shared/cb_flee.txt`: the builder also leaves when it is hit, or a thing of ours within
+  14 m of it is hit, whatever the range (`flHit()`; each waiting loop keeps the six floats, CBOT has no memory between
+  calls; `FLEEHIT=0` at install = as before). It cannot act while the builder is inside `build()`.
+  `cb_a_shooter.txt` `bzFinish()`: no enemy builder on the map and the enemy's BotFactory within 75 m: the factory is
+  the target and the trip home waits while the cell covers the unit's share of it (`FINISH=0`). 40 games each (20
+  pairings, both maps, seed 1001), 0 script errors: finish changes no winner (used 30 times, mean length 305 -> 298 s);
+  leaving when hit changes 4 (Hawk 4 -> 7, Rush 10 -> 9, Skyrush 11 -> 9 of 16) and builders lost go 55 -> 63.
+- **Trial rule `latephazer`** (engine `common/acrules.h`, not public). `COLOBOT_PHAZER_RESEARCH=0` (the run's): a team
+  has the Phazer while a finished ResearchCenter of its own stands; an evolved base builds it after the PowerPlant.
+  `=<k>`: the research itself, k x 30 s on a full cell. The duel page must hand the variable on (`web/index.html`).
+  Six Phazer teams x 20 games against the stock teams (`tools/evo/phzeval.py`): no rule 79 of 120 with 9 wins under
+  2 minutes; k=1 21; k=0 25, where teams that open with a shooter win 10 and 11 of 20 and Phazer-first teams 1.
+- **`evo.py`.** Movement genes start at the hand-written values and move by a twentieth of their range
+  (`EVO_NEWRANDOM=1` = as round 32); 30 s stuck costs a game's full 0.2. `evo/ai/` has round 39's stuck rules.
+  One source for a process's rules (the environment; the duel's defaults when a run names none). `EVO_JOBSFILE`.
+- **`tools/evo/circle.py`**: the best teams against each other and the stock teams, every circle of three.
+- **Run 4** (`evo/runs/run4/`: flycost, outboth, towers, latephazer; 16 teams, 7 generations, 3,686 games, 0 script
+  errors). Three rush teams stand above the rest (wheels that fire from the river bank 84 %, an all-flyer rush 77 %,
+  two flyers then a Phazer 75 % of 96 table games). One circle of evolved teams holds on 8 games a pairing:
+  a wheeled team beats flyers with towers 6 of 8, which beat flyers-then-Phazers 7 of 8, which beat the wheels 6 of 8.
+  Games: `evo/games/evo40-*`.
+## 4zzz. Round 42 (12-25, brief-67): the flyers hold their height
 
 Thiago (12-24), of a flyer that keeps going up and down: "jarring, not a good look". Round 41 fixed the volcano
 battle's flyer; this is the duel's. One rule for every winged unit of every team: `ai/shared/cb_fly.txt`
@@ -1709,3 +1768,71 @@ it fires from 14.0 m (lowest tenth 12.0) again:
 with the same winner. Hawk against Rush went from 8 to 12 of 20; nothing else moved by more than 2.
 The stock rules (`COLOBOT_RULES=none`) get the same block, so their installed flyer program is no longer int16's.
 
+
+## 4zzzz. Round 44 (12-25, brief-69): nobody stands around; the early rush; run 5
+
+**Measured first.** The unit trace (`COLOBOT_UNITTRACE=1`) now says whether a unit has a cell (`ACTR ... e=`, -1 =
+none) and, once a game-second, what each base has (`ACOB`: buildings, ore, Titanium, cells). `tools/idle.py <dir>`
+counts fighters that stand without a cell, with an empty cell, or with a cell and no job, and what their base did
+meanwhile (`--list`, `--min <s>`, `--by team`). Log only: games end line for line as without it.
+
+| | New fighters | Median wait for the cell | Waits over 30 s (games) |
+|---|---|---|---|
+| Stock teams, 200 games, before | 930 | 61 s | 561 (164) |
+| Stock teams, 200 games, after | 768 | 8 s | 19 (19) |
+| Run 4's best eight, 40 games, before | 221 | 39 s | 117 (39) |
+| Run 4's best eight, 40 games, after | 162 | 10 s | 1 (1) |
+
+**Mends** (programs only: `ai/shared/cb_eco.txt`, the three bases, the evolved teams' base, the flyers' program):
+- The cell is made before the unit is ordered (`EcoCellFirst()`; `CELLFIRST=0` at install = as before). The builder
+  fetches the cell right after the order and waits with it at the door; while the cell is in the making it waits 8 m
+  from the plant (a PowerPlant does not work with a robot within about 4 m).
+- A waiting unit comes before the builder's own recharge and before a PowerStation.
+- A unit that stands away from the factory, or whose factory or Converter is gone, gets its cell from behind
+  (`ecStrayCare()`; 7 of 9 such deliveries worked).
+- A flyer waits at the rally point only while a second unit is in the making (`HkRallyMate()`; `RALLYMATE=0`).
+
+Left: a first unit whose start cell the Thieves' thief took (68-102 s: plant and cell have to be made), Hawk's guard
+at its post, a Phazer that holds at the bank while an enemy flyer is about, a flyer flat on the ground away from a
+station. Stock wins of 80, mends off -> on: Blitz 40 -> 41, Hawk 47 -> 37, Thieves 29 -> 30, Rush 47 -> 49,
+Skyrush 37 -> 43; stuck seconds (`dumb.py`) 853 -> 381.
+
+**The early rush.** Run 4's three teams with a first unit before the PowerPlant won 75-84 % of its table. Run 4's best
+eight and the five stock teams again, 272 games a table, seed 1001, only the install switches differ:
+
+| Setting | The three rush teams | Rush against non-rush teams | Circles of three |
+|---|---|---|---|
+| Round 44's mends off | 79 / 71 / 73 % | 44 of 60 | 0 |
+| Cell made first, old rally wait | 73 / 75 / 62 % | 35 of 60 | 10 |
+| **Kept: both mends** | 52 / 71 / 58 % | 23 of 60 | 8 |
+| + `FIRSTCELL=1` (trial, off) | 71 / 77 / 42 %, a non-rush flyer team 90 % | 32 of 60 | 9 |
+| + `BUILDSAFE=1` (trial, off) | 52 / 73 / 60 % | 24 of 60 | 7 |
+
+The opening times did not move (rush: first unit powered at 42 s, plant begun at 64 s; others 77 s and 18 s; second
+unit about 180 s for all). The defender's first loss moved from 109 s to 203 s (median): the rush used to find units
+without cells. So no rule and no new opening. `FIRSTCELL=1` (every team gives the spare start cell to its first unit
+before the plant, `EcoFirstCell()`) makes all teams open alike; `BUILDSAFE=1` (no build begun with an enemy gun within
+50 m, `EcoBuildSafe()`) saved 8 of 456 builders.
+
+**Run 5** (`evo/runs/run5/`; 16 teams, 7 generations, 3,674 games, rules flycost drain x2, outboth, towers,
+latephazer; founders: ten hand-made kinds and run 4's Evo27, 41, 31, 35, 36, 52 under their names:
+`EVO_FOUNDERS=<state.json>:<ids>`, new teams are numbered from 100). Table of the best eight and the stock teams,
+seeds 1001 and 1337, 544 games, 0 script errors, 96 games a team:
+
+| Team | What it does | Wins |
+|---|---|---|
+| Evo113 | first unit before the plant; flyers only | 75 % |
+| Evo136 | first unit before the plant; two flyers, then Phazers, a tower | 68 % |
+| Evo138 "Sky" (champion) | first unit before the plant; two flyers, a Phazer, flyers | 67 % |
+| Evo111 | first unit before the plant; two flyers, then tracked guards that raid | 66 % |
+| Evo31 "Bank" (run 4) | first unit before the plant; wheels that fire from the river bank | 57 % |
+| Evo141 | two flyers, then Phazers | 48 % |
+| Evo109 "Column" | wheels and Phazers in turn; a flyer when it sees an enemy flyer | 42 % |
+| Evo114 | flyer, tracked guard, flyers | 40 % |
+
+Run 4's table had 84 / 77 / 75 % on top and 33-52 % below. Still open: all four on top open with a unit before the
+plant and fly, and Evo113 is over 65 %. Eight circles, all through Column: it loses to every stock team but Blitz and
+Skyrush and beats the champion 7 of 8 (its answer flyer shoots the rush flyer down). Column > Sky > Bank > Column
+(7/8, 7/8, 6/8). Games: `evo/games/evo44-*`. On a page built by `web/build.sh duel` an evolved game needs its rules
+written into the page: `tools/evo/make_lan.py <built page> <out dir> <game.json>...` (without it the browser plays the
+default rules and the game differs from Node's).

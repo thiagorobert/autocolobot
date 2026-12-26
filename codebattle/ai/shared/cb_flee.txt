@@ -18,7 +18,42 @@ float FleeMax() { return 30; }     // game-s: the longest stay at the back
 float FleeLat() { return -20; }    // the back slot: lateral metres from home (world x on this map)
 float FleeBack() { return 48; }    // ... and metres back from home, away from the river
 
-void object::flFlee(point home, string who)
+// (12-24, round 40) It also leaves when it is hit, or when something of ours within FleeNear() m of it is hit, whatever
+// the range: a Phazer shells from 45-50 m and a shooter opens at 34-45 m, both outside FleeR(), and the builder stood
+// still under the shells until it was destroyed (round 32's video review, both runs). CBOT has no memory of its own
+// between calls, so each caller keeps six floats (mem[0] = -1 at first) and flHit() compares the shields with the
+// last look. After such a flight it stays at the back while an armed enemy is within FleeHitStay() m.
+// FLEEHIT=0 at install = as before. Log: "... grabber flees ... why=hit".
+int FleeHit() { return 1; }
+float FleeNear() { return 14; }    // m: a hit on a thing of ours this close counts as a shell landing beside the builder
+float FleeHitStay() { return 70; } // m
+
+// has the builder, or a thing of ours beside it, lost shield since the last look? (looks older than 20 s do not count)
+bool object::flHit(float[] mem)
+{
+  float sum = 0;
+  int n = 0;
+  object[] f = radarall(Any, 0, 360, 0, FleeNear(), 1, FilterFriendly);
+  for (int i = 0; i < sizeof(f); i = i + 1)
+  {
+    if (f[i] == null) continue;
+    sum = sum + f[i].shieldLevel;
+    n = n + 1;
+  }
+  bool hit = false;
+  if (mem[0] >= 0 and abstime() - mem[5] < 20)
+  {
+    if (shieldLevel < mem[0] - 0.002) hit = true;
+    point was = position;
+    was.x = mem[3];
+    was.y = mem[4];
+    if (!hit and n == mem[2] and distance2d(position, was) < 1.5) { if (sum < mem[1] - 0.002) hit = true; }
+  }
+  mem[0] = shieldLevel; mem[1] = sum; mem[2] = n; mem[3] = position.x; mem[4] = position.y; mem[5] = abstime();
+  return hit;
+}
+
+void object::flFlee(point home, string who, float[] mem)
 {
   if (EcoOn() == 1) { if (ecGuardNoFac(home, who)) return; }   // (12-22, round 5) a thief about and no factory: cb_eco.txt
   int cats[];
@@ -26,12 +61,24 @@ void object::flFlee(point home, string who)
   cats[4] = PhazerShooter; cats[5] = WheeledOrgaShooter; cats[6] = TrackedOrgaShooter;
   cats[7] = WingedOrgaShooter; cats[8] = LeggedOrgaShooter;
   object en = radar(cats, 0, 360, 0, FleeR(), 1, FilterEnemy);
+  float stay = FleeStay();
+  string hw = "";
+  if (FleeHit() == 1)
+  {
+    if (flHit(mem) and en == null)
+    {
+      en = radar(cats, 0, 360, 0, 1000, 1, FilterEnemy);   // whoever it was: the nearest gun, however far
+      if (en == null) return;
+      stay = FleeHitStay();
+      hw = " why=hit";
+    }
+  }
   if (en == null) return;
   // (12-22, round 4) a unit of ours is in or at the factory and none of ours has a cell: arming it is the defence
   // (against Rush the builder fled with the cell in its claw and the unit was shot in the door without it)
   if (EcoOn() == 1) { if (ecUnitPending() and ecAlarm()) return; }
   message(who + " team=" + team + " grabber flees d=" + round(distance(position, en.position)) + " cat="
-          + en.category + " at=" + round(position.x) + "," + round(position.y));
+          + en.category + " at=" + round(position.x) + "," + round(position.y) + hw);
   // the back of the base: home + FleeLat() along the bank + FleeBack() away from the river
   float bx = home.x;
   float by = home.y;
@@ -51,9 +98,10 @@ void object::flFlee(point home, string who)
   string why = "time";
   while (abstime() < tq)
   {
-    if (radar(cats, 0, 360, 0, FleeStay(), 1, FilterEnemy) == null) { why = "clear"; break; }
+    if (radar(cats, 0, 360, 0, stay, 1, FilterEnemy) == null) { why = "clear"; break; }
     wait(1);
   }
   message(who + " team=" + team + " grabber flee end why=" + why + " dur=" + round(abstime() - t0)
           + " at=" + round(position.x) + "," + round(position.y));
+  mem[0] = -1;                                   // the next look starts anew
 }

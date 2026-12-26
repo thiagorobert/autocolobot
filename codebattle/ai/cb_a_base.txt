@@ -83,6 +83,8 @@ extern void object::CB_A_Base()
   est[3] = 0;                                    // (12-22, round 5) cb_eco.txt: when we first saw a thief
   est[4] = 0;                                    // ... and which of its two points the builder runs to under a flyer
   float tlog = abstime() + 30;
+  float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+  fm[0] = -1;
   while (true)
   {
     wait(0.1);                                   // every pass yields (no busy loop)
@@ -94,7 +96,7 @@ extern void object::CB_A_Base()
       tlog = abstime() + 30;
     }
     bzSelfCare(home);
-    bzFleeHome(home);
+    bzFleeHome(home, fm);
     if (EcoOn() == 1)                            // (12-22, round 5) a thief about: cb_eco.txt's answer
     {
       int gcat = bzUnitCat();
@@ -104,6 +106,13 @@ extern void object::CB_A_Base()
       int g = ecGuard(gcat, gprog, BzAirProg(), home, fo, est, "CBA");
       if (g == 2) made = made + 1;
       if (g != 0) continue;
+    }
+    // (round 44) the factory or the Converter is gone: a unit of ours without a cell is served before the rebuild
+    if (EcoOn() == 1 and (bzMine(BotFactory) == null or bzMine(Converter) == null))
+    {
+      int sc = ecStrayCare(home, "CBA");
+      if (sc == 1) made = made + 1;
+      if (sc != 0) continue;
     }
     if (bzMine(Converter) == null)  { bzBuild(Converter,  bzSlot(home, bx, by,   0,  2), home); continue; }
     if (bzMine(BotFactory) == null) { bzBuild(BotFactory, bzSlot(home, bx, by, -17, 12), home); continue; }
@@ -150,7 +159,9 @@ extern void object::CB_A_Base()
         }
       }
     }
-    if (!rush and bzMine(PowerPlant) == null) { bzBuild(PowerPlant, bzSlot(home, bx, by,  17, 35), home); continue; }
+    bool early = false;                          // (round 44) the spare cell to the first unit before the plant (cb_eco.txt)
+    if (EcoOn() == 1 and bzMine(PowerPlant) == null) early = ecEarly(made, home);
+    if (!rush and !early and bzMine(PowerPlant) == null) { bzBuild(PowerPlant, bzSlot(home, bx, by,  17, 35), home); continue; }
     if (!researched(ResearchShooter)) { bzResearch(ResearchShooter, home, bx, by); continue; }
     bool lowE = false;
     if (energyCell != null) { if (energyCell.energyLevel < 0.45) lowE = true; }
@@ -159,7 +170,7 @@ extern void object::CB_A_Base()
     // first while the cell holds 0.28 (a station costs ~55 s; 0.28 lasts ~70 s of driving)
     // (12-22, round 8) ... or while the unit's charged cell is in our claw (ecServeFirst)
     if (lowE and EcoOn() == 1) { if (ecServeFirst()) lowE = false; }
-    if ((made >= 1 or lowE) and bzMine(PowerStation) == null)
+    if (((made >= 1 and !(EcoOn() == 1 and ecHoldBuild())) or lowE) and bzMine(PowerStation) == null)
     {
       bzBuild(PowerStation, bzSlot(home, bx, by, 17, 12), home);
       continue;
@@ -189,9 +200,9 @@ int object::bzUnitCat()
 }
 
 // the grabber's flee rule (12-10): Hawk's, from the shared block ai/shared/cb_flee.txt (appended by install_cb.sh)
-void object::bzFleeHome(point home)
+void object::bzFleeHome(point home, float[] fm)
 {
-  if (BzFlee()) flFlee(home, "CBA");
+  if (BzFlee()) flFlee(home, "CBA", fm);
 }
 
 // ---------------------------------------------------------------- queries
@@ -292,10 +303,12 @@ int object::bzGetTitanium(point home)
     // ore from our Derrick (one every ~20 s)
     object ore = null;
     tq = abstime() + 40;
+    float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+    fm[0] = -1;
     while (ore == null and abstime() < tq)
     {
       ore = bzFreeItem(TitaniumOre, home);
-      if (ore == null) { bzFleeHome(home); wait(1); }
+      if (ore == null) { bzFleeHome(home, fm); wait(1); }
     }
     if (ore == null) return 0;
     if (bzTake(ore) == 0) return 0;
@@ -311,11 +324,13 @@ int object::bzGetTitanium(point home)
   point cp = conv.position;
   object t = null;
   tq = abstime() + 35;
+  float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+  fm[0] = -1;
   while (t == null and abstime() < tq)
   {
     if (bzMine(Converter) == null) return 0;
     t = bzTiAt(cp, 3);
-    if (t == null) { bzFleeHome(home); wait(0.5); }
+    if (t == null) { bzFleeHome(home, fm); wait(0.5); }
   }
   if (t == null) return 0;
   return bzTake(t);
@@ -377,12 +392,14 @@ int object::bzGetCell(point home)
       move(-2.5);
     }
     float tw = abstime() + 40;
+    float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+    fm[0] = -1;
     while (!ready and abstime() < tw)
     {
       plant = bzMine(PowerPlant);
       if (plant == null) return 0;
       if (plant.energyCell != null) { if (plant.energyCell.category == PowerCell) ready = true; }
-      if (!ready) { bzFleeHome(home); wait(0.5); }
+      if (!ready) { bzFleeHome(home, fm); wait(0.5); }
     }
     if (!ready) return 0;
   }
@@ -423,6 +440,8 @@ int object::bzBuild(int cat, point slot, point home)
     // before its ruin is there. A trip begun in that time ended in a building beside the ruin, and every later
     // delivery to it ran into the ruin (4 games in 200). EcoRuin2() 0 = as before
     if (EcoOn() == 1 and EcoRuin2() == 1 and k < 3) { if (ecNearRuin(p, 8)) continue; }
+    // (round 44) not with a gun in reach: wait here with the Titanium (cb_eco.txt, ecGunNear())
+    if (EcoOn() == 1) { if (ecGunNear()) { wait(1); return 0; } }
     if (drop() != 0) continue;
     move(-1);
     // (12-22, round 5) build() stands for 13 s: not with a thief on its way (cb_eco.txt's guard uses the Titanium)
@@ -444,6 +463,9 @@ int object::bzBuild(int cat, point slot, point home)
 // every trip inside a job (12-08: a grabber at 0.36 started a job and stopped dead at 0, which ended its team).
 void object::bzSelfCare(point home)
 {
+  // (round 44) a unit in the factory or waiting for its cell comes first while our own cell holds 28 % (the pad
+  // can take 36 s with flyers queueing): cb_eco.txt, ecServeFirst()
+  if (EcoOn() == 1 and EcoCellFirst() == 1) { if (ecServeFirst()) return; }
   bzCharge(0.5);
 }
 
@@ -585,12 +607,14 @@ int object::bzProduce(int cat, point home, int[] fo)
 
   bzGetCell(home);
   float tw = abstime() + 45;
+  float fm[];                                  // (round 40) the flee rule's memory (cb_flee.txt, flHit)
+  fm[0] = -1;
   while (abstime() < tw)
   {
     fac = bzMine(BotFactory);
     if (fac == null) return 0;
     if (!fac.busy()) break;
-    bzFleeHome(home);
+    bzFleeHome(home, fm);
     wait(0.5);
   }
   return bzServeCell(fp, home);

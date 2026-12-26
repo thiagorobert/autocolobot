@@ -1,0 +1,127 @@
+{
+ "name": "evo44-bank-column",
+ "label": "Bank v Column: wheels first (round 44)",
+ "start": "quick",
+ "seed": 1337,
+ "rules": [
+  "flycost",
+  "latephazer",
+  "outboth",
+  "towers"
+ ],
+ "fly": [
+  1.0,
+  2.0
+ ],
+ "phz": 0.0,
+ "a": {
+  "rush": 1,
+  "station_after": 1,
+  "air": 1,
+  "flee": 0,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": 8,
+  "types": [
+   {
+    "role": "attack",
+    "chassis": "WheeledShooter",
+    "grabberW": 3.0,
+    "wArmedFar": 1.5,
+    "wFactory": 2.5,
+    "wPower": 1.5,
+    "wConverter": 1.8,
+    "wBuilding": 0.8,
+    "wTower": 0.8,
+    "distBias": 25,
+    "range": 34,
+    "openRange": 1,
+    "rechargeE": 0.14,
+    "rallyN": 1,
+    "rallyWait": 60,
+    "flankX": 0,
+    "flankY": 56.14,
+    "over": 0,
+    "homeE0": 0.07,
+    "routeBadW": 3.15
+   },
+   {
+    "role": "flyer",
+    "alt": 14,
+    "flrush": 0,
+    "rushGrabberW": 10.07,
+    "padGuard": 1
+   },
+   {
+    "role": "mortar",
+    "range": 44,
+    "homeE": 0.15
+   }
+  ],
+  "plan": [
+   0
+  ],
+  "loop": 0,
+  "id": 31,
+  "fleeLat": -16.21,
+  "fleeMax": 31.93,
+  "name": "Bank",
+  "parents": [],
+  "born": 0
+ },
+ "b": {
+  "rush": 0,
+  "station_after": 1,
+  "air": 1,
+  "flee": 1,
+  "towers": 0,
+  "tower_after": 1,
+  "tower_lat": 0,
+  "tower_back": -10,
+  "types": [
+   {
+    "role": "attack",
+    "chassis": "WheeledShooter",
+    "grabberW": 3.0,
+    "wArmedFar": 1.5,
+    "wFactory": 2.5,
+    "wPower": 1.5,
+    "wConverter": 1.2,
+    "wBuilding": 0.8,
+    "wTower": 0.8,
+    "distBias": 25,
+    "range": 34,
+    "openRange": 1,
+    "rechargeE": 0.12,
+    "rallyN": 1,
+    "rallyWait": 60,
+    "flankX": 0,
+    "flankY": 40
+   },
+   {
+    "role": "flyer",
+    "alt": 14,
+    "flrush": 0,
+    "rushGrabberW": 12,
+    "padGuard": 1
+   },
+   {
+    "role": "mortar",
+    "range": 44,
+    "homeE": 0.15
+   }
+  ],
+  "plan": [
+   0,
+   2
+  ],
+  "loop": 0,
+  "id": 109,
+  "name": "Column",
+  "parents": [],
+  "born": 0
+ },
+ "a_words": "first unit before the PowerPlant; then repeat [wheeled attacker(builder w3, factory w2.5, range 34, fires from the bank, picks its crossing within 48 m (steep x3, guns x20, must gain 12), home at 7 % + 1.0x the way)]; station after 1; builder never flees",
+ "b_words": "then repeat [wheeled attacker(builder w3, factory w2.5, range 34) + phazer(fires from 44 m, home below 15 %)]; station after 1"
+}
