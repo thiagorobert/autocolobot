@@ -17,6 +17,13 @@
 //              research on a full cell (stock: 30 s; COLOBOT_PHAZER_RESEARCH=<k> = k x 30 s; 0 = no research step:
 //              a team has the Phazer while a finished ResearchCenter of its own stands). The programs do it after the
 //              PowerPlant stands (tools/evo/evo.py).
+//     flylab   (round 49) flying has to be earned, as in the original game: no team starts with the flight research
+//              (the duel gave it away: its saves say "DoneResearch bits=0", but autocolobot mode runs the "all" cheat,
+//              which sets every research for team 0, and each team starts with a copy of team 0's). A team that wants a
+//              winged robot builds a ResearchCenter (one Titanium) and runs the research on a full cell, which it uses
+//              up (original: 9 s; COLOBOT_FLY_RESEARCH=<k> = k x 9 s; 0 = no research step and no cell: a team has it
+//              for good once a ResearchCenter of its own is finished). Until then its BotFactory refuses winged
+//              robots (ERR_BUILD_RESEARCH). The research stays done when the ResearchCenter is lost.
 // outboth is in the scripts (codebattle/rules/ai/cb_referee.txt; the engine's part is produce()'s team argument).
 // (int17) The duel and the live page set flycost and outboth by default: codebattle/rules/default.
 // Log only, any rule set: COLOBOT_KILLLOG=1 writes one ACKILL line per destroyed object (who, by whom).

@@ -28,4 +28,4 @@ def tag(env=None):
     env = apply(dict(os.environ if env is None else env))
     r = env.get('COLOBOT_RULES', '')
     if not r: return ''
-    return r + (',d%s,b%s' % (env.get('COLOBOT_FLY_DRAIN', '1'), env.get('COLOBOT_FLY_BUILD', '1')) if 'flycost' in r.split(',') else '')
+    return r + (',d%s,b%s' % (env.get('COLOBOT_FLY_DRAIN', '1'), env.get('COLOBOT_FLY_BUILD', '1')) if 'flycost' in r.split(',') else '') + (',lab%s' % env.get('COLOBOT_FLY_RESEARCH', '1') if 'flylab' in r.split(',') else '')

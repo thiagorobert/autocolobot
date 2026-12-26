@@ -89,12 +89,15 @@ NEW_FROM_DEFAULT = os.environ.get('EVO_NEWRANDOM', '') != '1'
 #   latephazer (round 40) the Phazer needs its research (engine, COLOBOT_RULES=latephazer; COLOBOT_PHAZER_RESEARCH=<k> x 30 s):
 #            a team with a Phazer in its plan builds the PowerPlant, then a ResearchCenter, and researches on a full
 #            cell before it orders the first one (LATE_PHAZER below). The rule switches the Phazer on as --phazer does.
-RULES = set(); FLY = [2.0, 2.0]; PHZ = [1.0]                               # the rules of this process; flycost's build and drain factors
-KNOWN_RULES = ('outboth', 'towers', 'flycost', 'latephazer')
+RULES = set(); FLY = [2.0, 2.0]; PHZ = [1.0]; LAB = [1.0]                               # the rules of this process; flycost's build and drain factors
+#   flylab   (round 49) no team starts with the flight research (engine, COLOBOT_RULES=flylab; COLOBOT_FLY_RESEARCH=<k> x 9 s):
+#            install_cb.sh teaches the bases (tools/flylab_patch.py); the gene labAt says when a team researches beyond need
+KNOWN_RULES = ('outboth', 'towers', 'flycost', 'latephazer', 'flylab')
 TOWER_GENES = [('towers', 'c', [0, 0, 1, 2]), ('tower_after', 'c', [0, 1, 2]), ('tower_lat', 'c', [-24, -12, 0, 12, 24]), ('tower_back', 'c', [-10, 0, 8])]
-def set_rules(rules, fly=None, phz=None):
+def set_rules(rules, fly=None, phz=None, lab=None):
     RULES.clear(); RULES.update(r for r in rules if r)
     if phz is not None: PHZ[0] = float(phz)
+    if lab is not None: LAB[0] = float(lab)
     bad = RULES - set(KNOWN_RULES)
     if bad: sys.exit('unknown rules: ' + ','.join(sorted(bad)))
     if fly: FLY[:] = [float(fly[0]), float(fly[1])]
@@ -104,6 +107,7 @@ def set_rules(rules, fly=None, phz=None):
                 if b[0] == t[0]: BASE[i] = t
     NEW['base'] = [g for g in NEW['base'] if g[0] != 'towerFirst'] + ([('towerFirst', 'i', 0, 2, 0)] if 'towers' in RULES else [])   # (round 47) the early tower
     NEW['base'] = [g for g in NEW['base'] if g[0] not in ('repair', 'airHome')] + [('repair', 'i', 0, 1, 0), ('airHome', 'f', 0, 0.7, 0)]   # (round 47) the repair centre; the answer flyer stays home when hurt
+    NEW['base'] = [g for g in NEW['base'] if g[0] != 'labAt'] + ([('labAt', 'i', 0, 2, 0)] if 'flylab' in RULES else [])   # (round 49) when the flight research is done beyond need
     NEWDEF['base'] = {g[0]: g[4] for g in NEW['base']}
     NEW['flyer'] = [('homeE0', 'f', 0.06, 0.4, 0.12)] if 'flycost' in RULES else []
     NEW['flyer'] = NEW['flyer'] + [('homeSh', 'f', 0, 0.7, 0)]         # (round 47) a hurt flyer stays home
@@ -112,12 +116,14 @@ def set_rules(rules, fly=None, phz=None):
     os.environ['COLOBOT_RULES'] = ','.join(sorted(RULES))
     if 'flycost' in RULES: os.environ['COLOBOT_FLY_BUILD'] = '%g' % FLY[0]; os.environ['COLOBOT_FLY_DRAIN'] = '%g' % FLY[1]
     if 'latephazer' in RULES: os.environ['COLOBOT_PHAZER_RESEARCH'] = '%g' % PHZ[0]
-def rtag(): return ','.join(sorted(RULES)) + (';fly=%g,%g' % tuple(FLY) if 'flycost' in RULES else '') + (';phz=%g' % PHZ[0] if 'latephazer' in RULES else '')
+    if 'flylab' in RULES: os.environ['COLOBOT_FLY_RESEARCH'] = '%g' % LAB[0]
+def rtag(): return ','.join(sorted(RULES)) + (';fly=%g,%g' % tuple(FLY) if 'flycost' in RULES else '') + (';phz=%g' % PHZ[0] if 'latephazer' in RULES else '') + (';lab=%g' % LAB[0] if 'flylab' in RULES else '')
 def rules_env(env):
     """The engine's and the installer's variables for this process's rules."""
     env['COLOBOT_RULES'] = ','.join(sorted(RULES))
     if 'flycost' in RULES: env['COLOBOT_FLY_BUILD'] = '%g' % FLY[0]; env['COLOBOT_FLY_DRAIN'] = '%g' % FLY[1]
     if 'latephazer' in RULES: env['COLOBOT_PHAZER_RESEARCH'] = '%g' % PHZ[0]
+    if 'flylab' in RULES: env['COLOBOT_FLY_RESEARCH'] = '%g' % LAB[0]
     return env
 
 def rgene(rng, g):
@@ -260,9 +266,9 @@ def words(g):
     lp = ' + '.join(one(g['types'][i]) for i in p[g['loop']:])
     s = ('first unit before the PowerPlant; ' if g['rush'] else '') + (seq + ' > ' if seq else '') + 'then repeat [' + lp + ']'
     if g['towers']: s += f"; {g['towers']} tower(s) after {g['tower_after']} unit(s) at lat {g['tower_lat']:.0f} back {g['tower_back']:.0f}" + ({1: ', the first before the PowerPlant', 2: ', the first at once when the enemy has a flyer'}.get(g.get('towerFirst', 0), '') if 'towers' in RULES else '')
-    s += f"; station after {g['station_after']}" + ('' if g['air'] else '; no air answer') + ('; a RepairCenter when a unit is hurt' if g.get('repair') else '') + (f"; the answer flyer stays home under {g['airHome'] * 100:.0f} % shield" if g.get('airHome', 0) >= 0.05 else '') + ('' if g['flee'] else '; builder never flees')
+    s += f"; station after {g['station_after']}" + ('' if g['air'] else '; no air answer') + ('; a RepairCenter when a unit is hurt' if g.get('repair') else '') + ({1: '; researches flight when the enemy has a ResearchCenter', 2: '; researches flight right after the PowerPlant'}.get(g.get('labAt', 0), '') if 'flylab' in RULES else '') + (f"; the answer flyer stays home under {g['airHome'] * 100:.0f} % shield" if g.get('airHome', 0) >= 0.05 else '') + ('' if g['flee'] else '; builder never flees')
     b = lambda n: nv(g, 'base', n)
-    if g['flee'] and any(k[0] in g for k in NEW['base'] if k[0] not in ('towerFirst', 'repair', 'airHome')):
+    if g['flee'] and any(k[0] in g for k in NEW['base'] if k[0] not in ('towerFirst', 'repair', 'airHome', 'labAt')):
         s += (f"; builder leaves when a gun is within {b('fleeR'):.0f} m, to {b('fleeBack'):.0f} m back / {b('fleeLat'):.0f} m aside, back after {b('fleeMax'):.0f} s"
               + (', dodges to the other side' if b('fleeMode') else '') + ('' if b('fleeArm') else ', even with a unit waiting for its cell'))
     return s
@@ -345,7 +351,7 @@ def code_hash():
         h.update(('rules=' + rtag()).encode())
         for d, _, fs in sorted(os.walk(os.path.join(CB, 'rules', 'ai'))):
             for f in sorted(fs): h.update(f.encode()); h.update(open(os.path.join(d, f), 'rb').read())
-    for f in ('tools/install_cb.sh', 'tools/evo/evo.py'):
+    for f in ('tools/install_cb.sh', 'tools/evo/evo.py') + (('tools/flylab_patch.py',) if 'flylab' in RULES else ()):
         s = open(os.path.join(CB, f)).read()
         if f.endswith('evo.py'): s = s[s.index('# ---------------------------------------------------------------- assembler'):s.index('# ---------------------------------------------------------------- one game')]
         h.update(s.encode())
@@ -440,6 +446,7 @@ def write_team(ai, k, g, name):
         f = knob(open(os.path.join(ai, 'cb_b_flyer.txt')).read(), 'HkHomeSh', fl(b('airHome'))).replace('CB_B_Flyer', f'CB_X{k}_Ans')
         open(os.path.join(ai, f'cb_x{k}_ans.txt'), 'w').write(f)
         s = knob(s, 'BzAirProg', f'"ai/cb_x{k}_ans.txt"')
+    if 'flylab' in RULES and b('labAt'): s = knob(s, 'FlyLabAt', int(b('labAt')))                                         # (round 49)
     if b('repair'): s = knob(s, 'BzRepair', 1)                                                                          # (round 47)
     if b('fleeArm') == 0: s = patch(s, FLEE_ARM, '')
     if b('fleeArm') == 0: s = knob(s, 'FleeArm', 0)               # (round 47) the same switch in flFlee2()
@@ -856,13 +863,13 @@ def main():
     state = os.path.abspath(opt('--state', '/workspace/autocolobot-evo'))
     os.makedirs(state, exist_ok=True)
     rf = os.path.join(state, 'rules.json')                         # (run 3) the state dir's trial rules
-    if os.path.exists(rf): d = json.load(open(rf)); set_rules(d['rules'], d.get('fly'), d.get('phz'))
+    if os.path.exists(rf): d = json.load(open(rf)); set_rules(d['rules'], d.get('fly'), d.get('phz'), d.get('lab'))
     elif opt('--rules'):
-        set_rules(opt('--rules').split(','), opt('--fly').split(',') if opt('--fly') else None, opt('--phz'))
-        if a[0] == 'run': json.dump(dict(rules=sorted(RULES), fly=FLY, phz=PHZ[0]), open(rf, 'w'))
+        set_rules(opt('--rules').split(','), opt('--fly').split(',') if opt('--fly') else None, opt('--phz'), opt('--lab'))
+        if a[0] == 'run': json.dump(dict(rules=sorted(RULES), fly=FLY, phz=PHZ[0], lab=LAB[0]), open(rf, 'w'))
     if opt('--game') and not RULES:
         gm0 = json.load(open(opt('--game')))
-        if gm0.get('rules'): set_rules(gm0['rules'], gm0.get('fly'), gm0.get('phz'))
+        if gm0.get('rules'): set_rules(gm0['rules'], gm0.get('fly'), gm0.get('phz'), gm0.get('lab'))
     if not RULES and not os.path.exists(rf) and not opt('--rules'):   # (round 40) no rules named: the duel's defaults (int17) or the environment's
         er = [r for r in os.environ.get('COLOBOT_RULES', '').split(',') if r]
         if er: set_rules(er, [os.environ.get('COLOBOT_FLY_BUILD', '1'), os.environ.get('COLOBOT_FLY_DRAIN', '1')])
@@ -894,7 +901,7 @@ def main():
                 for k in ('fit', 'fit_raw', 'novelty', 'parts', 'vs'): g.pop(k, None)
                 if nm: g['name'] = nm
         d = os.path.join(CB, 'evo', 'games', opt('--name')); os.makedirs(d, exist_ok=True)
-        json.dump(dict(name=opt('--name'), label=opt('--label', ''), start=opt('--start', 'quick'), seed=int(opt('--seed', '1001')), rules=sorted(RULES), fly=FLY, phz=PHZ[0],
+        json.dump(dict(name=opt('--name'), label=opt('--label', ''), start=opt('--start', 'quick'), seed=int(opt('--seed', '1001')), rules=sorted(RULES), fly=FLY, phz=PHZ[0], lab=LAB[0],
                        a=ga, b=gb, a_words=words(ga), b_words=words(gb)), open(os.path.join(d, 'game.json'), 'w'), indent=1)
         print(d)
     elif cmd == 'show':

@@ -135,6 +135,7 @@ Error CAutoResearch::StartAction(int param)
     if ( m_research == RESEARCH_FLY    )  time *= 0.3f;
     if ( m_research == RESEARCH_ATOMIC )  time *= 2.0f;
     if ( m_research == RESEARCH_PHAZER && AcRule("latephazer") )  time *= AcRuleNum("COLOBOT_PHAZER_RESEARCH", 1.0f);   // Autocolobot trial rule
+    if ( m_research == RESEARCH_FLY && AcRule("flylab") )  time *= AcRuleNum("COLOBOT_FLY_RESEARCH", 1.0f);   // Autocolobot trial rule: k x the original 9 s
 
     SetBusy(true);
     InitProgressTotal(time);

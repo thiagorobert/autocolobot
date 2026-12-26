@@ -6785,6 +6785,7 @@ bool CRobotMain::IsBuildingEnabled(ObjectType type)
 bool CRobotMain::IsResearchEnabled(ResearchType type)
 {
     if (type == RESEARCH_PHAZER && AcRule("latephazer")) return true;   // Autocolobot trial rule (common/acrules.h)
+    if (type == RESEARCH_FLY && AcRule("flylab")) return true;          // Autocolobot trial rule (common/acrules.h)
     return (m_researchEnable & type) != 0;
 }
 
@@ -6796,6 +6797,9 @@ bool CRobotMain::IsResearchDone(ResearchType type, int team)
         m_researchDone[team] = m_researchDone[0];
         // Autocolobot trial rule latephazer (common/acrules.h): every team has to do the Phazer's research itself
         if (AcRule("latephazer")) m_researchDone[team] &= ~RESEARCH_PHAZER;
+        // Autocolobot trial rule flylab (common/acrules.h): every team has to do the flight research itself.
+        // Original: a team starts with team 0's research, and autocolobot mode's "all" cheat has done every one.
+        if (AcRule("flylab")) { m_researchDone[team] &= ~RESEARCH_FLY; GetLogger()->Info("ACFLYLAB team=%d starts without the flight research\n", team); }
     }
 
     // Autocolobot trial rule latephazer with COLOBOT_PHAZER_RESEARCH=0: the price is the ResearchCenter alone. A team
@@ -6809,6 +6813,21 @@ bool CRobotMain::IsResearchDone(ResearchType type, int team)
         return false;
     }
 
+    // Autocolobot trial rule flylab with COLOBOT_FLY_RESEARCH=0: the price is the ResearchCenter alone. A team has the
+    // flight research, for good, from the moment a ResearchCenter of its own is finished.
+    if (type == RESEARCH_FLY && team != 0 && (m_researchDone[team] & type) == 0 && AcRule("flylab") && AcRuleNum("COLOBOT_FLY_RESEARCH", 1.0f) == 0.0f)
+    {
+        for (CObject* obj : m_objMan->GetAllObjects())
+        {
+            if (obj->GetType() == OBJECT_RESEARCH && obj->GetTeam() == team && obj->GetActive() && !obj->GetLock())
+            {
+                m_researchDone[team] |= RESEARCH_FLY;
+                GetLogger()->Info("ACFLYLAB team=%d has the flight research with its ResearchCenter t=%.1f\n", team, m_gameTime);
+                break;
+            }
+        }
+    }
+
     return (m_researchDone[team] & type) != 0;
 }
 
@@ -6820,6 +6839,9 @@ void CRobotMain::MarkResearchDone(ResearchType type, int team)
         m_researchDone[team] = m_researchDone[0];
         // Autocolobot trial rule latephazer (common/acrules.h): every team has to do the Phazer's research itself
         if (AcRule("latephazer")) m_researchDone[team] &= ~RESEARCH_PHAZER;
+        // Autocolobot trial rule flylab (common/acrules.h): every team has to do the flight research itself.
+        // Original: a team starts with team 0's research, and autocolobot mode's "all" cheat has done every one.
+        if (AcRule("flylab")) { m_researchDone[team] &= ~RESEARCH_FLY; GetLogger()->Info("ACFLYLAB team=%d starts without the flight research\n", team); }
     }
 
     m_researchDone[team] |= type;

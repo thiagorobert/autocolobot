@@ -55,7 +55,7 @@ if [ -z "${COLOBOT_RULES+x}" ]; then
 fi
 [ "$COLOBOT_RULES" = none ] && COLOBOT_RULES=
 for r in ${COLOBOT_RULES//,/ }; do
-  case "$r" in flycost|outboth|towers|latephazer) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers, latephazer)" >&2; exit 1;; esac
+  case "$r" in flycost|outboth|towers|latephazer|flylab) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers, latephazer, flylab)" >&2; exit 1;; esac
 done
 # flycost (round 24b; the engine's switch): the flyers' program is the copy that knows the drain (rules/ai/cb_b_flyer.txt;
 # Rush's and Skyrush's flyers are made from it below).
@@ -354,6 +354,19 @@ if [ "$MAP" = long ] && [ "${LONGFIX:-1}" = 1 ]; then
     mapset $f 'float EcoGuardR() { return 25; }' 'float EcoGuardR() { return 115; }'
   done
 fi
+# (12-26, round 49) trial rule flylab (the engine's switch, common/acrules.h): no team starts with the flight research.
+# Only under the rule: rules/ai/cb_flylab.txt is appended to Blitz's base (Rush and Skyrush are made from it below;
+# Hawk's has the research already; the Thieves never fly), and the installed copies learn to research before they
+# order a winged robot (tools/flylab_patch.py):
+#   every base   ecAirAlarm() (cb_eco.txt: "the enemy flies, our next unit is a flyer") holds only once the research is done
+#   Blitz's      the research (bzResearch) when flWant() says so: the next unit is winged (Skyrush's first; an evolved
+#                team's plan), or the enemy has a flyer; with the spare cell if one lies at home, else after the PowerPlant
+#   Hawk's       it researches right after its PowerPlant (that line was always there); its first unit on the quick
+#                start is a guard (HkGuardFirst() 2), not a flyer (3)
+# Without the rule nothing here runs and every installed file is what it was.
+case ",$COLOBOT_RULES," in *,flylab,*)
+  python3 -I "$HERE/tools/flylab_patch.py" "$SAVEDIR/ai" "$HERE/rules/ai/cb_flylab.txt" || exit 1 ;;
+esac
 # (12-12, brief-12) the Thieves' units run Blitz's WheeledShooter program, every switch and shared block included, under
 # their own log tag: "CBA unit" -> "CBC unit", CBUNIT side=A -> side=C, entry CB_A_Shooter -> CB_C_Shooter
 sed -e 's/"CBA unit /"CBC unit /g' -e 's/CBUNIT side=A /CBUNIT side=C /' -e 's/CB_A_Shooter/CB_C_Shooter/' \
