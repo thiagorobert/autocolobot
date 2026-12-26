@@ -693,7 +693,12 @@ class Evo:
                 for k, h in enumerate(HAND): pair(g, h, 'quick' if (gen + k) % 2 == 0 else 'long-quick', seeds[:1], 'hand')
                 pair(g, 'ABCRW'[gen % 5], 'stock', seeds[:1], 'hand')
                 cand = [h for h in self.ext if ghash(h) != ghash(g)]
-                for k, h in enumerate(rng.sample(cand, min(9, len(cand)))): pair(g, h, 'quick' if (gen + i + k) % 2 == 0 else 'long-quick', seeds[:1], 'hof')
+                # entries marked "strong" (strong under this run's rules) fill at least five of the nine places: run 7's
+                # old champions open with flyers and are easy for a rusher under flylab, which paid rushers for beating the past
+                strong = [h for h in cand if h.get('strong')]; rest = [h for h in cand if not h.get('strong')]
+                pick = rng.sample(strong, min(5, len(strong))) if strong else []
+                pick += rng.sample(rest, min(9 - len(pick), len(rest)))
+                for k, h in enumerate(pick): pair(g, h, 'quick' if (gen + i + k) % 2 == 0 else 'long-quick', seeds[:1], 'hof')
                 for j in rng.sample([j for j in range(len(pop)) if j != i], 3):
                     pair(g, pop[j], 'quick' if (i + j) % 2 == 0 else 'long-quick', seeds[:1], 'peer')
             return out
