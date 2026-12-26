@@ -7,6 +7,7 @@
 // The game: while an interface window lies over the level (acweb.uiCovers) the rung is held, up and down.
 // A rung climbed to and left in its trial by a far too slow reading is barred for the page load; a phone stores it
 // for a week (run it once more with --query quality=phone for those checks).
+// (int20) The slide rule, desktops with a GPU: a step down that gains nothing is taken back (checks 8 to 10).
 // A step up that does not hold its trial: tried again after ten minutes, an hour, six hours.
 (async function () {
   // (the ladder starts a moment after the level is shown: up to 10 s for it)
@@ -20,11 +21,25 @@
   let cover = false;
   if (realCover) acweb.uiCovers = function () { return cover; };
   const feed = function (n, ms, cpu) { for (let k = 0; k < n; k++) { acweb.ladderFeed(ms, now, cpu); now += 1000; } return { rung: acweb.rung, scale: acweb.scale }; };
+  // (int20) gpu(n, ms, cpu): slow readings on a machine where a step down pays: each rung down makes the frames a
+  // quarter faster. A desktop keeps a step down only when it gains (the slide rule and the floor, checks 8 to 11);
+  // a constant reading is what a browser kept waiting by other programs gives, and that is check 8's case.
+  const gpu = function (n, ms, cpu) {
+    const r0 = acweb.rung;
+    for (let k = 0; k < n; k++) feed(1, ms * Math.pow(0.75, Math.max(0, acweb.rung - r0)), cpu);
+    return { rung: acweb.rung, scale: acweb.scale };
+  };
   let last = 0;                                     // the ladder's last rung: where far too slow readings end
   feed(8, 16, 4);                                   // past the readings that are not read after the start
   const a = { rung: acweb.rung, scale: acweb.scale };
   // 1. slow, 36 of 40 ms inside the page, for 12 s
-  const b = feed(12, 40, 36);
+  // (int20: readings that get a quarter faster with each rung, as where fewer draws do pay; a desktop takes back steps that gain nothing, check 8)
+  const own = function (n, ms, share) {
+    const r0 = acweb.rung;
+    for (let k = 0; k < n; k++) { const m = ms * Math.pow(0.75, Math.max(0, acweb.rung - r0)); feed(1, m, m * share); }
+    return { rung: acweb.rung, scale: acweb.scale };
+  };
+  const b = battle ? feed(12, 40, 36) : own(12, 40, 0.9);
   const held = acweb.autoQuality.filter(function (q) { return /^held on/.test(q.step); }).length;
   const kept = acweb.autoQuality.filter(function (q) { return /resolution kept/.test(q.why || ''); }).length;
   if (battle) {
@@ -39,12 +54,12 @@
   const c = feed(40, 12, 3);
   if (!battle) ck(mode + ', fast again: back up', c.rung < b.rung, { from: b, to: c });
   // 3. slow outside the page (the GPU), 5 of 40 ms inside: down, and the resolution with it
-  const d = feed(12, 40, 5);
+  const d = gpu(12, 40, 5);
   ck(mode + ', slow outside the page: the rung goes down', d.rung > c.rung, { from: c, to: d });
   ck(mode + ': and the resolution with it', d.scale < c.scale, { from: c, to: d });
   // 4. a reading without the page's share (the old tests' feed) counts as the picture's
   const e0 = { rung: acweb.rung, scale: acweb.scale };
-  feed(40, 12); const e1 = feed(1, 12); const e = feed(4, 60);
+  feed(40, 12); const e1 = feed(1, 12); const e = gpu(4, 60);
   ck(mode + ', no page share given: down as before', e.rung > e1.rung, { before: e0, up: e1, to: e });
   last = e.rung;
   // 5. the game: an interface window over the level (the editor, the SatCom, a dialog). The rung is held: fast
@@ -66,13 +81,13 @@
     const f4 = feed(12, 90, 5);                      // far too slow, and not on the last rung
     ck('play, a window over the level: slow readings do not go down', f3.rung < last && f4.rung === f3.rung && f4.scale === f3.scale, { from: f3, to: f4, last: last });
     cover = false;
-    const f5 = feed(6, 90, 5);
+    const f5 = gpu(6, 90, 5);
     ck('play, the window gone: slow readings go down again', f5.rung > f4.rung, { from: f4, to: f5 });
     ck('play: the engine\'s own answer on a level with no window up is "not covered"', coveredNow === false, { covered: coveredNow });
     acweb.uiCovers = realCover;
   } else if (realCover) {
     cover = true;
-    const g0 = feed(40, 12, 3), g1 = feed(4, 60);
+    const g0 = feed(40, 12, 3), g1 = gpu(4, 60);
     ck(mode + ': no interface windows here, the rule is the game\'s alone', g1.rung > g0.rung && realCover() === false, { from: g0, to: g1 });
     acweb.uiCovers = realCover;
   }
@@ -132,7 +147,7 @@
   {
     const MIN = 60, HOUR = 3600;                     // (in readings: one a second)
     const fails = function () { return acweb.autoQuality.filter(function (q) { return q.why === 'the step up did not hold'; }).length; };
-    feed(4, 60);                                     // room above: down a rung or more
+    gpu(4, 60);                                      // room above: down a rung or more
     now += 24 * HOUR * 1000;                         // past every retry time
     const r0 = acweb.rung, n0 = fails();
     for (let k = 0; k < 40 && acweb.rung === r0; k++) feed(1, 12, 3);
@@ -150,6 +165,47 @@
     ck(mode + ', the third time: after six hours, not before', t3 === r0 && w3.rung === m && w3.after >= 6 * HOUR - 5 && w3.after <= 6 * HOUR + 20, { back: t3, then: w3 });
     const t4 = fail(), w4 = wait(8 * HOUR);
     ck(mode + ', from then on: six hours each time', t4 === r0 && w4.rung === m && w4.after >= 6 * HOUR - 5 && w4.after <= 6 * HOUR + 20 && fails() === n0 + 4, { back: t4, then: w4, fails: fails() - n0 });
+  }
+  // 8. (int20) the slide rule. Thiago's desktop, 12-26: a browser kept waiting by other programs, frames of about
+  //    55 ms with 6 of them inside the page, whatever the rung. A desktop with a GPU: one try down, no gain, straight
+  //    back to the rung and the resolution it began at, and held there. A phone (and the low preset): as before, down.
+  {
+    const HOUR = 3600e3;
+    const noGain = function () { return acweb.autoQuality.filter(function (q) { return /^no gain/.test(q.why || ''); }).length; };
+    const bottom = acweb.ladderBarred.length - 1;
+    now += 24 * HOUR;
+    for (let k = 0; k < 300 && acweb.rung > bottom - 2; k++) feed(1, 12, 3);   // (room below: the checks before may have ended on the last rung)
+    gpu(16, 34, 5);                                  // (down a rung or two by steps that pay, and settled there: not a rung just climbed to)
+    now += 24 * HOUR;
+    const s0 = { rung: acweb.rung, scale: acweb.scale }, n0 = acweb.autoQuality.length, g0 = noGain();
+    const s1 = feed(30, 55, 6);
+    const steps = acweb.autoQuality.slice(n0), deepest = Math.max.apply(null, [s0.rung].concat(steps.map(function (q) { return q.rung; })));
+    if (acweb.ladderSlide && !battle) {
+      ck(mode + ', slow outside the page and no gain from the steps: back where it began', s0.rung < bottom && s1.rung === s0.rung && s1.scale === s0.scale && noGain() === g0 + 1, { from: s0, to: s1, steps: steps.map(function (q) { return q.step + ' [' + q.why + ']'; }) });
+      ck(mode + ': after one try down, and then held', steps.length === 2 && deepest > s0.rung, { steps: steps.length, deepest: deepest });
+      // 9. held is not for ever: tried again after a minute, then after three (a heavier scene may be the picture)
+      const s2 = feed(60, 55, 6), again = noGain() - g0;
+      const s3 = feed(100, 55, 6), still = noGain() - g0;
+      const s4 = feed(120, 55, 6), third = noGain() - g0;
+      ck(mode + ': tried again after a minute, with the same end', again === 2 && s2.rung === s0.rung && s2.scale === s0.scale, { tries: again, to: s2 });
+      ck(mode + ': the third try only after three minutes more', still === 2 && third === 3 && s4.rung === s0.rung && s3.scale === s0.scale, { after190s: still, after310s: third, to: s4 });
+      // 10. the load ends: fast frames end the hold; a slowdown that is the picture's (the steps gain) is followed again
+      const u0 = feed(8, 12, 3), n1 = acweb.autoQuality.length;
+      ck(mode + ', frames good again: never under where it began', u0.rung <= s0.rung && u0.scale >= s0.scale, { from: s0, to: u0 });
+      // 11. the same with the frames slow inside the page (the browser's share counted as the page's: what the
+      //     starved test browser showed): no gain, back, held
+      now += 24 * HOUR; gpu(16, 34, 5); now += 24 * HOUR;
+      const v0 = { rung: acweb.rung, scale: acweb.scale }, gv = noGain();
+      const v1 = feed(30, 60, 48);
+      ck(mode + ', slow inside the page and no gain from the steps: back where it began too', v1.rung === v0.rung && v1.scale === v0.scale && noGain() === gv + 1, { from: v0, to: v1 });
+      feed(8, 12, 3);
+      const u1 = gpu(12, 45, 5);
+      ck(mode + ': and a slowdown that the steps do mend is followed down', u1.rung > u0.rung && u1.scale < u0.scale && noGain() === g0 + 4, { from: u0, to: u1, steps: acweb.autoQuality.slice(n1).map(function (q) { return q.step + ' [' + q.why + ']'; }) });
+    } else if (!battle) {
+      ck(mode + ', phone or low preset, slow outside the page: down as before, no slide rule', s1.rung > s0.rung && noGain() === 0, { from: s0, to: s1, slide: acweb.ladderSlide });
+    } else {
+      ck('battle, slow outside the page for 30 s: ' + (acweb.ladderSlide ? 'back where it began' : 'down as before'), acweb.ladderSlide ? (s1.rung === s0.rung && s1.scale === s0.scale) : s1.rung > s0.rung, { from: s0, to: s1, slide: acweb.ladderSlide });
+    }
   }
   return JSON.stringify({ mode: mode, ok: checks.every(function (x) { return x[1]; }), checks: checks,
                           steps: acweb.autoQuality.map(function (q) { return q.step.slice(0, 40) + ' [' + (q.why || '') + '] ' + Math.round(q.scale * 100) + '%'; }) });

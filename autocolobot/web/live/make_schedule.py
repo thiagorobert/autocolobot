@@ -94,13 +94,29 @@ def sides(variant):
             if isinstance(x, dict):
                 return {'name': x['name'], 'style': EVOLVED.get(x['name'], 'Evolved team'), 'evolved': True}
             return {'name': TEAMS[x][0], 'style': TEAMS[x][1], 'evolved': False}
-        return side(g['a']), side(g['b']), 'stock'
+        return side(g['a']), side(g['b']), 'long' if g.get('start', '').startswith('long-') else 'stock'   # (int20) an evolved game on the long map
     m = re.match(r'(long-)?(?:quick|stock)-(\w)(\w)$', variant)
     a, b = m.group(2), m.group(3)
     if b == '1':
         a, b = ('A', 'B') if a == 'A' else ('B', 'A')
     mk = lambda x: {'name': TEAMS[x][0], 'style': TEAMS[x][1], 'evolved': False}
     return mk(a), mk(b), 'long' if m.group(1) else 'stock'
+
+
+def mirror(variant):
+    """(int20) The same two teams on the same map with the sides changed over, or None: quick-BR <-> quick-RB, an
+    evolved game's "mirror" (its game.json)."""
+    gj = os.path.join(CB, 'evo', 'games', variant, 'game.json')
+    if os.path.isfile(gj):
+        return json.load(open(gj)).get('mirror')
+    m = re.match(r'((?:long-)?quick-)(\w)(\w)$', variant)
+    if not m:
+        return None
+    a, b = m.group(2), m.group(3)
+    if b == '1':
+        return m.group(1) + ('B1' if a == 'A' else 'A1')
+    v = m.group(1) + b + a
+    return m.group(1) + {'AB': 'A1', 'BA': 'B1'}.get(b + a, b + a) if v not in (m.group(1) + 'AB', m.group(1) + 'BA') else m.group(1) + {'AB': 'A1', 'BA': 'B1'}[b + a]
 
 
 def seeds_of(spec):
@@ -519,6 +535,14 @@ def cmd_table(a):
             why_out[v] = 'one-sided'
         elif min(len(by[v][1]), len(by[v][2])) < a.minority:
             why_out[v] = 'too few different games won by the weaker side'
+    # (int20) A pairing is even only when it is so from both sides: int19 showed Hawk (Blue) v Rush (Red) on the short
+    # map as an even game (16:17) while Rush as Blue won 31 of 36. A game whose mirror (the sides changed over) was
+    # played and is one-sided is left out with it; --guests may show either at its played odds.
+    for v in sorted(by):
+        m = mirror(v)
+        if v not in why_out and m and m in natural and why_out.get(m) == 'one-sided':
+            why_out[v] = 'one-sided the other way round'
+    for v in sorted(by):
         if v in why_out:
             out[v] = by.pop(v)
     a.played_odds = natural

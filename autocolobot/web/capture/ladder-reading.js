@@ -70,7 +70,8 @@
   //     19 of them inside the page"): no two rungs and the resolution for it; then the slow page's own rule
   const f1 = feedFrames(frames(8, 25, 20, [[817, 15]]));
   ck(mode + ', a stall as the page slows down: the reading with it moves nothing', f1.rung === e0.rung && f1.scale === e0.scale, { from: e0, to: f1 });
-  const f2 = feed(6, 120, 105);
+  // (int20: readings that get a quarter faster with each rung; a desktop takes back steps that gain nothing, ladder-rule.js check 8)
+  const f2 = (function () { const r0 = acweb.rung; for (let k = 0; k < 6; k++) { const m = battle ? 120 : 120 * Math.pow(0.75, Math.max(0, acweb.rung - r0)); feed(1, m, m * 0.875); } return at(); })();
   if (battle) ck('battle, then slow inside the page: the rung stays', f2.rung === e0.rung && f2.scale === e0.scale, { from: e0, to: f2 });
   else ck(mode + ', then slow inside the page: down, the resolution stays', f2.rung > e0.rung && f2.scale === e0.scale, { from: e0, to: f2 });
   // 2c. every frame far too slow, outside the page: down at once, two rungs, resolution and all
