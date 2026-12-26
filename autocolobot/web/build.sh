@@ -311,7 +311,7 @@ if env: d["env"] = env
 ft = os.environ.get("DUEL_FEATURED", "")
 if ft:
     fv, fs = ft.rsplit(":", 1)
-    if fv not in names: sys.exit("DUEL_FEATURED: %s is not one of the page's games" % fv)
+    if fv not in names: sys.exit("DUEL_FEATURED: %s is not among the games of the page" % fv)
     d["featured"] = {"variant": fv, "seed": int(fs)}
 if sys.argv[n + 1:]: d["bases"] = sys.argv[n + 1:]
 print(json.dumps(d))' \
