@@ -69,6 +69,10 @@ EVOLVED = {
     'Fleet': 'Evolved: economy first, then flyers only',
     'Dart': 'Evolved: low flyers, straight at the enemy builder',
     'Vanguard': 'Evolved: a wheeled shooter first, then a flyer and a flank',
+    # (int19) round 44's three; what a viewer sees in the games shown (no Phazer is built in them, so none is named)
+    'Column': 'Evolved: wheeled shooters, and a flyer of its own when it sees one',
+    'Sky': 'Evolved: a flyer before the power plant, then more flyers',
+    'Bank': 'Evolved: a wheeled shooter first, firing from the river bank',
 }
 # Every pairing of the five hand-written teams, each way round (Blue and Red swapped is another game: the bases differ).
 PAIRS = 'A1 B1 AC CA BC CB AR RA BR RB CR RC AW WA BW WB CW WC RW WR'.split()
