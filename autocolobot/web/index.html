@@ -519,6 +519,7 @@
     const f = Math.min(1, (Math.min(progress.wasm, rawWasm) + Math.min(progress.data, rawData || progress.data)) / total);
     acweb.loaded = Math.round(f * 1000) / 1000;
     fillEl.style.width = (f * 100).toFixed(1) + '%';
+    if (net.state !== 'ok' || acweb.state === 'aborted') return;   // (the line says what the connection is doing, or the error)
     loadSubEl.textContent = 'Downloading the engine and the game data: ' + Math.floor(f * 100) + '%'
       + (BUILD.wireMB ? ' of ' + BUILD.wireMB + ' MB' : '');
   }
@@ -529,6 +530,189 @@
     loadingEl.classList.add('shown');
   }
   function hideLoading() { if (acweb.live && acweb.live.state === 'seek') return; loadingEl.classList.remove('shown'); }   // (a live catch-up says so on it)
+
+  // ---- Downloads that survive a broken connection (brief 71) -------------------------------------------------------
+  // A change of network (Wi-Fi to mobile data, an adapter that comes or goes) cuts every running download, and the
+  // 9 to 18 MB of a first visit take long enough for that to happen. netFetch(url, opts) is fetch() for a GET of one
+  // of the page's own files; it resolves to a Response whose body goes on across network errors and cut-off bodies:
+  //   - a failed try is repeated after 1, 2, 4, 8 and 15 s, and at once when the browser says "online" again (while it
+  //     says "offline" the wait is for that, up to a minute); a download from which nothing comes for 30 s counts as cut;
+  //   - what the caller already has is never handed over twice: the next try asks for the rest (Range + If-Range) where
+  //     the first answer was not encoded and had a validator, otherwise it starts again and the bytes already
+  //     delivered are skipped (thiago.pub: every object is stored brotli-encoded and a range there is of the encoded
+  //     bytes, which the browser cannot decode from the middle);
+  //   - opts.size (decoded bytes; the build manifest's) or an unencoded answer's Content-Length tell a short body;
+  //   - an HTTP error is not a network error: 4xx is the answer, as with fetch (408, 429 and 5xx are tried again);
+  //   - opts.critical (what the start needs): the loading overlay says "Connection interrupted, trying again" and,
+  //     after the last try, shows a "Try again" button; the download waits there (nothing loaded is lost) for the
+  //     button or for "online". Without it (sound, music, a level pack, Auto's programs) the last try's error is the
+  //     caller's, as before.
+  // acweb.net: state ok | retrying | offline | failed, and counters (the page tests read them).
+  const net = acweb.net = { state: 'ok', interruptions: 0, resumed: 0, restarted: 0, waiting: 0, log: [] };
+  const NET_PAUSES = [1000, 2000, 4000, 8000, 15000];
+  const NET_STALL = 30;                                // seconds without a byte
+  const plainFetch = window.fetch.bind(window);
+  const netJobs = new Set();                           // downloads now between tries
+  let retryBtn = null;
+  function netWake() { for (const j of Array.from(netJobs)) if (j.wake) j.wake(); }
+  window.addEventListener('online', netWake);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) netWake(); });   // back at the tab: try now
+  function tryAgainButton(onClick) {
+    if (!retryBtn) {
+      retryBtn = document.createElement('button');
+      retryBtn.id = 'loadRetry'; retryBtn.textContent = 'Try again';
+      retryBtn.style.cssText = 'margin-top:12px;padding:8px 18px;font:inherit;font-size:15px;color:#fff;background:#3a7a3a;border:1px solid #6b6;border-radius:6px;cursor:pointer;pointer-events:auto';
+      loadSubEl.parentNode.insertBefore(retryBtn, loadSubEl.nextSibling);
+    }
+    retryBtn.onclick = onClick;
+    retryBtn.style.display = onClick ? '' : 'none';
+  }
+  function netShow() {
+    let st = 'ok';
+    for (const j of netJobs) if (j.critical) { if (j.trouble === 'failed') { st = 'failed'; break; } st = navigator.onLine === false ? 'offline' : 'retrying'; }
+    net.waiting = netJobs.size;
+    if (st === net.state) return;
+    net.state = st;
+    if (acweb.state !== 'loading') return;
+    if (st === 'failed') {
+      net.shown = loadMsgEl.textContent;
+      showLoading('Connection lost', 'The download was interrupted. What is already loaded is kept.');
+      tryAgainButton(netWake);
+    } else {
+      if (net.shown) { loadMsgEl.textContent = net.shown; net.shown = null; }
+      if (retryBtn) tryAgainButton(null);
+      if (st === 'ok') { if (!gate.started) updateBar(); }
+      else loadSubEl.textContent = st === 'offline' ? 'No connection: waiting for it to come back\u2026' : 'Connection interrupted, trying again\u2026';
+    }
+  }
+  // A start-up file that cannot be had (HTTP 404: a deploy in between, a stale page): the error, and a way on.
+  function loadFailed(what, e) {
+    acweb.state = 'aborted';
+    addLog('load: ' + what + ': ' + e.message);
+    setStatus('Could not load ' + what + ': ' + e.message);
+    showLoading('Could not load ' + what, e.message + '. "Try again" loads the page anew.');
+    tryAgainButton(function () { location.reload(); });
+  }
+  function netFetch(url, opts) {
+    opts = opts || {};
+    if (typeof ReadableStream !== 'function' || typeof AbortController !== 'function') return plainFetch(url);
+    const job = { url: String(url), critical: !!opts.critical, size: opts.size || 0, got: 0, fails: 0, trouble: null, wake: null, started: false, cancelled: false, abort: null, validator: null, expect: 0 };
+    let out = null;
+    const body = new ReadableStream({
+      start: function (c) { out = c; },
+      cancel: function () { job.cancelled = true; if (job.abort) job.abort.abort(); },
+    });
+    const cut = function (msg) { const e = new Error(msg); e.cut = true; return e; };
+    const final = function (msg) { const e = new Error(msg); e.final = true; return e; };
+    const settle = function () { job.fails = 0; job.trouble = null; if (netJobs.delete(job)) netShow(); };
+    const pause = function (ms) {
+      return new Promise(function (done) {
+        const t = ms < Infinity ? setTimeout(function () { job.wake = null; done(); }, ms) : null;
+        job.wake = function () { clearTimeout(t); job.wake = null; done(); };
+      });
+    };
+    return new Promise(function (resolve, reject) {
+      (async function () {
+        for (;;) {
+          const ac = new AbortController();
+          let quiet = 0;
+          const stall = setInterval(function () { if (++quiet >= NET_STALL) ac.abort(); }, 1000);
+          job.abort = ac;
+          try {
+            const ranged = job.got > 0 && !!job.validator;
+            const resp = await plainFetch(job.url, ranged ? { signal: ac.signal, headers: { 'Range': 'bytes=' + job.got + '-', 'If-Range': job.validator } } : { signal: ac.signal });
+            quiet = 0;
+            const encoded = !!resp.headers.get('Content-Encoding') && resp.headers.get('Content-Encoding') !== 'identity';
+            let skip = 0;
+            const cr = /^bytes (\d+)-\d+\/(\d+)$/.exec(resp.headers.get('Content-Range') || '');
+            if (resp.status === 206) {
+              if (!ranged || encoded || !cr || Number(cr[1]) !== job.got) { job.validator = null; throw cut('unusable range answer'); }
+              net.resumed++;
+            } else if (resp.ok) {
+              skip = job.got;                          // the whole file again: what was delivered is skipped
+              if (skip) net.restarted++;
+              const len = Number(resp.headers.get('Content-Length') || 0);
+              job.expect = !encoded && len > 0 ? len : 0;
+              // going on from the middle next time: only for bytes as stored, of a file that says which one it is
+              const etag = resp.headers.get('ETag');
+              job.validator = !encoded && /bytes/i.test(resp.headers.get('Accept-Ranges') || '')
+                ? (etag && !/^W\//.test(etag) ? etag : resp.headers.get('Last-Modified')) : null;
+            } else if (resp.status === 408 || resp.status === 429 || resp.status >= 500) {
+              throw cut('HTTP ' + resp.status);
+            } else if (!job.started) {
+              settle(); resolve(resp); return;         // an HTTP error is the caller's, as with fetch
+            } else {
+              throw final('HTTP ' + resp.status + ' for ' + job.url);
+            }
+            if (!job.started) {
+              job.started = true;
+              const h = {};
+              for (const k of ['Content-Type', 'Content-Length']) if (resp.headers.get(k)) h[k] = resp.headers.get(k);
+              resolve(new Response(body, { status: 200, headers: h }));
+            }
+            const reader = resp.body.getReader();
+            for (;;) {
+              const c = await reader.read();
+              if (c.done) break;
+              quiet = 0;
+              let v = c.value;
+              if (skip) {
+                if (v.length <= skip) { skip -= v.length; continue; }
+                v = v.subarray(skip); skip = 0;
+              }
+              job.got += v.length;
+              if (job.trouble) settle();               // new bytes: the connection is back
+              if (job.cancelled) return;
+              out.enqueue(v);
+            }
+            const want = job.size || job.expect;
+            if (skip > 0 || (want && job.got < want)) throw cut('the download ended early (' + job.got + ' of ' + (want || '?') + ' bytes)');
+            if (want && job.got > want) throw final('unexpected size of ' + job.url + ' (' + job.got + ' bytes, expected ' + want + ')');
+            settle();
+            out.close();
+            return;
+          } catch (e) {
+            if (job.cancelled) { settle(); return; }
+            if (e.final || job.fails >= NET_PAUSES.length && !job.critical) {
+              const err = e.final ? e : new Error('connection interrupted (' + (e.message || e) + ')');
+              settle();
+              if (job.started) out.error(err); else reject(err);
+              return;
+            }
+            net.interruptions++;
+            net.log.push({ t: Math.round(performance.now()), url: job.url.slice(-40), at: job.got, why: String(e.message || e).slice(0, 80) });
+            if (net.log.length > 40) net.log.shift();
+            job.fails++;
+            job.trouble = job.fails > NET_PAUSES.length ? 'failed' : 'retry';
+            netJobs.add(job); netShow();
+            clearInterval(stall);
+            await pause(job.trouble === 'failed' ? Infinity : navigator.onLine === false ? 60000 : NET_PAUSES[job.fails - 1]);
+            if (job.trouble === 'failed') { job.fails = 0; job.trouble = 'retry'; netShow(); }   // the button, or "online": a new round
+          } finally {
+            clearInterval(stall);
+          }
+        }
+      })();
+    });
+  }
+  // JSON the start needs (variants): as netFetch, and a text that does not parse is taken for a cut-off one.
+  async function netJson(url) {
+    for (let i = 0; ; i++) {
+      const r = await netFetch(url, { critical: true });
+      if (!r.ok) { const e = new Error('HTTP ' + r.status + ' for ' + url); e.http = r.status; throw e; }
+      try { return JSON.parse(await r.text()); } catch (e) { if (i >= 2) throw e; }
+    }
+  }
+  acweb.fetch = netFetch;
+  // The data pack's loader (Emscripten's file_packager: colobot-data.js) calls fetch() itself: for the pack, and
+  // only for it, that is netFetch.
+  window.fetch = function (input, init) {
+    if (init || input !== fileName('colobot.data')) return plainFetch(input, init);
+    return netFetch(input, { critical: true, size: rawData }).then(function (r) {
+      if (!r.ok) loadFailed('the game data', new Error('HTTP ' + r.status + ' for ' + input));
+      return r;
+    });
+  };
 
   // "Loading level…": the engine loads the level inside main(), blocking the page for a few seconds, so the
   // browser must paint the overlay before main() starts. preRun holds a run dependency; once the data pack is
@@ -1164,7 +1348,7 @@
       L.state[e.id] = 'busy'; L.progress = '0 %'; note.textContent = ''; render();
       try {
         if (typeof DecompressionStream === 'undefined') throw new Error('this browser is too old to unpack it');
-        const r = await fetch(e.file);
+        const r = await netFetch(e.file, { size: e.bytes || 0 });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const reader = r.body.getReader(), chunks = [];
         for (let got = 0;;) {
@@ -1489,7 +1673,7 @@
     const cbtn = document.getElementById('autoCode'), tcbtn = document.getElementById('tAutoCode'), codeBox = document.getElementById('autoCodeBox');
     let loading = null;
     function load() {
-      if (!loading) loading = fetch(BUILD.auto.file).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      if (!loading) loading = netFetch(BUILD.auto.file, { size: BUILD.auto.bytes || 0 }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (j) { A.specs = j; }).catch(function (e) { loading = null; throw e; });
       return loading;
     }
@@ -1799,24 +1983,32 @@
                ['--datadir', '/data', '--savedir', '/save', '--windowed', '--resolution', startSize.join('x'),
                 '-graphics', 'gl33', '--loglevel', params.get('loglevel') || 'info']),
     // Hashed file names (build.sh): the engine asks for colobot.wasm, the pack loader for colobot.data.
-    locateFile: function (path, prefix) { return (prefix || '') + fileName(path); },
-    // Fetch the engine with progress, still compiling while it downloads (instantiateStreaming).
+    locateFile: function (path, prefix) { return (/^blob:/.test(prefix || '') ? '' : prefix || '') + fileName(path); },   // (the engine's script runs from a fetched copy: fetchScript)
+    // Fetch the engine with progress, still compiling while it downloads (instantiateStreaming). netFetch: the
+    // download goes on across a broken connection, so the compiler never sees one.
     instantiateWasm: function (imports, receive) {
       const url = fileName('colobot.wasm');
-      const fallback = function () {
-        return fetch(url).then(function (r) { return r.arrayBuffer(); })
-          .then(function (b) { progress.wasm = b.byteLength; updateBar(); return WebAssembly.instantiate(b, imports); });
+      const get = function () {
+        return netFetch(url, { critical: true, size: (BUILD.sizes && BUILD.sizes['colobot.wasm']) || 0 }).then(function (resp) {
+          if (!resp.ok) { const e = new Error('HTTP ' + resp.status + ' for ' + url); e.final = true; throw e; }
+          return resp;
+        });
       };
-      fetch(url).then(function (resp) {
-        if (!resp.ok) throw new Error('HTTP ' + resp.status + ' for ' + url);
-        if (!resp.body || !window.TransformStream || !WebAssembly.instantiateStreaming) return fallback();
+      const whole = function (resp) {
+        return resp.arrayBuffer().then(function (b) { progress.wasm = b.byteLength; updateBar(); return WebAssembly.instantiate(b, imports); });
+      };
+      get().then(function (resp) {
+        if (!resp.body || !window.TransformStream || !WebAssembly.instantiateStreaming) return whole(resp);
         const counted = resp.body.pipeThrough(new TransformStream({
           transform: function (chunk, ctl) { progress.wasm += chunk.byteLength; updateBar(); ctl.enqueue(chunk); },
         }));
         return WebAssembly.instantiateStreaming(new Response(counted, { headers: { 'Content-Type': 'application/wasm' } }), imports)
-          .catch(function (e) { addLog('instantiateStreaming failed (' + e + '); retrying'); progress.wasm = 0; return fallback(); });
+          .catch(function (e) {
+            if (e && e.final) throw e;
+            addLog('instantiateStreaming failed (' + e + '); retrying'); progress.wasm = 0; return get().then(whole);
+          });
       }).then(function (r) { receive(r.instance, r.module); })
-        .catch(function (e) { acweb.state = 'aborted'; setStatus('Could not load the engine: ' + e.message); showLoading('Could not load the engine', e.message); });
+        .catch(function (e) { loadFailed('the engine', e); });
       return {};
     },
     preRun: [function (m) {
@@ -2968,11 +3160,25 @@
   // Variants: the picker (battle) and ?variant=<name>. The pack's own variant needs nothing; another one's
   // files (a JSON of {path: content}) are fetched before the engine starts and written over /save.
   let variantFiles = null;
-  function loadScript(src) {
-    const e = document.createElement('script');
-    e.src = src;
-    e.async = false;   // in order: the pack loader before the engine
-    document.body.appendChild(e);
+  // A script of the start (the pack loader, the engine's) is fetched with netFetch and run from that copy: a plain
+  // <script src> gives no reason when it fails, and Firefox runs a script whose body was cut off as far as it came
+  // (a syntax error, and a page that waits for ever). The manifest's sizes tell a short one.
+  function fetchScript(name) {
+    const url = fileName(name);
+    return netFetch(url, { critical: true, size: (BUILD.sizes && BUILD.sizes[name]) || 0 }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
+      return r.blob();
+    }).then(function (b) {
+      return function () {
+        return new Promise(function (resolve, reject) {
+          const e = document.createElement('script');
+          e.src = URL.createObjectURL(new Blob([b, '\n//# sourceURL=' + new URL(url, location.href).href + '\n'], { type: 'text/javascript' }));
+          e.onload = resolve;
+          e.onerror = function () { reject(new Error('could not run ' + url)); };
+          document.body.appendChild(e);
+        });
+      };
+    });
   }
   var VARIANT_LABELS = {
     'v5-duo': 'Duo: 2 tanks + 1 flyer vs 44 ants',
@@ -3002,7 +3208,7 @@
     if (auto) {
       try {
         // {default, variants: [names], files: {name: url}}; without a manifest, variants/index.json.
-        const index = BUILD.variants || await (await fetch('variants/index.json')).json();
+        const index = BUILD.variants || await netJson('variants/index.json');
         acweb.variant = index.default;
         Object.assign(VARIANT_LABELS, index.labels || {});   // (round 11) the evolved teams' games name themselves
         // ?map=long: the game's long-map twin; a game without one (the evolved teams' games) stays as asked
@@ -3027,12 +3233,12 @@
         if (want && want !== index.default) {
           if (!index.variants.includes(want) || !/^[\w.-]+$/.test(want)) throw new Error('unknown variant "' + want + '" (have: ' + names.join(', ') + ')');
           const url = (index.files && index.files[want]) || ('variants/' + want + '.json');
-          const vj = await (await fetch(url)).json();
+          const vj = await netJson(url);
           variantFiles = vj.files;
           if (vj.base && /^[\w.-]+$/.test(vj.base)) {
             // what several variants share is one file, written first (the long map: its level and programs)
             const burl = (index.files && index.files[vj.base]) || ('variants/' + vj.base + '.json');
-            variantFiles = Object.assign({}, (await (await fetch(burl)).json()).files, vj.files);
+            variantFiles = Object.assign({}, (await netJson(burl)).files, vj.files);
           }
           acweb.variant = want;
         }
@@ -3046,8 +3252,32 @@
       showLoading('This browser can\'t run the game', 'It needs WebAssembly and WebGL 2 (a current Chrome, Firefox, Safari or Edge).');
       return;
     }
-    loadScript(fileName('colobot-data.js'));
-    loadScript(fileName('colobot.js'));
+    // The page's own scripts (the sound, the duel's camera) are plain tags read before this one: one the network
+    // dropped is fetched again and the page then starts anew, with it (nothing big has been asked for yet). Twice at
+    // most; one that is missing for good is done without (no sound, no free camera).
+    {
+      let lost = false;
+      for (const [re, have] of [[/acsound/, window.ACSound], [/accam/, window.AcCam]]) {
+        const tag = Array.from(document.scripts).find(function (t) { return re.test(t.getAttribute('src') || ''); });
+        if (!tag || have) continue;
+        lost = true;
+        try {
+          const n = Number(sessionStorage.getItem('acweb.reloads') || 0);
+          if (n >= 2) continue;
+          const r = await netFetch(tag.src, { critical: true });
+          if (!r.ok) continue;
+          await r.arrayBuffer();
+          sessionStorage.setItem('acweb.reloads', String(n + 1));
+          location.reload();
+          return;
+        } catch (e) { /* no storage: without it */ }
+      }
+      if (!lost) { try { sessionStorage.removeItem('acweb.reloads'); } catch (e) { /* no storage */ } }
+    }
+    // Both at once; run in order: the pack loader before the engine.
+    Promise.all([fetchScript('colobot-data.js'), fetchScript('colobot.js')])
+      .then(function (run) { return run[0]().then(run[1]); })
+      .catch(function (e) { loadFailed('the engine', e); });
   })();
 </script>
 </body>
