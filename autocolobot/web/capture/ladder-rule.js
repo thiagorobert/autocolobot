@@ -176,6 +176,7 @@
     now += 24 * HOUR;
     for (let k = 0; k < 300 && acweb.rung > bottom - 2; k++) feed(1, 12, 3);   // (room below: the checks before may have ended on the last rung)
     gpu(16, 34, 5);                                  // (down a rung or two by steps that pay, and settled there: not a rung just climbed to)
+    if (!acweb.ladderSlide) { now += 24 * HOUR; for (let k = 0; k < 300 && acweb.rung > bottom - 2; k++) feed(1, 12, 3); }   // (a phone follows that slowdown to the last rung: room below again, once the climb's retry time is over)
     now += 24 * HOUR;
     const s0 = { rung: acweb.rung, scale: acweb.scale }, n0 = acweb.autoQuality.length, g0 = noGain();
     const s1 = feed(30, 55, 6);
@@ -202,9 +203,9 @@
       const u1 = gpu(12, 45, 5);
       ck(mode + ': and a slowdown that the steps do mend is followed down', u1.rung > u0.rung && u1.scale < u0.scale && noGain() === g0 + 4, { from: u0, to: u1, steps: acweb.autoQuality.slice(n1).map(function (q) { return q.step + ' [' + q.why + ']'; }) });
     } else if (!battle) {
-      ck(mode + ', phone or low preset, slow outside the page: down as before, no slide rule', s1.rung > s0.rung && noGain() === 0, { from: s0, to: s1, slide: acweb.ladderSlide });
+      ck(mode + ', phone or low preset, slow outside the page: down as before, no slide rule', s1.rung > s0.rung && noGain() === 0, { from: s0, to: s1, slide: acweb.ladderSlide, bottom: bottom, barred: acweb.ladderBarred });
     } else {
-      ck('battle, slow outside the page for 30 s: ' + (acweb.ladderSlide ? 'back where it began' : 'down as before'), acweb.ladderSlide ? (s1.rung === s0.rung && s1.scale === s0.scale) : s1.rung > s0.rung, { from: s0, to: s1, slide: acweb.ladderSlide });
+      ck('battle, slow outside the page for 30 s: ' + (acweb.ladderSlide ? 'back where it began' : 'down as before'), acweb.ladderSlide ? (s1.rung === s0.rung && s1.scale === s0.scale) : s1.rung > s0.rung, { from: s0, to: s1, slide: acweb.ladderSlide, bottom: bottom, barred: acweb.ladderBarred });
     }
   }
   return JSON.stringify({ mode: mode, ok: checks.every(function (x) { return x[1]; }), checks: checks,

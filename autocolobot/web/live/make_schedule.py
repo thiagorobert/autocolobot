@@ -20,6 +20,8 @@ rule is changed anywhere: the table is a choice among games as they are.
 The table (table) is made of matches worth picking a side in:
   - a game (two teams, each on its side, on one map) is shown only if either side can win it: both outcomes among its
     distinct games (--minority of each), the weaker side winning at least --natural of the games played;
+    (int20) and only if that holds the other way round too: its mirror (the sides changed over) is not one-sided,
+    and the weaker team wins at least --pooled of the games played both ways round;
   - in the table the weaker side of a game wins at least --share of its matches, and Blue and Red win the same number
     over the whole cycle (to one or two);
   - the maps take turns, two matches in a row never have the same two teams, and share a team as seldom as can be had;
@@ -548,6 +550,15 @@ def cmd_table(a):
         m = mirror(v)
         if v not in why_out and m and m in natural and why_out.get(m) == 'one-sided':
             why_out[v] = 'one-sided the other way round'
+    # ... and when, both ways round taken together (on one map), the weaker TEAM wins --pooled of the games played:
+    # on the mirrored short map the sides are alike, and Hawk wins 2 of 6 as Blue and 1 of 5 as Red against Rush.
+    for v in sorted(by):
+        m = mirror(v)
+        if v not in why_out and m and m in natural and a.pooled:
+            first = natural[v][0] + natural[m][1]          # the wins of v's Blue team, both ways round
+            both = sum(natural[v]) + sum(natural[m])
+            if min(first, both - first) < a.pooled * both:
+                why_out[v] = 'one team wins most games, both ways round'
     for v in sorted(by):
         if v in why_out:
             out[v] = by.pop(v)
@@ -627,8 +638,10 @@ def cmd_table(a):
     print('%d games played, %d with a usable result (%s), %d distinct' % (played, len(games), ', '.join('%d %s' % (n, k) for k, n in skipped.items()), len(uniq)))
     print('left out, one side wins (nearly) always (Blue:Red of the games played): %s' % ', '.join(
         '%s %d:%d' % (v, natural[v][0], natural[v][1]) for v in sorted(out) if why_out[v] == 'one-sided'))
+    print('left out, not even the other way round (its mirror is one-sided, or the weaker team wins under %d %% both ways round): %s' % (round(a.pooled * 100), ', '.join(
+        '%s %d:%d' % (v, natural[v][0], natural[v][1]) for v in sorted(out) if why_out[v].endswith('round'))))
     print('left out, the weaker side\'s wins are fewer than %d different games: %s' % (a.minority, ', '.join(
-        '%s %d:%d (%d and %d different)' % (v, natural[v][0], natural[v][1], len(out[v][1]), len(out[v][2])) for v in sorted(out) if why_out[v] != 'one-sided') or 'none'))
+        '%s %d:%d (%d and %d different)' % (v, natural[v][0], natural[v][1], len(out[v][1]), len(out[v][2])) for v in sorted(out) if why_out[v].startswith('too few')) or 'none'))
     report(a, doc)
     if not full:
         print('NOTE: the cycle is shorter than --hours %g: the games worth showing ran out (play more seeds)' % a.hours)
@@ -748,6 +761,7 @@ def main():
     ap.add_argument('--hours', type=float, default=25, help='table: the length of the cycle')
     ap.add_argument('--minority', type=int, default=3, help='table: a game is shown only if each side wins at least this many distinct games of it')
     ap.add_argument('--natural', type=float, default=0.15, help='table: ... and wins at least this part of the games played')
+    ap.add_argument('--pooled', type=float, default=0.3, help='table: ... and, with the same game the other way round, the weaker team wins at least this part of the games played (0 = not asked)')
     ap.add_argument('--share', type=float, default=0.4, help='table: the least part of a game\'s matches its weaker side wins')
     ap.add_argument('--close', type=float, default=0.0, help='table: closer games get more of the slots: a game\'s weight is (2 x its weaker side\'s part of the games played) to this power (0 = all games alike)')
     ap.add_argument('--ceiling', type=float, default=0.5, help='table: the most of a game\'s matches that the side which won fewer of the games played may win (0 = no ceiling, as int18)')
