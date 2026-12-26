@@ -3,17 +3,6 @@
  "label": "Sky v Mender, long map: a flyer is repaired (round 47)",
  "start": "long-quick",
  "seed": 1001,
- "rules": [
-  "flycost",
-  "latephazer",
-  "outboth",
-  "towers"
- ],
- "fly": [
-  1.0,
-  2.0
- ],
- "phz": 0.0,
  "a": {
   "rush": 1,
   "station_after": 0,

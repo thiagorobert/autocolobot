@@ -3,17 +3,6 @@
  "label": "Bank v Column: wheels first (round 44)",
  "start": "quick",
  "seed": 1337,
- "rules": [
-  "flycost",
-  "latephazer",
-  "outboth",
-  "towers"
- ],
- "fly": [
-  1.0,
-  2.0
- ],
- "phz": 0.0,
  "a": {
   "rush": 1,
   "station_after": 1,

@@ -61,10 +61,11 @@ DUEL_VARIANT=${DUEL_VARIANT:-quick-A1}
 DUEL_VARIANTS=${DUEL_VARIANTS-quick-B1 quick-CA quick-BC quick-RA quick-BR quick-RC quick-WA quick-BW quick-WR quick-RW stock-A1}
 DUEL_LONG_VARIANTS=${DUEL_LONG_VARIANTS-$(for v in $DUEL_VARIANT $DUEL_VARIANTS; do printf 'long-%s ' "$v"; done)}
 # (round 11) plus the evolved teams' games kept in codebattle/evo/games/<name>/game.json (stock map only: no long twin)
-# (int19) not every game kept there goes on the page: the first four and round 44's three short ones, in none of which a
-# Phazer or a tower is built. Left out: evo-phazer, evo-sentry (a tower), evo-tracks, evo40-* (run 4) and
-# evo44-column-sky-long (a Phazer at 7:34); DUEL_EVO_VARIANTS="... evo44-column-sky-long" adds one.
-DUEL_EVO_VARIANTS=${DUEL_EVO_VARIANTS-evo-champions evo-dart evo-fleet evo-vanguard evo44-bank-column evo44-column-sky evo44-sky-bank}
+# (int19) not every game kept there goes on the page. (int20) The Phazer and the towers are approved for the public
+# (12-26): round 44's long-map game (a Phazer at 7:34), round 47's three (towers, a RepairCenter) and evo-sentry (a
+# tower at the river) are on it. Left out: evo-phazer, evo-tracks, evo40-* (older programs' showpieces) and every game
+# under a rule that is still a trial (evo49-*, evo50-*: codebattle/rules/public.json says which rules a page may play).
+DUEL_EVO_VARIANTS=${DUEL_EVO_VARIANTS-evo-champions evo-dart evo-fleet evo-vanguard evo44-bank-column evo44-column-sky evo44-sky-bank evo44-column-sky-long evo47-newcomer-champion evo47-sky-repair-long evo47-hawk-newcomer-long evo-sentry}
 DUEL_VARIANTS="$DUEL_VARIANTS $DUEL_EVO_VARIANTS"
 # (int19) the game of an address that names none (no variant, seed or map): <variant>:<seed>, one of the page's games.
 # Rush v Skyrush on the river went 19:17 over 36 seeds; seed 2103 lasts 366 game-s, first loss at 61 s, no robot stuck.
@@ -304,6 +305,9 @@ for v in names:
     f = os.path.join(sys.argv[1], v, "game.json")
     if os.path.isfile(f) and json.load(open(f)).get("label"): labels[v] = json.load(open(f))["label"]
     if os.path.isfile(f) and json.load(open(f)).get("rules"):
+        # (int20) the public pages play one rule set, codebattle/rules/default; a game kept with rules of its own is the
+        # showpiece of a trial: DUEL_TRIAL_GAMES=1 builds a page with it (for the LAN, never to publish)
+        if os.environ.get("DUEL_TRIAL_GAMES") != "1": sys.exit("%s names rules of its own (game.json): not a game for a public page (DUEL_TRIAL_GAMES=1 for a LAN page)" % v)
         env[v] = json.loads(subprocess.check_output([sys.executable, os.path.join(sys.argv[1], "..", "..", "tools", "evo", "evo.py"), "gameenv", "--state", os.environ["EVO_TMP"], "--game", f]))
 d = {"default": sys.argv[2], "variants": names}
 if labels: d["labels"] = labels

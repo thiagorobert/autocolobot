@@ -2,6 +2,13 @@
 # Read by tools/install_cb.sh (the programs), tools/cbrules.py (the runners: the engine's environment) and
 # autocolobot/web/build.sh (the duel and live pages). COLOBOT_RULES= (empty) or "none" = the stock rules.
 # The battle page and the full game never read this file. codebattle/rules/README.md says what each rule does.
-COLOBOT_RULES=flycost,outboth
+#
+# (int20, 12-26) THE ONE PLACE for the public pages' rules: every game of the duel page and of the live table is
+# installed and played under this set, the evolved teams' guest games too (their game.json names no rules of its own;
+# web/build.sh refuses a page game that does). On: flycost (build 1, drain 2), outboth, latephazer (research factor
+# 0: the ResearchCenter alone), towers, and since Thiago's yes of 12-26 mirrormap, flyapart, buildclean, nopush.
+# Still trials, off here: holdbank, flylab, stand.
+COLOBOT_RULES=flycost,outboth,latephazer,towers,mirrormap,flyapart,buildclean,nopush
 COLOBOT_FLY_DRAIN=2
 COLOBOT_FLY_BUILD=1
+COLOBOT_PHAZER_RESEARCH=0

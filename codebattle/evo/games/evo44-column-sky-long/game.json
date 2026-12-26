@@ -3,17 +3,6 @@
  "label": "Column v Sky, long map: the Phazer ends it (round 44)",
  "start": "long-quick",
  "seed": 1337,
- "rules": [
-  "flycost",
-  "latephazer",
-  "outboth",
-  "towers"
- ],
- "fly": [
-  1.0,
-  2.0
- ],
- "phz": 0.0,
  "a": {
   "rush": 0,
   "station_after": 1,

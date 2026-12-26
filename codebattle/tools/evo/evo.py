@@ -909,7 +909,7 @@ def main():
         if gm0.get('rules'): set_rules(gm0['rules'], gm0.get('fly'), gm0.get('phz'), gm0.get('lab'))
     if not RULES and not os.path.exists(rf) and not opt('--rules'):   # (round 40) no rules named: the duel's defaults (int17) or the environment's
         er = [r for r in os.environ.get('COLOBOT_RULES', '').split(',') if r]
-        if er: set_rules(er, [os.environ.get('COLOBOT_FLY_BUILD', '1'), os.environ.get('COLOBOT_FLY_DRAIN', '1')])
+        if er: set_rules(er, [os.environ.get('COLOBOT_FLY_BUILD', '1'), os.environ.get('COLOBOT_FLY_DRAIN', '1')], os.environ.get('COLOBOT_PHAZER_RESEARCH'), os.environ.get('COLOBOT_FLY_RESEARCH'))   # (int20) every number of rules/default
     if os.nice(0) < 10: os.nice(10 - os.nice(0))
     cmd = a[0]
     if cmd == 'run':

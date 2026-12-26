@@ -59,7 +59,7 @@ cp "$HERE"/ai/cb_*.txt "$SAVEDIR/ai/"
 # nothing below runs and the installed programs are the stock ones. Whoever runs the game must give the engine the
 # same COLOBOT_RULES / COLOBOT_FLY_* (tools/cbrules.py does it for the runners, the page's build for the browser).
 if [ -z "${COLOBOT_RULES+x}" ]; then
-  while IFS='=' read -r k v; do case "$k" in COLOBOT_RULES|COLOBOT_FLY_DRAIN|COLOBOT_FLY_BUILD) export "$k=$v";; esac; done < "$HERE/rules/default"
+  while IFS='=' read -r k v; do case "$k" in COLOBOT_RULES|COLOBOT_FLY_DRAIN|COLOBOT_FLY_BUILD|COLOBOT_PHAZER_RESEARCH) export "$k=$v";; esac; done < "$HERE/rules/default"
 fi
 [ "$COLOBOT_RULES" = none ] && COLOBOT_RULES=
 for r in ${COLOBOT_RULES//,/ }; do

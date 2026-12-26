@@ -3,15 +3,6 @@
  "label": "Sentry (tower at the river) vs Rush",
  "start": "quick",
  "seed": 1001,
- "rules": [
-  "flycost",
-  "outboth",
-  "towers"
- ],
- "fly": [
-  1.0,
-  2.0
- ],
  "a": {
   "rush": 0,
   "station_after": 1,
