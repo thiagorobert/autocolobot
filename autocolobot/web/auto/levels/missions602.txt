@@ -67,7 +67,14 @@ extern void object::Auto()
 	object spare = null;
 	while (spare == null && radar(LeggedGrabber) == null)
 	{
-		if (load != null && tower.energyCell.energyLevel < 0.3 && Quiet(tower.position))
+		// (int20) The fresh cell goes in at two shots left when no bomb is within 20 s of flight, at one shot
+		// left when none is within 12 s, and at once when the cell is empty. (Before: under 0.3 and no bomb
+		// within 150 m, however empty. The change itself left the tower without a cell for 9 to 25 s, and a wasp
+		// 150 m off is there in 12: after a turn-back of the winged grabber, when the wasps come one after the
+		// other, the tower fell during the change, the astronaut after it. 2 of 9 browser runs of int19.)
+		float left = 1;
+		if (tower.energyCell != null) left = tower.energyCell.energyLevel;
+		if (load != null && ((left < 0.3 && Quiet(tower.position, 250)) || (left < 0.2 && Quiet(tower.position, 150)) || left < 0.1))
 		{
 			Swap(tower);
 			message("Auto: the tower has a fresh cell.");
@@ -131,13 +138,13 @@ extern void object::Auto()
 	}
 }
 
-// no wasp with a bomb within 150 m
-bool object::Quiet(point here)
+// no wasp with a bomb within that many metres (it flies 12.5 m/s)
+bool object::Quiet(point here, float far)
 {
 	object wasps[] = radarall(AlienWasp);
 	for (int i = 0; i < sizeof(wasps); i++)
 	{
-		if (wasps[i].load != null && distance2d(wasps[i].position, here) < 150) return false;
+		if (wasps[i].load != null && distance2d(wasps[i].position, here) < far) return false;
 	}
 	return true;
 }
@@ -163,6 +170,7 @@ void object::Swap(object tower)
 		}
 		tries++;
 	}
+	point slot = position;                          // (where the slot is in reach: back to this very place)
 	move(-1.5);
 	turn(90);
 	drop();
@@ -179,7 +187,11 @@ void object::Swap(object tower)
 		}
 		tries++;
 	}
-	Arm(tower);
+	// (int20) straight back to where the old cell came out: Arm()'s steps nearer took up to 18 s
+	Walk(slot, 0.3);
+	turn(direction(tower.position));
+	drop();
+	if (tower.energyCell == null) Arm(tower);
 }
 
 // the cell in the hands into the robot the factory has made: from right behind it
