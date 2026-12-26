@@ -96,7 +96,10 @@ NEW_FROM_DEFAULT = os.environ.get('EVO_NEWRANDOM', '') != '1'
 RULES = set(); FLY = [2.0, 2.0]; PHZ = [1.0]; LAB = [1.0]                               # the rules of this process; flycost's build and drain factors
 #   flylab   (round 49) no team starts with the flight research (engine, COLOBOT_RULES=flylab; COLOBOT_FLY_RESEARCH=<k> x 9 s):
 #            install_cb.sh teaches the bases (tools/flylab_patch.py); the gene labAt says when a team researches beyond need
-KNOWN_RULES = ('outboth', 'towers', 'flycost', 'latephazer', 'flylab')
+#   mirrormap (round 50) the short map as its own mirror image (rules/level004; tools/install_cb.sh puts it over level004)
+#   flyapart, nopush (round 50) tools/fair_patch.py on the installed programs; buildclean, stand: the engine's alone
+#            (stand: COLOBOT_STAND_FACTORY / COLOBOT_STAND_BUILDER from the environment, part of the cache key)
+KNOWN_RULES = ('outboth', 'towers', 'flycost', 'latephazer', 'flylab', 'mirrormap', 'flyapart', 'nopush', 'buildclean', 'stand')
 TOWER_GENES = [('towers', 'c', [0, 0, 1, 2]), ('tower_after', 'c', [0, 1, 2]), ('tower_lat', 'c', [-24, -12, 0, 12, 24]), ('tower_back', 'c', [-10, 0, 8])]
 def set_rules(rules, fly=None, phz=None, lab=None):
     RULES.clear(); RULES.update(r for r in rules if r)
@@ -121,7 +124,7 @@ def set_rules(rules, fly=None, phz=None, lab=None):
     if 'flycost' in RULES: os.environ['COLOBOT_FLY_BUILD'] = '%g' % FLY[0]; os.environ['COLOBOT_FLY_DRAIN'] = '%g' % FLY[1]
     if 'latephazer' in RULES: os.environ['COLOBOT_PHAZER_RESEARCH'] = '%g' % PHZ[0]
     if 'flylab' in RULES: os.environ['COLOBOT_FLY_RESEARCH'] = '%g' % LAB[0]
-def rtag(): return ','.join(sorted(RULES)) + (';fly=%g,%g' % tuple(FLY) if 'flycost' in RULES else '') + (';phz=%g' % PHZ[0] if 'latephazer' in RULES else '') + (';lab=%g' % LAB[0] if 'flylab' in RULES else '')
+def rtag(): return ','.join(sorted(RULES)) + (';fly=%g,%g' % tuple(FLY) if 'flycost' in RULES else '') + (';phz=%g' % PHZ[0] if 'latephazer' in RULES else '') + (';lab=%g' % LAB[0] if 'flylab' in RULES else '') + (';stand=%s,%s' % (os.environ.get('COLOBOT_STAND_FACTORY', '1'), os.environ.get('COLOBOT_STAND_BUILDER', '1')) if 'stand' in RULES else '')
 def rules_env(env):
     """The engine's and the installer's variables for this process's rules."""
     env['COLOBOT_RULES'] = ','.join(sorted(RULES))
@@ -355,7 +358,9 @@ def code_hash():
         h.update(('rules=' + rtag()).encode())
         for d, _, fs in sorted(os.walk(os.path.join(CB, 'rules', 'ai'))):
             for f in sorted(fs): h.update(f.encode()); h.update(open(os.path.join(d, f), 'rb').read())
-    for f in ('tools/install_cb.sh', 'tools/evo/evo.py') + (('tools/flylab_patch.py',) if 'flylab' in RULES else ()):
+    if 'mirrormap' in RULES:
+        for f in ('scene.txt', 'relief.png'): h.update(open(os.path.join(CB, 'rules', 'level004', f), 'rb').read())
+    for f in ('tools/install_cb.sh', 'tools/evo/evo.py') + (('tools/flylab_patch.py',) if 'flylab' in RULES else ()) + (('tools/fair_patch.py',) if RULES & {'flyapart', 'nopush'} else ()):
         s = open(os.path.join(CB, f)).read()
         if f.endswith('evo.py'): s = s[s.index('# ---------------------------------------------------------------- assembler'):s.index('# ---------------------------------------------------------------- one game')]
         h.update(s.encode())

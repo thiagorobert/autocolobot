@@ -2023,3 +2023,48 @@ The best eight + the five stock teams, seeds 1001 and 1337, 544 games:
 
 Games on the page (`evo/games/evo49-*`, all four end the same in Node and Chrome): `evo49-ground-then-air`,
 `evo49-side-decides`, `evo49-side-decides-swapped`, `evo49-rush-beats-champion`.
+
+## 4zzzzzzz. Round 50 (12-26, brief-75): fair sides, three faults a viewer sees, the opening
+
+### Fair sides: what the side was, and `mirrormap` (trial)
+
+Round 49 found that among its best five the side decides (Blue 40 of 40 on the short map, Red 36 of 40 on the long
+one, Blue's first gun out 2 s before Red's). Measured here with a team against itself (Blitz, Rush, Hawk, Evo31,
+Evo709; both maps; seeds 1001-1040 with `flylab`, 1001-1020 without; all traced; no script error). The table is in
+`rules/README.md` (`mirrormap`). Three things were mixed up in "the side":
+
+1. **The ground of the short map.** It is the stock battle map and its halves are not mirror images (12,565 pixels,
+   most in the river bed). A team against itself wins as Blue: Blitz 84 %, Evo31 90 %, Evo709 72 %, Rush 60 %,
+   Hawk 15 %. With the first-order delay switched off (`FODELAY=0`) the game there is still no mirror game and has a winner (Blitz, Evo709, Rush: Blue; Evo31: Red). **Mended** by the trial
+   rule `mirrormap` (Blue's half of the relief copied onto Red's): Blitz 50 %, Evo31 54 %, Evo709 49 %, Rush 55 %,
+   Hawk 42 %; without `flylab` 50, 58, 47, 50, 47 %.
+2. **The 2 s are the seed's, not the side's.** A seed only feeds `rand()`, and the first thing drawn is each team's
+   wait before its first factory order (0 to 3 s, `ai/shared/cb_fodelay.txt`). Seed 1001 draws 0.08 s for Blue and
+   2.05 s for Red; until that draw (12.5 s) both builders do the same thing at the same time. Round 49's two table
+   seeds, 1001 and 1337, both give Blue the earlier order. Over 40 seeds each side is the earlier one half the time.
+3. **On these maps the earlier first gun loses.** Long map, a team against itself: the team whose first order is
+   *later* wins 38 of 38 (Evo709), 36 of 40 (Blitz), 33 of 40 (Evo31); on the mirrored short map 38 of 40 (Blitz),
+   32 of 39 (Evo31), 32 of 35 (Evo709), 38 of 40 (Rush). In the trace: the earlier gun is already on the slope of
+   the river bank and drives on to a place it can fire from (`CBSLOPE`), the later one stands on flat ground and
+   fires first, from 41-44 m. A shot is 2.2 s in the air and a gun is lost after 2.2 s of hits; the first shot's lead
+   is 2 s (median). That is why Red won the long map in round 49 (Red ordered later in both seeds) and it is no
+   property of the side: with the two delays changed over (same seed) the winner changes sides in Blitz 4 of 4,
+   Evo31 4 of 4, Rush 14 of 17.
+
+**How much a seed changes.** Without the delay (`FODELAY=0`) a team against itself on the long map plays an exact
+mirror game to the time limit (Blitz, Rush, Evo31, Evo709: no winner, units lost in the same second on both sides);
+so the engine and the long map have no side. With it, 40 seeds give 15 to 38 different games (winner and end time)
+per team and map. Nothing but the delay and three later `rand()` uses (the patrol turn in `cb_lof.txt`, the Thieves,
+the mortar) depends on the seed.
+
+**Not reached: Rush on the long map.** Blue wins 37 of 99 games with a winner (seeds 1001-1100); with the two delays
+fixed as drawn 39 of 95, with them changed over 43 of 97. So Red keeps about 57 % whoever orders first: neither the
+ground (the map is an exact mirror image) nor the draw. Cause not found. The other four teams lie between 46 and 53 %
+on the long map over 100 seeds (Evo31 46 %, Hawk 53 %) or 40 seeds (Blitz 50 %, Evo709 53 %).
+
+**For tables.** A pairing played on both sides with the same seed is fair to both teams as to the draw (each is once
+the side that orders first), but two seeds that both favour the same side make every close pairing look like "the
+side decides". With `mirrormap` the short map adds nothing to that.
+
+Tools: `tools/make_mirrormap.py` (writes `rules/level004/`), `FOD1=<s> FOD2=<s>` at install (fixed first-order
+delays for team 1 and 2, for measuring only).

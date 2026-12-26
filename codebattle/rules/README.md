@@ -124,3 +124,36 @@ fly is what run 7 asks (see the README one folder up).
 
 **Checks with the switch off:** both battle traces equal (67,638 steps `ab6e410a44aa`, 71,406 steps `25b1b2437ae6`);
 the duel's reference games equal line for line: 200 of 200 quick, 12 of 12 long, 4 of 4 evolved.
+
+## `mirrormap` (round 50, 12-26, a trial rule): the short map as its own mirror image
+
+Off by default, in the duel only; the battle page and the full game never read it. Not on any public page.
+
+**What was unfair.** The duel's short map is the stock battle map (`levels/battles/relief.png`). Its two halves are
+not mirror images: 12,565 of its pixels differ from their mirror pixel, most of them in the river bed between the
+bases. A team that plays against itself there is not in an even game (table below: Blitz wins 84 % of its games as
+Blue, Evo31 90 %, Hawk 15 %). The long map (level005) is an exact mirror image and needs nothing.
+
+**The switch.** With `mirrormap` in `COLOBOT_RULES` the installer puts `rules/level004/relief.png` and `scene.txt`
+over the short map's level folder: Blue's half of the relief (y < 0) copied onto Red's. Nothing else changes: the
+resource map stays the stock one (its Titanium spots and power zones already lie at matching places; a mirrored copy
+moved Red's derrick off its spot), the bases stand where they stood, no team gets anything. `tools/make_mirrormap.py`
+writes the two files again from the stock ones. The engine knows no such rule name; it only reads the files.
+
+**A team against itself, Blue's share of the games with a winner** (seeds 1001-1040 with `flylab` at the cheap
+price; 1001-1020 without `flylab`; rules otherwise flycost, outboth, towers, latephazer; no script error):
+
+| team | short map, stock | short map, `mirrormap` | long map | short, stock, no `flylab` | short, `mirrormap`, no `flylab` | long, no `flylab` |
+|---|---|---|---|---|---|---|
+| Blitz | 84 % (31:6) | **50 %** (20:20) | 50 % (20:20) | 79 % (15:4) | 50 % (10:10) | 40 % (8:12) |
+| Rush | 60 % (24:16) | **55 %** (22:18) | 35 % (14:26) | 55 % (11:9) | 50 % (10:10) | 26 % (5:14) |
+| Hawk | 15 % (6:34) | **42 %** (17:23) | 64 % (23:13) | 65 % (13:7) | 47 % (9:10) | 63 % (12:7) |
+| Evo31 | 90 % (35:4) | **54 %** (21:18) | 42 % (17:23) | 89 % (17:2) | 58 % (11:8) | 40 % (8:12) |
+| Evo709 | 72 % (28:11) | **49 %** (17:18) | 53 % (20:18) | 61 % (11:7) | 47 % (8:9) | 44 % (8:10) |
+
+The long map over 100 seeds (1001-1100, `flylab`): Evo31 46 % (46:53), Hawk 53 % (49:43), Rush 37 % (37:62).
+What Rush's 37 % is, see the README one folder up (round 50).
+
+**Checks with the switch off:** both battle traces equal (67,638 steps `ab6e410a44aa`, 71,406 steps `25b1b2437ae6`);
+the duel's reference games (200 quick, 12 long, 4 evolved) equal line for line to the same games played with round
+49's programs on round 49's engine; the installed files are byte for byte round 49's.

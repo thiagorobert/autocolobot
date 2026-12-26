@@ -41,6 +41,14 @@ mkdir -p "$SG" "$SAVEDIR/ai" "$LV"
 # a stale cbot.run (saved execution stacks) or prog*.txt in the save dir would be loaded with the save
 rm -f "$SG"/*
 cp "$HERE/saves/$VARIANT/data.sav" "$SG/data.sav"
+# (12-26, round 50, a trial number, off by default) START_CELLS=<n>: n more full PowerCells lie at each base at the
+# start, beside the quick start's one (3 m apart, the same place on both sides). Only a quick start has that row.
+if [ -n "${START_CELLS:-}" ] && [ "$START_CELLS" != 0 ]; then
+  grep -q 'type=PowerCell id=1009 ' "$SG/data.sav" || { echo "START_CELLS: $VARIANT has no cell row" >&2; exit 1; }
+  for k in $(seq 1 "$START_CELLS"); do
+    sed -i -E "/type=PowerCell id=([12])009 /{p;s/id=([12])009 pos=11;/id=\\101$k pos=$((11 + 3 * k));/}" "$SG/data.sav"
+  done
+fi
 cp "$HERE"/ai/cb_*.txt "$SAVEDIR/ai/"
 # (12-23, int13) CB_AI_OVERLAY=<dir>: its cb_*.txt replace the stock ones in the installed copy. The evolved teams'
 # games (tools/evo/evo.py) install evo/ai/ this way: Blitz's two programs with the gene hooks. The hooks cost a few
@@ -55,7 +63,7 @@ if [ -z "${COLOBOT_RULES+x}" ]; then
 fi
 [ "$COLOBOT_RULES" = none ] && COLOBOT_RULES=
 for r in ${COLOBOT_RULES//,/ }; do
-  case "$r" in flycost|outboth|towers|latephazer|flylab) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers, latephazer, flylab)" >&2; exit 1;; esac
+  case "$r" in flycost|outboth|towers|latephazer|flylab|mirrormap|flyapart|nopush|buildclean|stand) ;; *) echo "COLOBOT_RULES: unknown rule $r (flycost, outboth, towers, latephazer, flylab, mirrormap, flyapart, nopush, buildclean, stand)" >&2; exit 1;; esac
 done
 # flycost (round 24b; the engine's switch): the flyers' program is the copy that knows the drain (rules/ai/cb_b_flyer.txt;
 # Rush's and Skyrush's flyers are made from it below).
@@ -319,6 +327,16 @@ for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt cb_referee.txt; do
     cat "$HERE/ai/shared/cb_fodelay.txt" >> "$SAVEDIR/ai/$f"
   fi
 done
+# (round 50, for measurements only) FOD1=<s> FOD2=<s>: the two teams' first-order delays as fixed numbers instead of the
+# seed's two draws (0-3 s each). The seed's draws decide many games (README, round 50); with these a game can be played
+# with the two delays changed over. Unset = the draws, and the installed files are the same byte for byte.
+if [ -n "${FOD1:-}${FOD2:-}" ]; then
+  for v in "${FOD1:-}" "${FOD2:-}"; do case "$v" in [0-9]|[0-9].[0-9]|[0-9].[0-9][0-9]|[0-9].[0-9][0-9][0-9]) ;; *) echo "FOD1 and FOD2 must both be set, 0-9.999" >&2; exit 1;; esac; done
+  for f in cb_a_base.txt cb_b_base.txt cb_c_base.txt; do
+    sed -i "s/^  float dl = rand() \* FoDelayMax();$/  float dl = $FOD2; if (team == 1) dl = $FOD1;/" "$SAVEDIR/ai/$f"
+    grep -q "^  float dl = $FOD2; if (team == 1) dl = $FOD1;$" "$SAVEDIR/ai/$f" || { echo "FOD: line not found in $f" >&2; exit 1; }
+  done
+fi
 # shared instructions per step (12-10 eve, brief-08 §3): appended to all six programs (every ipf() is its old value times
 # CbIpfFactor()); IPF=<factor> overrides the block's default (IPF=1 = ipf as on master 13b53de)
 IPF=${IPF:-}
@@ -382,6 +400,12 @@ fi
 case ",$COLOBOT_RULES," in *,flylab,*)
   python3 -I "$HERE/tools/flylab_patch.py" "$SAVEDIR/ai" "$HERE/rules/ai/cb_flylab.txt" || exit 1 ;;
 esac
+# (12-26, round 50) trial rules flyapart (own flyers do not fly into each other) and nopush (a builder does not push
+# its own finished unit): tools/fair_patch.py changes the installed programs, only under the rules. buildclean and
+# stand are the engine's alone (common/acrules.h), no program knows them.
+case ",$COLOBOT_RULES," in *,flyapart,*|*,nopush,*)
+  python3 -I "$HERE/tools/fair_patch.py" "$SAVEDIR/ai" "$COLOBOT_RULES" || exit 1 ;;
+esac
 # (12-12, brief-12) the Thieves' units run Blitz's WheeledShooter program, every switch and shared block included, under
 # their own log tag: "CBA unit" -> "CBC unit", CBUNIT side=A -> side=C, entry CB_A_Shooter -> CB_C_Shooter
 sed -e 's/"CBA unit /"CBC unit /g' -e 's/CBUNIT side=A /CBUNIT side=C /' -e 's/CB_A_Shooter/CB_C_Shooter/' \
@@ -417,6 +441,9 @@ for tw in r:"${UNITCAT_R:-${UNITCAT:-}}" w:"${UNITCAT_W:-${UNITCAT:-}}"; do
 done
 [ -n "${RUSHCAT:-}" ] && sed -i "s/^int BzRushCat() { return TrackedShooter; }/int BzRushCat() { return $RUSHCAT; }/" "$SAVEDIR/ai/cb_r_base.txt"
 cp -r "$HERE/level/levels/battles/chapter001/level004/." "$LV/"
+# (round 50, a trial rule, off by default) mirrormap: the short map as its own mirror image (rules/level004, written by
+# tools/make_mirrormap.py: Blue's half of the relief copied onto Red's; the resource map stays the stock one). The long map is one already.
+case ",$COLOBOT_RULES," in *,mirrormap,*) [ "$MAP" = stock ] && cp "$HERE"/rules/level004/scene.txt "$HERE"/rules/level004/relief.png "$LV/" ;; esac
 if [ "$MAP" = long ]; then
   mkdir -p "$LV5"
   cp -r "$HERE/level/levels/battles/chapter001/level005/." "$LV5/"
