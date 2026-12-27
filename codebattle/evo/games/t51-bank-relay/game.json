@@ -1,8 +1,8 @@
 {
  "name": "t51-bank-relay",
- "label": "Bank v Relay",
+ "label": "Bank v Relay: guns first, then flyers",
  "start": "quick",
- "seed": 1001,
+ "seed": 2101,
  "mirror": "t51-relay-bank",
  "a": {
   "rush": 1,

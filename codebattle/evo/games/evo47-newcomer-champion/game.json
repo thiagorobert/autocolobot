@@ -1,6 +1,6 @@
 {
  "name": "evo47-newcomer-champion",
- "label": "Newcomer v Champion: the second flyer wins (round 47)",
+ "label": "Keep v Swarm: the second flyer wins",
  "start": "quick",
  "seed": 1337,
  "a": {
@@ -53,7 +53,7 @@
   ],
   "loop": 1,
   "id": 239,
-  "name": "Newcomer",
+  "name": "Keep",
   "parents": [],
   "born": 5
  },
@@ -100,7 +100,7 @@
   "id": 113,
   "fleeStay": 39.86,
   "fleeR": 27.93,
-  "name": "Champion",
+  "name": "Swarm",
   "parents": [],
   "born": 0
  },

@@ -1,8 +1,8 @@
 {
  "name": "evo44-column-sky-long",
- "label": "Column v Sky, long map: the Phazer ends it (round 44)",
+ "label": "Column v Sky, long map: Phazer against Phazer, and the Phazer ends it",
  "start": "long-quick",
- "seed": 1337,
+ "seed": 2104,
  "a": {
   "rush": 0,
   "station_after": 1,

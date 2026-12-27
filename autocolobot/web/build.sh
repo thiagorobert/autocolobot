@@ -62,15 +62,21 @@ DUEL_VARIANTS=${DUEL_VARIANTS-quick-B1 quick-CA quick-BC quick-RA quick-BR quick
 DUEL_LONG_VARIANTS=${DUEL_LONG_VARIANTS-$(for v in $DUEL_VARIANT $DUEL_VARIANTS; do printf 'long-%s ' "$v"; done)}
 # (round 11) plus the evolved teams' games kept in codebattle/evo/games/<name>/game.json (stock map only: no long twin)
 # (int19) not every game kept there goes on the page. (int20) The Phazer and the towers are approved for the public
-# (12-26): round 44's long-map game (a Phazer at 7:34), round 47's three (towers, a RepairCenter) and evo-sentry (a
-# tower at the river) are on it. Left out: evo-phazer, evo-tracks, evo40-* (older programs' showpieces) and every game
-# under a rule that is still a trial (evo49-*, evo50-*: codebattle/rules/public.json says which rules a page may play).
-DUEL_EVO_VARIANTS=${DUEL_EVO_VARIANTS-evo-champions evo-dart evo-fleet evo-vanguard evo44-bank-column evo44-column-sky evo44-sky-bank evo44-column-sky-long evo47-newcomer-champion evo47-sky-repair-long evo47-hawk-newcomer-long evo-sentry}
+# (12-26), and every game plays the public rules (codebattle/rules/default), so each game here was looked at again
+# under them and its caption says what is seen on its seed: round 44's long-map game on seed 2104 (Phazers at 6:30
+# and 7:07, the second ends the game at 9:17), evo-sentry (a tower shoots a gun down at 1:14), Fort v Keep on the
+# long map (towers on both sides, a flyer down at 5:09, a gun at 7:50) and Bank v Relay (two of the table's new
+# teams). Left out: evo-phazer, evo-tracks, evo40-* (older programs' showpieces), round 47's two long-map games (what
+# their captions say is not seen under these rules) and every game that names rules of its own (evo49-*, evo50-*:
+# trials; the index step below refuses them).
+DUEL_EVO_VARIANTS=${DUEL_EVO_VARIANTS-evo-champions evo-dart evo-fleet evo-vanguard evo44-bank-column evo44-column-sky evo44-sky-bank evo44-column-sky-long evo47-newcomer-champion evo-sentry t51-fort-keep-long t51-bank-relay}
 DUEL_VARIANTS="$DUEL_VARIANTS $DUEL_EVO_VARIANTS"
 # (int19) the game of an address that names none (no variant, seed or map): <variant>:<seed>, one of the page's games.
-# Rush v Skyrush on the river went 19:17 over 36 seeds; seed 2103 lasts 366 game-s, first loss at 61 s, no robot stuck.
-# "" = as before: the pack's game with a new seed each visit (Blitz v Hawk, which Hawk now wins at about 151 s on every seed).
-export DUEL_FEATURED=${DUEL_FEATURED-quick-RW:2103}
+# (int20) Hawk v Rush on the river, seed 2108, 6:52: a flyer and a tracked gun destroy each other at 1:41, a tracked
+# gun shoots a wheeled one at 3:10, a second flyer is built at 5:09 and the guns meet again at 5:31; three kinds of
+# armed robots, both sides lose some, no robot stuck. (int19's was Rush v Skyrush, seed 2103: 200 s under these rules.)
+# "" = as before: the pack's game with a new seed each visit (Blitz v Hawk, which Hawk wins on every seed).
+export DUEL_FEATURED=${DUEL_FEATURED-quick-BR:2108}
 JOBS=${JOBS:-4}
 BUILD_TYPE=${BUILD_TYPE:-Release}
 STEP=${1:-all}

@@ -1,6 +1,6 @@
 {
  "name": "evo-sentry",
- "label": "Sentry (tower at the river) vs Rush",
+ "label": "Sentry v Rush: the tower at the river shoots the first gun down",
  "start": "quick",
  "seed": 1001,
  "a": {

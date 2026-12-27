@@ -1,8 +1,8 @@
 {
  "name": "t51-fort-keep-long",
- "label": "Fort v Keep, long map",
+ "label": "Fort v Keep, long map: the towers shoot down a flyer and a gun",
  "start": "long-quick",
- "seed": 1001,
+ "seed": 2102,
  "mirror": "t51-keep-fort-long",
  "a": {
   "rush": 0,
