@@ -888,6 +888,22 @@ viewer is the page's own files, once.
   Phazer and no tower is built in any of the 1,068 (a ResearchCenter in all of Column v Sky and 5 of 36 Bank v
   Column). Left off the page (`DUEL_EVO_VARIANTS` in build.sh): evo-phazer, evo-sentry, evo-tracks, evo40-*,
   evo44-column-sky-long.
+  int20 (2026-12-26, the public rules of `codebattle/rules/default`: the Phazer, the towers, the mirrored river map
+  and three mended faults are in; every game on the page and on the channel plays them, none names rules of its
+  own). The teams are new: Bank, Relay, Fort, Keep, Swarm, Mender next to Sky and Column, chosen in a selection
+  round of 176 games (`codebattle/README.md`, int20). `table` has two more tests for an even game: its mirror (the
+  sides changed over) must not be one-sided, and both ways round together the weaker TEAM must have won `--pooled`
+  (30 %) of the games played; `--natural 0.3` asks the same of each game alone. The table: 1,941 games played with
+  the unit trace (108 games x 12 seeds, 24 more seeds of the 25 that had gone both ways, the page's games on their
+  own seeds), 0 script errors, 1,721 usable (87 over 720 game-s, 128 with a robot stuck for 10 s or more, 4 draws);
+  `table --max 720 --close 2 --natural 0.3 --guests "evo44-column-sky-long:9,t51-keep-fort-long:10,t51-keep-blitz-long:6,long-quick-RB:10,quick-WC:8,evo-champions:8,evo-dart:4,evo-fleet:6,evo47-newcomer-champion:6"`
+  (and `--variants` without round 47's two long-map games): 438 matches of 393 games, 25.0 h, Blue 214, Red 224,
+  219 on each map. 371 even matches of 21 games, their weaker side at 40 to 50 % of the matches shown and 36 to
+  50 % of the games played (int19: 17 to 48 %); 67 guest matches of nine games at their played odds. Hawk v Rush on
+  the river is on it no more (Rush wins 9 of 10 as Blue); Hawk plays Rush on the long map as a guest. A Phazer is
+  built in 35 matches, a tower hits a robot in 46. Who orders first is the seed's draw (round 50's fixed draws
+  are install variables, which a page's game cannot name): Blue in 190 of the 396 matches whose log has both
+  draws, Red in 206.
   `schedule.json` (version 2) is `games` (each once: variant, seed, both teams' names and one line on how they play,
   `end`, the winner, the referee's whole `CBRESULT` line), `order` (the cycle: indices into `games`) and `stats` (what
   was played, what was left out and why, the counts per game, team and pairing). `report` prints a table's numbers.
