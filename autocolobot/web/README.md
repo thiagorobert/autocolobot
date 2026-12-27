@@ -904,6 +904,10 @@ viewer is the page's own files, once.
   built in 35 matches, a tower hits a robot in 46. Who orders first is the seed's draw (round 50's fixed draws
   are install variables, which a page's game cannot name): Blue in 190 of the 396 matches whose log has both
   draws, Red in 206.
+  The Phazer's models: `data-manifest-duel.txt` had only its cannon, so a Phazer was drawn without body and tracks
+  and logged four "Could not open file" errors, under Node too, and the missing models change the game: of the 158
+  candidate games with a Phazer, played again on the data with the models, 9 end on another line (two with another
+  winner). The table is made of the games as the mended page plays them (no log of it has a missing file).
   `schedule.json` (version 2) is `games` (each once: variant, seed, both teams' names and one line on how they play,
   `end`, the winner, the referee's whole `CBRESULT` line), `order` (the cycle: indices into `games`) and `stats` (what
   was played, what was left out and why, the counts per game, team and pairing). `report` prints a table's numbers.

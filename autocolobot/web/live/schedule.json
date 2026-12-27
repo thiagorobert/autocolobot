@@ -790,10 +790,10 @@
     "name": "Column",
     "style": "Evolved: wheeled shooters, and a flyer of its own when it sees one"
    },
-   "end": 552.773,
+   "end": 560.786,
    "feature": false,
    "guest": true,
-   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=550.8 T1 sh=1 fly=0 gr=1 bld=5 live=2 e=0.1 pw=2 weak=0 noeco=0 built=4 wf=0 | T2 sh=0 fly=0 gr=0 bld=4 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=31 score2=12",
+   "line": "CBRESULT winner=1 reason=ko kod=T2:weak0,noeco0 t=558.8 T1 sh=1 fly=0 gr=1 bld=5 live=1 e=0.1 pw=2 weak=1 noeco=0 built=4 wf=0 | T2 sh=0 fly=0 gr=0 bld=3 live=0 e=0 pw=0 weak=0 noeco=0 built=3 wf=0 score1=31 score2=9",
    "map": "long",
    "reason": "ko",
    "red": {
@@ -4237,9 +4237,9 @@
     "name": "Column",
     "style": "Evolved: wheeled shooters, and a flyer of its own when it sees one"
    },
-   "end": 332.466,
+   "end": 333.462,
    "feature": false,
-   "line": "CBRESULT winner=2 reason=wipe t=330.5 T1 sh=0 fly=0 gr=0 bld=0 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=1 fly=0 gr=1 bld=5 live=2 e=0.4 pw=2 weak=0 noeco=0 built=2 wf=0 score1=0 score2=31",
+   "line": "CBRESULT winner=2 reason=wipe t=331.5 T1 sh=0 fly=0 gr=0 bld=0 live=0 e=0 pw=0 weak=0 noeco=0 built=2 wf=0 | T2 sh=1 fly=0 gr=1 bld=5 live=2 e=0.3 pw=2 weak=0 noeco=0 built=2 wf=0 score1=0 score2=31",
    "map": "stock",
    "reason": "wipe",
    "red": {
