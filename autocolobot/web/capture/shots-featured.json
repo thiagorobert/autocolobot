@@ -1,17 +1,17 @@
 {
- "about": "The duel page's featured game (int19: quick-RW, seed 2103, the game of an address that names none): the director's own camera at eight game times, to look the whole game over.",
- "seed": 2103,
+ "about": "The duel page's featured game (int20: quick-BR, seed 2108, the game of an address that names none): the director's own camera at eight game times, to look the whole game over: the flyer and the tracked gun (1:41), the ground fight (3:10), the second flyer (5:09), the guns again (5:31 to 5:40), the builder (6:26), the end (6:52).",
+ "seed": 2108,
  "res": "1280x720",
  "query": "",
  "fps": "60:100",
  "shots": [
-  {"name": "f1-040", "t": 40, "cam": {"director": true}},
-  {"name": "f2-062", "t": 62, "cam": {"director": true}},
-  {"name": "f3-100", "t": 100, "cam": {"director": true}},
-  {"name": "f4-150", "t": 150, "cam": {"director": true}},
-  {"name": "f5-210", "t": 210, "cam": {"director": true}},
-  {"name": "f6-270", "t": 270, "cam": {"director": true}},
-  {"name": "f7-330", "t": 330, "cam": {"director": true}},
-  {"name": "f8-362", "t": 362, "cam": {"director": true}}
+  {"name": "f1-060", "t": 60, "cam": {"director": true}},
+  {"name": "f2-100", "t": 100, "cam": {"director": true}},
+  {"name": "f3-189", "t": 189, "cam": {"director": true}},
+  {"name": "f4-250", "t": 250, "cam": {"director": true}},
+  {"name": "f5-312", "t": 312, "cam": {"director": true}},
+  {"name": "f6-333", "t": 333, "cam": {"director": true}},
+  {"name": "f7-385", "t": 385, "cam": {"director": true}},
+  {"name": "f8-409", "t": 409, "cam": {"director": true}}
  ]
 }
