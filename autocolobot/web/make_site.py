@@ -96,6 +96,7 @@ def main():
         if index.get('labels'): variants['labels'] = index['labels']   # (round 11) the evolved games' names for the picker
         if index.get('env'): variants['env'] = index['env']            # (int19) a game's trial rules for the engine
         if index.get('featured'): variants['featured'] = index['featured']   # (int19) the game of an address that names none
+        if index.get('seeds'): variants['seeds'] = index['seeds']   # (int20) an evolved game's own seed: the one its caption is about
 
     # The community levels (make_levels.py; play only): one pack each, fetched when the player asks for it, so none
     # is in the first-visit size below.

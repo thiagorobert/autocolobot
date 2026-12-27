@@ -3090,7 +3090,11 @@
   // Every address that names a variant or a seed plays what it always did; "new game" keeps the pairing.
   const featured = duel && BUILD.variants && BUILD.variants.featured && !['variant', 'seed', 'map', 'bench'].some((k) => params.has(k))
     ? BUILD.variants.featured : null;
-  acweb.seed = duel ? Math.round(num('seed', featured ? featured.seed : params.has('bench') ? 1001 : 1 + Math.floor(Math.random() * 2147483646), 1, 2147483647))
+  // (int20) A game kept with a seed of its own (an evolved teams' game: its caption says what happens on that seed;
+  // BUILD.variants.seeds, from its game.json) plays it when the address names the game and no seed. "Watch another
+  // duel" then asks for a new seed by number.
+  const ownSeed = duel && BUILD.variants && BUILD.variants.seeds && !params.has('bench') ? BUILD.variants.seeds[params.get('variant') || ''] || null : null;
+  acweb.seed = duel ? Math.round(num('seed', featured ? featured.seed : ownSeed ? ownSeed : params.has('bench') ? 1001 : 1 + Math.floor(Math.random() * 2147483646), 1, 2147483647))
     : auto && (params.has('seed') || params.has('bench')) ? Math.round(num('seed', 1001, 1, 2147483647)) : null;
   acweb.duel = { teams: {}, winner: null, reason: null };
   const TEAM_NAMES = { 1: 'Blue', 2: 'Red' };
@@ -3168,7 +3172,7 @@
     if (fly) document.getElementById('fly').addEventListener('click', function () { acweb.camApi.enter(); resultEl.classList.add('mini'); canvas.focus(); });
     const go = function (seed) {
       const p = new URLSearchParams(location.search);
-      if (seed) p.set('seed', seed); else p.delete('seed');
+      if (seed) p.set('seed', seed); else if (ownSeed) p.set('seed', 1 + Math.floor(Math.random() * 2147483646)); else p.delete('seed');
       if (featured) p.set('variant', featured.variant);   // (int19) or the featured game would come again
       location.search = p.toString();
     };

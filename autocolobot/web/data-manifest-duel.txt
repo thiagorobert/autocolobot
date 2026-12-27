@@ -38,6 +38,10 @@ models/ruin4.mod
 # (round 11) the evolved teams' units and buildings: a LeggedShooter's legs, a DefenseTower
 models/ant[4-6].mod
 models/tower.mod
+# the Phazer (int20: its body and its tracks were missing, only the cannon was drawn; motionvehicle.cpp, OBJECT_MOBILErc)
+models/roller1.mod
+models/roller[2-3].mod
+models/roller3p.mod
 models/roller[2-3]c.mod
 models/metal.mod
 models/power.mod

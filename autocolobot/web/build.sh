@@ -306,9 +306,10 @@ build_duel_data() {
   export EVO_TMP=$(mktemp -d)
   # (int19) env: a game kept with trial rules (game.json "rules") hands them to the page's engine (index.html, variants.env)
   python3 -I -c 'import json, os, subprocess, sys
-n = sys.argv.index("--"); names = sys.argv[3:n]; labels = {}; env = {}
+n = sys.argv.index("--"); names = sys.argv[3:n]; labels = {}; env = {}; seeds = {}
 for v in names:
     f = os.path.join(sys.argv[1], v, "game.json")
+    if os.path.isfile(f) and json.load(open(f)).get("seed"): seeds[v] = int(json.load(open(f))["seed"])   # (int20) the seed its caption is about
     if os.path.isfile(f) and json.load(open(f)).get("label"): labels[v] = json.load(open(f))["label"]
     if os.path.isfile(f) and json.load(open(f)).get("rules"):
         # (int20) the public pages play one rule set, codebattle/rules/default; a game kept with rules of its own is the
@@ -318,6 +319,7 @@ for v in names:
 d = {"default": sys.argv[2], "variants": names}
 if labels: d["labels"] = labels
 if env: d["env"] = env
+if seeds: d["seeds"] = seeds
 ft = os.environ.get("DUEL_FEATURED", "")
 if ft:
     fv, fs = ft.rsplit(":", 1)
