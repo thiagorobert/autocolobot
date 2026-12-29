@@ -72,7 +72,7 @@ const findChrome = () => {
 };
 const angle = args.angle || 'gl-egl';
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'acphone-'));
-const chrome = spawn(findChrome(), [...(process.env.CHROME_SANDBOX === '1' ? [] : ['--no-sandbox']), '--headless=new', '--remote-debugging-port=0',
+const chrome = spawn(findChrome(), [...(process.env.CHROME_SANDBOX === '1' ? [] : ['--no-sandbox']), '--headless=new', '--password-store=basic', '--remote-debugging-port=0',
   '--user-data-dir=' + profile, '--no-first-run', '--window-size=' + W + ',' + H, '--hide-scrollbars', '--mute-audio',
   '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=' + angle, ...(angle === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : ['--use-gl=angle']),
   '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });

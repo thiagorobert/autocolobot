@@ -87,7 +87,7 @@ if (browser === 'chrome') {
   };
   const angle = args.angle || 'gl-egl';
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'accam-'));
-  const chrome = spawn(findChrome(), [...(process.env.CHROME_SANDBOX === '1' ? [] : ['--no-sandbox']), '--headless=new', '--remote-debugging-port=0',
+  const chrome = spawn(findChrome(), [...(process.env.CHROME_SANDBOX === '1' ? [] : ['--no-sandbox']), '--headless=new', '--password-store=basic', '--remote-debugging-port=0',
     '--user-data-dir=' + profile, '--no-first-run', '--window-size=' + resW + ',' + (resH + 120), '--hide-scrollbars', '--mute-audio',
     '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=' + angle, ...(angle === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : ['--use-gl=angle']),
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });

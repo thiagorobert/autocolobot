@@ -99,7 +99,7 @@ const chromeArgs = [
   // The page is this build's own, served from 127.0.0.1; Ubuntu 23.10+ blocks Chrome's sandbox (AppArmor user
   // namespaces), so it is off unless CHROME_SANDBOX=1.
   ...(process.env.CHROME_SANDBOX === '1' ? [] : ['--no-sandbox']),
-  '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check',
+  '--headless=new', '--password-store=basic', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check',
   '--window-size=' + resW + ',' + (resH + 120), '--hide-scrollbars', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
   '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=' + angle,
   ...(args['chrome-flags'] !== undefined ? args['chrome-flags'].split(' ').filter(Boolean)
