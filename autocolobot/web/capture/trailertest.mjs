@@ -243,13 +243,19 @@ async function play(label, at) {
   await sleep(1500);
   await ctx.close();
   const upto = cb.findIndex((l) => /^CBRESULT/.test(l));
+  if (args.keep === '1') fs.writeFileSync(path.join(args.out, 'steps-' + (args.variant || 'default') + '-' + (args.seed || 1001) + '-' + (at.length ? 'trailer' : 'alone') + '.txt'), lines.join('\n') + '\n');
   console.log(label + ': ' + lines.length + ' steps, ' + cb.length + ' referee lines, result ' + JSON.stringify(res) + ', trailer ' + JSON.stringify(opened));
   return { lines, cb: upto >= 0 ? cb.slice(0, upto + 1) : cb, res, opened };
 }
 async function same() {
   const at = (args.at || '60,100,130').split(',').map(Number);
   const a = await play('left alone', []), b = await play('with the trailer', at);
-  const end = (r) => { const i = r.lines.findIndex((l) => l.startsWith('t=') && false); return i; };
+  // up to the game's end: the steps after it (the battlefield stays; the page ends the game a few steps earlier or
+  // later from run to run, with or without a trailer) are no part of the game
+  const endT = Math.min(a.res ? a.res.t : 0, b.res ? b.res.t : 0) - 0.05;
+  const tOf = (l) => Number((/ t=([\d.]+)/.exec(l) || [])[1]);
+  const cut = (ls) => { const i = ls.findIndex((l) => tOf(l) >= endT); return i < 0 ? ls : ls.slice(0, i); };
+  a.lines = cut(a.lines); b.lines = cut(b.lines);
   const n = Math.min(a.lines.length, b.lines.length);
   let first = -1; for (let i = 0; i < n; i++) if (a.lines[i] !== b.lines[i]) { first = i; break; }
   const noParts = (l) => l.replace(/ parts=.*$/, '');
@@ -258,7 +264,7 @@ async function same() {
   check('the trailer was opened ' + at.length + ' times and the game stood still each time', b.opened.length === at.length && b.opened.every((o) => o.stood), b.opened);
   check('both games ended', a.res && b.res, [a.res, b.res]);
   check('every referee line up to the result is equal (' + a.cb.length + ' lines)', a.cb.length > 3 && a.cb.join('\n') === b.cb.join('\n'), a.cb.slice(-1));
-  check('every simulation step is equal, line for line (' + n + ' steps compared; ' + a.lines.length + ' and ' + b.lines.length + ' logged)', first < 0 && Math.abs(a.lines.length - b.lines.length) <= 2 && n > 1000,
+  check('every simulation step is equal, line for line (' + n + ' steps compared, to game second ' + endT.toFixed(1) + ')', first < 0 && a.lines.length === b.lines.length && n > 1000,
         first < 0 ? { sum: sum(a.lines.slice(0, n)) } : { first, a: a.lines[first], b: b.lines[first], withoutParticles: firstNp });
   fs.writeFileSync(path.join(args.out, 'same-' + (args.variant || 'default') + '-' + (args.seed || 1001) + '.json'), JSON.stringify({ at, a: { res: a.res, steps: a.lines.length, cb: a.cb }, b: { res: b.res, steps: b.lines.length, opened: b.opened }, first }, null, 1));
 }

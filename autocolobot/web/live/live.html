@@ -174,7 +174,9 @@
     .pickBtn .n { font-size: 15px; }
   }
   @media (max-width: 480px) { #top { gap: 6px; padding: 0 8px; } }
-  @media (max-width: 400px) { #brand { display: none; } }      /* (the narrowest phones: the badge says where one is) */
+  /* (an upright phone: the bar had no room for the name beside its buttons, 11 px too wide at 412 px before the
+     trailer's button came, and the whole page moved sideways; the badge says where one is) */
+  @media (max-width: 460px) { #brand { display: none; } }
   /* A phone held sideways: the picture is the whole screen, the bar a thin strip, the panels a scroll away. */
   @media (orientation: landscape) and (max-height: 520px) {
     main { grid-template-columns: minmax(0, 1fr); padding: 0 0 10px; gap: 10px; }

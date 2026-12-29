@@ -1165,9 +1165,12 @@ A 29-s trailer on the battle, duel and live pages (`actrailer.js`; not on the pl
   (localStorage `acweb.trailer`). A click opens the trailer over the page, with sound and the browser's controls;
   the cross, Escape or a click beside the video closes it. At the end: "Watch a duel" and "Close" (on the duel page,
   where the duel is the page behind it: "Back to the duel" and "Watch again").
-- **The game waits.** `acweb.hold(true)` stops the simulation with `acweb_freeze`, as the live channel's wait before
-  a match does (called between two frames; never `acweb_freeze_at`), and suspends the mixer as a hidden tab does.
-  The same seed plays the same game with or without the trailer (`trailertest.mjs --mode same`). On the live page
+- **The game waits.** `acweb.hold(true)` stops the engine's frames (Emscripten's `pauseMainLoop`) and suspends the
+  mixer: what a hidden tab does to the page. The engine is told nothing, so no step is taken or counted meanwhile,
+  and the same seed plays the same game with or without the trailer, equal in every line of `?dettrace=1`
+  (`trailertest.mjs --mode same`). `acweb_freeze` (the live channel's wait before a match) was tried first: the game
+  stayed the same in every state field, but the frames drawn meanwhile went on counting steps and using the effects'
+  random numbers (`n=`, `vrand=` of the trace), and a phone drew the whole scene behind a video. On the live page
   the stage waits too and then catches up with the clock, as a page opened mid-match does.
 - **Nothing of the video is fetched before a click.** The script is written into the page by the build (no request
   of its own); the card's picture (13 kB) comes with the card, the poster and one video with the click: 720p on a
@@ -1277,6 +1280,6 @@ Libraries inside the wasm: SDL2, SDL_image, SDL_ttf (zlib), FreeType (FTL), Harf
 libpng, zlib, Boost (BSL-1.0), PhysFS (zlib), Emscripten runtime (MIT/UIUC).
 
 The trailer (int21): made with AI video (Google's Gemini Omni) from pictures of this game, cut with ffmpeg. Its
-music is the project's own `duel` loop (`sound/synth.py`). Its title is set in Lato Black, © 2010-2014 Łukasz
+music is the project's own `duel` loop (`sound/synth.py`). Its title is set in Lato Black, © 2010-2011 Łukasz
 Dziedzic, SIL Open Font License 1.1 (the font is only drawn into the picture, not shipped). The page says under
 the video: "Made with AI video from scenes of the game."
