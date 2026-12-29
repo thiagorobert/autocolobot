@@ -161,6 +161,8 @@
     #top { height: 36px; padding: 0 10px; gap: 8px; }
     #bFs { display: none; }
     #matchNo { display: none; }
+    /* (int21) five things in the bar of an upright phone: tighter, and on the narrowest ones the trailer's button is its sign */
+    #top button { padding: 3px 6px; font-size: 12px; }
     #bug { top: 6px; font-size: 12px; }
     #bug .team { flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 8px; }
     #bug .team.r { flex-direction: column; align-items: flex-end; }
@@ -171,6 +173,8 @@
     #card .nx .pickBtn .s { display: none; }
     .pickBtn .n { font-size: 15px; }
   }
+  @media (max-width: 480px) { #top { gap: 6px; padding: 0 8px; } }
+  @media (max-width: 400px) { #bTrailer { font-size: 0 !important; } #bTrailer::before { content: "\25B6"; font-size: 12px; } }
   /* A phone held sideways: the picture is the whole screen, the bar a thin strip, the panels a scroll away. */
   @media (orientation: landscape) and (max-height: 520px) {
     main { grid-template-columns: minmax(0, 1fr); padding: 0 0 10px; gap: 10px; }
@@ -201,7 +205,7 @@
   <button id="bSound" title="Sound on / off"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" d="M16 9.5l5 5m0-5l-5 5"/></svg><span id="bSoundText">Sound: off</span></button>
   <button id="bCam" title="Fly the camera yourself, or give it back to the director (in the picture: Tab, or a double tap)">Camera: auto</button>
   <button id="bFs" title="Fullscreen">Fullscreen</button>
-  <button id="bTrailer" class="hidden" title="Watch the trailer (29 seconds, with sound)">Trailer</button>
+  <button id="bTrailer" class="hidden" aria-label="Trailer" title="Watch the trailer (29 seconds, with sound)">Trailer</button>
 </header>
 <div id="banner" class="hidden"></div>
 <main>

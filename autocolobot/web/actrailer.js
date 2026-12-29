@@ -33,6 +33,7 @@
     '#trl .note { margin: 0; font-size: 12px; color: #9aa5b4; text-align: center; }',
     '#trl .end { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(4, 6, 10, 0.72); }',
     '#trl.over .end { display: flex; }',
+    '#trl.over video { visibility: hidden; }',      /* (the cut ends on black: the poster stands behind the two buttons) */
     '#trl .end div { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }',
     '#trl .end button, #trl .end a { box-sizing: border-box; min-height: 44px; padding: 10px 20px; font: 600 16px/1.3 system-ui, sans-serif; color: #fff; background: #26303d;',
     '  border: 1px solid #66758a; border-radius: 8px; cursor: pointer; text-decoration: none; }',
@@ -79,15 +80,16 @@
     const done = function () { return !!(memo.seen || memo.closed); };
     const mark = function (k) { memo = read(); memo[k] = 1; write(memo); };
 
-    // The phone's version: a small screen under a finger, a connection that asks for less, or a window the larger one
-    // would not show a pixel more in.
+    // The phone's version: a small screen under a finger, a connection that asks for less, or a screen the larger one
+    // would not show a pixel more on.
     function pickFile() {
       if (opts.pick === '720' || opts.pick === '1080') return opts.pick === '720' ? F.v720 : F.v1080;
       if (!F.v720) return F.v1080;
       const c = navigator.connection || {}, dpr = window.devicePixelRatio || 1;
       const small = Math.min(screen.width, screen.height) <= 600 && window.matchMedia && matchMedia('(pointer: coarse)').matches;
       const thin = c.saveData || /^(slow-2g|2g|3g)$/.test(c.effectiveType || '');
-      return small || thin || Math.min(window.innerWidth, 1280) * dpr <= 1300 ? F.v720 : F.v1080;
+      // (the video's box is 1280 px wide at most, but its own fullscreen button fills the screen)
+      return small || thin || Math.max(screen.width, screen.height) * dpr < 1600 ? F.v720 : F.v1080;
     }
 
     function build() {
@@ -173,9 +175,17 @@
     }, true);
     for (const t of ['keyup', 'keypress']) window.addEventListener(t, function (e) { if (api.isOpen) e.stopImmediatePropagation(); }, true);
 
+    // Enter or the space bar on a button of ours: the pages' game takes every key press for itself (no click follows)
+    function keyPress(b, go) {
+      b.addEventListener('keydown', function (e) {
+        if ((e.key !== 'Enter' && e.key !== ' ') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+        e.preventDefault(); e.stopPropagation(); go();
+      });
+    }
     if (opts.button) {
       opts.button.classList.remove('hidden');
       opts.button.addEventListener('click', function () { open('button'); });
+      keyPress(opts.button, function () { open('key'); });
     }
 
     // ---- the first visit's card ----
@@ -196,8 +206,10 @@
       const x = el('button', { type: 'button', class: 'no', 'aria-label': 'No trailer', title: 'Close' }, '\u00d7');
       card.appendChild(b); card.appendChild(x);
       for (const t of ['pointerdown', 'mousedown', 'touchstart']) card.addEventListener(t, function (e) { e.stopPropagation(); });   // (not a click on the game)
+      const no = function () { mark('closed'); api.events.push('card:closed'); hideCard(false); };
       b.addEventListener('click', function (e) { e.stopPropagation(); open('card'); });
-      x.addEventListener('click', function (e) { e.stopPropagation(); mark('closed'); api.events.push('card:closed'); hideCard(false); });
+      x.addEventListener('click', function (e) { e.stopPropagation(); no(); });
+      keyPress(b, function () { open('card'); }); keyPress(x, no);
       opts.cardIn.appendChild(card);
       api.card = 'shown'; api.events.push('card:shown');
       cardTimer = setTimeout(function () { api.events.push('card:timeout'); hideCard(true); }, opts.cardMs || CARD_MS);

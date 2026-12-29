@@ -498,11 +498,14 @@
   // Pace (battle, fixed step): the engine logs "ACWEB fps=<f> step=<game-s per frame>" every 2.5 s, so game-s per
   // real s = fps x step, and rtf = that / speed (1 = the battle runs at its speed). Below 0.9 the machine can't keep
   // up and the battle runs in slow motion (the same game, slower): say so in the status line.
-  let baseStatus = null;
+  let baseStatus = null, paceHeld = false;
   function trackPace(text) {
     if (acweb.state !== 'running' || !auto || acweb.result || acweb.paused) return;
     const m = /ACWEB fps=([\d.]+) step=([\d.]+)/.exec(text);
     if (!m) return;
+    // (int21) a reading taken while the trailer holds the game, or the first after it, says nothing about the machine
+    if (acweb.holding && acweb.holding()) { paceHeld = true; return; }
+    if (paceHeld) { paceHeld = false; return; }
     acweb.rtf = Math.round(Number(m[1]) * Number(m[2]) / (acweb.speedNow || acweb.speed || 4) * 100) / 100;
     if (baseStatus === null) baseStatus = statusEl.textContent;
     setStatus(baseStatus + (acweb.rtf < 0.9 ? ' \u2014 slow motion (' + Math.round(acweb.rtf * 100) + '% speed: this machine can\'t keep up)' : ''));
@@ -3202,6 +3205,8 @@
       }
     }
     acweb.holding = function () { return on; };
+    acweb.gameTime = function () { return acweb.levelLoaded && Module._acweb_gametime ? Module._acweb_gametime() : null; };   // (tests)
+    acweb.holdState = function () { return { on: on, frozen: frozen, sound: Module.acSound && Module.acSound.isOn ? Module.acSound.isOn() : null }; };
     acweb.hold = function (want) {
       want = !!want;
       if (want === on) return;
