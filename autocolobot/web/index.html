@@ -498,14 +498,14 @@
   // Pace (battle, fixed step): the engine logs "ACWEB fps=<f> step=<game-s per frame>" every 2.5 s, so game-s per
   // real s = fps x step, and rtf = that / speed (1 = the battle runs at its speed). Below 0.9 the machine can't keep
   // up and the battle runs in slow motion (the same game, slower): say so in the status line.
-  let baseStatus = null, paceHeld = false;
+  let baseStatus = null;
   function trackPace(text) {
     if (acweb.state !== 'running' || !auto || acweb.result || acweb.paused) return;
     const m = /ACWEB fps=([\d.]+) step=([\d.]+)/.exec(text);
     if (!m) return;
-    // (int21) a reading taken while the trailer holds the game, or the first after it, says nothing about the machine
-    if (acweb.holding && acweb.holding()) { paceHeld = true; return; }
-    if (paceHeld) { paceHeld = false; return; }
+    // (int21) a reading that spans the trailer's wait says nothing about the machine (it read "slow motion, 10 %")
+    if (acweb.holding && acweb.holding()) return;
+    if (acweb.paceSkip) { acweb.paceSkip = false; return; }
     acweb.rtf = Math.round(Number(m[1]) * Number(m[2]) / (acweb.speedNow || acweb.speed || 4) * 100) / 100;
     if (baseStatus === null) baseStatus = statusEl.textContent;
     setStatus(baseStatus + (acweb.rtf < 0.9 ? ' \u2014 slow motion (' + Math.round(acweb.rtf * 100) + '% speed: this machine can\'t keep up)' : ''));
@@ -3217,7 +3217,7 @@
       on = want;
       clearInterval(timer);
       if (on) { apply(); timer = setInterval(apply, 250); return; }
-      if (frozen) { frozen = false; Module.resumeMainLoop(); if (acweb.ladderSettle) acweb.ladderSettle(3); }
+      if (frozen) { frozen = false; acweb.paceSkip = true; Module.resumeMainLoop(); if (acweb.ladderSettle) acweb.ladderSettle(3); }
       if (Module.acSound && Module.acSound.pageHidden) Module.acSound.pageHidden(document.visibilityState === 'hidden');
     };
     // (a tab hidden and shown again under the trailer: the mixer's own listener, added before this one, woke the sound)
