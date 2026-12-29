@@ -362,6 +362,7 @@
   <button id="cam" class="hidden" title="Fly the camera yourself, or give it back to the automatic one (Tab)">Camera: auto</button>
   <button id="snd" class="hidden" title="Sound on/off">Sound: off</button>
   <button id="fs" class="hidden" title="Fullscreen (Esc leaves it)">Fullscreen</button>
+  <button id="trlBtn" class="hidden" title="Watch the trailer (29 seconds, with sound); the game waits meanwhile">Trailer</button>
   <a id="src" href="https://github.com/thiagorobert/autocolobot" target="_blank" rel="noopener"
      title="The source code of this page and its engine (GPLv3)">Source (GPLv3)</a>
   <a id="lic" href="https://github.com/thiagorobert/autocolobot" target="_blank" rel="noopener"
@@ -442,6 +443,7 @@
 <div id="log" class="hidden"></div>
 <script src="acsound.js"></script><!-- ACWEB_SOUND_JS: the build gives it a content-hashed name -->
 <script src="accam.js"></script><!-- ACWEB_CAM_JS: the duel's free camera; hashed name, dropped from the other pages -->
+<script src="actrailer.js"></script><!-- ACWEB_TRAILER_JS: the build writes the script itself here (no request); dropped from the play page -->
 <script>
   const params = new URLSearchParams(location.search);
   const num = (name, def, min, max) => {
@@ -3182,6 +3184,45 @@
       + (fly ? ' \u00b7 the battlefield stays: Tab flies the camera, a click on a unit follows it' : ''));
   }
 
+  // (int21) The trailer (actrailer.js; battle and duel: a button in the bar, on the battle page a card in the corner
+  // on a first visit). While it is open the game waits and its sound is quiet: acweb.hold(true) stops the simulation
+  // the way the live channel's wait before a match does (acweb_freeze, called between two frames; the picture is
+  // still drawn) and suspends the mixer as a hidden tab does; acweb.hold(false) lets both go on. Asked every quarter
+  // second while it holds, so a level that finishes loading or a sound switched on under the trailer waits too. The
+  // same seed plays the same game with or without it. The live page calls this in its stage (the tick below freezes).
+  // ?trailer=0: no button, no card; =1: the card also for a test driver (which gets none otherwise: its profile is
+  // always a first visit, and the card would be in every picture); =720 / =1080: that file.
+  (function () {
+    let on = false, frozen = false, timer = null;
+    function apply() {
+      if (!on) return;
+      if (Module.acSound && Module.acSound.pageHidden) Module.acSound.pageHidden(true);
+      if (liveT0 === null && !frozen && acweb.state === 'running' && acweb.levelLoaded && Module._acweb_freeze && acweb.frozenAt == null) {
+        Module._acweb_freeze(1); frozen = true;
+      }
+    }
+    acweb.holding = function () { return on; };
+    acweb.hold = function (want) {
+      want = !!want;
+      if (want === on) return;
+      on = want;
+      clearInterval(timer);
+      if (on) { apply(); timer = setInterval(apply, 250); return; }
+      if (frozen) { frozen = false; Module._acweb_freeze(0); acweb.frozenAt = null; }
+      if (Module.acSound && Module.acSound.pageHidden) Module.acSound.pageHidden(document.visibilityState === 'hidden');
+    };
+    // (a tab hidden and shown again under the trailer: the mixer's own listener, added before this one, woke the sound)
+    document.addEventListener('visibilitychange', function () { if (on) apply(); });
+    const want = params.get('trailer');
+    if (!BUILD.trailer || !window.ACTrailer || mode === 'play' || liveT0 !== null || want === '0') return;
+    acweb.trailer = ACTrailer.init({
+      files: BUILD.trailer, button: document.getElementById('trlBtn'), hold: acweb.hold,
+      duelUrl: duel ? null : 'duel/', pick: want,
+      cardIn: mode === 'battle' ? stage : null, forceCard: want === '1', noCard: navigator.webdriver && want !== '1',
+      cardWhen: function () { return acweb.state === 'running' && acweb.levelLoaded && !acweb.result && !document.hidden; },
+    });
+  })();
+
   // Live (?live=<UTC ms of the match's start>; the live page, web/live/live.html, frames this page once per match).
   // The game time on air is (now - start) x speed for everybody. This page keeps its game there:
   //   - before the start it waits, frozen on its first steps (the picture is drawn; "hold");
@@ -3196,7 +3237,7 @@
     const L = acweb.live = { t0: liveT0, state: 'loading', gameT: 0, target: 0, lag: 0, rate: null, seekMs: 0, seeks: 0,
                              speed: null, stats: null, events: [], eventCount: 0, line: null };
     const SEEK_AT = 3, FAST = 16;
-    let held = false, seek = null, nudge = 0;
+    let held = false, seek = null, nudge = 0, trailerSince = 0;
     const clock = function (s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
     const setSpeed = function (s) { if (L.speed !== s) { L.speed = s; Module._acweb_speed(s); } };
     const quiet = function (on) { if (Module.acSound && Module.acSound.mute) Module.acSound.mute(on); };
@@ -3234,6 +3275,15 @@
         L.state = 'over'; L.lag = 0;
         return;
       }
+      // (int21) the live page shows its trailer over this picture: the game waits as before a start, and catches up
+      // with the clock afterwards as a page opened mid-match does (the wait is not counted into the fast-forward's rate)
+      if (acweb.holding()) {
+        if (!held) { held = true; Module._acweb_freeze(1); }
+        if (!trailerSince) trailerSince = performance.now();
+        L.state = 'hold'; L.lag = 0;
+        return;
+      }
+      if (trailerSince) { if (seek) seek.t += performance.now() - trailerSince; trailerSince = 0; }
       if (target < 0) {
         if (!held) { held = true; Module._acweb_freeze(1); }
         L.state = 'hold'; L.lag = 0;

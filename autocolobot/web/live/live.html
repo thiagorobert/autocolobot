@@ -201,6 +201,7 @@
   <button id="bSound" title="Sound on / off"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" d="M16 9.5l5 5m0-5l-5 5"/></svg><span id="bSoundText">Sound: off</span></button>
   <button id="bCam" title="Fly the camera yourself, or give it back to the director (in the picture: Tab, or a double tap)">Camera: auto</button>
   <button id="bFs" title="Fullscreen">Fullscreen</button>
+  <button id="bTrailer" class="hidden" title="Watch the trailer (29 seconds, with sound)">Trailer</button>
 </header>
 <div id="banner" class="hidden"></div>
 <main>
@@ -245,6 +246,7 @@
     Not affiliated with or endorsed by Epsitec or TerranovaTeam.</p>
 </footer>
 <script src="live-schedule.js"></script><!-- ACLIVE_SCHEDULE_JS: the build gives it a content-hashed name -->
+<script src="actrailer.js"></script><!-- ACLIVE_TRAILER_JS: the build writes the script itself here (no request) -->
 <script>
 (async function () {
   'use strict';
@@ -628,6 +630,19 @@
   if (document.fullscreenEnabled) $('bFs').addEventListener('click', function () {
     if (document.fullscreenElement) document.exitFullscreen(); else $('screen').requestFullscreen().catch(function () {});
   }); else $('bFs').classList.add('hidden');
+
+  // (int21) The trailer (web/actrailer.js): a button in the bar; it opens over the page. The match on screen waits
+  // and is quiet meanwhile (the stage's acweb.hold, asked of whichever frame is there: a new match may start under
+  // the trailer) and catches up with the clock afterwards, as a page opened mid-match does. ?trailer=0: no button.
+  if (BUILD.trailer && window.ACTrailer && params.get('trailer') !== '0') {
+    let holding = false;
+    const holdStage = function () { const a = stageApi(); if (a && a.hold) a.hold(holding); };
+    setInterval(function () { if (holding) holdStage(); }, 250);
+    live.trailer = ACTrailer.init({
+      files: BUILD.trailer, button: $('bTrailer'), duelUrl: '../duel/', pick: params.get('trailer'), cardIn: null,
+      hold: function (on) { holding = on; holdStage(); if (!on) draw(true); },
+    });
+  }
 
   draw(true);
   setInterval(draw, 250);

@@ -29,6 +29,9 @@
 #   replay  after a change to the engine or codebattle/: the live table's games played again on this build's instrument
 #           (live/make_schedule.py replay; 3 at a time, LIVE_JOBS) and compared: "replay: identical" or "replay: N
 #           changed" (exit 1; LIVE_UPDATE=1 writes the new results into the table). Resumable. Run engine and duel first.
+#   trailer the trailer's web versions into $BUILD_DIR/trailer-web, from TRAILER_SRC (the cut, an .mp4 outside git; ffmpeg
+#           with libx264): 1080p and 720p (H.264 high, yuv420p, AAC, faststart), a poster and the card's small picture.
+#           site and duel ship it if it is there (a button "Trailer"; without it the pages have none), live takes the duel's.
 #   share   the live page's image for link previews, $BUILD_DIR/share/share.jpg: one frame of the duel site rendered
 #           now (capture/capture.mjs: headless Chrome on the GPU, CHROME / EMSDK_NODE as there) with the page's name
 #           on it (live/make_share.py; Pillow). Run duel first, live after.
@@ -398,7 +401,8 @@ build_site() {
   [ -f "$BUILD_DIR/sound/sounds.json" ] || echo "   no sound pack ($BUILD_DIR/sound; build.sh sound): the page will be silent" >&2
   python3 -I "$HERE/make_site.py" --mode "$mode" --engine "$BUILD_DIR/engine" --pack "$pack" --page "$HERE/index.html" \
     --out "$s" --commit "$commit" --node "${EMSDK_NODE:-$(command -v node || true)}" \
-    --sound "$BUILD_DIR/sound" --sound-js "$HERE/acsound.js" --cam-js "$HERE/accam.js" --auto "$HERE/auto/levels" "${rulesarg[@]}" "${dirty[@]}"
+    --sound "$BUILD_DIR/sound" --sound-js "$HERE/acsound.js" --cam-js "$HERE/accam.js" \
+    --trailer "$BUILD_DIR/trailer-web" --trailer-js "$HERE/actrailer.js" --auto "$HERE/auto/levels" "${rulesarg[@]}" "${dirty[@]}"
   echo "   serve: (cd $s && python3 -m http.server 8000) -> http://localhost:8000/ ; deploy: deploy-thiago-pub.sh (README.md)"
 }
 
@@ -438,7 +442,7 @@ build_live() {
     done
   fi
   python3 -I "$HERE/live/make_live.py" --duel "$BUILD_DIR/duel" --page "$HERE/live/live.html" --schedule "$HERE/live/schedule.json" \
-    --schedule-js "$HERE/live/live-schedule.js" --out "$s" --commit "$commit" --share "$share" --base-url "${LIVE_BASE_URL:-}" --variants "$extra" \
+    --schedule-js "$HERE/live/live-schedule.js" --out "$s" --commit "$commit" --share "$share" --base-url "${LIVE_BASE_URL:-}" --variants "$extra" --trailer-js "$HERE/actrailer.js" \
     --trees "codebattle=$(git -C "$ROOT" rev-parse HEAD:codebattle),engine=$(git -C "$ROOT" rev-parse HEAD:autocolobot/colobot/src)" "${dirty[@]}"
 }
 
@@ -451,6 +455,36 @@ build_replay() {
     || { echo "no instrument in $BUILD_DIR (engine/colobot-node.js, stage-duel/data): build.sh engine and duel first" >&2; exit 1; }
   [ "${LIVE_UPDATE:-0}" = 1 ] && up=(--update)
   NODE=$node BUILD_DIR=$BUILD_DIR python3 "$HERE/live/make_schedule.py" replay --out "$BUILD_DIR/sched" --jobs "${LIVE_JOBS:-3}" "${up[@]}"
+}
+
+# The trailer (actrailer.js): two sizes of the cut, the poster (the picture behind the video until it plays) and the
+# card's small picture. Two passes each: the size is what is asked (about 9 MB and 4.5 MB for 29 s), and the bits go
+# where the picture needs them (the blast, the title's fade). A key frame every two seconds: a jump lands near.
+build_trailer() {
+  local t=$BUILD_DIR/trailer-web src=${TRAILER_SRC:-} tmp
+  [ -n "$src" ] || { echo "TRAILER_SRC=<the cut, a video file> is not set" >&2; exit 1; }
+  [ -f "$src" ] || { echo "no trailer at $src" >&2; exit 1; }
+  echo "== trailer: $t (from $src)"
+  rm -rf "$t"; mkdir -p "$t"; tmp=$(mktemp -d)
+  local n h v au lv
+  for n in "1080 ${TRAILER_KBPS_1080:-2400} 128 4.0" "720 ${TRAILER_KBPS_720:-1150} 96 3.1"; do
+    set -- $n; h=$1 v=$2 au=$3 lv=$4       # (levels 4.0 and 3.1: what every phone's and every old laptop's decoder takes)
+    for pass in 1 2; do
+      "${NICE[@]}" ffmpeg -v error -y -i "$src" -vf "scale=-2:$h:flags=lanczos" -c:v libx264 -preset veryslow -profile:v high -level "$lv" -pix_fmt yuv420p \
+        -b:v "${v}k" -maxrate "$((v * 2))k" -bufsize "$((v * 4))k" -g 48 -keyint_min 24 -threads "$JOBS" -pass $pass -passlogfile "$tmp/p$h" \
+        $( [ $pass = 1 ] && echo "-an -f null /dev/null" || echo "-c:a aac -b:a ${au}k -ac 2 -map_metadata -1 -movflags +faststart $t/trailer-$h.mp4" )
+    done
+  done
+  ffmpeg -v error -y -ss "${TRAILER_POSTER_AT:-16}" -i "$src" -frames:v 1 -vf "scale=1280:-2:flags=lanczos" -q:v 5 "$t/trailer-poster.jpg"
+  ffmpeg -v error -y -ss "${TRAILER_CARD_AT:-16}" -i "$src" -frames:v 1 -vf "scale=336:-2:flags=lanczos" -q:v 5 "$t/trailer-card.jpg"
+  rm -rf "$tmp"
+  python3 -I - "$t" "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$t/trailer-1080.mp4")" <<'PY'
+import json, os, sys
+t, secs = sys.argv[1], float(sys.argv[2])
+files = {'v1080': 'trailer-1080.mp4', 'v720': 'trailer-720.mp4', 'poster': 'trailer-poster.jpg', 'card': 'trailer-card.jpg'}
+json.dump(dict(files, seconds=round(secs, 1)), open(os.path.join(t, 'trailer.json'), 'w'), indent=1)
+for k, f in files.items(): print('   %-20s %9d bytes' % (f, os.path.getsize(os.path.join(t, f))))
+PY
 }
 
 # The live page's share image: a reference frame of the duel site + the name (make_share.py).
@@ -473,8 +507,9 @@ case $STEP in
   play) if [ -z "${PLAY_KEEP_PACK:-}" ] || [ ! -f "$BUILD_DIR/pack-play/colobot.data" ]; then build_play_data; fi; build_site play ;;
   duel) build_duel_data; build_site duel ;;
   share) build_share ;;
+  trailer) build_trailer ;;
   live) build_live ;;
   replay) build_replay ;;
   all) build_engine; build_data; build_sound; build_site battle; build_play_data; build_site play; build_duel_data; build_site duel ;;
-  *) echo "usage: $0 [engine|data|sound|site|play|duel|share|live|replay|all]" >&2; exit 2 ;;
+  *) echo "usage: $0 [engine|data|sound|site|play|duel|share|trailer|live|replay|all]" >&2; exit 2 ;;
 esac

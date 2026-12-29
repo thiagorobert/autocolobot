@@ -18,6 +18,7 @@ import argparse
 import http.server
 import json
 import os
+import re
 import ssl
 import sys
 import threading
@@ -25,7 +26,8 @@ import time
 import urllib.parse
 
 TYPES = {'.wasm': 'application/wasm', '.js': 'text/javascript', '.json': 'application/json',
-         '.data': 'application/octet-stream', '.html': 'text/html; charset=utf-8', '.png': 'image/png'}
+         '.data': 'application/octet-stream', '.html': 'text/html; charset=utf-8', '.png': 'image/png',
+         '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ogg': 'audio/ogg'}
 
 
 def make_handler(root, index, log):
@@ -83,6 +85,19 @@ def make_handler(root, index, log):
             body = open(file, 'rb').read()
             h = dict(headers_now().get(key) or {})
             h.setdefault('Content-Type', TYPES.get(os.path.splitext(key)[1], 'application/octet-stream'))
+            # A byte range (a video player asks for them; S3 and CloudFront answer them): bytes=a-b, a-, -n.
+            h['Accept-Ranges'] = 'bytes'
+            m = re.fullmatch(r'bytes=(\d*)-(\d*)', self.headers.get('Range') or '')
+            if m and (m.group(1) or m.group(2)):
+                n = len(body)
+                lo = int(m.group(1)) if m.group(1) else max(0, n - int(m.group(2)))
+                hi = min(int(m.group(2)), n - 1) if m.group(1) and m.group(2) else n - 1
+                if lo > hi or lo >= n:
+                    self._record(416, key, 0)
+                    return self._send(416, extra={'Content-Range': 'bytes */%d' % n})
+                h['Content-Range'] = 'bytes %d-%d/%d' % (lo, hi, n)
+                self._record(206, key, hi - lo + 1)
+                return self._send(206, body[lo:hi + 1], h)
             self._record(200, key, len(body))
             self._send(200, body, h)
 

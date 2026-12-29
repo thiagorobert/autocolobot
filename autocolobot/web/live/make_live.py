@@ -30,6 +30,7 @@ import sys
 
 PLACEHOLDER = 'window.ACLIVE = null; /* ACLIVE: make_live.py writes the build manifest here */'
 SCHED_JS = '<script src="live-schedule.js"></script>'
+TRAILER_JS = '<script src="actrailer.js"></script>'
 SHARE = '<!-- ACLIVE_SHARE: make_live.py puts the share image\'s tags here -->'
 REPO = 'https://github.com/thiagorobert/autocolobot'
 
@@ -85,6 +86,7 @@ def main():
     ap.add_argument('--base-url', default='')
     ap.add_argument('--trees', default='')
     ap.add_argument('--force-stale', action='store_true')
+    ap.add_argument('--trailer-js', default='', help='actrailer.js: written into the page when the duel site has the trailer')
     a = ap.parse_args()
 
     table = json.load(open(a.schedule))
@@ -131,9 +133,11 @@ def main():
     js = hashed_copy(a.schedule_js, a.out)
     share = hashed_copy(a.share, a.out) if a.share and os.path.isfile(a.share) else None
 
-    manifest = {'commit': a.commit, 'dirty': a.dirty, 'repo': REPO, 'stage': 'stage.html', 'schedule': pack(table), 'share': share}
+    # (int21) the trailer: the duel site's own files (copied with it above), named in this page's manifest too
+    trailer = duel.get('trailer') if a.trailer_js else None
+    manifest = {'commit': a.commit, 'dirty': a.dirty, 'repo': REPO, 'stage': 'stage.html', 'schedule': pack(table), 'share': share, 'trailer': trailer}
     page = open(a.page, encoding='utf-8').read()
-    for needle in (PLACEHOLDER, SCHED_JS, SHARE):
+    for needle in (PLACEHOLDER, SCHED_JS, SHARE, TRAILER_JS):
         if page.count(needle) != 1:
             sys.exit('make_live.py: %r is missing from %s' % (needle[:40], a.page))
     tags = ''
@@ -141,6 +145,7 @@ def main():
         url = (a.base_url.rstrip('/') + '/' if a.base_url else '') + share
         tags = ('<meta property="og:image" content="%s">\n<meta property="og:image:width" content="1200">\n'
                 '<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">' % url)
+    page = page.replace(TRAILER_JS, '<script>\n%s</script>' % open(a.trailer_js, encoding='utf-8').read() if trailer else '')
     page = page.replace(SHARE, tags).replace(SCHED_JS, '<script src="%s"></script>' % js)
     page = page.replace(PLACEHOLDER, 'window.ACLIVE = ' + json.dumps(manifest, sort_keys=True, separators=(',', ':')) + ';')
     with open(os.path.join(a.out, 'index.html'), 'w', encoding='utf-8') as f:

@@ -21,6 +21,7 @@ import zlib
 PLACEHOLDER = 'window.ACWEB_BUILD = null; /* ACWEB_BUILD: build.sh writes the build manifest here */'
 SOUND_JS = '<script src="acsound.js"></script>'
 CAM_JS = '<script src="accam.js"></script>'
+TRAILER_JS = '<script src="actrailer.js"></script>'
 REPO = 'https://github.com/thiagorobert/autocolobot'
 
 
@@ -72,6 +73,8 @@ def main():
     ap.add_argument('--auto', default='', help='auto/levels (play mode): the ready-made programs of the "Auto" button, one <level>.txt each')
     ap.add_argument('--cam-js', default='', help='accam.js (the duel\'s free camera; duel mode only)')
     ap.add_argument('--rules', default='', help='duel mode: codebattle/rules/default, the rules the pack\'s games were installed under (the page gives the engine the same)')
+    ap.add_argument('--trailer', default='', help='the trailer dir (build.sh trailer): trailer.json and its files; battle and duel')
+    ap.add_argument('--trailer-js', default='', help='actrailer.js (written into the page)')
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
@@ -138,6 +141,17 @@ def main():
         rules = dict(l.split('#')[0].strip().split('=', 1) for l in open(a.rules) if '=' in l.split('#')[0])
         if not rules.get('COLOBOT_RULES'): rules = None
 
+    # (int21) The trailer (battle and duel; the live page takes the duel's): two videos, the poster and the card's small
+    # picture under hashed names. None of it is in the first download: the videos and the poster are fetched on a click,
+    # the card's picture when the card shows (a first visit to the battle page). The script goes into the page itself.
+    trailer = None
+    if a.mode != 'play' and a.trailer and a.trailer_js and os.path.isfile(os.path.join(a.trailer, 'trailer.json')):
+        t = json.load(open(os.path.join(a.trailer, 'trailer.json')))
+        trailer = {'seconds': t['seconds'], 'bytes': {}}
+        for k in ('v1080', 'v720', 'poster', 'card'):
+            trailer[k] = hashed_copy(os.path.join(a.trailer, t[k]), a.out)
+            trailer['bytes'][k] = os.path.getsize(os.path.join(a.trailer, t[k]))
+
     wire = brotli_sizes(a.node, [os.path.join(a.out, files[n]) for n in ('colobot.js', 'colobot.wasm', 'colobot.data', 'colobot-data.js')])
     manifest = {
         'mode': a.mode,
@@ -151,6 +165,7 @@ def main():
         'sound': sound,
         'levels': levels,
         'auto': auto,
+        'trailer': trailer,
         'wireMB': round(sum(wire) / 1e6, 1) if wire else None,
     }
     page = open(a.page, encoding='utf-8').read()
@@ -164,6 +179,9 @@ def main():
         sys.exit('make_site.py: the accam.js script tag is missing from ' + a.page)
     cam_js = hashed_copy(a.cam_js, a.out) if a.mode == 'duel' and a.cam_js else None
     page = page.replace(CAM_JS, '<script src="%s"></script>' % cam_js if cam_js else '')
+    if page.count(TRAILER_JS) != 1:
+        sys.exit('make_site.py: the actrailer.js script tag is missing from ' + a.page)
+    page = page.replace(TRAILER_JS, '<script>\n%s</script>' % open(a.trailer_js, encoding='utf-8').read() if trailer else '')
     page = page.replace(PLACEHOLDER, 'window.ACWEB_BUILD = ' + json.dumps(manifest, sort_keys=True) + ';')
     with open(os.path.join(a.out, 'index.html'), 'w', encoding='utf-8') as f:
         f.write(page)
@@ -181,6 +199,10 @@ def main():
         b = sound['bytes']
         print('   sound (not compressible; fetched after the level starts / when switched on): pack %d, music %d, %s %d (raw)' % (
             b['pack'], b['music'], sound_js, b['js']))
+    if trailer:
+        b = trailer['bytes']
+        print('   trailer (fetched on a click; the card\'s picture with the card): 1080p %d, 720p %d, poster %d, card %d, script in the page %d (raw)' % (
+            b['v1080'], b['v720'], b['poster'], b['card'], os.path.getsize(a.trailer_js)))
     if wire:
         print('   on the wire (brotli, first visit, without variants and the page): %.1f MB' % (sum(wire) / 1e6))
 

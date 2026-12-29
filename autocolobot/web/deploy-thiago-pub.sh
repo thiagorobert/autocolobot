@@ -29,7 +29,8 @@
 #   --apply             upload and invalidate (only after the human approved the publication)
 #
 # What gets uploaded (thiago.pub serves an S3 website endpoint; its index document is public-resume.html):
-#   - hashed files (colobot.<hash>.wasm/.js/.data, colobot-data.<hash>.js, variants/<v>.<hash>.json; not .jpg):
+#   - hashed files (colobot.<hash>.wasm/.js/.data, colobot-data.<hash>.js, variants/<v>.<hash>.json; not .jpg, not .mp4:
+#     pictures and the trailer go up as they are, immutable too):
 #     brotli-compressed (quality 11) with Content-Encoding: br, Cache-Control: public, max-age=31536000,
 #     immutable. CloudFront compresses on the fly only some types and only objects of 1-10 MB, so the data
 #     pack (application/octet-stream) must be pre-compressed; the rest is too, for the best ratio.
@@ -84,7 +85,7 @@ const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const [stage, prefix, pagesOnly, site, play, duel, live] = process.argv.slice(2);
 const TYPES = { '.wasm': 'application/wasm', '.js': 'text/javascript', '.json': 'application/json',
                 '.data': 'application/octet-stream', '.html': 'text/html; charset=utf-8',
-                '.ogg': 'audio/ogg', '.bin': 'application/octet-stream', '.jpg': 'image/jpeg' };   // the sound pack and the music (build.sh sound)
+                '.ogg': 'audio/ogg', '.bin': 'application/octet-stream', '.jpg': 'image/jpeg', '.mp4': 'video/mp4' };   // the sound pack and the music (build.sh sound)
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const plan = [];
 function walk(dir, rel = '') {
@@ -114,7 +115,8 @@ function stageSite(dir, keyPrefix) {
       put(keyPrefix + 'index.html', buf, buf.length, type, '', 'no-cache');
     } else if (rel === 'stage.html') {                         // the live page's stage: a page, under its own name
       put(keyPrefix + rel, buf, buf.length, type, '', 'no-cache');
-    } else if (/\.[0-9a-f]{12}\.jpg$/.test(rel)) {             // the share image: already compressed
+    } else if (/\.[0-9a-f]{12}\.(jpg|mp4)$/.test(rel)) {       // the share image, the trailer and its pictures: already compressed.
+      // (the trailer must go up as it is: a player asks for byte ranges, and a range of a brotli object is not a range of the video)
       put(keyPrefix + rel, buf, buf.length, type, '', IMMUTABLE);
     } else if (/\.[0-9a-f]{12}\.[a-z]+$/.test(rel)) {
       const br = zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
