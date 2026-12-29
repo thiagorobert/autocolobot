@@ -1155,6 +1155,34 @@ list over the game or the menus. One table, `AC_CHEATS` in `level/robotmain.cpp`
   where it teaches the loop, `motor()` where it teaches steering), only units the player can select, and an
   astronaut who walks (no jetpack in the exercises: `turn`, `move`, `grab`, `drop`).
 
+## The trailer (int21, 2026-12-28)
+
+A 29-s trailer on the battle, duel and live pages (`actrailer.js`; not on the play page).
+
+- **What a visitor gets:** a button "Trailer" in the bar. On a first visit to the battle page also a small card in
+  the picture's bottom right corner ("Watch the trailer, 29 seconds", a cross): it goes by itself after 15 s and
+  never comes back once it was closed or the trailer was opened, nor after three visits that let it pass
+  (localStorage `acweb.trailer`). A click opens the trailer over the page, with sound and the browser's controls;
+  the cross, Escape or a click beside the video closes it. At the end: "Watch a duel" and "Close" (on the duel page,
+  where the duel is the page behind it: "Back to the duel" and "Watch again").
+- **The game waits.** `acweb.hold(true)` stops the simulation with `acweb_freeze`, as the live channel's wait before
+  a match does (called between two frames; never `acweb_freeze_at`), and suspends the mixer as a hidden tab does.
+  The same seed plays the same game with or without the trailer (`trailertest.mjs --mode same`). On the live page
+  the stage waits too and then catches up with the clock, as a page opened mid-match does.
+- **Nothing of the video is fetched before a click.** The script is written into the page by the build (no request
+  of its own); the card's picture (13 kB) comes with the card, the poster and one video with the click: 720p on a
+  phone, on a connection that asks for less (`saveData`, 2g/3g) and on a screen under 1600 px, else 1080p.
+- **The files** (`build.sh trailer`, from `TRAILER_SRC`, the cut; it is outside git, as every video): H.264 high,
+  yuv420p, levels 4.0 and 3.1, AAC, `faststart`, two passes: 1080p 9.4 MB, 720p 4.6 MB; a poster (1280 px, 106 kB)
+  and the card's picture. Into `$BUILD_DIR/trailer-web`; `site` and `duel` ship them if they are there (without
+  them the pages have no button), `live` takes the duel's. The deploy sends them as they are (`video/mp4`,
+  `image/jpeg`, immutable, no brotli: a player asks for byte ranges).
+- `?trailer=0`: no button, no card; `=1`: the card also for a test driver (which gets none otherwise: its profile
+  is always a first visit, and the card would be in every picture of the capture tools); `=720`, `=1080`: that file.
+- `capture/trailertest.mjs`: the checks (card, button, the three ways to close, keyboard, the end, reduced motion,
+  what is fetched when, the game's wait; `--mode same`: a game left alone against one with the trailer opened in
+  its firefights). `serve.py` answers byte ranges.
+
 ## Deploy (thiago.pub/autocolobot)
 
 thiago.pub is CloudFront (distribution `EJLT6FMDLT5`) in front of the S3 static-website bucket
@@ -1247,3 +1275,8 @@ The engine and data are GPLv3 (`autocolobot/colobot/LICENSE.txt`, `data/LICENSE.
 the `.wasm` conveys object code: the page must link to the corresponding source (phase d).
 Libraries inside the wasm: SDL2, SDL_image, SDL_ttf (zlib), FreeType (FTL), HarfBuzz (MIT),
 libpng, zlib, Boost (BSL-1.0), PhysFS (zlib), Emscripten runtime (MIT/UIUC).
+
+The trailer (int21): made with AI video (Google's Gemini Omni) from pictures of this game, cut with ffmpeg. Its
+music is the project's own `duel` loop (`sound/synth.py`). Its title is set in Lato Black, © 2010-2014 Łukasz
+Dziedzic, SIL Open Font License 1.1 (the font is only drawn into the picture, not shipped). The page says under
+the video: "Made with AI video from scenes of the game."
